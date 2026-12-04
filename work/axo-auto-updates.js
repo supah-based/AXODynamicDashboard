@@ -47,9 +47,9 @@ document.addEventListener('pointerdown',()=>{axoAutoPointerDown=true},{capture:t
 document.addEventListener('input',e=>{if(e.target.matches('input,textarea,select'))e.target.dataset.userEdited='true'});
 function axoWakeUpdates(){
  axoFlushMarketUpdates();
- if(queued||lp.pending.size||axoArrivalReady()&&axoMarketReady()&&!axoArrivalHeld())axoAutomaticRefresh();
+ if(queued||lp.pending.size)axoAutomaticRefresh();
 }
 const autoTimer=setInterval(axoWakeUpdates,1250);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)axoWakeUpdates()});
 window.addEventListener('scroll',()=>{axoMarketScrollAt=Date.now();},{passive:true});
-const autoStyle=document.createElement('style');autoStyle.textContent='.axo-auto-updating .card{transition:opacity .18s ease!important}.axo-auto-updating .card.new{animation:axo-soft-arrival .25s ease}@keyframes axo-soft-arrival{from{opacity:.4}to{opacity:1}}#pending{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);z-index:9;max-width:90vw;font-size:10px;padding:6px 10px;pointer-events:none}@media(prefers-reduced-motion:reduce){.axo-auto-updating .card.new{animation:none!important}}';document.head.append(autoStyle);axoArrivalBanner();
+const autoStyle=document.createElement('style');autoStyle.textContent='#pending{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);z-index:9;max-width:90vw;font-size:10px;padding:6px 10px;pointer-events:none}';document.head.append(autoStyle);axoArrivalBanner();

@@ -59,6 +59,17 @@ function axoBoardColumns(width,gap){
  if(axoStream.type==='project'&&width>=1260)return 5;
  return Math.max(1,Math.min(5,Math.floor((width+gap)/294)));
 }
+let axoBoardGeometry=null;
+function axoResetBoardGeometry(){axoBoardGeometry=null;}
+function axoPreviousBoardPositions(scope,width,columns,items){
+ const last=axoBoardGeometry;
+ if(!last||last.scope!==scope||last.columns!==columns||Math.abs(last.width-width)>1)return null;
+ const retained=items.filter(item=>last.boxes.has(item.el));
+ if(!retained.length||retained.some((item,index)=>item!==items[index]||last.boxes.get(item.el).span!==item.span))return null;
+ const kept=new Set(retained.map(item=>item.el));
+ const order=[...last.boxes.keys()].filter(el=>kept.has(el));
+ return retained.every((item,index)=>item.el===order[index])?last.boxes:null;
+}
 layout=function(){
  const board=$('board'),gap=12,width=board.clientWidth;
  if(width<=0)return;
@@ -82,7 +93,10 @@ layout=function(){
   el.style.width=(columnWidth*span+gap*(span-1))+'px';
   return {el,span,height:el.offsetHeight};
  });
- const placed=axoPackDense(items,columns,gap);
+ const scope=typeof axoContextScope==='function'?axoContextScope():JSON.stringify(axoStream);
+ const previous=axoStream.type==='project'?null:axoPreviousBoardPositions(scope,width,columns,items);
+ const placed=axoPackDense(items,columns,gap,[],previous);
+ axoBoardGeometry={scope,width,columns,boxes:new Map(placed.map(box=>[box.el,box]))};
  for(const p of placed)p.el.style.transform='translate('+(p.col*(columnWidth+gap))+'px,'+p.y+'px)';
  board.style.height=Math.max(0,...placed.map(p=>p.y+p.height))+'px';
 };

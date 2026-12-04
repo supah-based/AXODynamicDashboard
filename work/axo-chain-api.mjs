@@ -97,7 +97,10 @@ export function createChainApi({getState,getEcosystem,gecko=geckoPublic,dex=publ
   seeds.push(...getSeeds(chain));
   const results=[...primary],primaryRows=primary.flatMap(r=>r.rows);
   const currentTokens=new Set(primaryRows.filter(p=>p.observationStatus==='available'&&p.liquidity>0&&AxoStablecoins.isSuggestedProject(p)).map(p=>chain==='solana'?p.address:p.address.toLowerCase()));
-  const needsNewPools=currentTokens.size<12||primary.some(r=>r.source.id==='gecko-new'&&r.source.status!=='available');
+  const newPools=primary.find(r=>r.source.id==='gecko-new');
+  const hasRecentPool=newPools?.source.status==='available'&&newPools.rows.some(p=>
+   p.liquidity>0&&AxoStablecoins.isSuggestedProject(p)&&currentAt(p.createdAt,now(),DAY));
+  const needsNewPools=currentTokens.size<12||!hasRecentPool;
   const previewRead=getPreviewSeeds&&needsNewPools?Promise.resolve().then(()=>getPreviewSeeds(chain)).catch(()=>null):null;
   if(getNativeSeeds&&['arc','robinhood'].includes(chain)&&currentTokens.size<12){
    const native=await getNativeSeeds(chain,primaryRows).catch(()=>null);
@@ -109,10 +112,14 @@ export function createChainApi({getState,getEcosystem,gecko=geckoPublic,dex=publ
     }
    }
   }
-  if(primary.some(r=>r.source.status!=='available')||currentTokens.size<12){
-   const eligible=p=>p?.chain===chain&&chainAddress(p.address,chain)&&currentAt(p.seenAt,now(),DAY)&&AxoStablecoins.isSuggestedProject(p);
-   const candidates=[...seeds,...primaryRows,...(previous?.pools||[])].filter(eligible);
-   if(!candidates.length&&getCandidateSeeds){
+  const eligible=p=>p?.chain===chain&&chainAddress(p.address,chain)&&currentAt(p.seenAt,now(),DAY)&&AxoStablecoins.isSuggestedProject(p);
+  const preview=await previewRead;
+  if(preview?.source)results.push({source:preview.source,rows:[]});
+  const previewSeeds=(preview?.seeds||[]).filter(p=>exactOn(p,chain)&&eligible(p));
+  const deepFallback=primary.some(r=>r.source.status!=='available')||currentTokens.size<12;
+  if(deepFallback||previewSeeds.length){
+   const candidates=deepFallback?[...seeds,...primaryRows,...(previous?.pools||[])].filter(eligible):[];
+   if(deepFallback&&!candidates.length&&getCandidateSeeds){
     const listed=await Promise.resolve().then(()=>getCandidateSeeds(chain)).catch(()=>[]);
     seeds.push(...listed);
     candidates.push(...listed.filter(eligible));
@@ -121,16 +128,18 @@ export function createChainApi({getState,getEcosystem,gecko=geckoPublic,dex=publ
    const original=new Set(candidates.map(p=>norm(p.address)));
    const addresses=[...original];
    const rotated=addresses.length?Array.from({length:Math.min(20,addresses.length)},(_,i)=>addresses[(round*11+i)%addresses.length]):[];
-   const preview=await previewRead;
-   if(preview?.source)results.push({source:preview.source,rows:[]});
-   const previewSeeds=(preview?.seeds||[]).filter(p=>exactOn(p,chain)&&eligible(p));
-   const previewPairs=new Set(previewSeeds.map(p=>norm(p.address)+':'+norm(p.pair)));
+   const previewPairs=new Map(previewSeeds.map(p=>[norm(p.address)+':'+norm(p.pair),p]));
    const batch=[...new Set([...previewSeeds.map(p=>norm(p.address)),...rotated])].slice(0,20);
    const exact=(r,contracts)=>(Array.isArray(r.data)?r.data:r.data?.pairs||[]).flatMap(raw=>{
     if(raw.chainId!==chain||!chainAddress(raw.baseToken?.address,chain)||!chainAddress(raw.pairAddress,chain,true))return [];
-    const address=norm(raw.baseToken.address),discovered=previewPairs.has(address+':'+norm(raw.pairAddress));
+    const address=norm(raw.baseToken.address),discovered=previewPairs.get(address+':'+norm(raw.pairAddress));
     if(contracts.length&&(!contracts.includes(address)||!original.has(address)&&!discovered))return [];
-    return [{...normalizePair(raw,r.at),provider:'DEX Screener',curve:isLaunchCurveDex(raw.dexId),
+    const market=normalizePair(raw,r.at);
+    if(discovered&&!(market.createdAt>0&&market.createdAt<=r.at)&&discovered.createdAt<=r.at){
+     market.createdAt=discovered.createdAt;
+     market.createdAtSource='Alchemy Trading API';
+    }
+    return [{...market,provider:'DEX Screener',curve:isLaunchCurveDex(raw.dexId),
      sourceSample:discovered?'Exact pool · Alchemy discovery':contracts.length?'Exact-contract fallback':'Chain-matched public search fallback'}];
    });
    const searches={bsc:'PancakeSwap',arc:'Arc',robinhood:'Robinhood'};
@@ -139,7 +148,7 @@ export function createChainApi({getState,getEcosystem,gecko=geckoPublic,dex=publ
     const url='https://api.dexscreener.com/tokens/v1/'+chain+'/'+batch.join(',');
     secondary.push(readPoolSource('dex-exact','DEX Screener',url,u=>dex.get(u,{ttl:120000}),r=>exact(r,batch)));
    }
-   if(searches[chain]&&currentTokens.size+rotated.length<6){
+   if(deepFallback&&searches[chain]&&currentTokens.size+rotated.length<6){
     const url='https://api.dexscreener.com/latest/dex/search?q='+encodeURIComponent(searches[chain]);
     secondary.push(readPoolSource('dex-search','DEX Screener',url,u=>dex.get(u,{ttl:120000}),r=>exact(r,[])));
    }

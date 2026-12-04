@@ -78,8 +78,9 @@ try{
    const p=projectRows.find(p=>p.chain===chain&&p.address===address&&p.pair===pool);
    if(!p)return route.fulfill({status:404,json:{error:'No exact fixture'}});
    const pools=chain==='arc'?[p,...projectRows.filter(other=>other!==p&&other.chain==='arc'),{...p,chain:'bsc',dex:'Wrong chain'}]:[p];
+   const tokenMetadata=chain==='base'?{status:'available',source:'Alchemy Token API',chain,address,name:p.name,symbol:p.symbol,observedAt:at-10000}:null;
    return route.fulfill({json:{project:{chain,address,pool},market:{status:'available',primary:p},pools,identity:{name:p.name,symbol:p.symbol,links:[]},
-    onchain:{simulation:{status:'unavailable'}},enrichment:{gmgn:{status:'not_configured'}},receivedAt:at}});
+    onchain:{simulation:{status:'unavailable'},tokenMetadata},enrichment:{gmgn:{status:'not_configured'}},receivedAt:at}});
   }
   if(path==='/api/ohlcv'){
    const query=Object.fromEntries(url.searchParams),seconds={'15m':900,'1h':3600,'1d':86400,'1w':604800}[query.timeframe];
@@ -536,6 +537,11 @@ try{
  await matrix.locator('.axo-momentum-matrix').first().getByRole('button',{name:/PAGE11/}).click();
  await page.waitForFunction(pool=>axoStream.project?.pool===pool,overviewPools.at(-1).pair);
  assert.equal(await page.evaluate(()=>axoStream.project.address),overviewPools.at(-1).address);
+ const projectIdentity=page.locator('.axo-provider-facts').filter({hasText:'Alchemy token identity'});
+ await projectIdentity.getByText('Alchemy token identity').waitFor();
+ await projectIdentity.getByText('Alchemy token identity').click();
+ await projectIdentity.getByText('Project 11 · PAGE11').waitFor();
+ assert.equal(Date.parse(await projectIdentity.locator('time').getAttribute('datetime')),at-10000);
  await page.reload({waitUntil:'load'});
  await page.evaluate(()=>axoGoStream({type:'chain',chain:'base'}));
  await includeUnchecked.check();
@@ -569,7 +575,7 @@ try{
  await researchCard.getByText('Some pools lack a dated holder count.').waitFor();
  const updates=await page.evaluate(()=>{
   const originalNow=Date.now,originalPause=paused,initialPending=[...axoPendingMarkets];
-  const saved={input:axoLastInput,scroll:axoMarketScrollAt,market:axoMarketPresented,arrivals:axoArrivalPending,promoted:[...axoArrivalPromoted],arrivalAt:axoArrivalPresented};
+  const saved={input:axoLastInput,scroll:axoMarketScrollAt,market:axoMarketPresented};
   const complete=[],readings=[];
   let t=originalNow(),canRead=false;
   try{
@@ -582,21 +588,54 @@ try{
    canRead=true;axoFlushMarketUpdates();readings.push(complete.length);
    paused=true;t+=30000;axoQueueMarketUpdate('refresh',()=>complete.push('old auto'));readings.push(complete.length);
    axoPresentMarketNow('refresh',()=>complete.push('manual'));paused=false;t+=30000;axoFlushMarketUpdates();
-   axoArrivalPromoted.clear();axoArrivalPresented=-Infinity;
-   axoArrivalPending=new Map([['low',{at:t,relevance:0}],['high',{at:t,relevance:3}]]);
-   axoAcceptArrivals();axoAcceptArrivals();const first=[...axoArrivalPromoted.keys()];
-   t+=30000;axoAcceptArrivals();
-   return {complete,readings,first,promoted:[...axoArrivalPromoted.keys()]};
+   return {complete,readings};
   }finally{
    Date.now=originalNow;paused=originalPause;axoLastInput=saved.input;axoMarketScrollAt=saved.scroll;
    axoMarketPresented=saved.market;axoPendingMarkets.clear();for(const [key,job] of initialPending)axoPendingMarkets.set(key,job);
-   axoArrivalPending=saved.arrivals;axoArrivalPresented=saved.arrivalAt;axoArrivalPromoted.clear();
-   for(const [key,arrival] of saved.promoted)axoArrivalPromoted.set(key,arrival);
    axoArrivalBanner();
   }
  });
- assert.deepEqual(updates,{complete:['latest','after reading','manual'],readings:[0,1,1,2,2],first:['high'],promoted:['high','low']});
+ assert.deepEqual(updates,{complete:['latest','after reading','manual'],readings:[0,1,1,2,2]});
+ await page.setViewportSize({width:390,height:850});
+ const quietIds=['project-quiet-a','project-quiet-b','project-quiet-c'],incoming=['project-quiet-d','project-quiet-e'];
+ await page.evaluate(ids=>{
+  document.activeElement?.blur();axoLayoutHold.reset();axoResetBoardGeometry();
+  window.quietOrder=ids;window.quietHeight=156;window.quietPrice='First observation';
+  axoExtraCards=()=>quietOrder.map((id,i)=>[id,shell(id,id,'Test only','<p data-quiet-reading>'+quietPrice+'</p><div style="height:'+(id.endsWith('-a')?quietHeight:140)+'px"></div>')]);
+  axoStreamCardVisible=id=>id.startsWith('project-quiet-');
+  axoOrderCards=cards=>cards;
+  render(true);
+ },quietIds);
+ const placements=()=>page.locator('#board > .card[data-card^="project-quiet-"]').evaluateAll(nodes=>nodes.map(el=>({
+  id:el.dataset.card,position:el.style.transform,top:el.getBoundingClientRect().top+scrollY,bottom:el.getBoundingClientRect().bottom+scrollY
+ })));
+ const baseline=await placements();
+ assert.deepEqual(baseline.map(row=>row.id),quietIds);
+ await page.evaluate(ids=>{
+  window.quietHeight=42;window.quietPrice='Updated observation';window.quietOrder=ids;
+  axoLastInput=0;axoAutomaticRefresh();
+ },[incoming[0],...quietIds.slice().reverse(),incoming[1]]);
+ const notice=page.locator('[data-stream-arrivals]');
+ await page.getByRole('button',{name:'Add 2 new cards at the end of this stream',exact:true}).waitFor();
+ const noticeBox=await notice.boundingBox(),askBox=await page.locator('#askForm').boundingBox();
+ assert(noticeBox.y+noticeBox.height<=askBox.y,'The new-card control never covers Ask Axo');
+ assert.deepEqual((await placements()).map(row=>[row.id,row.position]),baseline.map(row=>[row.id,row.position]),
+  'Data refresh neither shuffles the cards nor collapses space above readers');
+ await page.locator('[data-card="project-quiet-a"] [data-quiet-reading]').getByText('Updated observation').waitFor();
+ await page.evaluate(()=>{scrollTo(0,document.querySelector('[data-card="project-quiet-b"]').getBoundingClientRect().top+scrollY-80);});
+ const readingScroll=await page.evaluate(()=>scrollY);
+ await notice.click();
+ await page.getByRole('button',{name:'Go to new cards',exact:true}).waitFor();
+ const revealed=await placements();
+ assert.deepEqual(revealed.slice(0,3).map(row=>[row.id,row.position]),baseline.map(row=>[row.id,row.position]));
+ assert.deepEqual(revealed.slice(3).map(row=>row.id),incoming);
+ assert(revealed[3].top>=Math.max(...revealed.slice(0,3).map(row=>row.bottom))+11);
+ assert.equal(await page.evaluate(()=>scrollY),readingScroll,'Adding queued cards preserves scroll');
+ assert.equal(await page.locator('[data-card="project-quiet-d"]').evaluate(el=>el.getAnimations().length),0,'Reduced motion skips the reveal');
+ await notice.click();
+ assert(await page.locator('[data-card="project-quiet-d"]').evaluate(el=>document.activeElement===el),'Jump moves focus only on request');
+ await notice.waitFor({state:'hidden'});
  assert.deepEqual(errors,[]);
  console.log('First result at an 844px viewport height',firstResultPositions);
- console.log('PASS Chrome five-chain research, custom matrix with saved filters and exact links, visual change cards, and 30-second update pacing.');
+ console.log('PASS Chrome five-chain research, exact Alchemy project metadata, quiet in-place refresh, and user-directed card insertion.');
 }finally{await browser.close();}

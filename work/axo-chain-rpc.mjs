@@ -46,23 +46,26 @@ export function createChainRpc({apiKey=null,source=publicSources,now=Date.now}={
   return {data:payload.result,at:r.at};
  }
 
- async function onNetwork(chain,operation){
+ async function onNetwork(chain,operation,alchemyOnly=false){
   const config=Object.hasOwn(networks,chain)?networks[chain]:null;
   if(!config)return {status:'unsupported',provider:null,observedAt:null};
   const alchemy={provider:'Alchemy',url:'https://'+config.slug+'.g.alchemy.com/v2',credentials:key};
   const fallback={provider:'Public RPC',url:config.url,credentials:null};
-  const sources=key&&(denied.get(chain)??0)<=now()?[alchemy,fallback]:[fallback];
+  const canTry=key&&(denied.get(chain)??0)<=now();
+  let alchemyStatus=!key?'not_configured':canTry?'unavailable':'access_denied';
+  const sources=[...(canTry?[alchemy]:[]),...(alchemyOnly?[]:[fallback])];
   for(const endpoint of sources){
    const rpc=(method,params=[],ttl=60000)=>read(endpoint.url,endpoint.credentials,method,params,ttl);
    try{
     const identity=(await rpc(chain==='solana'?'getGenesisHash':'eth_chainId',[],3600000)).data;
     if((chain==='solana'?identity:Number(identity))!==config.identity)throw Error('Wrong chain RPC');
-    return {provider:endpoint.provider,...await operation(rpc,endpoint.provider)};
+    return {provider:endpoint.provider,alchemyStatus:endpoint.credentials?'available':alchemyStatus,...await operation(rpc,endpoint.provider)};
    }catch(error){
-    if(endpoint.credentials&&[401,403].includes(error?.status))denied.set(chain,now()+1800000);
+    if(endpoint.credentials&&[401,403].includes(error?.status)){denied.set(chain,now()+1800000);alchemyStatus='access_denied';}
+    else if(endpoint.credentials&&error?.status===429)alchemyStatus='rate_limited';
    }
   }
-  return {status:'unavailable',provider:null,observedAt:null};
+  return {status:'unavailable',provider:null,observedAt:null,alchemyStatus};
  }
 
  async function head(chain){
@@ -110,5 +113,15 @@ export function createChainRpc({apiKey=null,source=publicSources,now=Date.now}={
    ?exactAmount(token.units,token.decimals):null;
   return {...token,amount};
  }
- return {head,token,localHead:chain=>heads.get(chain)||null,configured:Boolean(key)};
+ async function metadata({chain,address}){
+  if(!key||chain==='solana'||!Object.hasOwn(networks,chain)||!chainAddress(address,chain))return null;
+  const normalized=address.toLowerCase();
+  const result=await onNetwork(chain,async rpc=>{
+   const data=await tokenMetadata(rpc,normalized);
+   if(!data)throw Error('Token metadata unavailable');
+   return {status:'available',chain,address:normalized,...data};
+  },true);
+  return result.status==='available'?{status:result.status,source:'Alchemy Token API',chain,address:normalized,name:result.name,symbol:result.symbol,observedAt:result.observedAt}:null;
+ }
+ return {head,token,metadata,localHead:chain=>heads.get(chain)||null,configured:Boolean(key)};
 }

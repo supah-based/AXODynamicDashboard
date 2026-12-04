@@ -1,8 +1,8 @@
 /* Deterministic arrivals and contextual exploration. No background model calls. */
 const axoArrivalStates=new Map(),axoArrivalExplicit=new Map(),axoArrivalPromoted=new Map();
 const axoPresentationInterval=30000;
-let axoArrivalScope='',axoArrivalPending=new Map(),axoArrivalLocked=false,axoArrivalSerial=0,axoApplyingArrivals=false,axoExplicitTileFocus=null,axoExplicitTileTopic=null,axoArrivalPresented=-Infinity;
-const axoContextScope=()=>JSON.stringify([axoStream.type,axoStream.chain,axoStream.id,axoStream.project||null,[...selected].sort(),axoLiquidity,axoLens]);
+let axoArrivalScope='',axoArrivalPending=new Map(),axoArrivalSerial=0,axoApplyingArrivals=false,axoExplicitTileFocus=null,axoExplicitTileTopic=null;
+const axoContextScope=()=>JSON.stringify([axoStream.type,axoStream.chain,axoStream.id,axoStream.project||null,axoStream.discovery||null,[...selected].sort(),axoLiquidity,axoLens,mode,axoFocusTopic]);
 const axoFreshFeed=id=>{const f=feed(id);return f.status==='live'&&f.receivedAt&&Date.now()-f.receivedAt<300000};
 function axoArrivalHeld(){const active=document.activeElement,top=$('board').getBoundingClientRect().top;return paused||hovered||modalOpen||document.hidden||axoExpanded.size>0||Date.now()-axoLastInput<2200||!!active?.closest('#board,#axoFocus,.utility-rail,.top-instruments,.composer')||top< -100}
 function axoArrivalObservations(){
@@ -14,50 +14,49 @@ function axoArrivalObservations(){
  return items;
 }
 function axoScanArrivals(){
- const key=axoContextScope(),switched=key!==axoArrivalScope;if(switched){axoArrivalScope=key;axoArrivalPending.clear();axoArrivalLocked=false;axoArrivalPromoted.clear();axoExplicitTileFocus=null}
+ const key=axoContextScope(),switched=key!==axoArrivalScope;if(switched){axoArrivalScope=key;axoArrivalPending.clear();axoArrivalPromoted.clear();axoExplicitTileFocus=null}
  const items=axoArrivalObservations();let state=axoArrivalStates.get(key);
  if(!state){state={seen:new Map(),kinds:new Set()};axoArrivalStates.set(key,state);if(axoArrivalStates.size>12)axoArrivalStates.delete(axoArrivalStates.keys().next().value)}
  // Each source kind establishes a baseline when it first has usable evidence.
- const knownKinds=state.kinds,events=[];
+ const knownKinds=state.kinds,events=[],visible=new Set([...$('board').children].map(el=>el.dataset.card));
  for(const item of items){const identity=item.key||item.id,old=state.seen.get(identity);let reason=null;
   if(!old&&knownKinds.has(item.kind)){if(item.kind==='pool')reason='Newly sampled contract · current liquidity filter and ≥$1k hourly activity; launch age unverified';if(item.kind==='news')reason='New dated report · '+item.label}
   else if(old&&item.kind==='pool'){if(Math.abs(item.price/old.price-1)>=.1)reason='Price changed ≥10% since the last highlighted observation';else if(item.volume>=Math.max(50000,old.volume*2))reason='Hourly volume doubled since the last highlighted observation'}
   else if(old&&item.kind==='market'&&Math.abs(item.price/old.price-1)>=.03)reason=String(item.label).toUpperCase()+' price changed ≥3% since the last highlighted observation';
   else if(old&&item.kind==='volume'&&Math.abs(item.volume/old.volume-1)>=.2&&Math.abs(item.volume-old.volume)>=1000000)reason=item.label+' reported 24h DEX volume changed ≥20% and ≥$1m';
   if(!old||reason)state.seen.set(identity,item);
-  if(reason&&!hidden.includes(item.id)&&axoStreamCardVisible(item.id)&&!switched)events.push({id:item.id,reason,at:Date.now(),relevance:learning?axoWeight(axoProfile.topics[axoTopic(item.id)])+(item.chain?axoWeight(axoProfile.chains[item.chain]):0):0});
+  if(visible.has(item.id))axoArrivalPending.delete(item.id);
+  if(reason&&!visible.has(item.id)&&!hidden.includes(item.id)&&axoStreamCardVisible(item.id)&&!switched)events.push({id:item.id,reason,at:Date.now(),relevance:learning?axoWeight(axoProfile.topics[axoTopic(item.id)])+(item.chain?axoWeight(axoProfile.chains[item.chain]):0):0});
  }
  while(state.seen.size>500)state.seen.delete(state.seen.keys().next().value);
  if(items.some(x=>x.kind==='pool'))state.kinds.add('pool');if(axoFreshFeed('markets'))state.kinds.add('market');if(currentChains().some(c=>axoFreshFeed('dex-'+c.id)))state.kinds.add('volume');if(axoNewsData().sources.some(s=>s.status==='live'))state.kinds.add('news');
- // At most three explainable arrivals per observation batch; repeated polls dedupe.
+ // Keep a small set of dated discoveries available for the user's next review.
  for(const event of events.sort((a,b)=>b.relevance-a.relevance).slice(0,3))axoArrivalPending.set(event.id,event);
  while(axoArrivalPending.size>6)axoArrivalPending.delete(axoArrivalPending.keys().next().value);
  return switched;
 }
 function axoArrivalBanner(){if(!queued&&!axoArrivalPending.size)return;$("pending").classList.toggle("hidden",!paused);$("pending").querySelector("span").textContent=paused?"Live layout paused.":"Live updates reconcile automatically."}
-function axoArrivalReady(){return axoArrivalPending.size>0&&Date.now()-axoArrivalPresented>=axoPresentationInterval}
-function axoAcceptArrivals(){
- for(const [id,event] of axoArrivalPending)if(Date.now()-event.at>=600000)axoArrivalPending.delete(id);
- if(axoArrivalReady()){
-  const [id,event]=[...axoArrivalPending].sort(([,a],[,b])=>b.relevance-a.relevance||a.at-b.at)[0];
-  axoArrivalPromoted.set(id,{...event,order:++axoArrivalSerial});axoArrivalPending.delete(id);
-  axoArrivalPresented=Date.now();
+function axoAcceptArrivals(ids){
+ for(const [id,event] of axoArrivalPending){
+  if(Date.now()-event.at>=600000){axoArrivalPending.delete(id);continue;}
+  if(!ids.has(id))continue;
+  axoArrivalPromoted.set(id,event);
+  axoArrivalPending.delete(id);
  }
  while(axoArrivalPromoted.size>6)axoArrivalPromoted.delete(axoArrivalPromoted.keys().next().value);
- axoArrivalLocked=false;
 }
 function axoOrderCards(cards){
  const existing=[...$('board').children].map(el=>el.dataset.card),order=custom.length&&Date.now()<manualUntil?custom:existing,initial=!existing.length;
  for(const [id] of cards)if(id.startsWith('request-')&&!existing.includes(id)&&!axoArrivalExplicit.has(id))axoArrivalExplicit.set(id,++axoArrivalSerial);
  const focusId=axoExplicitTileFocus&&axoFocusTopic===axoExplicitTileTopic?axoExplicitTileFocus:axoFocusTopic;
- const rank=id=>axoArrivalExplicit.has(id)?[0,-axoArrivalExplicit.get(id)]:pins.includes(id)?[1,pins.indexOf(id)]:id===focusId?[2,0]:axoArrivalPromoted.has(id)&&Date.now()-axoArrivalPromoted.get(id).at<600000?[3,-axoArrivalPromoted.get(id).order]:[4,order.includes(id)?order.indexOf(id):9999];
+ const rank=id=>axoArrivalExplicit.has(id)?[0,-axoArrivalExplicit.get(id)]:pins.includes(id)?[1,pins.indexOf(id)]:id===focusId?[2,0]:[3,order.includes(id)?order.indexOf(id):9999];
  return cards.sort((a,b)=>{const x=rank(a[0]),y=rank(b[0]);return x[0]-y[0]||x[1]-y[1]||(initial?priority(b[0])-priority(a[0]):0)});
 }
 const axoArrivalExtraBase=axoExtraCards;axoExtraCards=function(){const rows=axoArrivalExtraBase();for(const [id,event] of axoArrivalPromoted){if(Date.now()-event.at>=600000||rows.some(r=>r[0]===id))continue;if(id.startsWith('project-')){const p=candidates().find(p=>'project-'+p.id===id);if(p){axoProjectMap.set(id,p);rows.push([id,axoProjectCard(p)])}}else{const a=axoNewsRows().find(a=>a.id===id);if(a)rows.push([id,axoHeadlineCard(a)])}}return rows};
 function axoDecorateArrivals(){for(const el of $('board').children){const reason=axoArrivalExplicit.has(el.dataset.card)?'Requested research · placed first':axoArrivalPromoted.get(el.dataset.card)?.reason;let badge=el.querySelector(':scope > .axo-arrival-note');if(!reason){badge?.remove();continue}if(!badge){badge=document.createElement('small');badge.className='axo-arrival-note';el.prepend(badge)}badge.textContent=reason;badge.title=reason+'. Priority for investigation, not an assessment of quality or returns.'}layout()}
 const axoArrivalRenderBase=render;render=function(force=false){
- const switched=axoScanArrivals();if((paused&&!axoApplyingArrivals&&!switched)||!force&&(axoArrivalHeld()||axoArrivalLocked)){if(axoArrivalPending.size)axoArrivalLocked=true;queued=snapshot;axoArrivalBanner();return}
- if(!axoArrivalHeld())axoAcceptArrivals();axoArrivalRenderBase(force);if(!queued){axoDecorateArrivals();if(switched)axoFocusRender()}else axoArrivalBanner();
+ const switched=axoScanArrivals();if((paused&&!axoApplyingArrivals&&!switched)||!force&&axoArrivalHeld()){queued=snapshot;axoArrivalBanner();return}
+ axoArrivalRenderBase(force);if(!queued){axoDecorateArrivals();if(switched)axoFocusRender()}else axoArrivalBanner();
 };
 
 const axoCreateArrivalBase=window.axoCreateResearchCard;window.axoCreateResearchCard=function(action){const r=axoCreateArrivalBase(action);if(r){axoArrivalExplicit.set(r.id,++axoArrivalSerial);while(axoArrivalExplicit.size>32)axoArrivalExplicit.delete(axoArrivalExplicit.keys().next().value);const el=[...$('board').children].find(el=>el.dataset.card===r.id),moved=el&&$('board').firstElementChild!==el;if(moved)$('board').prepend(el);axoDecorateArrivals();if(moved)axoResearchReveal(r)}return r};
@@ -128,7 +127,7 @@ axoFocusRender=function(){
  document.querySelector('.focus-heading h2').textContent='In this stream';document.querySelector('.focus-heading .mini').textContent=axoStream.type==='home'?'Market overview · related exploration':axoStreamTitle();
  const live=Object.values(snapshot.feeds).filter(f=>f.status==='live').length,total=Object.keys(snapshot.feeds).length;$('axoRailPulse').innerHTML='<div class="rail-status"><b>Feeds responding</b><br>'+live+' / '+total+' public sources</div>';
 };
-const axoContextStreamBase=axoRenderStream;axoRenderStream=function(){if(axoStream.type==='project'&&axoBackgroundProject&&!axoApplyingArrivals&&axoArrivalHeld()&&$('board').querySelector('.axo-stream-data-card')){queued=snapshot;axoArrivalLocked=true;axoArrivalBanner();return}axoContextStreamBase();axoFocusRender()};
+const axoContextStreamBase=axoRenderStream;axoRenderStream=function(){if(axoStream.type==='project'&&axoBackgroundProject&&!axoApplyingArrivals&&axoArrivalHeld()&&$('board').querySelector('.axo-stream-data-card')){queued=snapshot;axoArrivalBanner();return}axoContextStreamBase();axoFocusRender()};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-context-tile]');if(!b)return;e.preventDefault();e.stopImmediatePropagation();const a=axoTileActions.get(b.dataset.contextTile);if(!a)return;axoFocusTopic=b.dataset.contextTile;axoLearn('explore:'+b.dataset.contextTile,axoStream.chain,8);axoLearn(b.dataset.contextTile,axoStream.chain,3);save();
  if(a.type==='stream'){axoGoStream(a.value);return}if(a.type==='research'){window.axoCreateResearchCard(a.action);return}if(a.type==='watch'){axoWatchPanel();return}if(a.type==='coverage'){coverage();return}if(a.type==='newsCoverage'){axoNewsCoverage();return}if(a.type==='checks'){const epoch=++axoContextSecurityEpoch,scope=axoContextScope();toast('Fetching exact-token contract indicators…');axoCardSecurity(a.project).then(d=>{if(epoch===axoContextSecurityEpoch&&scope===axoContextScope()&&!modalOpen)axoSecurityPanel(a.project,d)});return}
  if(a.type==='focus'){if(a.pumpTab)window.axoSelectPumpTab?.(a.pumpTab);const el=[...$('board').children].find(el=>el.dataset.card===a.id);if(!el){window.axoCreateResearchCard(a.fallback.action);return}axoExplicitTileFocus=a.id;axoExplicitTileTopic=axoFocusTopic;manualUntil=0;render(true);const card=[...$('board').children].find(el=>el.dataset.card===a.id);card?.scrollIntoView?.({block:'nearest',behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}

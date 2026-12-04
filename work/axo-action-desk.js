@@ -198,9 +198,10 @@
   return '<p>'+esc(Desk.MODES[filters.mode].description)+'</p><ul class="axo-desk-coverage-list">'+rows.map(c=>{
    const valid=Desk.fresh(c.observedAt,Date.now()),status=valid?c.state==='current'?'Current':'Partial':'No current sample';
    const head=Desk.fresh(c.head?.observedAt,Date.now(),600000)?c.head:null;
+   const alchemy=c.alchemyRpc??head?.alchemyStatus;
    return '<li><strong>'+esc(c.name)+'</strong><span>'+esc(status)+' · '+(valid?c.current:0)+' pools · '+(valid?c.withActivity:0)+' with 5m trades · '+(valid?c.withUnique:0)+' with unique traders</span><small>'+
-    esc(c.sources.map(s=>s.provider+' '+(s.id||'')+' '+(s.status==='available'&&!Desk.fresh(s.at,Date.now())?'stale':s.status)+(s.at?' ('+stamp(s.at)+')':'')).join(' · ')||'Waiting on sources')+'</small>'+
-    (head?'<small>'+esc(head.provider)+' · '+esc(head.kind)+' '+esc(head.height.toLocaleString())+' read '+esc(stamp(head.observedAt))+'</small>':'')+'</li>';
+    esc(c.sources.map(s=>s.provider+' '+(s.id||'')+' '+(s.status==='available'&&!Desk.fresh(s.at,Date.now())?'stale':String(s.status||'unknown').replace('_',' '))+([401,403].includes(s.httpStatus)?' (access denied)':s.httpStatus===429?' (rate limited)':'')+(s.at?' ('+stamp(s.at)+')':'')).join(' · ')||'Waiting on sources')+'</small>'+
+    (head?'<small>'+esc(head.provider)+' · '+esc(head.kind)+' '+esc(head.height.toLocaleString())+' read '+esc(stamp(head.observedAt))+'</small>':'')+(alchemy&&alchemy!=='available'?'<small>'+esc(({not_configured:'Alchemy RPC not configured',access_denied:'Alchemy RPC access denied',rate_limited:'Alchemy RPC rate limited',unavailable:'Alchemy RPC unavailable'})[alchemy]||'Alchemy RPC status unknown')+'</small>':'')+'</li>';
   }).join('')+'</ul><p>Up to '+sample.limits.rowsPerChain+' projects per chain, drawn from top, new and retained pool samples. One current, usable pool per contract where available. Flow pulse counts reported buys and sells. Liquidity check uses pools that report both reserves and 24h turnover. Fast movers ranks the largest absolute 1h price changes.</p>';
  }
  function recentChanges(){

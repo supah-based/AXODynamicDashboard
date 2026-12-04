@@ -10,6 +10,26 @@ const d=await api.snapshot({chain,address,pool:pair});
 assert.equal(d.schemaVersion,2);assert.equal(d.project.pool,pair);assert.equal(d.pools.length,1);assert.equal(d.market.primary.provider,'CoinGecko Onchain / GeckoTerminal');assert.equal(d.market.primary.price,1.2);assert.deepEqual(d.market.primary.evidenceProviders,['CoinGecko Onchain / GeckoTerminal','DEX Screener']);assert.equal(d.market.comparisons.length,1);assert.equal(d.onchain.contract.holderCount,123);assert.equal(d.onchain.simulation.sellTax,1);assert.equal(d.identity.coinGeckoId,'fixture-token');assert.equal(d.assessment.status,'incomplete');assert.equal(remembered,1);
 const again=await api.snapshot({chain,address:address.toUpperCase().replace('0X','0x'),pool:pair.toUpperCase().replace('0X','0x')});assert.deepEqual(again,d);assert.notEqual(again,d);assert.equal(remembered,1);
 const absent=await api.snapshot({chain,address,pool:'0x'+'4'.repeat(40)});assert.equal(absent.market.status,'unavailable');assert.equal(absent.market.primary,null);assert.ok(absent.gaps.some(x=>x.includes('requested exact pool')));
+let metadataRequests=0,current=now;
+const metadata={status:'available',source:'Alchemy Token API',chain,address,name:'On-chain fixture name',symbol:'ALC',observedAt:now};
+let returnedMetadata=metadata;
+const withAlchemy=createProjectData({
+ now:()=>current,gecko:{get:async()=>{throw Error('fixture outage');}},
+ dex:{get:async()=>({data:[{...dexRaw[0],baseToken:{address}}],at:current,delivery:'fresh'})},
+ getTokenMetadata:async exact=>{assert.deepEqual(exact,{chain,address});metadataRequests++;return returnedMetadata;}
+});
+const enriched=await withAlchemy.snapshot({chain,address,pool:pair});
+assert.equal(enriched.identity.name,metadata.name);
+assert.deepEqual(enriched.onchain.tokenMetadata,metadata);
+assert.equal(enriched.market.primary.provider,'DEX Screener');
+assert.equal(enriched.evidence.find(s=>s.id==='alchemy-token-identity').fetchedAt,now);
+await withAlchemy.snapshot({chain,address,pool:pair});
+await withAlchemy.snapshot({chain,address,pool:quote});
+assert.equal(metadataRequests,1,'Missing and cached pools do not query Alchemy again');
+current+=120001;returnedMetadata={...metadata,address:quote};
+assert.equal((await withAlchemy.snapshot({chain,address,pool:pair})).onchain.tokenMetadata,null);
+current+=120001;returnedMetadata={...metadata,observedAt:current+1000};
+assert.equal((await withAlchemy.snapshot({chain,address,pool:pair})).onchain.tokenMetadata,null);
 const minimal=createProjectData({now:()=>now,gecko:{get:async()=>{throw Error('fixture outage')}},dex:{get:async()=>{throw Error('fixture outage')}},getLocal:()=>[]});
 const missing=await minimal.snapshot({chain:'arc',address});assert.equal(missing.market.status,'unavailable');assert.equal(missing.onchain.metadata.status,'unavailable');assert.equal(missing.onchain.contract.status,'unavailable');assert.equal(missing.onchain.simulation.status,'unavailable');
 await minimal.snapshot({chain:'robinhood',address,pool:'0x'+'a'.repeat(64)});

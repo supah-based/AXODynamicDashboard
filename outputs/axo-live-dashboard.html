@@ -203,7 +203,7 @@ function render(force=false){if(!force&&(paused||hovered||modalOpen)){queued=sna
 $('chains').innerHTML='<span class="mini">ECOSYSTEM LENS</span><button class="chip '+(!selected.length?'on':'')+'" data-chain="all">All five</button>'+snapshot.chains.map(c=>'<button class="chip '+(selected.includes(c.id)?'on':'')+'" data-chain="'+c.id+'">'+c.name+'</button>').join('');
 document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));$('learn').textContent='Learning '+(learning?'on':'off');$('learn').classList.toggle('on',learning);
 let cards=[['brief',brief()],['markets',markets()],['sentiment',sentiment()],['chainvolume',chainvolume()],['capital',capital()],['launches',launches()],['launchpads',launchpads()],['attention',attention()],['x',social()],['coverage',coverageCard()],...(snapshot.events||[]).filter(e=>Date.now()-e.time<1800000).slice(0,2).map(e=>['event-'+e.id,shell('event-'+e.id,e.title,'NEW OBSERVATION · '+age(e.time),'<div class="blank">'+esc(e.detail)+'</div><button class="btn soft" data-mode="launches">Investigate the launch feed ↗</button>','','request-card')]),...requests.map(r=>[r.id,requestCard(r)]),...(typeof axoExtraCards==='function'?axoExtraCards():[])].filter(([id])=>(!hidden.includes(id)||typeof axoDiscoveryResultId==='function'&&axoDiscoveryResultId(id)||typeof axoProjectAnchorId==='function'&&id===axoProjectAnchorId())&&(typeof axoStreamCardVisible!=='function'||axoStreamCardVisible(id)));
-if(typeof axoOrderCards==='function')cards=axoOrderCards(cards);else cards.sort((a,b)=>{if(custom.length&&Date.now()<manualUntil){let ai=custom.indexOf(a[0]),bi=custom.indexOf(b[0]);return (ai<0?999:ai)-(bi<0?999:bi)}return priority(b[0])-priority(a[0])});if(window.axoLayoutHold)cards=window.axoLayoutHold.reconcile(cards);cardData=cards;
+if(typeof axoOrderCards==='function')cards=axoOrderCards(cards);else cards.sort((a,b)=>{if(custom.length&&Date.now()<manualUntil){let ai=custom.indexOf(a[0]),bi=custom.indexOf(b[0]);return (ai<0?999:ai)-(bi<0?999:bi)}return priority(b[0])-priority(a[0])});if(window.axoStreamArrival)cards=window.axoStreamArrival.prepare(cards,!force||typeof axoAutoRunning!=='undefined'&&axoAutoRunning);if(window.axoLayoutHold)cards=window.axoLayoutHold.reconcile(cards);cardData=cards;
 const board=$('board'),ids=new Set(cards.map(x=>x[0]));for(const el of [...board.children])if(!ids.has(el.dataset.card)&&!window.axoLayoutHold?.held(el))el.remove();
 let cardIndex=0;for(const [id,markup]of cards){let el=[...board.children].find(x=>x.dataset.card===id);if(!el){let t=document.createElement('template');t.innerHTML=markup;el=t.content.firstElementChild;el.classList.add('new');el.style.transition='none';board.appendChild(el);rendered.set(id,markup)}else if(rendered.get(id)!==markup){let t=document.createElement('template');t.innerHTML=markup;let replacement=t.content.firstElementChild;let applied;if(el.classList.contains('pc-card')&&window.axoPatchProjectCard)applied=window.axoPatchProjectCard(el,replacement);else if(window.axoPatchLiveCard)applied=window.axoPatchLiveCard(el,replacement);else{el.innerHTML=replacement.innerHTML;el.className=replacement.className;}if(applied!==false)rendered.set(id,markup)}const at=board.children[cardIndex++];if(at!==el&&!window.axoLayoutHold?.held(el)){const focused=el.contains(document.activeElement)?document.activeElement:null;if(board.moveBefore)board.moveBefore(el,at||null);else{board.insertBefore(el,at||null);focused?.focus?.({preventScroll:true})}}}
 layout();$('pending').classList.add('hidden');queued=null;
@@ -281,7 +281,35 @@ const axoTenPriority=priority;priority=function(id){let bonus=0;if(id===axoFocus
 const axoTenExtra=axoExtraCards;axoExtraCards=function(){const rows=axoTenExtra();if(axoFocusTopic==='watchlist')rows.unshift(['watchlist',shell('watchlist','Your watchlist',axoWatch.length+' projects followed',axoWatch.length?'<p class="card-note">Your saved projects are brought forward below. Expand a project to inspect its latest research.</p>':'<div class="blank">Expand a project and choose Watch. It will appear here, with market evidence refreshed while Axo stays open.</div>','<div class="source"><span>Local watchlist</span><span>Private to this browser</span></div>')]);return rows};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-section]');if(!b)return;axoFocusTopic=b.dataset.section;mode=axoFocusTopic==='launches'?'launches':['chainvolume','capital'].includes(axoFocusTopic)?'flows':axoFocusTopic==='risk'?'risk':'personal';manualUntil=0;axoExpanded.clear();hidden=hidden.filter(x=>x!==axoFocusTopic);axoLearn(axoFocusTopic,null,3);save();render(true);$('axoStreamTitle').textContent=b.querySelector('.focus-name').textContent+' · research stream'});
 /* Occupied intervals allow later cards to backfill cavities below wider cards. */
-function axoPackDense(items,count,gap,reserved=[]){const columns=Array.from({length:count},()=>[]),placed=[],anchors=new Map(reserved.map(r=>[r.el,r]));for(const r of reserved)for(let c=r.col;c<Math.min(count,r.col+r.span);c++)columns[c].push({top:r.y,bottom:r.y+r.height+gap});for(const item of items){if(anchors.has(item.el)){placed.push({...item,...anchors.get(item.el)});continue;}const span=Math.min(count,item.span);let best={y:Infinity,col:0};for(let col=0;col<=count-span;col++){let y=0;const blocks=columns.slice(col,col+span).flat().sort((a,b)=>a.top-b.top);for(const block of blocks){if(y+item.height+gap<=block.top)break;if(y<block.bottom&&y+item.height+gap>block.top)y=block.bottom}if(y<best.y){best={y,col}}}const box={...item,span,col:best.col,y:best.y};placed.push(box);for(let c=box.col;c<box.col+span;c++)columns[c].push({top:box.y,bottom:box.y+box.height+gap})}return placed}
+function axoPackDense(items,count,gap,reserved=[],previous=null){
+ const columns=Array.from({length:count},()=>[]),placed=[],anchors=new Map(reserved.map(r=>[r.el,r]));
+ const occupy=box=>{for(let c=box.col;c<Math.min(count,box.col+box.span);c++)columns[c].push({top:box.y,bottom:box.y+box.height+gap});};
+ for(const anchor of reserved)occupy(anchor);
+ const walk=previous?[...items.filter(item=>previous.has(item.el)).sort((a,b)=>previous.get(a.el).y-previous.get(b.el).y),
+  ...items.filter(item=>!previous.has(item.el))]:items;
+ let appendFloor=null;
+ for(const item of walk){
+  if(anchors.has(item.el)){placed.push({...item,...anchors.get(item.el)});continue;}
+  const span=Math.min(count,item.span),prior=previous?.get(item.el);
+  if(previous&&!prior&&appendFloor===null)appendFloor=Math.max(0,...placed.concat(reserved).map(box=>box.y+box.height+gap));
+  const start=prior?.col??0,end=prior?.col??count-span;
+  let best={y:Infinity,col:start};
+  for(let col=start;col<=end;col++){
+   let y=prior?.y??appendFloor??0;
+   const blocks=columns.slice(col,col+span).flat().sort((a,b)=>a.top-b.top);
+   for(const block of blocks){
+    if(y+item.height+gap<=block.top)break;
+    if(y<block.bottom&&y+item.height+gap>block.top)y=block.bottom;
+   }
+   if(y<best.y)best={y,col};
+  }
+  const box={...item,span,col:best.col,y:best.y};
+  placed.push(box);occupy(box);
+ }
+ if(!previous)return placed;
+ const byCard=new Map(placed.map(box=>[box.el,box]));
+ return items.map(({el})=>byCard.get(el));
+}
 layout=function(){const board=$('board'),gap=12,w=board.clientWidth;if(w<=0)return;const count=Math.max(1,Math.min(5,Math.floor((w+gap)/294))),cw=(w-gap*(count-1))/count;const items=[...board.children].map(el=>{const id=el.dataset.card,span=count>1&&(id==='brief'||id==='chainvolume'||id==='stream-data-project-chart'||id==='stream-data-axo-history'||id==='stream-data-hatchery-list'||axoExpanded.has(id))?2:1;el.style.minHeight='';el.classList.toggle('wide-card',span===2);el.style.width=(cw*span+gap*(span-1))+'px';return {el,span,height:el.offsetHeight}});const placed=axoPackDense(items,count,gap);
  // Fill small remaining vertical cavities by extending the card directly above them.
  for(const box of [...placed].sort((a,b)=>b.y-a.y)){let ceiling=Infinity;for(const below of placed){if(below===box||below.y<box.y+box.height)continue;if(below.col<box.col+box.span&&below.col+below.span>box.col)ceiling=Math.min(ceiling,below.y)}const extra=ceiling-box.y-box.height-gap;if(Number.isFinite(extra)&&extra>0&&extra<=96){box.height+=extra;box.el.style.minHeight=box.height+'px'}}

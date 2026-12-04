@@ -19,7 +19,8 @@ export function createAlchemyPoolDiscovery({apiKey,fetchImpl=fetch,now=Date.now}
  const unavailable=(error,httpStatus)=>({source:{...observation,status:'unavailable',error,httpStatus},seeds:[]});
 
  async function discover(chain){
-  if(!key||!Object.hasOwn(networks,chain))return null;
+  if(!Object.hasOwn(networks,chain))return null;
+  if(!key)return {source:{...observation,status:'not_configured'},seeds:[]};
   if(authRetryAt>now())return unavailable('Trading preview credential rejected');
   const network=networks[chain];
   const url='https://api.g.alchemy.com/trading/v1/'+encodeURIComponent(key)+'/pools/new?'+new URLSearchParams({network,pageSize:String(pageSize)});

@@ -112,7 +112,8 @@ function coverage(chain,rows,getChain,getHead,at){
  const current=rows.filter(r=>r.quality==='current'&&Desk.fresh(r.project.seenAt,at));
  const sources=(d.sources||[]).slice(0,8).map(s=>({
   id:text(s.id,35),provider:text(s.provider,70),at:finite(s.fetchedAt),returned:count(s.returned),
-  status:s.status==='available'&&!Desk.fresh(s.fetchedAt,at)?'stale':s.status
+  status:s.status==='available'&&!Desk.fresh(s.fetchedAt,at)?'stale':s.status,
+  ...(s.id==='alchemy-new'&&Number.isInteger(s.httpStatus)?{httpStatus:s.httpStatus}:{})
  }));
  const time=finite(d.dex?.receivedAt);
  const volumeFresh=['live','available'].includes(d.dex?.status)&&Desk.fresh(time,at,900000);
@@ -123,9 +124,10 @@ function coverage(chain,rows,getChain,getHead,at){
   withUnique:current.filter(r=>r.activity.unique5!==null).length,
   screened:current.filter(r=>r.risk.status==='screened').length,
   observedAt:current.length?Math.max(...current.map(r=>r.project.seenAt)):null,
-  state:!current.length?'no-current-sample':d.status==='available'&&sources.every(s=>s.status==='available')?'current':'partial',
+  state:!current.length?'no-current-sample':d.status==='available'&&sources.every(s=>s.status==='available'||s.status==='not_configured')?'current':'partial',
   volume:volumeFresh?{usd:finite(d.dex.data?.volume),change24:finite(d.dex.data?.change),at:time,source:text(d.dex.source,60)}:null,
   head:head?.status==='available'&&Desk.fresh(head.observedAt,at,600000)?head:null,
+  alchemyRpc:head?.alchemyStatus??null,
   sources
  };
 }

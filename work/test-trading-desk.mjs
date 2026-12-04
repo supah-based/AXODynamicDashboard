@@ -167,6 +167,8 @@ assert.equal(a.status,'partial');assert(a.pools.every(p=>p.address===marketSea.a
 assert.equal(a.pools.find(p=>p.address===marketSea.address).seenAt,now-10000,'The newest exact DEX observation keeps its own fetch time');
 
 const previewKey='fixture-alchemy-trading-credential',newArc=pool('arc',8),previewRequests=[];
+const unconfigured=createAlchemyPoolDiscovery({fetchImpl:()=>{throw Error('Missing configuration should never request the preview');}});
+assert.equal((await unconfigured.discover('base')).source.status,'not_configured');
 let previewNow=now,previewDenied=false;
 const preview=createAlchemyPoolDiscovery({
  apiKey:previewKey,now:()=>previewNow,fetchImpl:async (url,options)=>{
@@ -205,8 +207,32 @@ assert.equal(previewSnapshot.pools.length,1);
 assert.equal(previewSnapshot.pools[0].pair,newArc.pair);
 assert.equal(previewSnapshot.pools[0].price,newArc.price,'Market values belong to the exact DEX observation');
 assert.match(previewSnapshot.pools[0].sourceSample,/Alchemy discovery/);
+assert.equal(previewSnapshot.pools[0].createdAt,newArc.createdAt);
+assert.equal(previewSnapshot.pools[0].createdAtSource,'Alchemy Trading API');
 assert.deepEqual(previewRequests,['arc-mainnet']);
 assert(!JSON.stringify(previewSnapshot).includes(previewKey));
+const oldGecko=clone(raw);
+oldGecko.data=Array.from({length:14},(_,i)=>{
+ const quote=clone(raw.data[0]),address=evm(240+i),pair=evm(430+i,64),id='arc_'+address;
+ oldGecko.included.push({id,type:'token',attributes:{address,name:'Fixture '+i,symbol:'FIX'+i}});
+ quote.id='arc_'+pair;quote.attributes.address=pair;quote.attributes.reserve_in_usd='50000';
+ quote.attributes.pool_created_at=new Date(now-2*86400000).toISOString();
+ quote.relationships.base_token.data.id=id;
+ return quote;
+});
+let missingRecentReads=0;
+const missingRecent=createChainApi({now:()=>now,getState:()=>({feeds:{}}),getPreviewSeeds:preview.discover,
+ gecko:{get:async()=>({at:now,data:oldGecko})},
+ dex:{get:async url=>{
+  missingRecentReads++;
+  assert.equal(new URL(url).pathname,'/tokens/v1/arc/'+newArc.address,'Only the new exact lead needs a follow-up when existing samples are current');
+  return {at:now,data:[toDs(newArc)]};
+ }}
+});
+const recentFilled=await missingRecent.snapshot('arc');
+assert.equal(missingRecentReads,1);
+assert.equal(recentFilled.pools.find(p=>p.pair===newArc.pair).createdAtSource,'Alchemy Trading API');
+assert.deepEqual(previewRequests,['arc-mainnet'],'The cached discovery result is reusable by the collector');
 
 previewNow+=1000;
 previewDenied=true;
@@ -261,6 +287,7 @@ const rpc=createChainRpc({apiKey:key,now:()=>rpcNow,source:{get:async (url,optio
 }}});
 assert.equal((await rpc.head('bsc')).provider,'Public RPC');
 assert.equal(rpc.localHead('bsc').height,4660);
+assert.equal(rpc.localHead('bsc').alchemyStatus,'access_denied');
 assert.equal((await rpc.token({chain:'bsc',address:pool('bsc',1).address})).metadata,null);
 assert.equal(rpcCalls.filter(c=>c.host==='bnb-mainnet.g.alchemy.com').length,1);
 assert.equal((await rpc.head('arc')).status,'unavailable','Wrong-chain fallback cannot provide a block');
@@ -271,6 +298,10 @@ assert.deepEqual(contract.metadata,{name:'Fixture',symbol:'FIX',observedAt:now})
 assert.equal(contract.decimals,18);
 assert(rpcCalls.some(c=>c.method==='alchemy_getTokenMetadata'&&c.params[0]===pool('base',1).address));
 assert(rpcCalls.some(c=>c.method==='eth_call'&&c.params[0].data==='0x18160ddd'&&c.params[1]==='0x1234'));
+const standardMetadata=await rpc.metadata({chain:'base',address:pool('base',1).address});
+assert.deepEqual(standardMetadata,{status:'available',source:'Alchemy Token API',chain:'base',address:pool('base',1).address,name:'Fixture',symbol:'FIX',observedAt:now});
+assert.equal(await rpc.metadata({chain:'arc',address:pool('arc',1).address}),null,'Metadata from a wrong chain is rejected');
+assert.equal(await rpc.metadata({chain:'solana',address:pool('solana',1).address}),null,'The ERC-20 metadata method is not used for Solana');
 metadataAvailable=false;
 const rpcOnly=await rpc.token({chain:'base',address:pool('base',2).address});
 assert.deepEqual([rpcOnly.provider,rpcOnly.amount,rpcOnly.metadata],['Alchemy',contract.amount,null]);
