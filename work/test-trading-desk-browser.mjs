@@ -601,7 +601,7 @@ try{
  await page.evaluate(ids=>{
   document.activeElement?.blur();axoLayoutHold.reset();axoResetBoardGeometry();
   window.quietOrder=ids;window.quietHeight=156;window.quietPrice='First observation';
-  axoExtraCards=()=>quietOrder.map((id,i)=>[id,shell(id,id,'Test only','<p data-quiet-reading>'+quietPrice+'</p><div style="height:'+(id.endsWith('-a')?quietHeight:140)+'px"></div>')]);
+  axoExtraCards=()=>quietOrder.map(id=>[id,shell(id,id,'Test only','<p data-quiet-reading>'+quietPrice+'</p><button data-quiet-control>Reading control</button><div style="height:'+(id.endsWith('-a')?quietHeight:140)+'px"></div>')]);
   axoStreamCardVisible=id=>id.startsWith('project-quiet-');
   axoOrderCards=cards=>cards;
   render(true);
@@ -611,31 +611,83 @@ try{
  })));
  const baseline=await placements();
  assert.deepEqual(baseline.map(row=>row.id),quietIds);
- await page.evaluate(ids=>{
-  window.quietHeight=42;window.quietPrice='Updated observation';window.quietOrder=ids;
-  axoLastInput=0;axoAutomaticRefresh();
+ await page.evaluate(()=>{
+  const card=document.querySelector('[data-card="project-quiet-b"]');
+  scrollTo({top:card.getBoundingClientRect().top+scrollY-80,behavior:'instant'});
+  card.querySelector('[data-quiet-control]').focus({preventScroll:true});
+ });
+ const firstReveal=await page.evaluate(ids=>{
+  const clock=Date.now,original={input:axoLastInput,scroll:axoMarketScrollAt,pause:paused};
+  const cardIds=()=>[...document.querySelectorAll('#board > .card[data-card^="project-quiet-"]')].map(el=>el.dataset.card);
+  const countAfterWake=()=>{axoWakeUpdates();return cardIds().length;};
+  const readingScroll=scrollY,focus=document.activeElement;
+  let now=clock();
+  try{
+   Date.now=()=>now;paused=false;axoLastInput=now-3000;axoMarketScrollAt=now-3000;
+   window.quietHeight=42;window.quietPrice='Updated observation';window.quietOrder=ids;
+   axoAutomaticRefresh();
+   const before=cardIds(),price=document.querySelector('[data-card="project-quiet-a"] [data-quiet-reading]').textContent;
+   now+=2999;
+   const settling=countAfterWake();
+   now++;axoMarketScrollAt=now;
+   const scrolling=countAfterWake();
+   now+=3000;axoLastInput=now;
+   const typing=countAfterWake();
+   now+=3000;paused=true;
+   const pausing=countAfterWake();
+   paused=false;
+   const selection=getSelection();
+   selection.selectAllChildren(focus.parentElement.querySelector('[data-quiet-reading]'));
+   const selecting=countAfterWake();
+   selection.removeAllRanges();
+   const revealing=countAfterWake();
+   return {before,price,settling,scrolling,typing,pausing,selecting,revealing,readingScroll,scrollAfter:scrollY,
+    focusKept:focus===document.activeElement,at:now,animations:document.querySelector('[data-card="project-quiet-d"]')?.getAnimations().length};
+  }finally{Date.now=clock;axoLastInput=original.input;axoMarketScrollAt=original.scroll;paused=original.pause;}
  },[incoming[0],...quietIds.slice().reverse(),incoming[1]]);
- const notice=page.locator('[data-stream-arrivals]');
- await page.getByRole('button',{name:'Add 2 new cards at the end of this stream',exact:true}).waitFor();
- const noticeBox=await notice.boundingBox(),askBox=await page.locator('#askForm').boundingBox();
- assert(noticeBox.y+noticeBox.height<=askBox.y,'The new-card control never covers Ask Axo');
- assert.deepEqual((await placements()).map(row=>[row.id,row.position]),baseline.map(row=>[row.id,row.position]),
-  'Data refresh neither shuffles the cards nor collapses space above readers');
- await page.locator('[data-card="project-quiet-a"] [data-quiet-reading]').getByText('Updated observation').waitFor();
- await page.evaluate(()=>{scrollTo(0,document.querySelector('[data-card="project-quiet-b"]').getBoundingClientRect().top+scrollY-80);});
- const readingScroll=await page.evaluate(()=>scrollY);
- await notice.click();
- await page.getByRole('button',{name:'Go to new cards',exact:true}).waitFor();
+ assert.deepEqual(firstReveal.before,quietIds);
+ assert.equal(firstReveal.price,'Updated observation');
+ assert.deepEqual([firstReveal.settling,firstReveal.scrolling,firstReveal.typing,firstReveal.pausing,firstReveal.selecting,firstReveal.revealing],
+  [3,3,3,3,3,4],'Reveals wait for a settled card and a quiet, unpaused stream');
+ assert.equal(firstReveal.scrollAfter,firstReveal.readingScroll,'Adding a card preserves scroll');
+ assert(firstReveal.focusKept,'Adding a card preserves keyboard focus');
+ assert.equal(firstReveal.animations,0,'Reduced motion skips the reveal');
  const revealed=await placements();
- assert.deepEqual(revealed.slice(0,3).map(row=>[row.id,row.position]),baseline.map(row=>[row.id,row.position]));
- assert.deepEqual(revealed.slice(3).map(row=>row.id),incoming);
+ assert.deepEqual(revealed.slice(0,3).map(row=>[row.id,row.position]),baseline.map(row=>[row.id,row.position]),
+  'Data refresh and arrival neither shuffle old cards nor collapse space above readers');
+ assert.deepEqual(revealed.slice(3).map(row=>row.id),incoming.slice(0,1));
  assert(revealed[3].top>=Math.max(...revealed.slice(0,3).map(row=>row.bottom))+11);
- assert.equal(await page.evaluate(()=>scrollY),readingScroll,'Adding queued cards preserves scroll');
- assert.equal(await page.locator('[data-card="project-quiet-d"]').evaluate(el=>el.getAnimations().length),0,'Reduced motion skips the reveal');
- await notice.click();
- assert(await page.locator('[data-card="project-quiet-d"]').evaluate(el=>document.activeElement===el),'Jump moves focus only on request');
- await notice.waitFor({state:'hidden'});
+ assert.equal(await page.locator('[data-stream-arrivals]').count(),0,'The stream needs no New cards control');
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ const secondReveal=await page.evaluate(({at,id})=>{
+  const clock=Date.now,original={input:axoLastInput,scroll:axoMarketScrollAt};
+  const next=()=>document.querySelector('[data-card="'+id+'"]');
+  let now=at+14999;
+  try{
+   Date.now=()=>now;axoLastInput=now-3000;axoMarketScrollAt=now-3000;
+   axoWakeUpdates();
+   const waited=!next(),previousScroll=scrollY,focus=document.activeElement;
+   now++;axoWakeUpdates();
+   const frames=next()?.getAnimations().flatMap(animation=>animation.effect.getKeyframes().map(frame=>
+    Object.keys(frame).filter(key=>!['offset','computedOffset','easing','composite'].includes(key))));
+   return {waited,frames,scrollKept:scrollY===previousScroll,focusKept:focus===document.activeElement};
+  }finally{Date.now=clock;axoLastInput=original.input;axoMarketScrollAt=original.scroll;}
+ },{at:firstReveal.at,id:incoming[1]});
+ assert.deepEqual(secondReveal,{waited:true,frames:[['opacity'],['opacity']],scrollKept:true,focusKept:true});
+ const settled=await placements();
+ assert.deepEqual(settled.slice(0,4).map(row=>row.position),revealed.map(row=>row.position));
+ assert.deepEqual(settled.slice(3).map(row=>row.id),incoming);
+ assert(settled[4].top>=Math.max(...settled.slice(0,4).map(row=>row.bottom))+11);
+ const loadsOnNavigation=await page.evaluate(()=>{
+  const id='project-quiet-f',isMounted=()=>!!document.querySelector('[data-card="'+id+'"]');
+  quietOrder.push(id);
+  axoLastInput=0;axoAutomaticRefresh();
+  const held=!isMounted();
+  axoGoStream({type:'chain',chain:'base'});
+  return held&&isMounted();
+ });
+ assert(loadsOnNavigation,'An intentional stream switch loads its initial cards immediately');
  assert.deepEqual(errors,[]);
  console.log('First result at an 844px viewport height',firstResultPositions);
- console.log('PASS Chrome five-chain research, exact Alchemy project metadata, quiet in-place refresh, and user-directed card insertion.');
+ console.log('PASS Chrome five-chain research, exact Alchemy project metadata, quiet in-place refresh, and paced automatic card insertion.');
 }finally{await browser.close();}

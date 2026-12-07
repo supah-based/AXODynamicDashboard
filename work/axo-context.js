@@ -30,16 +30,16 @@ function axoScanArrivals(){
  }
  while(state.seen.size>500)state.seen.delete(state.seen.keys().next().value);
  if(items.some(x=>x.kind==='pool'))state.kinds.add('pool');if(axoFreshFeed('markets'))state.kinds.add('market');if(currentChains().some(c=>axoFreshFeed('dex-'+c.id)))state.kinds.add('volume');if(axoNewsData().sources.some(s=>s.status==='live'))state.kinds.add('news');
- // Keep a small set of dated discoveries available for the user's next review.
+ // Keep a small set of dated discoveries eligible for the next stream reveal.
  for(const event of events.sort((a,b)=>b.relevance-a.relevance).slice(0,3))axoArrivalPending.set(event.id,event);
  while(axoArrivalPending.size>6)axoArrivalPending.delete(axoArrivalPending.keys().next().value);
  return switched;
 }
 function axoArrivalBanner(){if(!queued&&!axoArrivalPending.size)return;$("pending").classList.toggle("hidden",!paused);$("pending").querySelector("span").textContent=paused?"Live layout paused.":"Live updates reconcile automatically."}
-function axoAcceptArrivals(ids){
+function axoAcceptArrival(acceptedId){
  for(const [id,event] of axoArrivalPending){
   if(Date.now()-event.at>=600000){axoArrivalPending.delete(id);continue;}
-  if(!ids.has(id))continue;
+  if(id!==acceptedId)continue;
   axoArrivalPromoted.set(id,event);
   axoArrivalPending.delete(id);
  }

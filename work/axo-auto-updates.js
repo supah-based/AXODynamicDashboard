@@ -48,6 +48,7 @@ document.addEventListener('input',e=>{if(e.target.matches('input,textarea,select
 function axoWakeUpdates(){
  axoFlushMarketUpdates();
  if(queued||lp.pending.size)axoAutomaticRefresh();
+ window.axoStreamArrival?.revealIfReady();
 }
 const autoTimer=setInterval(axoWakeUpdates,1250);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)axoWakeUpdates()});
