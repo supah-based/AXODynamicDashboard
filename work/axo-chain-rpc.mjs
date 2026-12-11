@@ -3,6 +3,7 @@ import {chainAddress} from './axo-chain-api.mjs';
 import {exactAmount} from './axo-portfolio-api.mjs';
 
 const networks={
+ ethereum:{slug:'eth-mainnet',identity:1,url:'https://ethereum-rpc.publicnode.com'},
  solana:{slug:'solana-mainnet',identity:'5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d',url:'https://api.mainnet.solana.com'},
  base:{slug:'base-mainnet',identity:8453,url:'https://mainnet.base.org'},
  bsc:{slug:'bnb-mainnet',identity:56,url:'https://bsc-dataseed.bnbchain.org'},

@@ -1,3 +1,4 @@
+import Crew from './axo-hatchery-networks.cjs';
 import {SiweMessage} from 'siwe';
 import {verifyMessage} from 'ethers';
 import {isAxoOrigin} from './axo-request-origin.mjs';
@@ -54,7 +55,12 @@ export function createHatcheryHeat({session,fetchImpl=fetch,now=Date.now}={}){
  function view(c,d=c.board){
   const passport=d?.player?.participation?.complete===true||d?.dailyPromotionQuest?.prerequisitesMet===true,canonical=d?.canonicalAxoCorroboration;
   return {version:1,connected:c.connected,wallet:c.owner,checkedAt:c.checkedAt||null,hatched:d?.hatched===true,passportReady:passport,
-   projects:c.connected?(d?.projectQuests||[]).slice(0,200).flatMap(p=>{const a=address(p.address);if(!a)return [];const done=p.completedByPlayer===true,gate=canonical?.required===true&&canonical?.complete!==true&&canonical?.questAccessComplete!==true&&a!==address(canonical?.address),uncertain=c.uncertain.has(a)&&!done;
+   nominations:c.connected&&Array.isArray(d?.crossChainNominations)?d.crossChainNominations.slice(0,40).flatMap(n=>{
+    const chain=Crew.resolve(n),p=Crew.exact(chain,n?.address);
+    if(!p||chain==='solana')return [];
+    return [{...p,xp:Number.isSafeInteger(n.xpAwarded)&&n.xpAwarded>=0?n.xpAwarded:null}];
+   }):[],
+   projects:c.connected?(d?.projectQuests||[]).slice(0,200).flatMap(p=>{const a=Crew.resolve(p,'robinhood')==='robinhood'&&address(p?.address);if(!a)return [];const done=p.completedByPlayer===true,gate=canonical?.required===true&&canonical?.complete!==true&&canonical?.questAccessComplete!==true&&a!==address(canonical?.address),uncertain=c.uncertain.has(a)&&!done;
     return [{address:a,accepting:p.accepting===true,completed:done,heatScore:done&&Number.isInteger(p.userJudgment?.heatScore)?p.userJudgment.heatScore:null,uncertain,canVote:d.hatched===true&&passport&&!gate&&p.accepting===true&&!done&&!uncertain&&p.task?.type==='contract_scout'&&typeof p.task?.id==='string',reason:done?'Heat call already saved':uncertain?'Receipt unconfirmed. Check Hatchery before trying again.':d.hatched!==true?'Hatch your Axo in Hatchery first':!passport?'Complete your Hatchery passport first':gate?'Make your current AXO heat call first':p.accepting!==true?'Review window closed':!p.task?.id?'Current review task unavailable':'Choose your heat position'}];}):[]};
  }
  async function body(req){let raw='';for await(const chunk of req){raw+=chunk;if(Buffer.byteLength(raw)>8192)throw fail('body_too_large','Request is too large.',413);}try{const v=JSON.parse(raw);if(!v||typeof v!=='object'||Array.isArray(v))throw Error();return v;}catch{throw fail('invalid_body','Use a valid heat request.');}}
@@ -90,9 +96,9 @@ export function createHatcheryHeat({session,fetchImpl=fetch,now=Date.now}={}){
      if(d.connected!==true||address(d.address)!==c.owner){c.cookies.clear();throw fail('wallet_mismatch','Hatchery returned a different wallet. No vote was sent.',401);}
      await board(req,c);send(res,200,view(c));return true;
     }
-    const a=address(input.address),judgment=heatJudgment(input.heatScore);if(!a)throw fail('invalid_project','Choose an exact Robinhood project.');
+    const a=address(input.address),judgment=heatJudgment(input.heatScore);if(!a||Crew.resolve(input,'robinhood')!=='robinhood')throw fail('invalid_project','Choose an exact Robinhood project.');
     if(!c.connected)throw fail('hatchery_sign_in_required','Connect Hatchery before making a heat call.',401);
-    const d=await board(req,c),project=d.projectQuests.find(p=>address(p.address)===a),v=view(c,d).projects.find(p=>p.address===a);
+    const d=await board(req,c),project=d.projectQuests.find(p=>Crew.resolve(p,'robinhood')==='robinhood'&&address(p?.address)===a),v=view(c,d).projects.find(p=>p.address===a);
     if(!project||!v?.canVote)throw fail('vote_unavailable',v?.reason||'This project is not open for your current Hatchery review.',409);
     if(project.task.type!=='contract_scout'||typeof project.task.id!=='string'||project.task.id.length>160)throw fail('task_unavailable','Current Hatchery review task unavailable.',409);
     let result;try{result=await native(c,'/api/hatchery/feed',{taskId:project.task.id,type:'contract_scout',data:a,...judgment});}catch(e){if(e.status>=500)c.uncertain.add(a);throw e;}live(req,c);

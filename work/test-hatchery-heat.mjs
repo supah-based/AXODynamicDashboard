@@ -9,7 +9,7 @@ const owner=Wallet.createRandom(),other=Wallet.createRandom(),token='0x'+'a'.rep
 const sessions=new Map([['one',{id:'one',address:owner.address,expiresAt:clock+3600000}],['two',{id:'two',address:other.address,expiresAt:clock+3600000}]]);
 const cookie='__Host-axo_holder_session=private-upstream-secret; Secure; HttpOnly; Path=/; Max-Age=3600';
 const boards=new Map();
-const makeBoard=()=>({hatched:true,player:{participation:{complete:true}},canonicalAxoCorroboration:{required:true,complete:true},projectQuests:[{address:token,accepting:true,completedByPlayer:false,task:{id:'server-chosen-current-task',type:'contract_scout'}}]});
+const makeBoard=()=>({hatched:true,player:{participation:{complete:true}},canonicalAxoCorroboration:{required:true,complete:true},crossChainNominations:[{chainId:8453,address:token,xpAwarded:0,private:'omit'},{chainId:999,address:token}],projectQuests:[{address:token,accepting:true,completedByPlayer:false,task:{id:'server-chosen-current-task',type:'contract_scout'}}]});
 function nativeOwner(options){return options.headers.cookie.includes('private-upstream-secret-two')?other.address:owner.address;}
 const upstream=async(url,options)=>{
  assert.ok(url.startsWith('https://axo.pet/api/'));assert.equal(options.redirect,'error');assert.equal(options.headers.origin,'https://axo.pet');
@@ -51,7 +51,13 @@ try{
  mode='';let c=await call('/challenge',{});assert.equal((await call('/verify',{signature:await other.signMessage(c.data.message)})).status,401);
  c=await call('/challenge',{});clock+=300001;assert.equal((await call('/verify',{signature:await owner.signMessage(c.data.message)})).status,401);
  c=await call('/challenge',{});mode='wrong_verified_wallet';assert.equal((await call('/verify',{signature:await owner.signMessage(c.data.message)})).status,401);
- assert.equal((await login()).data.projects[0].canVote,true);
+ const member=(await login()).data;
+ assert.equal(member.projects[0].canVote,true);
+ assert.deepEqual(member.nominations,[{chain:'base',address:token.toLowerCase(),xp:0}]);
+ assert.equal((await call('/vote',{chain:'base',address:token,heatScore:8})).status,400);
+ boards.get(owner.address).projectQuests[0].chainId=8453;
+ assert.equal((await call('/vote',{address:token,heatScore:8})).status,409);
+ delete boards.get(owner.address).projectQuests[0].chainId;
  assert.equal((await call('/verify',{signature:'0x00'})).status,401);
  const before=posts;for(const m of ['passport','canonical']){mode=m;assert.equal((await call('/vote',{address:token,heatScore:8})).status,409);}assert.equal(posts,before);
  mode='';assert.equal((await call('/vote',{address:other.address,heatScore:8,taskId:'forged'})).status,409);

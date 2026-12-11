@@ -276,7 +276,7 @@ const rpc=createChainRpc({apiKey:key,now:()=>rpcNow,source:{get:async (url,optio
  if(bnbDenied&&host==='bnb-mainnet.g.alchemy.com')throw Object.assign(Error('Rejected'),{status:403});
  if(!metadataAvailable&&request.method==='alchemy_getTokenMetadata')throw Error('Token API unavailable');
  const values={
-  eth_chainId:['bnb-mainnet.g.alchemy.com','bsc-dataseed.bnbchain.org'].includes(host)?'0x38':'0x2105',eth_blockNumber:'0x1234',eth_getCode:'0x1234',
+  eth_chainId:host==='eth-mainnet.g.alchemy.com'?'0x1':['bnb-mainnet.g.alchemy.com','bsc-dataseed.bnbchain.org'].includes(host)?'0x38':'0x2105',eth_blockNumber:'0x1234',eth_getCode:'0x1234',
   eth_call:request.params[0]?.data==='0x313ce567'?'0x'+(18).toString(16).padStart(64,'0'):'0x'+(9007199254740993180000000000000001n).toString(16).padStart(64,'0'),
   alchemy_getTokenMetadata:{name:' Fixture ',symbol:'FIX',decimals:6},
   getGenesisHash:'5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d',
@@ -291,6 +291,8 @@ assert.equal(rpc.localHead('bsc').alchemyStatus,'access_denied');
 assert.equal((await rpc.token({chain:'bsc',address:pool('bsc',1).address})).metadata,null);
 assert.equal(rpcCalls.filter(c=>c.host==='bnb-mainnet.g.alchemy.com').length,1);
 assert.equal((await rpc.head('arc')).status,'unavailable','Wrong-chain fallback cannot provide a block');
+assert.equal((await rpc.head('ethereum')).provider,'Alchemy');
+assert.equal((await rpc.token({chain:'ethereum',address:pool('base',1).address})).kind,'contract');
 const contract=await rpc.token({chain:'base',address:pool('base',1).address});
 assert.equal(contract.provider,'Alchemy');
 assert.equal(contract.amount,'9007199254740993.180000000000000001');

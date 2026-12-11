@@ -7,6 +7,7 @@
  let searchTimer=0,checkExpiry=0,returnFocus=null,inspected=null,check=null,checkRequest=null,contractRequest=null,mode='inspect',mounted=null;
  let flowWindow='h1',signalsExpanded=false,rotationWindow='m5',rotationChain=null;
  let manualPoll=false;
+ let deskPage='setups',outcomeHours=1,selectedSignal=null;
  const rotationStates={
   broadening:['Broadening','Volume pace is rising across the sample and most comparable pools are advancing.'],
   cooling:['Cooling','Volume pace has slowed and few comparable pools are advancing.'],
@@ -28,10 +29,11 @@
  const tone=value=>!Number.isFinite(value)||value===0?'':value>0?'gain':'loss';
  const stamp=at=>at?age(at):'unknown';
  const asOf=at=>at?new Date(at).toLocaleString():'Unknown';
+ const signalBoard=axoSignalBoard({rowFor,money,pct,tone,share,stamp,asOf,chainMark,watchLabel});
  const funds={active:'1h volume',momentum:'5m volume',new:'1h volume',rebound:'1h volume',following:'1h volume'};
  const root=()=>$('board').querySelector('[data-trading-desk]');
  const rotationRoot=()=>$('board').querySelector('[data-chain-rotation]');
- const deskReading=()=>[root(),rotationRoot()].some(el=>el&&window.axoLayoutHold?.held(el.closest('.card')));
+ const deskReading=()=>[root(),rotationRoot(),$('board').querySelector('[data-chain-signal-cards]')].some(el=>el&&window.axoLayoutHold?.held(el.closest('.card')));
  const deskResize=new ResizeObserver(()=>requestAnimationFrame(layout));
  const dialog=document.createElement('dialog');
  dialog.className='axo-desk-dialog';
@@ -44,6 +46,7 @@
  compactSignals.addEventListener('change',paint);
 
  function setFilters(value){
+  if(Object.hasOwn(value,'chain'))selectedSignal=null;
   filters=Desk.criteria({...filters,...value});
   limit=pageSize;
   try{localStorage.setItem(storageKey,JSON.stringify({...filters,query:''}));}catch{}
@@ -89,7 +92,7 @@
    return '<button type="button" class="axo-desk-chain" data-desk-chain="'+esc(c.chain)+'" data-scope-chain="'+esc(c.chain)+'" aria-pressed="'+selected+'" title="'+esc(c.name+' · '+status+(volume?.source?' · 24h DEX volume from '+volume.source:''))+'"><span class="axo-desk-chain-mark">'+chainMark(c.chain)+'</span><span class="axo-desk-chain-name">'+esc(c.name)+'</span>'+measure+'</button>';
   });
   const chainOptions=sample.chains.map(c=>'<option value="'+esc(c.chain)+'" '+(filters.chain===c.chain?'selected':'')+'>'+esc(c.name)+'</option>').join('');
-  return '<div class="axo-desk-marketline">'+bitcoin+'<span><small>24h DEX volume change or current pool count</small></span><div class="axo-desk-market-links">'+
+  return '<div class="axo-desk-marketline">'+(sample.signals?signalBoard.tabs(deskPage):'')+bitcoin+'<span class="axo-desk-network-legend"><small>24h DEX volume change or current pool count</small></span><div class="axo-desk-market-links">'+
    (hidden.includes(rotationId)?'':'<button class="btn" type="button" data-desk-rotation-link>Rotation</button>')+
    '<button class="btn" type="button" data-desk-open="news">News &amp; narratives</button></div></div><div class="axo-desk-chains" role="group" aria-label="Trading Desk chain">'+
    '<button type="button" class="axo-desk-chain all" data-desk-chain="" aria-pressed="'+!filters.chain+'"><span class="axo-desk-chain-mark">'+chainMark(null)+'</span><span class="axo-desk-chain-name">All chains</span><small>'+sample.chains.filter(c=>Desk.fresh(c.observedAt,Date.now())).length+'/5</small></button>'+networks.join('')+'</div>'+
@@ -211,7 +214,8 @@
    .slice(0,3).map(e=>'<li><button class="btn" data-desk-change="'+esc(Desk.poolKey(e))+'">'+esc(e.symbol||'Pool')+'</button> '+esc(axoChainNames[e.chain])+' · '+esc(({liquidity:'Liquidity',price:'Price',volume24:'24h volume',holders:'Holders'})[e.metric]||e.metric)+' <strong class="'+tone(e.change)+'">'+esc(pct(e.change))+'</strong> · '+esc(stamp(e.toAt))+'</li>').join('');
  }
  function fields(){
-  return '<div data-desk-market></div><div class="axo-desk-filters"><div class="axo-desk-modes" role="group" aria-label="Project screen">'+
+  return '<div data-desk-market></div><p class="axo-desk-error" data-desk-error role="status" hidden></p>'+
+   '<div class="sb-board" data-signal-board hidden></div><div data-pool-browser><div class="axo-desk-filters"><div class="axo-desk-modes" role="group" aria-label="Project screen">'+
    Object.entries(Desk.MODES).map(([key,m])=>'<button class="btn" type="button" data-desk-mode="'+key+'">'+esc(m.label)+'</button>').join('')+
    '</div><div class="axo-desk-filter-row"><label class="axo-desk-search"><span class="axo-desk-sr">Search sample</span>'+cardIcon('search')+'<input type="search" data-desk-query maxlength="120" placeholder="Ticker, token or pool address" autocomplete="off" aria-keyshortcuts="/"><kbd aria-hidden="true">/</kbd></label>'+
    '<details class="axo-desk-filter-menu" data-desk-threshold><summary class="btn" data-desk-filter-label>Filters</summary><div class="axo-desk-filter-options">'+
@@ -222,15 +226,18 @@
    '<button class="btn" type="button" data-desk-reset>Reset filters</button></div></details></div></div>'+
    '<details class="axo-desk-signals" data-desk-signals hidden><summary data-desk-signals-toggle><span>Market signals</span><small data-desk-signal-count></small></summary><div data-desk-signal-cards></div></details>'+
    '<div class="axo-desk-result-bar"><div><strong data-desk-result-count aria-live="polite"></strong><small data-desk-description></small><small data-desk-summary></small></div><div class="axo-desk-micro-actions"><button type="button" class="btn" data-desk-search-all hidden>Search more pools</button><button type="button" class="btn" data-desk-compare disabled>Compare</button><button type="button" class="btn" data-desk-refresh>Refresh</button></div></div>'+
-   '<p class="axo-desk-error" data-desk-error role="status" hidden></p><div data-desk-results></div>'+
+   '<div data-desk-results></div></div>'+
    '<div class="axo-desk-footer"><details><summary>Coverage &amp; method</summary><div data-desk-coverage></div></details><details><summary>Recent changes</summary><ul data-desk-changes></ul><button class="btn" type="button" data-desk-open="changes">All changes</button></details>'+
+   '<span class="sb-mobile-links">'+(hidden.includes(rotationId)?'':'<button class="btn" type="button" data-desk-rotation-link>Rotation</button>')+
+   '<button class="btn" type="button" data-desk-open="news">News &amp; narratives</button></span>'+
    '<button class="btn" type="button" data-desk-open="launchpads">Launchpads &amp; graduations</button><button class="btn" type="button" data-desk-open="paper">Paper trading</button><button class="btn" type="button" data-desk-context>More dashboard cards</button></div>';
  }
  function patchContent(node,markup){
   if(painted.get(node)===markup)return;
   const focus=document.activeElement;
   const key=focus&&node.contains(focus)&&['data-desk-chain','data-desk-chain-picker','data-desk-flow-window','data-desk-inspect',
-   'data-chain-project','data-desk-rotation-link','data-rotation-window','data-rotation-chain'].find(name=>focus.hasAttribute(name));
+   'data-chain-project','data-desk-rotation-link','data-rotation-window','data-rotation-chain','data-desk-page',
+   'data-select-signal','data-outcome-window','data-signal-refresh','data-signal-history','data-desk-project','data-pc-alert','data-watch'].find(name=>focus.hasAttribute(name));
   const value=key&&focus.getAttribute(key);
   node.innerHTML=markup;
   painted.set(node,markup);
@@ -292,12 +299,39 @@
    quality:data.status==='stale'?'stale':AxoMarketIntel.quality(project,now).status,
    risk:axoRiskState(project)
   }));
-  return signalCards(Desk.signals(rows,now,flowWindow),true);
+  const keys=new Set(rows.map(row=>Desk.poolKey(row.project)));
+  const lead=Desk.rankedSignals(sample?.signals,axoStream.chain,outcomeHours,now).find(s=>keys.has(s.key));
+  const spotlight=lead?'<button type="button" class="sb-chain-link" data-signal-until="'+Math.min(lead.expiresAt,sample.signals.lastScan+180000)+'" data-signal-chain="'+esc(lead.key)+'"><b>'+
+   esc(rowFor(lead.key).project.symbol)+' · '+esc(sample.signals.patterns[lead.pattern])+'</b><span>Conviction '+lead.conviction+'/100 · View setup ↗</span></button>':'';
+  const scout='<button type="button" class="sb-chain-link" data-crew-chain="'+esc(axoStream.chain)+'" data-crew-focus=""><b>'+
+   esc(axoChainNames[axoStream.chain])+' Hatchery</b><span>Scout a project ↗</span></button>';
+  return spotlight+signalCards(Desk.signals(rows,now,flowWindow),true)+scout;
  }
  function paintChainSignals(){
   if(!axoChainScope()||chView()!=='overview')return;
   const target=$('board').querySelector('[data-chain-signal-cards]'),data=target&&chData();
   if(data&&patchContent(target,chainSignalMarkup(data)))requestAnimationFrame(()=>layout());
+ }
+ function paintBoard(view,now){
+  const board=view.querySelector('[data-signal-board]'),browser=view.querySelector('[data-pool-browser]');
+  const visible=!!sample?.signals&&deskPage!=='pools';
+  view.dataset.activeDesk=visible?deskPage:'pools';
+  browser.hidden=visible;board.hidden=!visible;
+  if(!visible){if(board.childElementCount)patchContent(board,'');return;}
+  const openRules=board.querySelector('[data-signal-rules]')?.open;
+  const oldLead=board.querySelector('[data-signal-lead]')?.dataset.signalLead;
+  const openDetails=board.querySelector('[data-signal-detail]')?.open;
+  const openHeat=new Set([...board.querySelectorAll('[data-crew-heat][open]')].map(n=>n.dataset.crewHeat));
+  const material=signalBoard.render(sample,deskPage,filters.chain,outcomeHours,selectedSignal,now,
+   rows=>signalCards(Desk.signals(rows,now,flowWindow)));
+  if(patchContent(board,material)){
+   const detail=board.querySelector('[data-signal-detail]');
+   if(openDetails&&detail&&oldLead===board.querySelector('[data-signal-lead]')?.dataset.signalLead)detail.open=true;
+   const rules=board.querySelector('[data-signal-rules]');
+   if(openRules&&rules)rules.open=true;
+   for(const node of board.querySelectorAll('[data-crew-heat]'))if(openHeat.has(node.dataset.crewHeat))node.open=true;
+  }
+  board.querySelector('[data-signal-refresh]').disabled=loading;
  }
  function paint(){
   const view=root();
@@ -312,6 +346,7 @@
   if(!view)return;
   if(!view.firstElementChild)view.innerHTML=fields();
   patchContent(view.querySelector('[data-desk-market]'),overview());
+  paintBoard(view,now);
   for(const button of view.querySelectorAll('[data-desk-mode]'))button.setAttribute('aria-pressed',String(button.dataset.deskMode===filters.mode));
   const field=view.querySelector('[data-desk-query]');
   if(document.activeElement!==field)field.value=filters.query;
@@ -398,6 +433,7 @@
   const execution=row.execution&&Desk.fresh(row.execution.at,Date.now())?row.execution:null;
   return '<header><div><h2 id="axoDeskDialogTitle">'+esc(p.name||p.symbol)+'</h2><p>'+esc(p.symbol)+' · '+esc(axoChainNames[p.chain])+(p.dex?' · '+esc(p.dex):'')+'</p></div><button class="btn" type="button" data-desk-close aria-label="Close project review">×</button></header>'+
    '<div class="axo-desk-dialog-status"><span class="axo-desk-badge '+badge.className+'">'+esc(badge.label)+'</span><small>'+marketSource+'</small></div>'+
+   signalBoard.detail(sample,row,outcomeHours)+
    '<dl class="axo-desk-metrics">'+detailMetric('Price',axoCardPrice(p.price))+detailMetric('Pool liquidity',money(p.liquidity))+detailMetric('Market cap',money(p.marketCap))+detailMetric('FDV',money(p.fdv))+
    detailMetric('5m change',pct(p.changes?.m5))+detailMetric('1h change',pct(p.change1))+detailMetric('24h change',pct(p.change24))+detailMetric('Pool age',p.createdAt?age(p.createdAt):'—')+
    detailMetric('5m volume',money(p.volume5))+detailMetric('1h volume',money(p.volume1))+detailMetric('5m trades',tradeCounts(p.transactions?.m5))+
@@ -527,12 +563,15 @@
    }
   }
  }
- function openDesk(chain){
+ function openDesk(chain,key=null){
+  deskPage=key?'setups':'pools';
   setFilters({chain});
+  selectedSignal=key;
   if(axoStream.type!=='home')axoGoStream({type:'home'});
+  else if(key)paint();
   requestAnimationFrame(()=>{
    const element=root()?.closest('.card');
-   if(element){element.scrollIntoView({block:'start'});element.querySelector('[data-desk-query]')?.focus({preventScroll:true});}
+   if(element){element.scrollIntoView({block:'start'});element.querySelector(key?'[data-desk-page="setups"]':'[data-desk-query]')?.focus({preventScroll:true});}
   });
  }
  dialog.addEventListener('close',()=>{
@@ -555,6 +594,7 @@
  document.addEventListener('keydown',event=>{
   if(event.key!=='/'||event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||
      event.target.closest?.('input,textarea,select,[contenteditable]')||modalOpen||document.querySelector('dialog[open]'))return;
+  if(root()&&deskPage!=='pools'){deskPage='pools';paint();}
   const search=root()?.querySelector('[data-desk-query]');
   if(search?.getClientRects().length){event.preventDefault();search.focus();}
  });
@@ -576,7 +616,54 @@
   }
   const button=event.target.closest('button');
   if(!button)return;
-  if(button.hasAttribute('data-desk-mode'))setFilters({mode:button.dataset.deskMode});
+  if(button.hasAttribute('data-watch')&&button.closest('[data-signal-lead]')){
+   const project=rowFor(button.closest('[data-signal-lead]').dataset.signalLead)?.project;
+   if(project)requestAnimationFrame(()=>{
+    const active=root()?.querySelector('[data-signal-lead]');
+    if(active?.dataset.signalLead===Desk.poolKey(project))active.querySelector('[data-watch]').textContent=watchLabel(project);
+   });
+  }else if(button.hasAttribute('data-crew-network')&&button.closest('[data-signal-board]')){
+   AxoHatcheryScout.select(button.dataset.crewNetwork);
+   paint();
+  }else if(button.hasAttribute('data-crew-focus')){
+   if(dialog.open)dialog.close();
+   const address=button.dataset.crewFocus;
+   axoEco.search=address;axoEco.page=0;axoEco.status='all';
+   const chain=button.dataset.crewChain||AxoHatcheryScout.scope;
+   AxoHatcheryScout.select(chain);
+   axoGoStream({type:'hatchery',chain:chain||null});
+   if(address)void axoEcoRefresh(false).then(()=>{
+    if(axoStream.type!=='hatchery'||axoEco.search!==address)return;
+    const list=$('board').querySelector('[data-card="stream-data-hatchery-list"]');
+    list?.scrollIntoView({block:'start',behavior:'instant'});
+    list?.querySelector('[data-eco-project]')?.focus({preventScroll:true});
+   });
+  }else if(button.hasAttribute('data-crew-market')){
+   const exact=sample?.hatchery?.projects.find(p=>p.market&&Desk.tokenKey(p)===Desk.tokenKey(p.market)&&Desk.poolKey(p.market)===button.dataset.crewMarket);
+   if(exact)axoOpenProjectStream(exact.market);
+  }else if(button.hasAttribute('data-crew-official')){
+   axoOpenProjectStream({chain:'robinhood',address:ecoAxoToken,pair:ecoAxoPool});
+  }else if(button.hasAttribute('data-crew-setup')){
+   const row=rowFor(button.dataset.crewSetup);
+   if(row)openDesk(row.project.chain,button.dataset.crewSetup);
+  }else if(button.hasAttribute('data-desk-page')){
+   axoResetBoardGeometry();
+   deskPage=button.dataset.deskPage;paint();
+   if(deskPage==='hatchery')void window.AxoHatcheryHeat?.refresh?.();
+   root()?.querySelector('.axo-desk-marketline [data-desk-page="'+deskPage+'"]')?.focus({preventScroll:true});
+  }else if(button.hasAttribute('data-outcome-window')){
+   outcomeHours=Number(button.dataset.outcomeWindow);selectedSignal=null;paint();
+  }else if(button.hasAttribute('data-select-signal')){
+   selectedSignal=button.dataset.selectSignal;paint();
+   const lead=root()?.querySelector('[data-signal-lead]');
+   if(lead){lead.tabIndex=-1;lead.focus({preventScroll:true});lead.scrollIntoView({block:'nearest',behavior:'instant'});}
+  }else if(button.hasAttribute('data-signal-history')){
+   const record=sample?.signals.breakdown.find(group=>group.chain===filters.chain)?.recent
+    .find(c=>Desk.poolKey(c)===button.dataset.signalHistory);
+   if(record)axoOpenProjectStream({chain:record.chain,address:record.address,pair:record.pool});
+  }else if(button.hasAttribute('data-signal-chain'))openDesk(axoStream.chain,button.dataset.signalChain);
+  else if(button.hasAttribute('data-signal-refresh'))void poll(true);
+  else if(button.hasAttribute('data-desk-mode'))setFilters({mode:button.dataset.deskMode});
   else if(button.hasAttribute('data-desk-reset')){
    const {liquidity,maxCap,screened,sort,direction}=Desk.criteria();
    setFilters(filters.mode==='following'?{sort,direction}:{liquidity,maxCap,screened,sort,direction});
@@ -644,7 +731,7 @@
   }
  });
  async function poll(force=false){
-  if(document.hidden||axoStream.type!=='home'||!force&&Date.now()-startedAt<40000)return;
+  if(document.hidden||!['home','chain','hatchery'].includes(axoStream.type)||!force&&Date.now()-startedAt<40000)return;
   if(loading){if(force){manualPoll=true;paint();}return;}
   loading=true;startedAt=Date.now();
   if(force||!sample)paint();
@@ -661,8 +748,10 @@
   manualPoll=false;
   const present=()=>{
    if(next)sample=next;
+   AxoHatcheryScout.updatePools(sample);
    error=next?'':'Trading Desk refresh unavailable. Source times are retained.';
    if(axoStream.type==='home')paint();
+   else if(axoStream.type==='chain')paintChainSignals();
   };
   if(immediate||!sample)axoPresentMarketNow(id,present);
   else axoQueueMarketUpdate(id,present,()=>!deskReading());
@@ -724,8 +813,12 @@
   const result=renderBase(...args);
   entry.hidden=!['chain','discovery','watchlist'].includes(axoStream.type);
   if(axoStream.type==='home'){if(!deskReading())paint();void poll();}
+  else if(axoStream.type==='chain'||axoStream.type==='hatchery')void poll();
   return result;
  };
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden){signalBoard.expire(Date.now());void poll();}});
+ document.addEventListener('error',event=>{if(event.target.matches?.('.sb-coin img'))event.target.remove();},true);
+ setInterval(()=>{if(!document.hidden)signalBoard.expire(Date.now());},1000);
  setInterval(()=>{void poll();},40000);
  render(true);
 })();

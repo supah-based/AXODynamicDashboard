@@ -1,7 +1,9 @@
+import Crew from './axo-hatchery-networks.cjs';
 import {publicSources} from './axo-source-cache.mjs';
 import fs from 'node:fs/promises';
 import {normalizePair,numberOrNull as num} from './axo-project-model.mjs';
 import {AXO} from './axo-identity.mjs';
+import Market from './axo-market-intel.cjs';
 export {AXO} from './axo-identity.mjs';
 import {BASED_URLS,basedRequest,normalizeBased} from './axo-based-market.mjs';
 import {geckoPublic} from './axo-public-json.mjs';
@@ -14,10 +16,15 @@ export function rawUnits(raw,decimals){if(typeof raw!=='string'||!/^\d{1,90}$/.t
 export function verifyAxoConfig(d){return d?.chain?.id===4663&&eq(d.token?.address,AXO.address)&&eq(d.token?.poolId,AXO.pool)&&d.token?.decimals===18}
 export function normalizeCommunity(board){
  const result=new Map(),seen=new Set();let rejected=0;const receipts=Array.isArray(board?.intel?.receipts)?board.intel.receipts.slice(0,200):[];
- for(const r of receipts){if(!address(r.token?.address)||typeof r.contributionId!=='string'||seen.has(r.contributionId)){rejected++;continue}seen.add(r.contributionId);const e=r.evidence||{},explicit=r.chainId??r.token.chainId??e.chainId,chain=explicit===4663||explicit==null&&e.contractAuthoritativeSource==='ROBINHOOD_RPC_ETH_GETCODE'?'robinhood':null;
-  const addr=r.token.address.toLowerCase(),key=(chain||'unknown')+':'+addr,at=time(r.submittedAt),checked=time(e.checkedAt),proof=chain&&e.contractStatus==='DEPLOYED_CONTRACT'&&count(e.blockNumber)!==null;
+ for(const r of receipts){
+  const e=r?.evidence||{},ids=[r?.chainId,r?.token?.chainId,e.chainId].filter(v=>v!=null);
+  const chain=Crew.resolve({chain:r?.chain??r?.token?.chain,chainId:ids[0]},e.contractAuthoritativeSource==='ROBINHOOD_RPC_ETH_GETCODE'?'robinhood':null);
+  if(!r?.token||ids.some(id=>String(id)!==String(ids[0]))||r.token.chain&&r.token.chain!==chain||
+   !(chain?Crew.exact(chain,r.token.address):address(r.token.address))||typeof r.contributionId!=='string'||seen.has(r.contributionId)){rejected++;continue}
+  seen.add(r.contributionId);
+  const addr=chain==='solana'?r.token.address:r.token.address.toLowerCase(),key=(chain||'unknown')+':'+addr,at=time(r.submittedAt),checked=time(e.checkedAt),proof=chain==='robinhood'&&e.contractStatus==='DEPLOYED_CONTRACT'&&count(e.blockNumber)!==null;
   const previous=result.get(key),latest=!previous||at!==null&&(previous.lastSubmittedAt===null||at>previous.lastSubmittedAt);
-  const p=previous||{key,chain,chainId:chain?4663:null,address:addr,name:txt(r.token.name)||'Community contract',symbol:txt(r.token.symbol,40)||'Unknown',firstSubmittedAt:at,lastSubmittedAt:at,receiptCount:0,epochIds:[],proof:null,market:null,marketStatus:'Not fetched'};p.receiptCount++;
+  const p=previous||{key,chain,chainId:Crew.networks[chain]?.id??null,address:addr,name:txt(r.token.name)||'Community contract',symbol:txt(r.token.symbol,40)||'Unknown',firstSubmittedAt:at,lastSubmittedAt:at,receiptCount:0,epochIds:[],proof:null,market:null,marketStatus:'Not fetched'};p.receiptCount++;
   if(at!==null){p.firstSubmittedAt=p.firstSubmittedAt===null?at:Math.min(at,p.firstSubmittedAt);p.lastSubmittedAt=p.lastSubmittedAt===null?at:Math.max(at,p.lastSubmittedAt)}
   if(latest){const heat=r.project?.heat||{},fidelity=r.project?.fidelity||{};p.status=txt(r.project?.status||r.status)||'Unknown';p.contributors=count(r.project?.contributors);p.qualifiedContributors=count(r.project?.qualifiedContributors);p.heat=bounded(heat.score);p.heatLabel=txt(heat.label,40);p.heatRecent24h=count(heat.recent24h);p.heatSupportPct=bounded(heat.supportPct);p.heatNote=txt(heat.note,220);p.fidelity=bounded(fidelity.score);p.fidelityLabel=txt(fidelity.label,40);p.fidelityAgreementPct=bounded(fidelity.agreementPct);p.fidelityQualifiedPct=bounded(fidelity.qualifiedPct);p.fidelityNote=txt(fidelity.note,220);p.ratingObservedAt=at}
   if(proof&&(!p.proof||checked>p.proof.checkedAt))p.proof={source:'Hatchery relay of Robinhood RPC bytecode',blockNumber:e.blockNumber,checkedAt:checked,status:'Provider-observed deployed contract'};
@@ -25,10 +32,36 @@ export function normalizeCommunity(board){
   result.set(key,p);
  }
  const queue=Array.isArray(board?.intel?.projects)?board.intel.projects.slice(0,200):[];let rejectedProjects=0;
- for(const q of queue){if(!address(q?.address)||typeof q.id!=='string'){rejectedProjects++;continue}const addr=q.address.toLowerCase(),key='robinhood:'+addr,previous=result.get(key),expiresAt=time(q.expiresAt),remaining=count(q.timeRemainingMs);const p=previous||{key,chain:'robinhood',chainId:4663,address:addr,name:txt(q.name)||'Community project',symbol:txt(q.symbol,40)||'PROJECT',firstSubmittedAt:null,lastSubmittedAt:null,receiptCount:0,epochIds:[],proof:null,market:null,marketStatus:'Not fetched'};
+ for(const q of queue){
+  const chain=Crew.resolve(q,'robinhood'),identity=Crew.exact(chain,q?.address);
+  if(!identity||typeof q.id!=='string'){rejectedProjects++;continue}
+  const addr=identity.address,key=chain+':'+addr,previous=result.get(key),expiresAt=time(q.expiresAt),remaining=count(q.timeRemainingMs);const p=previous||{key,chain,chainId:Crew.networks[chain].id,address:addr,name:txt(q.name)||'Community project',symbol:txt(q.symbol,40)||'PROJECT',firstSubmittedAt:null,lastSubmittedAt:null,receiptCount:0,epochIds:[],proof:null,market:null,marketStatus:'Not fetched'};
   p.currentProject=true;p.projectId=q.id;p.name=txt(q.name)||p.name;p.symbol=txt(q.symbol,40)||p.symbol;p.status=txt(q.status)||p.status||'FORMING';p.accepting=q.accepting===true;p.expiresAt=expiresAt;p.timeRemainingMs=remaining;p.contributors=count(q.contributors);p.qualifiedContributors=count(q.qualifiedContributors);p.remainingQualifiedReviewers=count(q.remainingQualifiedReviewers);p.evidenceReceipts=count(q.evidenceReceipts);p.nominations=count(q.nominations);p.consensusVerdict=txt(q.consensusVerdict,40);p.safetyLabel=txt(q.safety?.label,80);p.safetyStale=q.safety?.stale===true;p.safetyCheckedAt=time(q.safety?.checkedAt);result.set(key,p)}
  const projects=[...result.values()].sort((a,b)=>Number(b.currentProject)-Number(a.currentProject)||Number(b.accepting)-Number(a.accepting)||(b.lastSubmittedAt||0)-(a.lastSubmittedAt||0)).slice(0,80),currentProjects=projects.filter(p=>p.currentProject);
  return {projects,currentProjects,activeProjects:currentProjects.filter(p=>p.accepting).length,returnedReceipts:receipts.length,deduplicatedReceipts:seen.size,rejected,rejectedProjects,totalPublicContracts:count(board?.intel?.overall?.uniqueContracts),totalPublicReceipts:count(board?.intel?.overall?.contractReceipts),observedAt:time(board?.generatedAt),note:'Current projects come from the public Hatchery queue; receipt history is a bounded public window. Earliest returned receipt is not necessarily discovery time. Heat measures recent community attention; fidelity measures agreement and qualified participation. Neither is quality, safety or investment verification.'};
+}
+// Keep native eligibility, XP receipts and wallet identity out of the public desk.
+export function hatcheryDeskSnapshot(board,source,now=Date.now()){
+ const at=time(board?.generatedAt);
+ if(board?.protocol?.chainId!==AXO.chainId||!Array.isArray(board?.intel?.projects)||!at||at>now)return null;
+ const {currentProjects}=normalizeCommunity(board);
+ const epoch=board.currentEpoch,vault=board.rewardVault,summary=board.intel.summary;
+ const vaultVerified=eq(vault?.address,AXO.vault)&&(vault.chainId==null||vault.chainId===AXO.chainId);
+ const publicEpoch=/^AXO-\d{4}-W\d{2}$/.test(epoch?.id)?{
+  id:epoch.id,status:txt(epoch.status,50),endsAt:time(epoch.freezesAt),
+  participants:count(epoch.participants),xp:count(epoch.verifiedXp),
+  poolStatus:vaultVerified?txt(epoch.rewardPool?.status,50):null,
+  claimsEnabled:vaultVerified&&typeof vault.claimsEnabled==='boolean'?vault.claimsEnabled:null
+ }:null;
+ const projects=currentProjects.map(p=>({
+  chain:p.chain,address:p.address,name:p.name,symbol:p.symbol,status:p.status,
+  officialPool:p.chain==='robinhood'&&eq(p.address,AXO.address)?AXO.pool:null,
+  accepting:p.accepting,expiresAt:p.expiresAt,timeRemainingMs:p.timeRemainingMs,
+  qualified:p.qualifiedContributors,remaining:p.remainingQualifiedReviewers,
+  receiptCount:p.receiptCount,heat:p.heat??null,fidelity:p.fidelity??null,ratingAt:p.ratingObservedAt??null
+ }));
+ return {at,source:'axo.pet',status:source?.status==='available'&&now-at<=900000?'available':'dated',
+  epoch:publicEpoch,calls:count(summary?.structuredAlphaCalls),scored:count(summary?.scoredAlphaCalls),projects};
 }
 export function normalizeEcosystem(input,now=Date.now()){
  const sources=input.sources||[],get=k=>input[k]?.data??null,config=get('config'),valid=verifyAxoConfig(config),gaps=[];
@@ -79,9 +112,71 @@ export function createEcosystemApi({fetchImpl=fetch,now=Date.now,publicRewards=n
  for(const p of d.community.projects.filter(p=>p.chain==='robinhood'&&p.proof).slice(0,4)){const r=await read('community-market', 'https://api.dexscreener.com/token-pairs/v1/robinhood/'+p.address);input.sources.push(r.source);const matches=(Array.isArray(r.data)?r.data:[]).filter(x=>x.chainId==='robinhood'&&eq(x.baseToken?.address,p.address)&&pool(x.pairAddress)).map(x=>normalizePair(x,r.at)).sort((a,b)=>(b.liquidity??-1)-(a.liquidity??-1));p.market=matches[0]||null;p.marketStatus=r.source.status==='unavailable'?'Provider unavailable':p.market?'Exact-token pool · highest reported liquidity':'No exact-token pool returned'}
  if(holderCachePath&&!d.holders.lastReported)try{const old=JSON.parse(await fs.readFile(holderCachePath,'utf8')),observation=axoGeckoHolders(old.data,old.at,now());if(observation){reconcileAxoHeader(d,{...observation,status:'dated'},now());input.sources.push({id:'gecko-holders-cached',url:observation.url,provider:observation.source,status:'dated',fetchedAt:observation.checkedAt,observedAt:observation.observedAt,delivery:'persisted observation',error:'Live holder check unavailable; original dates retained'})}}catch{}
  d.sources=input.sources;result=d;return d})();try{return await job}finally{job=null}}
- function summary(d){const value={identity:d.identity,asOf:d.asOf,status:d.status,market:d.market,based:{identityVerified:d.based.identityVerified,candleCurrency:d.based.candleCurrency,candleCount:d.based.candles.length,lastTradeBucketAt:d.based.lastTradeBucketAt,historyPending:d.based.historyPending,poolFeeBps:d.based.poolFeeBps,gaps:d.based.gaps},holders:d.holders,rewards:{...d.rewards,assets:d.rewards.assets.slice(0,8)},fees:d.fees,hatchery:d.hatchery,currentEpoch:d.currentEpoch,epochs:d.epochs.slice(0,3),community:{...d.community,projects:d.community.projects.slice(0,3).map(({market,...p})=>p)},sources:d.sources.slice(0,11).map(({id,url,status,observedAt,fetchedAt,error})=>({id,url,status,observedAt,fetchedAt,error})),gaps:d.gaps.slice()};for(const list of [value.community.projects,value.epochs,value.sources,value.gaps])while(JSON.stringify(value).length>9000&&list.length>1)list.pop();return value}
+ function summary(d,chains=[]){const {projects,currentProjects,...totals}=d.community;const value={identity:d.identity,asOf:d.asOf,status:d.status,market:d.market,based:{identityVerified:d.based.identityVerified,candleCurrency:d.based.candleCurrency,candleCount:d.based.candles.length,lastTradeBucketAt:d.based.lastTradeBucketAt,historyPending:d.based.historyPending,poolFeeBps:d.based.poolFeeBps,gaps:d.based.gaps},holders:d.holders,rewards:{...d.rewards,assets:d.rewards.assets.slice(0,8)},fees:d.fees,hatchery:d.hatchery,currentEpoch:d.currentEpoch,epochs:d.epochs.slice(0,3),community:{...totals,scope:chains,projects:projects.filter(p=>!chains.length||chains.includes(p.chain)).slice(0,3).map(({market,...p})=>p)},sources:d.sources.slice(0,11).map(({id,url,status,observedAt,fetchedAt,error})=>({id,url,status,observedAt,fetchedAt,error})),gaps:d.gaps.slice()};for(const list of [value.community.projects,value.epochs,value.sources,value.gaps])while(JSON.stringify(value).length>9000&&list.length>1)list.pop();return value}
 
  async function handle(req,res,url){if(url.pathname!=='/api/axo-ecosystem')return false;try{if(req.method!=='GET'||url.search)throw new Error('Only the fixed public ecosystem read is supported.');const d=await snapshot();res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify(d))}catch(e){res.writeHead(502,{'content-type':'application/json'});res.end(JSON.stringify({error:e.message}))}return true}
- return {handle,snapshot,context:async()=>summary(await snapshot()),latest:()=>result};
+ let publicBoard=null,crewOffset=0,refreshing=null;
+ const identities=new Map(),markets=new Map();
+ const id=p=>p.chain+':'+p.address;
+ async function publicCrewMarket(p){
+  if(p.officialPool){
+   // The AXO V4 price belongs to the exact Based.bid pool. Its stored timestamp
+   // is independent of the time the indexer answered our request.
+   const [basedPair,basedInsights]=await Promise.all(['basedPair','basedInsights'].map(k=>read(k,BASED_URLS[k],basedRequest(k,now()))));
+   const {market}=normalizeBased({basedPair,basedInsights},now());
+   if(market?.liquidity>0&&market.seenAt<=now()&&now()-market.seenAt<=300000&&Market.quality(market,now()).status==='current'){
+    const window=market.windowObservedAt;
+    markets.set(id(p),{...market,change1:window<=now()&&now()-window<=300000?market.change1:null});
+    return;
+   }
+  }
+  const r=await read('community-market','https://api.dexscreener.com/token-pairs/v1/'+p.chain+'/'+p.address);
+  if(!Array.isArray(r.data)||r.source.status!=='available')return;
+  const candidates=r.data.filter(raw=>raw?.chainId===p.chain&&Crew.exact(p.chain,raw.baseToken?.address)?.address===p.address&&
+   (p.chain==='solana'?Crew.exact(p.chain,raw.pairAddress):pool(raw.pairAddress))&&(!p.officialPool||eq(raw.pairAddress,p.officialPool))).map(raw=>normalizePair(raw,r.at))
+   .filter(q=>q.liquidity>0&&Market.quality(q,now()).status==='current').sort((a,b)=>b.liquidity-a.liquidity);
+  const market=candidates[0];
+  if(market)markets.set(id(p),{...market,provider:'DEX Screener'});
+ }
+ async function collectHatchery(getContract){
+  const {data,source}=await read('community',AXO_URLS.community);
+  const next=hatcheryDeskSnapshot(data,source,now());
+  if(!next||publicBoard&&next.at<publicBoard.at){
+   if(publicBoard)publicBoard={...publicBoard,status:'dated'};
+   return publicBoard;
+  }
+  // Keep the previous complete board visible while enriching a refresh.
+  if(!getContract||next.status!=='available'||!next.projects.length){
+   publicBoard=next;return publicBoard;
+  }
+  if(!publicBoard)publicBoard=next;
+  for(const [a,proof] of identities)if(now()-proof.at>900000||!next.projects.some(p=>id(p)===a))identities.delete(a);
+  for(const [a,q] of markets)if(now()-q.seenAt>300000||!next.projects.some(p=>id(p)===a))markets.delete(a);
+  // Two rotating reads per public poll. Never look up a token from a ticker.
+  const targets=Array.from({length:Math.min(2,next.projects.length)},()=>next.projects[crewOffset++%next.projects.length]);
+  await Promise.allSettled(targets.map(async p=>{
+   const proof=await getContract({chain:p.chain,address:p.address});
+   if(proof?.status==='unconfirmed'){identities.delete(id(p));markets.delete(id(p));return;}
+   if(proof?.status!=='available'||proof.kind!==(p.chain==='solana'?'mint':'contract')||!Number.isSafeInteger(proof.height)||proof.height<=0||
+    proof.chain&&proof.chain!==p.chain||proof.address&&Crew.exact(p.chain,proof.address)?.address!==p.address||
+    !Number.isFinite(proof.observedAt)||proof.observedAt>now()||now()-proof.observedAt>300000)return;
+   identities.set(id(p),{at:proof.observedAt,block:proof.height,provider:txt(proof.provider,40),
+    symbol:txt(proof.metadata?.symbol,32),name:txt(proof.metadata?.name)});
+  }));
+  await Promise.allSettled(targets.filter(p=>identities.has(id(p))).map(publicCrewMarket));
+  publicBoard={...next,projects:next.projects.map(p=>{
+   const m=markets.get(id(p));
+   const market=m?{chain:m.chain,address:p.address,pair:m.pair,seenAt:m.seenAt,price:m.price,liquidity:m.liquidity,
+    change1:m.change1,symbol:m.symbol,provider:m.provider}:null;
+   return {...p,contract:identities.get(id(p))||null,market};
+  })};
+  return publicBoard;
+ }
+ function refreshHatchery(getContract){
+  if(!refreshing)refreshing=collectHatchery(getContract).finally(()=>{refreshing=null;});
+  return refreshing;
+ }
+ return {handle,snapshot,context:async chains=>summary(await snapshot(),chains),latest:()=>result,
+  refreshHatchery,latestHatchery:()=>publicBoard};
 }
 

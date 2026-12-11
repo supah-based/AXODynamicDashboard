@@ -54,7 +54,7 @@ function evidenceRow(raw,project,{getRisk,getSimulation,getProgression},at){
  const origin=raw.originEvidence;
  const knownOrigin=sameToken(project,origin)&&origin.kind==='launchpad'&&Desk.fresh(origin.observedAt,at,3650*86400000);
  return {
-  project,quality:brief.quality.status,
+  project,quality:brief.quality.status,promoted:raw.boosts>0,
   risk:{status:risk.status,excluded:risk.excluded,fresh:risk.fresh,label:risk.label,observedAt:risk.observedAt,source:risk.source,
    reasons:risk.reasons.slice(0,5).map(r=>r.label)},
   execution:currentSimulation
@@ -134,10 +134,10 @@ function coverage(chain,rows,getChain,getHead,at){
 
 export function createTradingDesk({
  getPools,getChain=()=>null,getRisk=()=>null,getSimulation=()=>null,getProgression=()=>null,
- getMarkets=()=>null,getChanges=()=>[],getHead=()=>null,getContract=null,now=Date.now
+ getMarkets=()=>null,getChanges=()=>[],getHead=()=>null,getContract=null,signalBook=null,getHatchery=null,now=Date.now
 }){
- let cached;
- function snapshot(){
+ let cached,scored;
+ function marketSample(){
   const at=now();
   if(cached&&Desk.fresh(cached.asOf,at,15000))return cached;
   const rows=representative(getPools(),at).map(({raw,project})=>evidenceRow(raw,project,{getRisk,getSimulation,getProgression},at));
@@ -162,9 +162,24 @@ export function createTradingDesk({
   };
   return cached;
  }
+ function snapshot(){
+  const sample=marketSample();
+  if(!signalBook)return sample;
+  const at=now();
+  if(scored?.sample!==sample||!Desk.fresh(scored.book.asOf,at,5000)||scored.book.live.some(s=>s.expiresAt<=at)){
+   scored={sample,book:signalBook.view(sample)};
+  }
+  return {...sample,signals:scored.book,...(getHatchery?{hatchery:getHatchery()}: {})};
+ }
+ async function scan(){
+  if(!signalBook)return;
+  cached=null;
+  await signalBook.observe(marketSample(),getPools());
+  scored=null;
+ }
  function rotationContext(chain=null){
   if(chain&&!Desk.CHAIN_IDS.includes(chain))return null;
-  const {rows}=snapshot(),at=now();
+  const {rows,signals,hatchery}=snapshot(),at=now();
   const windows=Object.entries(Desk.ROTATION_WINDOWS).map(([window,{label,prior}])=>{
    const sample=Desk.rotation(rows,at,window).chains.filter(row=>!chain||row.chain===chain);
    return {label,prior,chains:sample.map(({drivers,...reading})=>({...reading,drivers:drivers.map(({project:p,delta,recent,pace})=>({
@@ -175,7 +190,20 @@ export function createTradingDesk({
   return {id:'chain-rotation',source:'Trading Desk exact-pool observations',receivedAt:last||null,
    status:last?'Current bounded sample':'No comparable current pools',
    limitations:'One representative pool per token. Pace is the median of comparable pool turnover rates. Broadening needs both faster pace and more pools with rising prices. Concentrated means one pool accounts for at least half the recent turnover. Use comparable and pools as the coverage counts. Volume measures trading activity. Do not infer net flows or claim that the sample covers the chain.',
-   data:{asOf:at,rules:Desk.ROTATION_RULES,windows}};
+   data:{asOf:at,rules:Desk.ROTATION_RULES,windows,...(hatchery&&(!chain||hatchery.projects.some(p=>p.chain===chain))?{
+    crew:{source:hatchery.source,at:hatchery.at,status:Desk.fresh(hatchery.at,at,900000)?hatchery.status:'dated',
+     epoch:hatchery.epoch,projects:hatchery.projects.filter(p=>!chain||p.chain===chain).slice(0,5).map(p=>({chain:p.chain,address:p.address,
+      qualified:p.qualified,remaining:p.remaining,heat:p.heat,ratingAt:p.ratingAt,expiresAt:p.expiresAt})),
+     scope:'Community attention only. Verify review eligibility in Hatchery. Never infer safety or returns from votes.'}
+   }:{}),...(signals?{
+    watchMethod:'Public research watches. Conviction measures current evidence out of 100. Profit rates measure matching chain, pattern and score-band outcomes after modeled costs. Missing rates mean insufficient observations. Never give these as probabilities or guaranteed returns.',
+    watches:Desk.rankedSignals(signals,chain,1,at).slice(0,3).map(s=>({
+     chain:s.chain,address:s.address,pool:s.pool,pattern:s.pattern,stage:s.stage,conviction:s.conviction,
+     observedAt:s.observedAt,source:s.provider,firstPrice:s.reference,invalidationBelow:s.floor,
+     nextChecks:s.blockers.slice(0,2),oneHourHistory:s.stats[1],sixHourHistory:s.stats[6],costBpsEachSide:signals.costBps,
+     paperReturnNowPct:s.netNow,breakEven:s.breakEven,issuedAt:s.issuedAt,expiresAt:s.expiresAt
+    }))
+   }:{})}};
  }
  async function handle(req,res,url){
   const contract=url.pathname==='/api/trading-desk/contract';
@@ -198,5 +226,5 @@ export function createTradingDesk({
   res.end(JSON.stringify(value));
   return true;
  }
- return {snapshot,rotationContext,handle};
+ return {snapshot,rotationContext,scan,handle};
 }

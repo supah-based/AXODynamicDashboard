@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {runtimeDependency} from './axo-runtime.mjs';
 import {createTradingDesk} from './axo-trading-desk.mjs';
+import {createSignalBook} from './axo-signal-book.mjs';
 import Desk from './axo-trading-desk-model.cjs';
 
 const {chromium}=runtimeDependency('playwright');
@@ -55,6 +56,18 @@ const screening=createTradingDesk({
 const rotationFixture=createTradingDesk({getPools:()=>rotationPools});
 let useRotationFixture=false;
 let useResearchFixture=false;
+let showSetups=true;
+const ledger=createSignalBook();
+await ledger.observe(screening.snapshot(),data);
+const ecosystem=JSON.parse(await fs.readFile('work/axo-ecosystem-fixture.json','utf8'));
+const crewProjects=[
+ {chain:'robinhood',address:data[3].address,name:'Crew listing',symbol:'FIX4',qualified:2,remaining:1,accepting:true,expiresAt:at+86400000,heat:60,fidelity:75,ratingAt:at-60000},
+ {chain:'robinhood',address:data[2].address,name:'<img onerror=bad>',symbol:'FIX3',qualified:1,remaining:2,accepting:true,expiresAt:at-8000}
+];
+const hatchery={at:at-40000,source:'axo.pet',status:'available',calls:2,scored:1,
+ epoch:{id:'AXO-2026-W50',endsAt:at+86400000,xp:125,participants:5,status:'OPEN',poolStatus:'PRIZE_POOL_NOT_SET',claimsEnabled:false},projects:crewProjects};
+const projects=crewProjects.map(p=>({...p,key:'robinhood:'+p.address,receiptCount:0,epochIds:[],status:'FORMING',currentProject:true}));
+const publicCrew={...ecosystem,asOf:at,community:{...ecosystem.community,observedAt:at,projects,currentProjects:projects}};
 const browser=await chromium.launch({channel:process.env.AXO_BROWSER_CHANNEL||'chrome',headless:true});
 try{
  const page=await browser.newPage({viewport:{width:1440,height:990},reducedMotion:'reduce'});
@@ -70,7 +83,11 @@ try{
    const body=await fs.readFile('outputs'+path).catch(()=>null);
    if(body)return route.fulfill({body,contentType:'image/'+(assetType==='svg'?'svg+xml':assetType)});
   }
-  if(path==='/api/trading-desk')return route.fulfill({json:(useRotationFixture?rotationFixture:screening).snapshot()});
+  if(path==='/api/trading-desk'){
+   const sample=(useRotationFixture?rotationFixture:screening).snapshot();
+   return route.fulfill({json:showSetups?{...sample,signals:ledger.view(sample),hatchery}:sample});
+  }
+  if(showSetups&&path==='/api/axo-ecosystem')return route.fulfill({json:publicCrew});
   if(path==='/api/dashboard')return route.fulfill({json:{version:3,chains:Desk.CHAIN_IDS.map(id=>({id,name:names[id]})),chainAppearance,feeds:{},events:[],capabilities:{}}});
   if(path==='/api/stream-memory')return route.fulfill({json:{revision:0,shortcuts:[],tombstones:[],preferences:{},projects:[]}});
   if(path==='/api/project'){
@@ -134,12 +151,134 @@ try{
  });
  await page.goto('https://axo-desk.test/',{waitUntil:'load'});
  const view=page.locator('[data-trading-desk]'),rows=view.locator('[data-desk-row]');
+ const plan=view.locator('[data-signal-lead]'),tab=key=>view.locator('.sb-tabs [data-desk-page="'+key+'"]');
+ page.setDefaultTimeout(7500);
+ await plan.waitFor();
+ assert.equal(await view.locator('[data-select-signal]').count(),4);
+ assert.match(await plan.innerText(),/Gathering data/);
+ assert.match(await plan.innerText(),/Paper P&L/);
+ assert.equal(await plan.locator('.sb-ring b').innerText(),'36');
+ await plan.locator('[data-signal-detail] summary').click();
+ assert.equal(await plan.locator('meter').count(),8);
+ await plan.locator('[data-signal-detail] summary').click();
+ await view.locator('[data-outcome-window="6"]').click();
+ await plan.getByText('6h profit rate',{exact:true}).waitFor();
+ await view.locator('[data-select-signal="'+Desk.poolKey(data[1])+'"]').click();
+ assert.equal(await plan.getAttribute('data-desk-pool'),data[1].pair);
+ await plan.locator('[data-watch]').click();
+ await plan.getByRole('button',{name:'Following',exact:true}).waitFor();
+ assert.equal(await page.evaluate(()=>axoWatch.some(p=>p.chain==='base'&&!!p.pair)),true);
+ await plan.locator('[data-watch]').click();
+ await plan.getByRole('button',{name:'Follow',exact:true}).waitFor();
+ await plan.locator('[data-desk-inspect]').click();
+ await page.locator('.axo-desk-dialog[open] .sb-inspect').waitFor();
+ await page.keyboard.press('Escape');
+ await plan.locator('[data-pc-alert]').click();
+ await page.getByRole('heading',{name:'Create project alert'}).waitFor();
+ await page.getByRole('button',{name:'Close detail panel'}).click();
+ await view.locator('[data-desk-chain="bsc"]').click();
+ await view.getByText('No setup clears the screen yet').waitFor();
+ assert.equal(await view.locator('[data-signal-board] .axo-desk-signal').count(),3);
+ await view.locator('[data-desk-chain=""]').click();
+ await tab('results').click();
+ assert.equal(await view.locator('[data-signal-history]').count(),4);
+ assert.match(await view.locator('.sb-legend').innerText(),/4 pending/);
+ for(const width of [1440,390,320]){
+  await page.setViewportSize({width,height:844});
+  await page.evaluate(w=>{document.documentElement.dataset.theme=w===320?'light':'dark';layout();},width);
+  for(const key of ['results','setups','hatchery']){
+   await tab(key).click();
+   assert(await view.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1),'Desk overflow '+key+' at '+width);
+   if(key==='setups'){
+    await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
+    const scoreEnd=await plan.locator('.sb-ring').evaluate(el=>el.getBoundingClientRect().bottom);
+    assert(scoreEnd<760,'Conviction should be visible before Ask Axo at '+width+'px ('+scoreEnd+')');
+   }
+  }
+  const crew=view.locator('.sb-crew-row');
+  await view.locator('[data-crew-passport]').getByRole('button',{name:'Connect wallet'}).waitFor();
+  assert.equal(await crew.count(),2);
+  assert.equal(await view.locator('.axo-desk-chains').isVisible(),false);
+  assert.match(await crew.nth(1).innerText(),/Confirm window/);
+  assert.match(await crew.nth(1).innerText(),/No current pool/);
+  assert.equal(await crew.nth(1).locator('[data-crew-setup]').count(),0);
+  await crew.first().locator('summary').click();
+  assert.equal(await crew.first().locator('[data-hatchery-score]:visible').count(),11);
+  assert.equal(await crew.first().locator('[data-hatchery-score]:enabled').count(),0);
+  assert(await view.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Crew controls fit '+width);
+  await crew.first().locator('summary').click();
+ }
+ await page.setViewportSize({width:1440,height:990});
+ await page.evaluate(()=>{document.documentElement.dataset.theme='dark';layout();});
+ const picker=view.locator('.hs-scout');
+ assert.equal(await picker.locator('[data-scout-pools] button').count(),5);
+ const crewNetwork=chain=>picker.locator('[data-crew-network="'+chain+'"]');
+ for(const p of data){
+  await crewNetwork(p.chain).click();
+  assert.equal(await view.locator('.sb-crew-row').count(),p.chain==='robinhood'?2:0);
+  await picker.locator('input').fill(p.address);
+  await picker.locator('button[type="submit"]').click();
+  const choice=picker.locator('[data-scout-research]');
+  assert.deepEqual(JSON.parse(await choice.getAttribute('data-scout-research')),{chain:p.chain,address:p.address});
+  const native=picker.locator('.hs-actions a');
+  if(p.chain==='solana')assert.equal(await native.count(),0);
+  else assert.equal(new URL(await native.getAttribute('href')).searchParams.get('contract'),
+   'eip155:'+({robinhood:4663,arc:5042,bsc:56,base:8453})[p.chain]+':'+p.address);
+ }
+ await crewNetwork('').click();
+ await picker.locator('button[type="submit"]').click();
+ assert.match(await picker.locator('[data-scout-preview]').innerText(),/Choose the network/);
+ await view.locator('[data-crew-setup]').click();
+ await plan.waitFor();
+ assert.equal(await plan.getAttribute('data-desk-pool'),data[3].pair);
+ await plan.locator('[data-desk-inspect]').click();
+ await page.locator('.axo-desk-dialog[open] [data-crew-focus="'+data[3].address+'"]').waitFor();
+ await page.keyboard.press('Escape');
+ await plan.evaluate(el=>el.dataset.signalUntil='0');
+ await plan.locator('.sb-kicker').getByText('Dated · refresh').waitFor();
+ assert.equal(await plan.locator('.sb-ring b').innerText(),'—');
+ await tab('hatchery').click();
+ await view.locator('[data-crew-focus="'+data[3].address+'"]').click();
+ await page.locator('[data-eco-search]').waitFor();
+ assert.equal(await page.locator('[data-eco-search]').inputValue(),data[3].address);
+ assert.equal(await page.locator('[data-card="stream-data-hatchery-list"] [data-eco-project]').count(),1);
+ const full=page.locator('[data-card="stream-data-hatchery-feed"]');
+ for(const p of [...data].reverse()){
+  await full.locator('[data-crew-network="'+p.chain+'"]').click();
+  await full.locator('[data-crew-network="'+p.chain+'"][aria-pressed=true]').waitFor();
+  await full.locator('[data-desk-inspect="'+Desk.poolKey(p)+'"]').waitFor();
+  await full.locator('input').fill(p.address);
+  await full.locator('button[type=submit]').click();
+  await full.locator('[data-scout-research]').click();
+  await page.locator('[data-lab-focus]').filter({hasText:p.address}).waitFor();
+  const identity=JSON.parse(await page.locator('[data-lab-focus] [data-lab-open]').getAttribute('data-lab-open'));
+  assert.deepEqual(identity,{chain:p.chain,address:p.address});
+  assert.equal(await page.locator('[data-lab-filter="chain"]').inputValue(),p.chain);
+  assert.deepEqual(await page.evaluate(()=>axoCardScope('stream-data-hatchery-list')),[p.chain]);
+  assert.deepEqual(await page.evaluate(()=>ecoAction().scope.chains),[p.chain]);
+  assert.equal(await page.evaluate(()=>axoSocialScope().chain),p.chain);
+  assert.deepEqual(await page.evaluate(q=>axoVoicePlan(q),'Open AXO Hatchery on '+names[p.chain]),{type:'hatchery',chain:p.chain});
+ }
+ assert.equal(await page.locator('[data-eco-project]').count(),0);
+ assert.equal(await page.locator('[data-hatchery-score]').count(),0);
+ assert.deepEqual(errors,[]);
+ console.log('PASS Setups, expired evidence, exact Follow and alert, paper results, Hatchery matching, inline heat and research handoff.');
+ // Repeat with a server missing the optional new feed to verify rolling upgrades.
+ showSetups=false;
+ await page.evaluate(()=>{localStorage.clear();sessionStorage.clear();});
+ await page.goto('https://axo-desk.test/',{waitUntil:'load'});
+ page.setDefaultTimeout(30000);
  await rows.first().waitFor();
  assert.equal(await rows.count(),5);
  assert.equal(preflights.length,0);
  assert.equal(onchain.length,0);
  assert.equal(await view.locator('[data-desk-chain]').count(),6);
  const signalCards=view.locator('[data-desk-signal-cards]');
+ await rows.locator('[data-desk-inspect="'+Desk.poolKey(data[3])+'"]').click();
+ const handoff=new URL(await page.locator('.axo-desk-dialog[open] .sb-crew-ref a').getAttribute('href'));
+ assert.equal(handoff.origin,'https://axo.pet');
+ assert.equal(handoff.searchParams.get('contract'),'eip155:4663:'+data[3].address);
+ await page.keyboard.press('Escape');
  await signalCards.getByText('250 buys').waitFor();
  assert.match(await signalCards.innerText(),/5\/5 current pools with both metrics/);
  assert.match(await signalCards.innerText(),/4 up · 1 down/);
