@@ -173,7 +173,8 @@ export function createTradingDesk({
   };
   return cached;
  }
- function snapshot(){
+ function snapshot({refresh=false}={}){
+  if(refresh)cached=null;
   const sample=marketSample();
   if(!signalBook)return traderLab?{...sample,trader:traderLab.view()}:sample;
   const at=now();

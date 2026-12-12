@@ -2,13 +2,15 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {illustrations,pickArt,makePhoto,changePost,keyboard,setupPost,communityPost} from './axo-telegram-post.mjs';
 import {majorEvents} from './axo-telegram.mjs';
+import {fixture} from './test-telegram-fixture.mjs';
 const at=Date.now(),hex=n=>'0x'+String(n).padStart(40,'0');
 const row=(chain='base')=>({quality:'current',risk:{status:'screened',fresh:true},project:{chain,
  address:chain==='solana'?'A'.repeat(44):hex(42),pair:chain==='solana'?'B'.repeat(44):hex(7),symbol:'AXOTEST',
  price:0.00000001234,marketCap:1500000,liquidity:120000,volume24:90000,provider:'DEX Screener',seenAt:at}});
 const event=(p,metric='price',from=p[metric]*.5)=>({chain:p.chain,kind:'project',metric,address:p.address,pool:p.pair,from,to:p[metric],
  fromAt:at-15*60000,toAt:at,source:p.provider});
-const testPost=majorEvents({rows:[row()]},[event(row().project)],at)[0];
+assert.equal(majorEvents({rows:[row()]},[event(row().project)],at).length,0);
+const testPost=changePost(event(row().project),row(),100);
 assert.match(testPost.caption,/\+100\.0% in 15m/);
 assert.match(testPost.caption,/\$0\.00000001234/);
 assert.match(testPost.caption,/Why it matters/);
@@ -25,15 +27,21 @@ assert.equal(photos.size,20);
 const used=new Set();
 for(const theme of ['discovery','rally','turnover','depth','drain','caution','chain','community']){
  const recent=[];
- for(let i=0;i<4;i++){const k=pickArt(theme,recent);assert(!recent.includes(k));recent.push(k);used.add(k);}
+ const count=['discovery','rally'].includes(theme)?10:4;
+ for(let i=0;i<count;i++){const k=pickArt(theme,recent);assert(!recent.includes(k));recent.push(k);used.add(k);}
+ if(theme==='rally')assert.equal(used.size,20,'both selective alert paths rotate the full image set');
  assert.equal(pickArt(theme,recent),recent[0]);
 }
 assert.equal(used.size,20);
 for(const chain of ['solana','base','bsc','robinhood','arc']){
  const r=row(chain),p=r.project;
- const posts=majorEvents({rows:[r]},[event(p),event(p,'liquidity',200000),event(p,'volume24')],at);
- assert.equal(posts.length,3);assert.equal(posts[0].theme,'drain');
+ assert.equal(majorEvents({rows:[r]},[event(p),event(p,'liquidity',200000),event(p,'volume24')],at).length,0);
+ const f=fixture(at,1,chain);
+ const posts=[...majorEvents(f.sample,[],at,f.readSetup),...majorEvents({rows:[f.row]},[f.buy],at,f.readSetup)];
+ assert.equal(posts.length,2);assert.equal(posts[0].theme,'discovery');assert.equal(posts[1].theme,'rally');
+ assert.match(posts[0].caption,/96\/100/);assert.match(posts[1].caption,/\$35K buy/);
  for(const item of posts){
+  const p=f.project;
   const [first,others]=keyboard(item).inline_keyboard;
   assert.equal(new URL(first[0].url).searchParams.get('pool'),p.pair);
   assert.equal(others[0].url,'https://dexscreener.com/'+chain+'/'+p.pair);

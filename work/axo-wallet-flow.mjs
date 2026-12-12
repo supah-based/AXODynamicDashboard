@@ -6,6 +6,7 @@ import Desk from './axo-trading-desk-model.cjs';
 import Stream from './axo-stream-schema.cjs';
 import {current,day,hour} from './axo-sentinel-engine.mjs';
 const minute=60000;
+export const LARGE_BUY_USD=25000;
 const positive=x=>Number.isFinite(x)&&x>0;
 const unique=t=>t.chain+':'+t.tx;
 const account=t=>t.chain+':'+t.wallet;
@@ -30,6 +31,28 @@ export function poolTrades(data,project,now){
    symbol:String(project.symbol||project.name||'').slice(0,32),early:positive(project.createdAt)&&at>=project.createdAt&&at-project.createdAt<=6*hour});
  }
  return [...found.values()].filter(t=>!skip.has(t.tx));
+}
+// Only public pool trades enter this summary. A sender can be a router.
+// The provider estimates USD size. RPC checks direction and pool involvement.
+// Never pass a sender, transaction identifier or private workspace to the publisher.
+export function largeBuyEvidence(trades,now){
+ const recent=trades.filter(t=>Desk.fresh(t.at,now,10*minute)&&positive(t.usd)&&t.tx&&t.wallet);
+ const results=[];
+ for(const t of recent){
+  if(t.side!=='buy'||t.verified!==true||t.poolObserved!==true||t.amountMatched!==true||t.usd<LARGE_BUY_USD||!positive(t.amount))continue;
+  const token=Desk.tokenKey(t),pool=Desk.poolKey(t);
+  if(recent.some(x=>x.wallet===t.wallet&&x.side==='sell'&&Desk.tokenKey(x)===token))continue;
+  const peers=recent.filter(x=>x.at>t.at&&x.wallet!==t.wallet&&Desk.poolKey(x)===pool);
+  const sellers=new Set(peers.filter(x=>x.side==='sell').map(x=>x.wallet));
+  const buys=peers.filter(x=>x.side==='buy'&&x.usd>=250&&!sellers.has(x.wallet));
+  const buyers=new Set(buys.map(x=>x.wallet)).size;
+  const latest=Math.max(...buys.map(x=>x.at));
+  const followThroughUsd=total(buys,'buy')-total(peers,'sell');
+  if(buyers<3||latest<t.at+minute||!Desk.fresh(latest,now,3*minute)||followThroughUsd<t.usd*.10)continue;
+  results.push({...Stream.exact(t,true),verified:true,poolObserved:true,amountMatched:true,at:t.at,usd:t.usd,
+   unitPrice:t.usd/t.amount,buyers,latest,followThroughUsd});
+ }
+ return results.sort((a,b)=>b.usd-a.usd);
 }
 function walletStats(trades){
  const byWallet=new Map(),lots=new Map();
@@ -86,7 +109,7 @@ export function flowSummary(trades,now,status={}){
  });
  return {at:now,networks,pools:pools.slice(0,30),wallets:wallets.slice(0,30),observations:valid.length};
 }
-export function createWalletFlow({file,checkTrade,now=Date.now,source=geckoPublic,enabled=true}){
+export function createWalletFlow({file,checkTrade,now=Date.now,source=geckoPublic,enabled=true,confirmLargeBuys=false}){
  let trades=[],loaded=false,busy=false,cursor=0,status={},fault=false;
  async function load(){
   if(loaded)return;
@@ -117,15 +140,22 @@ export function createWalletFlow({file,checkTrade,now=Date.now,source=geckoPubli
      const endpoint='https://api.geckoterminal.com/api/v2/networks/'+GECKO_NETWORKS[chain]+'/pools/'+encodeURIComponent(p.pair)+'/trades';
      const d=await source.get(endpoint,90000);
      if(!Desk.fresh(d.at,now(),180000)||String(d.delivery).startsWith('stale')||!Array.isArray(d.data?.data))throw Error();
-     const additions=poolTrades(d.data,p,now()).filter(t=>!seen.has(unique(t))).sort((a,b)=>b.at-a.at).slice(0,80);
-     // Keep the five-receipt budget. Favor later sales by a previously observed
-     // buyer so matching an exit doesn't require both legs to be top-five trades.
+     const newTrades=poolTrades(d.data,p,now()).filter(t=>!seen.has(unique(t))).sort((a,b)=>b.at-a.at);
+     const high=t=>confirmLargeBuys&&t.side==='buy'&&t.usd>=LARGE_BUY_USD&&at-t.at<=10*minute;
+     const additions=newTrades.slice(0,80);
+     // Keep the entire following sample for an older large print, including
+     // offsetting sales. Never look beyond the provider's 300 returned swaps.
+     if(newTrades.slice(80).some(high))additions.push(...newTrades.slice(80).filter(t=>at-t.at<=10*minute));
+     // Keep the five-receipt budget. Check exceptional buys and previously
+     // sampled buyers' exits before ordinary turnover.
      const buyers=new Set(trades.filter(t=>t.verified&&t.side==='buy'&&Desk.poolKey(t)===Desk.poolKey(p)).map(account));
-     const priority=t=>Number(t.side==='sell'&&buyers.has(account(t)));
+     const priority=t=>high(t)?2:Number(t.side==='sell'&&buyers.has(account(t)));
      const checks=[...additions].sort((a,b)=>priority(b)-priority(a)||b.usd-a.usd).slice(0,5);
      for(const t of checks){
-      const v=await checkTrade(t).catch(()=>null);
-      if(v?.verified){t.verified=true;t.provider=v.provider;}
+      const v=await checkTrade(t,{verifyAmount:priority(t)===2}).catch(()=>null);
+      if(v?.verified){
+       t.verified=true;t.provider=v.provider;t.poolObserved=v.poolObserved===true;t.amountMatched=v.amountMatched===true;
+      }
      }
      status[chain]={sampledAt:d.at,source:'GeckoTerminal',available:true};
      trades.push(...additions);for(const t of additions)seen.add(unique(t));
@@ -139,5 +169,6 @@ export function createWalletFlow({file,checkTrade,now=Date.now,source=geckoPubli
    }
   }finally{busy=false;}
  }
- return {load,scan,view:()=>({...flowSummary(trades,now(),status),enabled,fault})};
+ return {load,scan,largeBuys:()=>enabled&&confirmLargeBuys&&!fault&&!busy?largeBuyEvidence(trades,now()):[],
+  view:()=>({...flowSummary(trades,now(),status),enabled,fault})};
 }

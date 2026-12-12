@@ -8,6 +8,7 @@ import M from './axo-for-you-model.cjs';
 import {normalizeWorkspace,emptyWorkspace} from './axo-personal-model.mjs';
 import {createPersonalApi} from './axo-personal-api.mjs';
 import {createTelegramReporter,communityDigest,majorEvents} from './axo-telegram.mjs';
+import {fixture} from './test-telegram-fixture.mjs';
 
 let at=Date.now();
 const hex=n=>'0x'+String(n).padStart(40,'0');
@@ -68,18 +69,19 @@ const store={query:async(sql,params)=>{
 }};
 const report=await communityDigest(store,at);
 assert.match(report.text,/7 accounts/);assert.doesNotMatch(report.text,/4 accounts|holding|note/);
-assert.equal(majorEvents(sample,[change()],at).length,1);
+assert.equal(majorEvents(sample,[change()],at).length,0);
 for(const edits of [{fromAt:at},{toAt:at+10},{to:1.04},{pool:hex(111)},{source:'Other'},{toAt:at-700000}]){
  assert.equal(majorEvents(sample,[{...change(),...edits}],at).length,0);
 }
 assert.equal(majorEvents({rows:[{...rows[0],promoted:true}]},[change()],at).length,0);
 const chainMove={kind:'chain',chain:'base',metric:'chainVolume',from:2000000,to:2600000,fromAt:at-900000,toAt:at};
 assert.equal(majorEvents(sample,[chainMove],at).length,0);
-assert.match(majorEvents(sample,[{...chainMove,source:'DefiLlama'}],at)[0].text,/30\.0%/);
-const screened={...rows[0],risk:{status:'screened',fresh:true}};
-const setup={...change(),key:D.poolKey(screened.project),observedAt:at,issuedAt:at,provider:'GeckoTerminal',expiresAt:at+60000,stage:'review'};
-const signals=conviction=>majorEvents({rows:[screened],signals:{lastScan:at,live:[{...setup,conviction}]}},[],at);
-assert.equal(signals(74).length,0);assert.equal(signals('95').length,0);assert.equal(signals(75).length,1);
+assert.equal(majorEvents(sample,[{...chainMove,source:'DefiLlama'}],at).length,0);
+const signals=conviction=>{
+ const f=fixture(at);f.signal.conviction=conviction;
+ return majorEvents(f.sample,[],at,f.readSetup);
+};
+assert.equal(signals(74).length,0);assert.equal(signals('95').length,0);assert.equal(signals(95).length,1);
 const directory=await mkdtemp(path.join(tmpdir(),'axo-tg-'));
 try{
  const file=path.join(directory,'log.json'),messages=[],prepared=[];
@@ -101,16 +103,16 @@ try{
    getChatMember:{user:{id:99},status:'administrator',can_post_messages:grant},
    sendPhoto:{message_id:7,chat:{id:-100123456}}}[method]})};
  };
- const create=(config=env)=>createTelegramReporter({env:config,file,now:()=>at,request,store,prepare:async evt=>{prepared.push(evt.project);}});
+ const create=(config=env)=>createTelegramReporter({env:config,file,now:()=>at,request,store,readSetup:()=>fixture(at).research,prepare:async evt=>{prepared.push(evt.project);}});
  await create({}).tick(sample,[change()]);assert.equal(calls,0);
  const probe=await create({...env,AXO_TELEGRAM_ENABLED:'0'}).check();
  assert.equal(probe.ok,true);assert.equal(calls,3);assert.equal(messages.length,0);
  grant=false;await create().tick(sample,[change()]);assert.equal(messages.length,0);
- grant=true;flood=true;const sender=create();await sender.tick(sample,[change()]);
+ grant=true;flood=true;const sender=create();await sender.tick(fixture(at).sample);
  assert.equal(sender.status().state,'rate-limited');flood=false;
  await sender.tick(sample,[change()]);assert.equal(messages.length,0);
  at+=121000;rows[0].project.seenAt=at;
- await Promise.all([sender.tick(sample,[change()]),sender.tick(sample,[change()])]);
+ await Promise.all([sender.tick(fixture(at).sample),sender.tick(fixture(at).sample)]);
  assert.equal(messages.length,1);assert.equal(messages[0].chat_id,-100123456);
  assert.match(messages[0].reply_markup.inline_keyboard[0][0].url,/stream=project&chain=base&address=/);
  const keys=messages[0].reply_markup.inline_keyboard;
@@ -127,13 +129,12 @@ try{
  }
  assert.equal(reportFor(id).code,200);assert.deepEqual(reportFor(id).data.project,prepared.at(-1));
  assert.equal(reportFor('no').code,404);
- await reboot.tick(sample,[change()]);assert.equal(messages.length,1);
+ await reboot.tick(fixture(at).sample);assert.equal(messages.length,1);
  assert(!JSON.stringify(sender.status()).includes(env.AXO_TELEGRAM_BOT_TOKEN));
  assert(!(await readFile(file,'utf8')).includes(env.AXO_TELEGRAM_BOT_TOKEN));
  at=Math.ceil(at/3600000)*3600000+11*60000;
  await create({...env,AXO_TELEGRAM_COMMUNITY:'1'}).tick({rows:[]},[]);
- assert.equal(messages.length,2);assert.match(messages[1].text,/7 accounts/);assert.doesNotMatch(messages[1].text,/0x|TEST|wallet/);
- assert.equal(messages[1].reply_markup.inline_keyboard.length,1);
+ assert.equal(messages.length,1,'legacy community opt-in cannot schedule channel posts');
  at+=86400000;assert.equal(reportFor(id).code,404);
 }finally{await rm(directory,{force:true,recursive:true});}
 console.log('PASS preference fit, exploration, alerts, private consent, Telegram filtering, permissions, backoff and restart deduplication. No live messages.');

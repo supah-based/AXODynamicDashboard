@@ -127,6 +127,13 @@ const receipt={transactionHash:trade.tx,status:'0x1',blockNumber:'0x13',from:wal
 const rpc=createChainRpc({now:()=>start,source:{get:async(url,{body})=>({at:start,data:{jsonrpc:'2.0',id:1,
  result:JSON.parse(body).method==='eth_chainId'?'0x2105':receipt}})}});
 assert((await rpc.checkTrade(trade)).verified);
+assert.equal((await rpc.checkTrade(trade)).poolObserved,false);
+receipt.logs.push({address:trade.pool,topics:[hash(3)]});
+assert.equal((await rpc.checkTrade(trade)).poolObserved,true);
+receipt.logs.at(-1).removed=true;
+assert.equal((await rpc.checkTrade(trade)).poolObserved,false);
+receipt.logs.push({address:other,topics:[hash(3),hash(7)]});
+assert.equal((await rpc.checkTrade({...trade,pool:hash(7)})).poolObserved,true);
 assert(!(await rpc.checkTrade({...trade,wallet:other})).verified);
 assert(!(await rpc.checkTrade({...trade,side:'sell'})).verified);
 assert(!(await rpc.checkTrade({...trade,block:80})).verified);
@@ -137,6 +144,8 @@ const data={blockTime:start/1000,slot:sol.block,transaction:{signatures:[sol.tx]
 const solRpc=createChainRpc({now:()=>start,source:{get:async(url,{body})=>({at:start,data:{jsonrpc:'2.0',id:1,
  result:JSON.parse(body).method==='getGenesisHash'?'5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d':data}})}});
 assert((await solRpc.checkTrade(sol)).verified);
+assert.equal((await solRpc.checkTrade(sol)).poolObserved,true);
+assert.equal((await solRpc.checkTrade({...sol,block:sol.block+1})).poolObserved,false);
 assert(!(await solRpc.checkTrade({...sol,pool:'E'.repeat(44)})).verified);
 assert(!(await solRpc.checkTrade({...sol,side:'sell'})).verified);
 

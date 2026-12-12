@@ -125,7 +125,14 @@ export function createChainRpc({apiKey=null,source=publicSources,now=Date.now}={
   return result.status==='available'?{status:result.status,source:'Alchemy Token API',chain,address:normalized,name:result.name,symbol:result.symbol,observedAt:result.observedAt}:null;
  }
  // Only exact, provider-reported trades are submitted by the bounded server sampler.
- async function checkTrade(t){
+ async function checkTrade(t,{verifyAmount=false}={}){
+  // Compare the sender's net receipt to the provider's token quantity. A
+  // multi-hop transaction that routes almost everything back out cannot pass.
+  function amountMatches(units,decimals){
+   if(!Number.isInteger(decimals)||decimals<0||decimals>36||!Number.isFinite(t.amount)||t.amount<=0)return false;
+   const ratio=Number(units)/10**decimals/t.amount;
+   return ratio>=.98&&ratio<=1.02;
+  }
   return onNetwork(t.chain,async rpc=>{
    if(t.chain==='solana'){
     const {data:tx}=await rpc('getTransaction',[t.tx,{encoding:'jsonParsed',commitment:'finalized',maxSupportedTransactionVersion:0}],3600000);
@@ -134,20 +141,32 @@ export function createChainRpc({apiKey=null,source=publicSources,now=Date.now}={
      !keys.some(k=>k.pubkey===t.pool)||Math.abs(tx.blockTime*1000-t.at)>90000)return {verified:false};
     const sum=rows=>rows.filter(r=>r.owner===t.wallet&&r.mint===t.address).reduce((n,r)=>n+BigInt(r.uiTokenAmount.amount),0n);
     const delta=sum(tx.meta.postTokenBalances)-sum(tx.meta.preTokenBalances);
-    return {verified:(t.side==='buy'?delta>0n:delta<0n)&&Number.isSafeInteger(tx.blockTime)};
+    const balance=tx.meta.postTokenBalances.find(r=>r.owner===t.wallet&&r.mint===t.address);
+    return {verified:(t.side==='buy'?delta>0n:delta<0n)&&Number.isSafeInteger(tx.blockTime),
+     poolObserved:tx.slot===t.block,amountMatched:verifyAmount&&amountMatches(delta,balance?.uiTokenAmount?.decimals)};
    }
    const {data:tx}=await rpc('eth_getTransactionReceipt',[t.tx],3600000);
    if(tx?.status!=='0x1'||tx.transactionHash?.toLowerCase()!==t.tx||tx.from?.toLowerCase()!==t.wallet||
      Number(tx.blockNumber)!==t.block)return {verified:false};
    const event='0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
-   let net=0n;
+   let net=0n,poolObserved=false;
    for(const log of tx.logs||[]){
+    // A transfer to the sender alone cannot tie the swap to this pool. A V4
+    // pool ID is indexed on the pool manager's event rather than its address.
+    if(!log.removed&&(t.pool?.length===42?log.address?.toLowerCase()===t.pool:
+      t.pool?.length===66&&log.topics?.[1]?.toLowerCase()===t.pool))poolObserved=true;
     if(log.removed||log.address?.toLowerCase()!==t.address||log.topics?.length!==3||
        log.topics[0]!==event||!rawUint(log.data))continue;
     if(log.topics[1].slice(-40).toLowerCase()===t.wallet.slice(2))net-=BigInt(log.data);
     if(log.topics[2].slice(-40).toLowerCase()===t.wallet.slice(2))net+=BigInt(log.data);
    }
-   return {verified:t.side==='buy'?net>0n:net<0n};
+   let amountMatched=false;
+   if(verifyAmount&&poolObserved&&net>0n&&hexBlock(tx.blockNumber)){
+    const result=await rpc('eth_call',[{to:t.address,data:'0x313ce567'},tx.blockNumber],3600000).catch(()=>null);
+    const decimals=rawUint(result?.data);
+    amountMatched=decimals!==null&&amountMatches(net,Number(decimals));
+   }
+   return {verified:t.side==='buy'?net>0n:net<0n,poolObserved,amountMatched};
   });
  }
  async function settlement(chain,hash){

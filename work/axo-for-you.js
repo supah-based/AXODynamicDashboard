@@ -65,6 +65,15 @@
  const profilePanel=()=>'<div class="fy-head"><b>For you · '+M.styles[prefs.style]+'</b>'+setupButton+'</div>';
  function telegramPanel(){
   const p=axoPersonal.value?.preferences||{},enabled=!!p.telegramSince;
+  if(telegram.policy?.mode==='selective'){
+   const {maxPer24h,minimumGapHours,minBuyUsd}=telegram.policy;
+   const rules='Up to '+maxPer24h+' alerts per 24 hours, at least '+minimumGapHours+' hours apart. '+
+    'Only screened setups or public buys of '+Number(minBuyUsd).toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0})+
+    ' or more with follow-through. Private activity and community totals stay out.';
+   return '<div class="fy-sharing"><strong>Telegram · Selective alerts</strong><p class="mini">'+
+    esc(telegram.active?rules:'Channel reporting is currently off.')+'</p>'+
+    (enabled?'<label><input data-fy-telegram type="checkbox" checked> Previously allowed anonymous contributions · uncheck to revoke</label>':'')+'</div>';
+  }
   const status=!telegram.active?'Channel reporting is currently off.':!telegram.community?'The channel publishes market reports only.':
    !p.communitySharing?'Enable community contributions above to opt in.':'Channel reporting enabled'+(telegram.channel?' · '+telegram.channel:'')+'.';
   return '<div class="fy-sharing"><strong>Telegram reports</strong><p class="mini">'+

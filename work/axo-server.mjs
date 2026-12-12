@@ -216,13 +216,17 @@ const tradingDesk=createTradingDesk({
 });
 const fillReader=createFillReader({rpc:chainRpc,networks:SWAP_CHAINS,marks:tradingDesk.sentinelRows});
 const walletFlow=createWalletFlow({file:path.join(runtimeRoot,'private','public-trade-sample.json'),checkTrade:chainRpc.checkTrade,
- enabled:process.env.AXO_WALLET_FLOW_ENABLED!=='0'});
+ enabled:process.env.AXO_WALLET_FLOW_ENABLED!=='0',confirmLargeBuys:process.env.AXO_TELEGRAM_ENABLED==='1'});
 await walletFlow.load();
 const sentinel=createSentinel({file:path.join(runtimeRoot,'private','sentinel.json'),auth:holderAuth,desk:tradingDesk,
  flow:walletFlow,book:signalBook,review:strategyReview.context,changes:changeLedger.context,
  push:process.env.AXO_SENTINEL_PUSH==='0'?null:await createSentinelPush(path.join(runtimeRoot,'private','sentinel-vapid.pem'))});
 const telegram=createTelegramReporter({
- store:durable,file:path.join(runtimeRoot,'private','telegram-reports.json'),
+ file:path.join(runtimeRoot,'private','telegram-reports.json'),
+ readSetup:p=>tradeResearch.local(p),
+ followPools:projects=>tradingDesk.sentinelRows(projects),
+ research:p=>tradeResearch.analyze(p,undefined,{priority:'signal',waitMs:4500}),
+ recheck:()=>({sample:tradingDesk.snapshot({refresh:true}),buys:walletFlow.largeBuys()}),
  prepare:async ({chain,project})=>{
   if(!project)return chainApi.snapshot(chain);
   await Promise.allSettled([
@@ -251,7 +255,7 @@ async function scanSignals(){
   void sentinel.tick().catch(()=>console.warn('Sentinel check unavailable'));
   await strategyReview.observe(state,chains.map(c=>chainApi.local(c.id))).catch(()=>{});
   await intelligenceChanges().catch(()=>{});
-  if(process.env.AXO_TELEGRAM_ENABLED==='1')void telegram.tick(tradingDesk.snapshot(),changeLedger.context().events);
+  if(process.env.AXO_TELEGRAM_ENABLED==='1')void telegram.tick(tradingDesk.snapshot(),walletFlow.largeBuys());
  }catch{console.warn('Public signal scan unavailable');}
  finally{scanning=false;}
 }

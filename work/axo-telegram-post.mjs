@@ -3,8 +3,8 @@ import Links from './axo-project-links.cjs';
 
 const names={solana:'Solana',base:'Base',bsc:'BNB Chain',robinhood:'Robinhood',arc:'Arc'};
 const art={
- discovery:['geode','treasure','loupe','meteor'],
- rally:['coin-flip','sail','glider','vault'],
+ discovery:['geode','treasure','loupe','meteor','abacus','safety-net','compass','lighthouse','beacon','leak'],
+ rally:['coin-flip','sail','glider','vault','submarine','reservoir','sluice','relay','engine','sorter'],
  turnover:['relay','engine','sorter','abacus'],
  depth:['reservoir','submarine','sluice','vault'],
  drain:['leak','sluice','lighthouse','reservoir'],
@@ -59,6 +59,21 @@ export function setupPost(s,r){
   facts:['🎯 Conviction '+s.conviction+'/100 · Review until '+utc(s.expiresAt)],
   why:'The pool passed AXO’s current review checks. Check the latest quote and liquidity before acting. Conviction measures evidence strength.',
   source:'AXO Signals',at:s.observedAt,r});
+}
+export function opportunityPost({row:r,signal,buy,quoted,factor}){
+ const p=r.project,tx=p.transactions.m5;
+ const label=buy?'🐋 Est. '+money(buy.usd)+' buy':signal.pattern==='reclaim'?'💎 Rebound watch':'💎 Sustained momentum';
+ const title=label+' · '+ticker(p)+' on '+names[p.chain];
+ const facts=[];
+ if(buy)facts.push('🔍 '+utc(buy.at)+' · '+buy.buyers+' other buy addresses followed in the sample');
+ if(signal)facts.push('🎯 Conviction '+signal.conviction+'/100 · '+(signal.limited?'Limited outcome history':'Positive historical medians')+
+  ' · '+r.activity.pace.toFixed(1)+'× volume pace');
+ facts.push('📈 5m '+deltaPercent(p.changes.m5)+' · 1h '+deltaPercent(p.change1)+' · '+tx.buys+' buys / '+tx.sells+' sells in 5m',
+  (quoted?'🔄 Token quotes · taxes unknown':'🔄 Pool simulation')+' · model break-even +'+((1/factor-1)*100).toFixed(1)+'%');
+ const why=buy?'Token receipt matched. Other sampled buys exceeded sales by '+money(buy.followThroughUsd)+'. Recheck below '+money(buy.unitPrice)+' or if selling takes over.':
+  'Faster trading held across three readings. Recheck below '+money(signal.floor)+' or if liquidity falls below '+money(signal.liquidityFloor)+'.';
+ return compose({title,facts,why,theme:buy?'rally':'discovery',at:p.seenAt,r,
+  source:buy?'GeckoTerminal + RPC':'AXO Signals'});
 }
 export function communityPost(lines,end){
  return compose({title:'🤝 AXO community · Hourly research recap',theme:'community',facts:lines.map(l=>'🔹 '+l),
