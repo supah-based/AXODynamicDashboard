@@ -124,7 +124,7 @@ try{
 
 // Time-forward cohorts. Late and missing prices never silently improve the observed rate.
 for(const leaveOut of [0,4]){
- const d=desk(createSignalBook({now}));
+ const book=createSignalBook({now}),d=desk(book);
  const count=8+leaveOut;
  for(let block=0;block<4;block++){
   at+=3*DAY;
@@ -143,6 +143,13 @@ for(const leaveOut of [0,4]){
  assert.equal(live.stats[6].rate,null);
  assert.equal(Desk.rankedSignals(b,'base',1,at)[0].pattern,'reclaim');
  assert.equal(b.adjustments[0].penalty,group.penalty);
+ const lab=book.lab().groups.find(g=>g.chain==='base');
+ const pattern=lab.patterns.find(p=>p.pattern===live.pattern).results[1];
+ assert.equal(pattern.rate,group.rate);
+ assert.equal(pattern.resolved,32);
+ assert.equal(pattern.missing,group.missing);
+ assert.equal(lab.rows.reduce((n,r)=>n+r.issued,0),lab.issued);
+ assert.equal(lab.rows.reduce((n,r)=>n+r.results[1].resolved,0),32);
 }
 
 const project={address:hex(99),id:'qa',accepting:true,expiresAt:new Date(at+H).toISOString(),qualifiedContributors:0,remainingQualifiedReviewers:3};

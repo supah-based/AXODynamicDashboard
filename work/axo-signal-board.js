@@ -121,6 +121,7 @@ function axoSignalBoard({rowFor,money,pct,tone,share,stamp,asOf,chainMark,watchL
     '<button type="button" class="btn" data-desk-project="'+esc(s.key)+'">Chart ↗</button>'+
     '<button type="button" class="btn" data-watch="'+esc(projectId)+'">'+watchLabel(p)+'</button>'+
     '<button type="button" class="btn" data-pc-alert="'+esc(projectId)+'">Set alert</button>'+compareButton(s.key)+'</div>'+
+   '<div class="sx-inline"><button type="button" data-sx-watch="'+esc(s.key)+'">Monitor setup</button><button type="button" data-sx-plan="'+esc(s.key)+'">Build paper plan ↗</button></div>'+
    evidence(book,s,hours)+'</section>';
  }
  function option(book,s,hours,active){

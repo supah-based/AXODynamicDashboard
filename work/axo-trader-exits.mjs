@@ -1,10 +1,11 @@
 /* Paper exits only. A decision fixes the number of units to sell. A later
    eligible observation supplies the price, even when it gaps through the stop. */
+import Sentinel from './axo-sentinel-model.cjs';
 const minute=60000;
 export const whole=1_000_000;
 const clamp=(x,low,high)=>Math.max(low,Math.min(x,high));
 export const basis=pos=>pos?Math.round(pos.debit*(pos.plan?.remaining??whole)/whole):0;
-export const cost=(cents,p)=>Math.ceil(cents*(.006+cents/(p.liquidity*50+cents)))+5;
+export const cost=Sentinel.cost;
 const net=(gross,p)=>Math.max(0,gross-cost(gross,p));
 const reached=(price,entry,gain)=>price/entry+1e-10>=1+gain/100;
 const gainAt=(price,entry)=>(price/entry-1)*100;

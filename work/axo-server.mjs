@@ -10,6 +10,9 @@ import {createDiscoveryPump} from './axo-discovery-pump.mjs';
 import {createIntelligencePulse} from './axo-intelligence-pulse.mjs';
 import {createCoordination,coordinationTransport} from './axo-builder-coordination.mjs';
 import {createReleaseMetadata} from './axo-release.mjs';
+import {createSentinel} from './axo-sentinel.mjs';
+import {createSentinelPush} from './axo-sentinel-push.mjs';
+import {createWalletFlow} from './axo-wallet-flow.mjs';
 import {createTradingDesk} from './axo-trading-desk.mjs';
 import {createTraderLab} from './axo-trader-lab.mjs';
 import {createSignalBook} from './axo-signal-book.mjs';
@@ -201,12 +204,32 @@ const tradingDesk=createTradingDesk({
  getRisk:p=>intelligencePulse.local(p),getSimulation:p=>simulationApi.local({...p,pool:p.pair}),
  getProgression:p=>observationBook.view(p),getMarkets:()=>state.feeds.markets,getChanges:()=>changeLedger.context().events
 });
-const intelligence=createIntelligenceRuntime({tradingDesk,positionMonitor,root,store:durable,auth:holderAuth,hatchery:()=>ecosystemApi.latest(),profiles:projectProfiles,security:securityApi,development:reboundDevelopment,origin:p=>launchpadApi.exact(p)?.originEvidence,attention:p=>({chain:p.chain,address:p.address,source:p.url||'https://dexscreener.com/'+p.chain+'/'+p.pair,observedAt:p.seenAt,paidBoosts:Number.isSafeInteger(p.boosts)?p.boosts:null,providerListed:true,meaning:'DEX Screener exact-pool sighting; paid boosts are promotion, not organic attention. GM/GN/FOMO integrations are unresolved.'}),sectors:()=>state.feeds['market-sectors'],changes:()=>changeLedger.context(),bounces:reboundApi,positions:(chain,address)=>portfolioApi.scan(chain,address),review:()=>strategyReview.context(),coordination:builderCoordination,getCachedProject:p=>chainApi.exact({...p,pool:p.pool||p.pair})||launchpadApi.exact({...p,pool:p.pool||p.pair}),getProject:async p=>isExactAxo(p)?(await ecosystemApi.snapshot()).market:projectData.primary(p)});
+const walletFlow=createWalletFlow({file:path.join(runtimeRoot,'private','public-trade-sample.json'),checkTrade:chainRpc.checkTrade,
+ enabled:process.env.AXO_WALLET_FLOW_ENABLED!=='0'});
+await walletFlow.load();
+const sentinel=createSentinel({file:path.join(runtimeRoot,'private','sentinel.json'),auth:holderAuth,desk:tradingDesk,
+ flow:walletFlow,book:signalBook,review:strategyReview.context,changes:changeLedger.context,
+ push:process.env.AXO_SENTINEL_PUSH==='0'?null:await createSentinelPush(path.join(runtimeRoot,'private','sentinel-vapid.pem'))});
+const intelligence=createIntelligenceRuntime({sentinel,tradingDesk,positionMonitor,root,store:durable,auth:holderAuth,hatchery:()=>ecosystemApi.latest(),profiles:projectProfiles,security:securityApi,development:reboundDevelopment,origin:p=>launchpadApi.exact(p)?.originEvidence,attention:p=>({chain:p.chain,address:p.address,source:p.url||'https://dexscreener.com/'+p.chain+'/'+p.pair,observedAt:p.seenAt,paidBoosts:Number.isSafeInteger(p.boosts)?p.boosts:null,providerListed:true,meaning:'DEX Screener exact-pool sighting; paid boosts are promotion, not organic attention. GM/GN/FOMO integrations are unresolved.'}),sectors:()=>state.feeds['market-sectors'],changes:()=>changeLedger.context(),bounces:reboundApi,positions:(chain,address)=>portfolioApi.scan(chain,address),review:()=>strategyReview.context(),coordination:builderCoordination,getCachedProject:p=>chainApi.exact({...p,pool:p.pool||p.pair})||launchpadApi.exact({...p,pool:p.pool||p.pair}),getProject:async p=>isExactAxo(p)?(await ecosystemApi.snapshot()).market:projectData.primary(p)});
 discoveryMemory=createDiscoveryMemory({file:path.join(runtimeRoot,'axo-discovery-memory.json'),store:durable,risk:p=>intelligencePulse.local(p),progression:p=>observationBook.view(p)});await discoveryMemory.ready();
 let paperUniverseRefreshAt=0,paperUniverseRefreshing=false;
 async function refreshPaperUniverse(){if(paperUniverseRefreshing||Date.now()-paperUniverseRefreshAt<300000)return;const paper=await paperApi.status();if(!paper.enabled||!paper.background)return;paperUniverseRefreshing=true;paperUniverseRefreshAt=Date.now();try{await projectScreens.snapshot({kind:'bluechip'});}catch{}finally{paperUniverseRefreshing=false;}}
 setInterval(()=>void refreshPaperUniverse().catch(()=>{}),60000).unref();
-const scanSignals=()=>void tradingDesk.scan().catch(()=>console.warn('Public signal scan unavailable'));
+let scanning=false;
+async function scanSignals(){
+ if(scanning)return;
+ scanning=true;
+ try{
+  await tradingDesk.scan();
+  void sentinel.tick().catch(()=>console.warn('Sentinel check unavailable'));
+  await strategyReview.observe(state,chains.map(c=>chainApi.local(c.id))).catch(()=>{});
+  await intelligenceChanges().catch(()=>{});
+ }catch{console.warn('Public signal scan unavailable');}
+ finally{scanning=false;}
+}
+const sampleWallets=()=>void walletFlow.scan(tradingDesk.snapshot().rows).catch(()=>console.warn('Wallet flow sample unavailable'));
+setTimeout(sampleWallets,30000).unref();
+setInterval(sampleWallets,180000).unref();
 const refreshCrew=()=>void ecosystemApi.refreshHatchery(chainRpc.token).catch(()=>console.warn('Public Hatchery queue unavailable'));
 setTimeout(refreshCrew,3000).unref();
 setInterval(refreshCrew,300000).unref();

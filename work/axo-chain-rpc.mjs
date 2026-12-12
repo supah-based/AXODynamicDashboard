@@ -124,5 +124,31 @@ export function createChainRpc({apiKey=null,source=publicSources,now=Date.now}={
   },true);
   return result.status==='available'?{status:result.status,source:'Alchemy Token API',chain,address:normalized,name:result.name,symbol:result.symbol,observedAt:result.observedAt}:null;
  }
- return {head,token,metadata,localHead:chain=>heads.get(chain)||null,configured:Boolean(key)};
+ // Only exact, provider-reported trades are submitted by the bounded server sampler.
+ async function checkTrade(t){
+  return onNetwork(t.chain,async rpc=>{
+   if(t.chain==='solana'){
+    const {data:tx}=await rpc('getTransaction',[t.tx,{encoding:'jsonParsed',commitment:'finalized',maxSupportedTransactionVersion:0}],3600000);
+    const keys=tx?.transaction?.message?.accountKeys||[];
+    if(tx?.meta?.err!==null||tx.transaction.signatures?.[0]!==t.tx||!keys.some(k=>k.signer&&k.pubkey===t.wallet)||
+     !keys.some(k=>k.pubkey===t.pool)||Math.abs(tx.blockTime*1000-t.at)>90000)return {verified:false};
+    const sum=rows=>rows.filter(r=>r.owner===t.wallet&&r.mint===t.address).reduce((n,r)=>n+BigInt(r.uiTokenAmount.amount),0n);
+    const delta=sum(tx.meta.postTokenBalances)-sum(tx.meta.preTokenBalances);
+    return {verified:(t.side==='buy'?delta>0n:delta<0n)&&Number.isSafeInteger(tx.blockTime)};
+   }
+   const {data:tx}=await rpc('eth_getTransactionReceipt',[t.tx],3600000);
+   if(tx?.status!=='0x1'||tx.transactionHash?.toLowerCase()!==t.tx||tx.from?.toLowerCase()!==t.wallet||
+     Number(tx.blockNumber)!==t.block)return {verified:false};
+   const event='0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+   let net=0n;
+   for(const log of tx.logs||[]){
+    if(log.removed||log.address?.toLowerCase()!==t.address||log.topics?.length!==3||
+       log.topics[0]!==event||!rawUint(log.data))continue;
+    if(log.topics[1].slice(-40).toLowerCase()===t.wallet.slice(2))net-=BigInt(log.data);
+    if(log.topics[2].slice(-40).toLowerCase()===t.wallet.slice(2))net+=BigInt(log.data);
+   }
+   return {verified:t.side==='buy'?net>0n:net<0n};
+  });
+ }
+ return {head,token,metadata,checkTrade,localHead:chain=>heads.get(chain)||null,configured:Boolean(key)};
 }

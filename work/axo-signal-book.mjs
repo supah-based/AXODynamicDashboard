@@ -314,7 +314,25 @@ export function createSignalBook({file=null,now=Date.now,getContract,getSetup=()
   const setup=getSetup(p);
   return entryEvidence(row,now(),rpc,setup);
  }
- return {load,observe,view,assessEntry};
+ function lab(){
+  const at=now(),sample=calls.filter(c=>fresh(c.issuedAt,at,30*DAY));
+  const groups=[];
+  for(const chain of [null,...Desk.CHAIN_IDS]){
+   const cohort=sample.filter(c=>!chain||c.chain===chain);
+   const rows=[];
+   for(const band of ['75–100','50–74','0–49']){
+    const bandRows=cohort.filter(c=>bucket(c.conviction)===band);
+    rows.push({band,issued:bandRows.length,results:Object.fromEntries(HORIZONS.map(h=>[h,evaluate(bandRows,h,at)]))});
+   }
+   const patterns=Object.entries(patternNames).map(([pattern,label])=>{
+    const subset=cohort.filter(c=>c.pattern===pattern);
+    return {pattern,label,issued:subset.length,results:Object.fromEntries(HORIZONS.map(h=>[h,evaluate(subset,h,at)]))};
+   });
+   groups.push({chain,rows,patterns,issued:cohort.length});
+  }
+  return {groups,minimum:MATCH_MINIMUM,costBps:COST_BPS,storage};
+ }
+ return {load,observe,view,assessEntry,lab};
 }
 
 export function entryEvidence(row,at,rpc=null,setup=null){

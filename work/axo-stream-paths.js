@@ -36,6 +36,13 @@ function axoStreamPaths({board,items,jump}){
  };
  const common=axoCommonStreams.find(p=>p.type===type&&(p.id||null)===(id||null));
  switch(type){
+  case 'inbox':
+   title='AXO Sentinel';hint='Review signals, monitor pools and test a paper plan.';
+   for(const [key,label,icon] of [['today','Today','spark'],['watches','Monitors','bell'],['flow','Smart money','people'],['plans','Paper plans','chart'],['lab','Intelligence Lab','target']]){
+    add('sentinel-'+key,label,icon,()=>window.AxoSentinel?.go(key),window.AxoSentinel?.page()===key);
+   }
+   section('inbox','Signal history','layers');
+   link('home','Trading Desk');link('paper','AXO Trader');break;
   case 'home':
    title='Market home';hint='Start with a setup or scan the full pool sample.';
    for(const [key,label,icon] of [['setups','Active setups','target'],['pools','All pools','layers'],['hatchery','Hatchery picks','people'],['results','Paper results','chart']]){
@@ -141,5 +148,11 @@ function axoStreamPaths({board,items,jump}){
    cards(/^(?!stream-data-(social-|continuity|education-))/,4);
    link('home','Trading Desk');link(type==='risk'?'watchlist':'new',type==='risk'?'Watchlist':'Discovery');
  }
+ if(type==='project'){
+  related.unshift({key:'sx-watch',label:'Monitor',run:()=>window.AxoSentinel?.watchCurrent()},
+   {key:'sx-plan',label:'Paper plan',run:()=>window.AxoSentinel?.planCurrent()});
+ }
+ if(type==='portfolio'||type==='watchlist')related.unshift({key:'sx-list',label:'Monitor',run:()=>window.AxoSentinel?.watchList(type)});
+ if(type==='paper')related.unshift({key:'sx-plans',label:'My plans',run:()=>window.AxoSentinel?.go('plans')});
  return {title,hint,views,related};
 }

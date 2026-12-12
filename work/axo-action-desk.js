@@ -832,7 +832,7 @@
   const immediate=force||manualPoll;
   manualPoll=false;
   const present=()=>{
-   if(next)sample=next;
+   if(next){sample=next;window.AxoSentinel?.marketChanged();}
    AxoHatcheryScout.updatePools(sample);
    error=next?'':'Trading Desk refresh unavailable. Source times are retained.';
    if(axoStream.type==='home')paint();
@@ -847,7 +847,7 @@
  axoExtraCards=function(){
   const cards=extra();
   if(axoStream.type==='home'){
-   cards.push([id,shell(id,'Trading Desk','Five-chain pool research','<div data-trading-desk></div>','','axo-trading-desk')],
+   cards.push([id,shell(id,'Trading Desk','Five-chain pool research','<div data-trading-desk></div><div data-sentinel-brief></div>','','axo-trading-desk')],
     [rotationId,shell(rotationId,'Chain Rotation','Short-term market breadth','<div data-chain-rotation></div>'+rotationMethod(),'','axo-chain-rotation')]);
   }
   return cards;

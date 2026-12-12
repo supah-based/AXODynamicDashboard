@@ -42,7 +42,8 @@ function evidenceRow(raw,project,{getRisk,getSimulation,getProgression},at){
  if(currentSimulation&&simulation.isHoneypot===true){
   risk={...risk,excluded:true,status:'excluded',label:'Sell restriction reported',observedAt:simulation.receivedAt,source:simulation.source};
  }
- const brief=Market.brief({...raw,...project,progression:getProgression(raw)},{risk,now:at});
+ const progression=getProgression(raw);
+ const brief=Market.brief({...raw,...project,progression},{risk,now:at});
  const marketFresh=brief.quality.status==='current';
  const holderAt=sameToken(project,check)&&check.source==='GoPlus'&&check.status==='available'&&Desk.fresh(check.receivedAt,at)?check.receivedAt:null;
  const top=holderAt?check.concentration:null;
@@ -67,7 +68,8 @@ function evidenceRow(raw,project,{getRisk,getSimulation,getProgression},at){
    buyers5:marketFresh?count(raw.participants?.m5?.buyers):null,
    sellers5:marketFresh?count(raw.participants?.m5?.sellers):null,
    liquidityChange:finite(progress?.liquidityPct),baselineAt:progress?.from??null,
-   sustained:progress?.sustained===true
+   sustained:progress?.sustained===true,
+   holderDelta:finite(progression?.holderDelta),holderAt:finite(progression?.holderTo)
   },
   holders:holderAt?{count:count(check.holderCount),concentration,at:holderAt}:null,
   origin:knownOrigin?text(origin.name,60):null,
@@ -244,5 +246,22 @@ export function createTradingDesk({
   res.end(JSON.stringify(value));
   return true;
  }
- return {snapshot,rotationContext,scan,monitor,handle};
+ function sentinelRows(tracked=[],tokens=[]){
+  const sample=snapshot(),byKey=new Map(sample.rows.map(row=>[Desk.poolKey(row.project),row]));
+  const missing=new Set(tokens);
+  for(const r of sample.rows)missing.delete(Desk.tokenKey(r.project));
+  if(missing.size){
+   const candidates=getPools().filter(p=>p&&missing.has(Desk.tokenKey(p)));
+   for(const {raw,project} of representative(candidates,now())){
+    byKey.set(Desk.poolKey(project),evidenceRow(raw,project,{getRisk,getSimulation,getProgression},now()));
+   }
+  }
+  const extra=new Set(tracked.map(Desk.poolKey).filter(key=>!byKey.has(key)));
+  if(extra.size)for(const r of followPools(getPools(),extra,now())){
+   const k=Desk.poolKey(r.project);
+   if(!byKey.has(k)||byKey.get(k).project.seenAt<r.project.seenAt)byKey.set(k,r);
+  }
+  return [...byKey.values()];
+ }
+ return {snapshot,rotationContext,scan,monitor,handle,sentinelRows};
 }

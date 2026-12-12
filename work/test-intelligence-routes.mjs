@@ -4,6 +4,15 @@ const expectedVersion=process.env.AXO_TEST_VERSION||JSON.parse(await fs.readFile
 const base=process.env.AXO_TEST_URL||'http://127.0.0.1:43187',origin=new URL(base).origin;
 const html=await (await fetch(base)).text(),scripts=[...new Set([...html.matchAll(/<script[^>]*src="([^"]+)"/g)].map(m=>m[1]))];
 const sheet=await fetch(origin+'/terminal.css');
+const sentinel=await fetch(origin+'/api/sentinel');
+assert.equal(sentinel.status,200);
+const brief=await sentinel.json();
+assert.equal(brief.lab.groups.length,6);
+assert.equal(brief.flow.networks.length,5);
+assert(!('alerts' in brief||'plans' in brief||'rules' in brief));
+assert.equal((await fetch(origin+'/api/sentinel?private=1')).status,401);
+assert.equal((await fetch(origin+'/sentinel-sw.js')).status,200);
+assert.match((await fetch(origin+'/sentinel.css')).headers.get('content-type'),/text\/css/);
 assert.equal(sheet.status,200);assert.match(sheet.headers.get('content-type'),/text\/css/);
 const typefaces=[...(await sheet.text()).matchAll(/url\('(\/type\/[a-z-]+\.woff2)'\)/g)].map(m=>m[1]);
 assert.equal(new Set(typefaces).size,3);

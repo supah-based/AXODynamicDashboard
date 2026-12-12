@@ -139,6 +139,7 @@
   const lanes=b.lanes.filter(l=>(!chain||chain===l.chain)&&(!strategy||strategy===l.style));
   const content=tab==='method'?method(b):tab==='strategies'?comparison(b,lanes):tab==='operator'?'<p class="tr-note">The separate operator simulation and its own ledger appear below. Its results are excluded from AXO Trader.</p>':transactions(b,lanes);
   return '<div class="tr-board" data-trader-at="'+b.asOf+'">'+controls(b)+totals(b,lanes)+'<div class="tr-nav" role="group" aria-label="Trader views">'+Object.entries(pages).map(([v,label])=>button('tab',v,label,tab)).join('')+'</div>'+content+
+   '<div class="sx-inline"><button type="button" data-sx-page="plans">My paper plans ↗</button><button type="button" data-sx-page="lab">Intelligence Lab ↗</button></div>'+
    '<p class="tr-note">Simulated prices · Modeled costs included · Unverified routes possible · No real funds</p></div>';
  }
  const base=axoStreamDataCards;

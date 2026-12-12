@@ -4,7 +4,8 @@
  const labels={home:'Home',new:'Discovery',watchlist:'Watchlist',launchpads:'Launchpads',hatchery:'Hatchery',news:'News',
   momentum:'Momentum',axo:'AXO',sniper:'Sniper',degen:'Degen',paper:'AXO Trader',portfolio:'Portfolio',
   'risk-review':'Risk',changes:'Changes','research-review':'Research',rebounds:'Rebounds'};
- const leading=['home','paper','new','watchlist','launchpads','news','hatchery'];
+ labels.sentinel='Sentinel';
+ const leading=['home','sentinel','paper','new','watchlist','launchpads','news','hatchery'];
  const svg=axoHeaderSvg;
  const icons={
   spark:svg('<path d="M12 2l2.7 7.3L22 12l-7.3 2.7L12 22l-2.7-7.3L2 12l7.3-2.7Z"/>'),
