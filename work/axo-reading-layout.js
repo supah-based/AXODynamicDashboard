@@ -37,7 +37,7 @@
  const baseLayout=layout;layout=function(...args){
   if(layoutDepth)return baseLayout(...args);sync();if(!locks.size)return baseLayout(...args);
   pending=true;const b=board.getBoundingClientRect(),count=axoBoardColumns(board.clientWidth,gap),cw=(board.clientWidth-gap*(count-1))/count;
-  reservations=[...locks].map(([el,s])=>{const x=s.pageX-scrollX-b.left,y=s.pageY-scrollY-b.top,col=Math.max(0,Math.min(count-1,Math.floor((x+.1)/(cw+gap)))),end=Math.max(col+1,Math.min(count,Math.ceil((x+s.width-.1)/(cw+gap))));return {el,col,span:end-col,y,height:el.offsetHeight,x,width:s.width};});
+  reservations=[...locks].map(([el,s])=>{const x=s.pageX-scrollX-b.left,y=Math.max(0,s.pageY-scrollY-b.top),col=Math.max(0,Math.min(count-1,Math.floor((x+.1)/(cw+gap)))),end=Math.max(col+1,Math.min(count,Math.ceil((x+s.width-.1)/(cw+gap))));return {el,col,span:end-col,y,height:el.offsetHeight,x,width:s.width};});
   layoutDepth++;try{baseLayout(...args);for(const r of reservations){r.el.style.width=r.width+'px';r.el.style.transform='translate('+r.x+'px,'+r.y+'px)';r.el.dataset.axoReading='true';}board.style.height=Math.max(minHeight,parseFloat(board.style.height)||0,...reservations.map(r=>r.y+r.el.offsetHeight))+'px';
    // A decorative filler never occupies a held card's real, possibly fractional footprint.
    for(const art of board.querySelectorAll('[data-axo-brand-gap]')){const a=art.getBoundingClientRect();if(reservations.some(r=>{const c=r.el.getBoundingClientRect();return a.left<c.right&&a.right>c.left&&a.top<c.bottom&&a.bottom>c.top;}))art.remove();}
@@ -54,6 +54,14 @@
  document.addEventListener('pointercancel',()=>{touch=null;sync();},true);
  document.addEventListener('focusin',sync);document.addEventListener('focusout',()=>queueMicrotask(sync));document.addEventListener('selectionchange',sync);
  board.addEventListener('toggle',sync,true);document.addEventListener('dragstart',()=>{reset();axoResetBoardGeometry();},true);document.addEventListener('dragend',()=>{reset();requestAnimationFrame(()=>{sync();render(true);});},true);
+ // Allow deliberate filter changes to update their own card, even with keyboard focus.
+ board.addEventListener('change',e=>{
+  if(!e.target.matches('[data-trader-style]'))return;
+  const el=card(e.target);
+  if(!el)return;
+  suppressed.add(el);remove(el);axoResetBoardGeometry();
+  requestAnimationFrame(()=>{suppressed.delete(el);sync();layout();});
+ },true);
  window.addEventListener('blur',()=>{setPointer(null);touch=null;sync();});
  window.addEventListener('scroll',()=>{if(touch){const r=touch.getBoundingClientRect();if(r.bottom<=28||r.top>=innerHeight){touch=null;sync();}}},{passive:true});
  let width=board.clientWidth;

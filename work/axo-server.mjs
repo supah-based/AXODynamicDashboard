@@ -11,6 +11,7 @@ import {createIntelligencePulse} from './axo-intelligence-pulse.mjs';
 import {createCoordination,coordinationTransport} from './axo-builder-coordination.mjs';
 import {createReleaseMetadata} from './axo-release.mjs';
 import {createTradingDesk} from './axo-trading-desk.mjs';
+import {createTraderLab} from './axo-trader-lab.mjs';
 import {createSignalBook} from './axo-signal-book.mjs';
 import {createChainRpc} from './axo-chain-rpc.mjs';
 import {createAlchemyPoolDiscovery} from './axo-alchemy-pool-discovery.mjs';
@@ -190,8 +191,10 @@ const signalBook=createSignalBook({
  enqueue:p=>tradeResearch.enqueue(p,undefined,{priority:'signal'})
 });
 await signalBook.load();
+const traderLab=createTraderLab({file:path.join(runtimeRoot,'private','axo-forward-lab-v1.json'),enabled:process.env.AXO_TRADER_LAB_ENABLED!=='0'});
+await traderLab.load();
 const tradingDesk=createTradingDesk({
- signalBook,getHatchery:ecosystemApi.latestHatchery,
+ signalBook,traderLab,getHatchery:ecosystemApi.latestHatchery,
  getPools:paperPublicPools,getChain:chain=>chainApi.local(chain),getHead:chainRpc.localHead,getContract:chainRpc.token,
  getRisk:p=>intelligencePulse.local(p),getSimulation:p=>simulationApi.local({...p,pool:p.pair}),
  getProgression:p=>observationBook.view(p),getMarkets:()=>state.feeds.markets,getChanges:()=>changeLedger.context().events

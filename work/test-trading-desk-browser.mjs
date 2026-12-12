@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import {runtimeDependency} from './axo-runtime.mjs';
 import {createTradingDesk} from './axo-trading-desk.mjs';
 import {createSignalBook} from './axo-signal-book.mjs';
+import {createTraderLab} from './axo-trader-lab.mjs';
 import Desk from './axo-trading-desk-model.cjs';
 
 const {chromium}=runtimeDependency('playwright');
@@ -59,6 +60,14 @@ let useResearchFixture=false;
 let showSetups=true;
 const ledger=createSignalBook();
 await ledger.observe(screening.snapshot(),data);
+let paperAt=at-16*60000;
+const experiment=createTraderLab({now:()=>paperAt});
+for(let i=0;i<16;i++){
+ const rows=data.map((p,n)=>({quality:'current',activity:{pace:2},project:{...p,
+  price:i===2?1.18:i<3?1:i<6?1.09:1.04,volume5:11000,liquidity:120000,marketCap:800000,
+  transactions:{m5:{buys:32,sells:18}},change1:n===2?-6:4,changes:{m5:n===1?4:1},createdAt:paperAt-7200000,seenAt:paperAt}}));
+ await experiment.observe({rows,asOf:paperAt});paperAt+=60000;
+}
 const ecosystem=JSON.parse(await fs.readFile('work/axo-ecosystem-fixture.json','utf8'));
 const crewProjects=[
  {chain:'robinhood',address:data[3].address,name:'Crew listing',symbol:'FIX4',qualified:2,remaining:1,accepting:true,expiresAt:at+86400000,heat:60,fidelity:75,ratingAt:at-60000},
@@ -85,7 +94,7 @@ try{
   }
   if(path==='/api/trading-desk'){
    const sample=(useRotationFixture?rotationFixture:screening).snapshot();
-   return route.fulfill({json:showSetups?{...sample,signals:ledger.view(sample),hatchery}:sample});
+   return route.fulfill({json:showSetups?{...sample,signals:ledger.view(sample),hatchery,trader:experiment.view()}:sample});
   }
   if(showSetups&&path==='/api/axo-ecosystem')return route.fulfill({json:publicCrew});
   if(path==='/api/dashboard')return route.fulfill({json:{version:3,chains:Desk.CHAIN_IDS.map(id=>({id,name:names[id]})),chainAppearance,feeds:{},events:[],capabilities:{}}});
@@ -158,6 +167,32 @@ try{
  assert.match(await plan.innerText(),/Gathering data/);
  assert.match(await plan.innerText(),/Paper P&L/);
  assert.equal(await plan.locator('.sb-ring b').innerText(),'36');
+ await page.locator('[data-path="inspect-setup"]').click();
+ await page.locator('.axo-desk-dialog[open] .sb-inspect').waitFor();
+ await page.keyboard.press('Escape');
+ const leadId=await plan.getAttribute('data-signal-lead');
+ const nextSetup=view.getByRole('button',{name:'Next setup'});
+ assert.deepEqual(await plan.locator('.sb-moves div span:last-child').allTextContents(),['+2.0%','+5.0%','-20.0%']);
+ await nextSetup.click();
+ assert.notEqual(await plan.getAttribute('data-signal-lead'),leadId);
+ assert.ok(await nextSetup.evaluate(el=>document.activeElement===el));
+ await view.getByRole('button',{name:'Previous setup'}).click();
+ assert.equal(await plan.getAttribute('data-signal-lead'),leadId);
+ const deskCard=page.locator('[data-card="stream-data-action-desk"]');
+ await deskCard.locator('[data-card-options]').click();
+ const actions=page.locator('#axoCardOptions');
+ await actions.getByRole('button',{name:'Show more like this'}).click();
+ await actions.waitFor({state:'hidden'});
+ await deskCard.locator('[data-card-options]').click();
+ await actions.getByRole('button',{name:'Remove like'}).click();
+ await page.keyboard.press('Control+k');
+ const query=page.locator('#axoFinderQuery');
+ await page.locator('[data-search-kind="cards"]').click();
+ await query.fill('Chain rotation');
+ await query.press('Enter');
+ await page.waitForFunction(()=>document.activeElement?.closest('[data-card]')?.querySelector('h2')?.textContent==='Chain Rotation');
+ await page.locator('.ag-links [data-card-jump="stream-data-action-desk"]').click();
+ assert.ok(await deskCard.evaluate(el=>el.contains(document.activeElement)&&el.getBoundingClientRect().top>=28));
  await plan.locator('[data-signal-detail] summary').click();
  assert.equal(await plan.locator('meter').count(),8);
  await plan.locator('[data-signal-detail] summary').click();
@@ -165,6 +200,7 @@ try{
  await plan.getByText('6h profit rate',{exact:true}).waitFor();
  await view.locator('[data-select-signal="'+Desk.poolKey(data[1])+'"]').click();
  assert.equal(await plan.getAttribute('data-desk-pool'),data[1].pair);
+ assert.ok(await plan.evaluate(el=>el.getBoundingClientRect().top>=28&&el.getBoundingClientRect().top<innerHeight/2));
  await plan.locator('[data-watch]').click();
  await plan.getByRole('button',{name:'Following',exact:true}).waitFor();
  assert.equal(await page.evaluate(()=>axoWatch.some(p=>p.chain==='base'&&!!p.pair)),true);
@@ -261,6 +297,51 @@ try{
  }
  assert.equal(await page.locator('[data-eco-project]').count(),0);
  assert.equal(await page.locator('[data-hatchery-score]').count(),0);
+ await page.setViewportSize({width:1440,height:940});
+ await page.locator('[data-common-stream="paper"]').click();
+ assert.equal(new URL(page.url()).searchParams.get('stream'),'paper','Paper stream has a public link');
+ await page.locator('.tr-board').waitFor();
+ assert.match(await page.locator('.tr-totals').innerText(),/6 closed/);
+ await page.locator('[data-path="trader-closed"]').click();
+ assert.equal(await page.locator('.tr-line').count(),6);
+ await page.locator('[data-trader-chain="base"]').click();
+ assert.equal(await page.locator('.tr-line').count(),2);
+ await page.locator('[data-trader-style]').selectOption('break');
+ assert.equal(await page.locator('.tr-line').count(),1);
+ await page.locator('[data-path="trader-strategies"]').click();
+ assert.equal(await page.locator('.tr-comparison>div').count(),1);
+ await page.locator('[data-trader-chain=""]').click();
+ await page.locator('[data-trader-style]').selectOption('');
+ assert.equal(await page.locator('.tr-comparison>div').count(),15);
+ for(const width of [1440,390,320]){
+  await page.setViewportSize({width,height:844});
+  await page.evaluate(()=>layout());
+  assert.ok(await page.locator('.tr-board').evaluate(el=>el.scrollWidth<=el.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1),'Trader fits '+width);
+ }
+ await page.locator('[data-explore-stream]').click();
+ await page.locator('.ag-drawer [data-path="trader-closed"]').click();
+ assert.equal(await page.locator('.ag-drawer').isVisible(),false);
+ await page.locator('[data-trader-project]').first().click();
+ await page.waitForFunction(()=>axoStream.type==='project');
+ await page.locator('[data-common-stream="base"]').click();
+ await page.locator('[data-explore-stream]').click();
+ await page.locator('[data-path="chain-leaders"]').click();
+ await page.waitForFunction(()=>axoStream.chain==='base'&&axoStream.id==='leaders');
+ await page.evaluate(()=>axoGoStream({type:'discovery',discovery:{chains:['base'],liqMin:25000}}));
+ await page.locator('[data-explore-stream]').click();
+ await page.locator('[data-path="style-swing"]').click();
+ assert.deepEqual(await page.evaluate(()=>[axoStream.discovery.categories,axoStream.discovery.chains,axoStream.discovery.liqMin]),[['swing'],['base'],25000]);
+ await page.setViewportSize({width:320,height:844});
+ await page.keyboard.press('Control+k');
+ await page.locator('[data-search-kind="projects"]').click();
+ await query.fill('FIX2 Base');
+ assert.match(await page.locator('[data-finder-results]').innerText(),/FIX2/);
+ assert.ok(await page.locator('.axo-stream-finder').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+ await query.fill(data[1].address);
+ await query.press('Enter');
+ await page.waitForFunction(pool=>axoStream.project?.pool===pool,data[1].pair);
+ assert.deepEqual(await page.evaluate(()=>[axoStream.type,axoStream.project.address,axoStream.project.chain]),['project',data[1].address,'base']);
+ await page.setViewportSize({width:1440,height:990});
  assert.deepEqual(errors,[]);
  console.log('PASS Setups, expired evidence, exact Follow and alert, paper results, Hatchery matching, inline heat and research handoff.');
  // Repeat with a server missing the optional new feed to verify rolling upgrades.
@@ -447,7 +528,7 @@ try{
  await page.reload({waitUntil:'load'});
  assert.equal(await page.evaluate(()=>axoStream.id),'leaders');
  await page.getByRole('button',{name:/Find stream/}).click();
- await page.getByRole('searchbox',{name:'Search streams and saved shortcuts'}).fill('BSC');
+ await page.getByRole('searchbox',{name:'Search streams, projects, cards and saved views'}).fill('BSC');
  await page.getByRole('button',{name:/BNB Chain market/}).last().click();
  assert.equal(new URL(page.url()).searchParams.get('chain'),'bsc');
  await page.getByRole('button',{name:'Back to previous stream',exact:true}).click();
@@ -509,11 +590,15 @@ try{
  await projectSnapshot.locator('.axo-score-detail[open]').waitFor();
  await projectSnapshot.locator('[data-axo-score-open]').click();
  const rail=page.locator('.utility-rail');
- await page.waitForFunction(()=>document.querySelector('.utility-rail').getBoundingClientRect().width<=60);
+ await rail.locator('.ag-views').waitFor();
+ const guideWidth=(await rail.boundingBox()).width;
+ assert(guideWidth>=200,'The project sidebar keeps its shortcuts visible with no saved metrics');
  await projectSnapshot.locator('[data-save-metric]').click();
- await page.waitForFunction(()=>document.querySelector('.utility-rail').getBoundingClientRect().width>100&&document.querySelector('.saved-metric'));
+ await rail.locator('.saved-metric').first().waitFor();
+ assert.equal((await rail.boundingBox()).width,guideWidth,'Saving a metric keeps the project in place');
  await rail.locator('.saved-remove').first().click();
- await page.waitForFunction(()=>document.querySelector('.utility-rail').getBoundingClientRect().width<=60);
+ await rail.locator('.saved-metric').first().waitFor({state:'detached'});
+ assert.equal((await rail.boundingBox()).width,guideWidth,'Removing a metric keeps the project in place');
  for(const width of [1440,390,320]){
   await page.setViewportSize({width,height:844});
   await page.evaluate(async()=>{document.activeElement?.blur();scrollTo(0,0);layout();await new Promise(requestAnimationFrame);});

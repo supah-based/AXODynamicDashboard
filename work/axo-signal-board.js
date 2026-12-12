@@ -22,9 +22,17 @@ function axoSignalBoard({rowFor,money,pct,tone,share,stamp,asOf,chainMark,watchL
    [['setups','Setups'],['pools','All pools'],['hatchery','Hatchery'],['results','Results']].map(([key,title])=>
     '<button type="button" data-desk-page="'+key+'" aria-pressed="'+(page===key)+'">'+title+'</button>').join('')+'</div>';
  }
- function toolbar(book,hours,title){
+ function pager(ranked,current){
+  if(ranked.length<2)return '';
+  const index=ranked.indexOf(current);
+  const arrow=(step,title,d)=>'<button type="button" data-cycle-signal="'+step+'" aria-label="'+title+'" title="'+title+'">'+
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+d+'"/></svg></button>';
+  return '<div class="sb-pager" role="group" aria-label="Ranked setups">'+arrow(-1,'Previous setup','M15 5l-7 7 7 7')+
+   '<span aria-live="polite">'+(index+1)+' / '+ranked.length+'</span>'+arrow(1,'Next setup','M9 5l7 7-7 7')+'</div>';
+ }
+ function toolbar(book,hours,title,controls=''){
   const timing=book.lastScan?'Scanned '+moment(book.lastScan):'First scan pending';
-  return '<div class="sb-toolbar"><strong>'+title+'</strong><small>'+timing+'</small><div class="sb-tabs" aria-label="Outcome window" role="group">'+
+  return '<div class="sb-toolbar"><strong>'+title+'</strong>'+controls+'<small>'+timing+'</small><div class="sb-tabs" aria-label="Outcome window" role="group">'+
    book.horizons.map(h=>'<button type="button" data-outcome-window="'+h+'" aria-pressed="'+(hours===h)+'">'+h+'h</button>').join('')+
    '</div><button type="button" class="btn" data-signal-refresh>Refresh</button></div>';
  }
@@ -36,7 +44,18 @@ function axoSignalBoard({rowFor,money,pct,tone,share,stamp,asOf,chainMark,watchL
   return '<div class="sb-scores"><div class="sb-conviction"><div class="sb-ring" style="--score:'+s.conviction+'%"><b>'+s.conviction+'</b></div>'+
    '<div><strong>Conviction</strong><small>Evidence / 100</small></div></div>'+
    '<div class="sb-profit"><strong>'+hours+'h profit rate</strong><b class="'+(collecting?'sb-building':'')+'">'+rateText(stats)+'</b>'+history+
-   '<small>'+range+'</small></div></div>';
+   '<small>'+range+'</small>'+(collecting&&stats.resolved<book.minimum.resolved?
+    '<progress aria-label="Measured outcomes toward minimum" value="'+stats.resolved+'" max="'+book.minimum.resolved+'"></progress>':'')+'</div></div>';
+ }
+ // Use discrete, zero-centred returns when we do not have a continuous price series.
+ function changes(p){
+  const entries=[['5m',p.changes?.m5],['1h',p.change1],['24h',p.change24]];
+  const scale=Math.max(...entries.map(([,v])=>Number.isFinite(v)?Math.abs(v):0))||1;
+  return '<div class="sb-moves" role="group" aria-label="Price change by window">'+entries.map(([key,v])=>{
+   const valid=Number.isFinite(v),width=valid?Math.abs(v)/scale*50:0;
+   return '<div><span>'+key+'</span><i aria-hidden="true"><b class="'+tone(v)+'" style="'+(v<0?'right':'left')+':50%;width:'+width+'%"></b></i>'+
+    (valid?formatChange(v):'<span>—</span>')+'</div>';
+  }).join('')+'</div>';
  }
  function chart(points){
   if(points.length<3)return '';
@@ -68,14 +87,15 @@ function axoSignalBoard({rowFor,money,pct,tone,share,stamp,asOf,chainMark,watchL
   const projectId='desk:'+s.key;
   axoProjectMap.set('project-'+projectId,{...p,id:projectId});
   const lead=s.pattern==='early'?money(p.volume5)+' volume in 5m':volumePace(a)+' the previous 55m pace';
-  const next=s.blockers[0]||'Review route costs at your size';
+  const extreme=p.change1>=100;
+  const next=extreme?'Extreme 1h move · verify pool history':s.blockers[0]||'Review route costs at your size';
   return '<section class="sb-lead" data-signal-lead="'+esc(s.key)+'" data-stage="'+s.stage+'"'+expires(book,s)+ref(p)+'>'+
-   '<div class="sb-profile"><div class="sb-kicker"><span>'+esc(book.patterns[s.pattern])+'</span><b>'+(s.stage==='review'?'Ready for review':'Watch only')+'</b>'+
+   '<div class="sb-profile"><div class="sb-kicker"><span>'+esc(book.patterns[s.pattern])+'</span><b>'+(extreme?'Outlier · watch only':s.stage==='review'?'Ready for review':'Watch only')+'</b>'+
     '<small>'+esc(s.provider)+' · '+moment(s.observedAt)+'</small></div>'+
    '<div class="sb-title">'+coin(p)+'<div><h3>'+name(p)+'</h3><small>'+esc(axoChainNames[p.chain])+' · '+esc(p.dex||p.name)+'</small></div>'+
     '<div class="sb-quote"><b>'+price(p.price)+'</b><small>'+formatChange(p.change1)+' 1h · '+money(p.liquidity)+' liq.</small></div></div>'+
    '<div class="sb-data"><div class="sb-flow"><strong>'+esc(lead)+'</strong><div class="sb-split" aria-hidden="true"><i style="width:'+share(s.buyShare)+'"></i></div>'+
-    '<div><span>'+share(s.buyShare)+' buys</span><span>'+a.trades5.toLocaleString()+' trades · 5m</span></div></div>'+chart(s.points)+'</div></div>'+
+    '<div><span>'+share(s.buyShare)+' buys</span><span>'+a.trades5.toLocaleString()+' trades · 5m</span></div></div>'+(chart(s.points)||changes(p))+'</div></div>'+
    '<div class="sb-grade">'+scorePair(book,s,hours)+'<small>Past '+esc(axoChainNames[p.chain])+' setups · '+s.band+' at issue · modeled costs</small></div>'+
    '<dl class="sb-plan">'+label('Paper P&amp;L · '+moment(s.issuedAt),formatChange(s.netNow)+' <small>from '+price(s.reference)+'</small>')+
     label('Break-even',price(s.breakEven)+' <small>· '+book.costBps+' bps / side</small>')+
@@ -196,7 +216,7 @@ function axoSignalBoard({rowFor,money,pct,tone,share,stamp,asOf,chainMark,watchL
   const ranked=Desk.rankedSignals(book,chain,hours,now);
   const winner=ranked.find(s=>s.key===selected)||ranked[0];
   const stale=!Desk.fresh(book.lastScan,now,180000);
-  const header=toolbar(book,hours,ranked.length+' active '+(ranked.length===1?'setup':'setups'));
+  const header=toolbar(book,hours,ranked.length+' active '+(ranked.length===1?'setup':'setups'),pager(ranked,winner));
   if(!winner){
    const rows=sample.rows.filter(row=>(!chain||row.project.chain===chain)&&row.quality==='current'&&Desk.fresh(row.project.seenAt,now));
    const checked=rows.filter(r=>r.risk.status==='screened'&&Desk.fresh(r.risk.observedAt,now)).length;

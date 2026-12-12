@@ -2,7 +2,7 @@
 (function(){
  const nav=axoShortcutBar.closest('.top-instruments'),helpers=AxoDiscoveryFilters;
  nav.classList.add('axo-ux-nav');
- const status=document.createElement('div');status.className='axo-navigation-context';status.innerHTML='<button type="button" class="btn" data-stream-back aria-label="Back to previous stream" title="Back to previous stream">←</button><span data-current-stream></span><button type="button" class="btn" data-find-stream title="Find a stream · Ctrl/⌘ K">Find stream <kbd>⌘ / Ctrl K</kbd></button>';nav.prepend(status);
+ const status=document.createElement('div');status.className='axo-navigation-context';status.innerHTML='<button type="button" class="btn" data-stream-back aria-label="Back to previous stream" title="Back to previous stream">←</button><span data-current-stream role="status" aria-atomic="true"></span><button type="button" class="btn" data-find-stream title="Find a stream · Ctrl/⌘ K">Find stream <kbd>⌘ / Ctrl K</kbd></button>';nav.prepend(status);
  const focusHeading=document.querySelector('.focus-heading'),heading=document.querySelector('.stream-heading'),focusDeck=$('axoFocus');
  const marketContext=document.createElement('details'),contextToggle=document.createElement('summary');
  marketContext.className='axo-market-context';contextToggle.textContent='Market context';
@@ -41,28 +41,75 @@
  }
  marketContext.addEventListener('toggle',()=>requestAnimationFrame(layout));
  projectTools.addEventListener('toggle',()=>requestAnimationFrame(layout));
- const finder=document.createElement('dialog');finder.className='axo-stream-finder';finder.setAttribute('aria-labelledby','axoFinderTitle');finder.innerHTML='<div class="row spread"><h2 id="axoFinderTitle">Find a stream</h2><button type="button" class="btn" data-finder-close aria-label="Close stream finder">×</button></div><label for="axoFinderQuery">Search streams and saved shortcuts</label><input id="axoFinderQuery" type="search" autocomplete="off" placeholder="Discovery, Watchlist, Base…"><p class="mini" data-finder-count role="status"></p><div data-finder-results></div>';document.body.append(finder);
+ const finder=document.createElement('dialog');finder.className='axo-stream-finder';finder.setAttribute('aria-labelledby','axoFinderTitle');finder.innerHTML='<div class="row spread"><h2 id="axoFinderTitle">Find in AXO</h2><button type="button" class="btn" data-finder-close aria-label="Close stream finder">×</button></div><label for="axoFinderQuery">Search streams, projects, cards and saved views</label><input id="axoFinderQuery" type="search" autocomplete="off" placeholder="Stream, ticker, contract or card…"><div class="ag-search-types" role="group" aria-label="Search in"><button type="button" data-search-kind="all" aria-pressed="true">All</button><button type="button" data-search-kind="streams" aria-pressed="false">Streams</button><button type="button" data-search-kind="cards" aria-pressed="false">Cards</button><button type="button" data-search-kind="projects">Projects</button><button type="button" data-search-kind="saved" aria-pressed="false">Saved</button></div><p class="mini" data-finder-count role="status"></p><div data-finder-results></div>';document.body.append(finder);
  let opener=null,undo=null,draftError='',draftKeys=[],rangeTimer=null,desiredScroll=null,navEpoch=0;const positions=new WeakMap();
  function moveSettings(){const group=axoShortcutBar.querySelector('.axo-saved-group');if(group&&axoToolBar.parentElement!==group)group.append(axoToolBar);}
  moveSettings();const shortcutBase=axoRenderShortcuts;axoRenderShortcuts=function(...args){const focus=axoToolBar.contains(document.activeElement)?document.activeElement:null,result=shortcutBase(...args);moveSettings();focus?.focus({preventScroll:true});return result;};
  function positionSettings(){for(const detail of axoToolBar.querySelectorAll('details[open]')){const anchor=detail.querySelector('summary').getBoundingClientRect(),panel=detail.querySelector('.instrument-popover');if(!panel)continue;if(anchor.bottom<=0||anchor.top>=innerHeight){detail.open=false;continue;}const below=innerHeight-anchor.bottom-16,above=anchor.top-16,down=below>=160||below>=above,space=Math.max(60,down?below:above),height=Math.min(panel.scrollHeight+2,space,520),top=down?anchor.bottom+6:Math.max(8,anchor.top-height-6);Object.assign(panel.style,{position:'fixed',top:top+'px',left:Math.max(12,Math.min(anchor.right-320,innerWidth-332))+'px',right:'auto',width:Math.min(320,innerWidth-24)+'px',maxHeight:Math.min(space,520)+'px',boxSizing:'border-box'});}}
  axoToolBar.addEventListener('toggle',positionSettings,true);let settingFrame=0;function scheduleSettings(){if(!settingFrame)settingFrame=requestAnimationFrame(()=>{settingFrame=0;positionSettings();});}window.addEventListener('resize',scheduleSettings);window.addEventListener('scroll',scheduleSettings,{passive:true});
- function updateNavigation(){status.querySelector('[data-current-stream]').textContent=axoStreamTitle();status.querySelector('[data-current-stream]').title=axoStreamTitle();status.querySelector('[data-stream-back]').disabled=!axoStreamBack.length;updateContext();}
+ function updateNavigation(){const label=status.querySelector('[data-current-stream]'),title=axoStreamTitle();if(label.textContent!==title){label.textContent=title;label.title=title;}status.querySelector('[data-stream-back]').disabled=!axoStreamBack.length;updateContext();}
  const finderAliases={bsc:'bsc binance smart chain',base:'coinbase',robinhood:'rh robin hood',solana:'sol',arc:'circle',launchpads:'launch pad graduation',discovery:'tokens pools'};
- function finderItems(){return [...axoCommonStreams.map(p=>({label:p.name,kind:'Stream',aliases:finderAliases[p.key]||'',element:()=>axoShortcutBar.querySelector('[data-common-stream="'+CSS.escape(p.key)+'"]')})),{label:'My profile',kind:'Account',element:()=>axoProfileButton},...axoShortcuts.map(s=>({label:s.name,kind:'Saved',element:()=>axoShortcutBar.querySelector('[data-stream-shortcut="'+CSS.escape(s.id)+'"]')}))];}
- let matches=[];
- function search(){const terms=finder.querySelector('input').value.trim().toLowerCase().split(/\s+/).filter(Boolean);const all=finderItems().filter(p=>terms.every(term=>(p.label+' '+p.kind+' '+(p.aliases||'')).toLowerCase().includes(term)));matches=all.slice(0,120);finder.querySelector('[data-finder-count]').textContent=all.length?(all.length>120?'Showing 120 of '+all.length+' matches. Keep typing to narrow them.':all.length+' streams'):'No matching streams. Try a chain or stream name.';finder.querySelector('[data-finder-results]').innerHTML=matches.map((p,i)=>'<button type="button" data-finder-index="'+i+'"><span>'+esc(p.label)+'</span><small>'+esc(p.kind)+'</small></button>').join('');}
- function openFinder(){if(finder.open||modalOpen||document.querySelector('dialog[open]'))return;opener=document.activeElement;finder.querySelector('input').value='';search();finder.showModal();finder.querySelector('input').focus();}
- finder.addEventListener('input',search);finder.addEventListener('close',()=>{if(opener?.isConnected)opener.focus({preventScroll:true});});
- finder.addEventListener('click',e=>{if(e.target===finder||e.target.closest('[data-finder-close]')){finder.close();return;}const b=e.target.closest('[data-finder-index]');if(b){const item=matches[Number(b.dataset.finderIndex)];finder.close();item?.element()?.click();}});
+ function finderItems(){
+  const streams=axoCommonStreams.map(p=>({label:p.name,kind:p.type==='chain'?'Chain':'Stream',aliases:finderAliases[p.key]||'',
+   element:()=>axoShortcutBar.querySelector('[data-common-stream="'+CSS.escape(p.key)+'"]')}));
+  const saved=axoShortcuts.map(s=>({label:s.name,kind:'Saved',
+   element:()=>axoShortcutBar.querySelector('[data-stream-shortcut="'+CSS.escape(s.id)+'"]')}));
+  return [...streams,{label:'My profile',kind:'Account',element:()=>axoProfileButton},
+   ...(window.AxoStreamGuide?.cards()||[]),...saved,...projects];
+ }
+ let matches=[],mode='all',projects=[];
+ function search(){
+  const query=finder.querySelector('input').value.trim();
+  const terms=query.toLowerCase().split(/\s+/).filter(Boolean);
+  const scopes={cards:['Card'],saved:['Saved'],streams:['Stream','Chain','Account'],projects:['Project']};
+  const all=finderItems().filter(p=>{
+   if(scopes[mode]&&!scopes[mode].includes(p.kind))return false;
+   if(p.kind==='Project'&&p.chain==='solana'&&/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(query))return query===p.address||query===p.pair;
+   return terms.every(term=>(p.label+' '+p.kind+' '+(p.aliases||'')).toLowerCase().includes(term));
+  });
+  if(terms.length){
+   const q=terms.join(' ');
+   const rank=p=>[p.address,p.pair].some(s=>s&&s.toLowerCase()===q)?0:String(p.label).toLowerCase()===q?1:String(p.label).toLowerCase().startsWith(q)?2:3;
+   all.sort((a,b)=>rank(a)-rank(b));
+  }
+  matches=all.slice(0,120);
+  for(const b of finder.querySelectorAll('[data-search-kind]'))b.setAttribute('aria-pressed',String(b.dataset.searchKind===mode));
+  finder.querySelector('[data-finder-count]').textContent=all.length?(all.length>120?'Showing 120 of '+all.length+' matches. Keep typing to narrow them.':all.length+(all.length===1?' match':' matches')):mode==='saved'&&!axoShortcuts.length?'Save a stream with the + button to see it here.':mode==='projects'?'No matching projects. Search uses loaded pools and your Watchlist.':'No matches. Try a different name or search All.';
+  if(mode==='projects'&&all.length)finder.querySelector('[data-finder-count]').textContent+=' · Loaded pools and Watchlist';
+  const results=finder.querySelector('[data-finder-results]');
+  results.innerHTML=matches.map((p,i)=>{
+   const detail=p.detail||p.kind;
+   const source=p.chain?axoShortcutBar.querySelector('[data-common-stream="'+CSS.escape(p.chain)+'"]'):p.element?.();
+   const icon=source?.querySelector('svg')?.outerHTML||axoHeaderSvg(p.kind==='Saved'?'<path d="M6 4h12v17l-6-4-6 4z"/>':'<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 10h16"/>');
+   return '<button type="button" data-finder-index="'+i+'" title="'+esc(p.title||p.label)+'"><i aria-hidden="true">'+icon+'</i><span>'+esc(p.label)+'</span><small>'+esc(detail)+'</small></button>';
+  }).join('');
+  results.scrollTop=0;
+ }
+ function openFinder(scope='all'){if(finder.open||modalOpen||document.querySelector('dialog[open]'))return;mode=scope;projects=window.AxoStreamGuide?.projects()||[];opener=document.activeElement;finder.querySelector('input').value='';search();finder.showModal();finder.querySelector('input').focus();}
+ finder.addEventListener('input',search);
+ finder.addEventListener('close',()=>{if(opener?.isConnected)opener.focus({preventScroll:true});opener=null;matches=[];projects=[];});
+ finder.addEventListener('click',e=>{
+  if(e.target===finder||e.target.closest('[data-finder-close]')){finder.close();return;}
+  const filter=e.target.closest('[data-search-kind]');
+  if(filter){mode=filter.dataset.searchKind;search();finder.querySelector('input').focus();return;}
+  const b=e.target.closest('[data-finder-index]');
+  if(b){const item=matches[Number(b.dataset.finderIndex)];opener=null;finder.close();if(item?.run)item.run();else item?.element()?.click();}
+ });
  finder.addEventListener('keydown',e=>{const rows=[...finder.querySelectorAll('[data-finder-index]')];if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(!rows.length)return;const i=rows.indexOf(document.activeElement),next=i<0?(e.key==='ArrowDown'?0:rows.length-1):(i+(e.key==='ArrowDown'?1:-1)+rows.length)%rows.length;rows[next].focus();}else if(e.key==='Enter'&&e.target===finder.querySelector('input')){e.preventDefault();rows[0]?.click();}});
  document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&!modalOpen){e.preventDefault();openFinder();}});
- document.addEventListener('click',e=>{if(e.target.closest('[data-find-stream]'))openFinder();const back=e.target.closest('[data-stream-back]');if(back&&!back.disabled){const previous=axoStreamBack.at(-1);desiredScroll=positions.get(previous)??0;}},true);
- const go=axoGoStream;axoGoStream=function(value,push=true){const scroll=scrollY,index=axoStreamBack.length,restore=desiredScroll;desiredScroll=null;clearDraft(false);undo=null;const result=go(value,push);if(push!==false&&axoStreamBack.length>index)positions.set(axoStreamBack[index],scroll);updateNavigation();const epoch=++navEpoch;requestAnimationFrame(()=>{if(epoch!==navEpoch)return;window.scrollTo({top:restore??0,behavior:'instant'});const active=axoShortcutBar.querySelector('.axo-common-group [aria-current="page"]'),group=active?.parentElement;if(active&&group&&group.scrollWidth>group.clientWidth)group.scrollTo({left:Math.max(0,active.offsetLeft-group.offsetLeft-group.clientWidth/2),behavior:'instant'});});return result;};
+ document.addEventListener('click',e=>{if(e.target.closest('[data-find-cards]'))openFinder('cards');else if(e.target.closest('[data-find-stream]'))openFinder();const back=e.target.closest('[data-stream-back]');if(back&&!back.disabled){const previous=axoStreamBack.at(-1);desiredScroll=positions.get(previous)??0;}},true);
+ const go=axoGoStream;axoGoStream=function(value,push=true){const scroll=scrollY,index=axoStreamBack.length,restore=desiredScroll;desiredScroll=null;clearDraft(false);undo=null;const result=go(value,push);if(push!==false&&axoStreamBack.length>index)positions.set(axoStreamBack[index],scroll);updateNavigation();const epoch=++navEpoch;requestAnimationFrame(()=>{if(epoch!==navEpoch)return;window.scrollTo({top:restore??0,behavior:'instant'});if(window.AxoStreamGuide)return;const active=axoShortcutBar.querySelector('.axo-common-group [aria-current="page"]'),group=active?.parentElement;if(active&&group&&group.scrollWidth>group.clientWidth)group.scrollTo({left:Math.max(0,active.offsetLeft-group.offsetLeft-group.clientWidth/2),behavior:'instant'});});return result;};
 
  function clearDraft(refresh=true){clearTimeout(rangeTimer);draftError='';draftKeys=[];for(const el of document.querySelectorAll('[data-discovery-range]')){delete el.dataset.discoveryDraft;el.removeAttribute('aria-invalid');if(axoStream.discovery)el.value=helpers.format(axoStream.discovery[el.dataset.discoveryRange]);}if(refresh&&axoStream.type==='discovery')axoFocusRender();}
  function remember(){undo={id:axoStream.id,discovery:structuredClone(axoStream.discovery)};}
  function apply(d,{id=axoStream.id}={}){clearDraft(false);axoStream.discovery=d;axoStream.id=id;discoverySave();render(true);void discoveryLoad();}
+ window.axoDiscoveryStyle=function(style){
+  if(axoStream.type!=='discovery'||style!=='all'&&!Object.hasOwn(discoveryCategories,style))return;
+  if(draftError){$('axoFocus').querySelector('[aria-invalid=true]')?.focus();return;}
+  remember();
+  const categories=style==='all'?Object.keys(discoveryCategories):[style];
+  apply({...axoStream.discovery,categories},{id:['sniper','degen'].includes(style)?style:null});
+ };
  window.axoDiscoveryRangeInput=function(el){
   clearTimeout(rangeTimer);el.dataset.discoveryDraft='true';const fields=[...$('axoFocus').querySelectorAll('[data-discovery-range]')],d={...axoStream.discovery},errors=[];
   for(const field of fields){const key=field.dataset.discoveryRange,r=helpers.parse(field.value,key.startsWith('score')?100:1e15);if(!r.valid)errors.push({keys:[key],message:(field.getAttribute('aria-label')||'Amount')+' needs a nonnegative amount'+(key.startsWith('score')?' up to 100.':', for example 50k or 1m.')});else d[key]=r.value;}

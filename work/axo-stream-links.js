@@ -1,6 +1,6 @@
 /* Public stream links and browser history use the same normalized stream as the dashboard. */
 (function(){
- const publicTypes=new Set(['home','chain','project','discovery','launchpads','launchpad','news','news-topic','narrative','axo','hatchery','changes','research-review','rebound']);
+ const publicTypes=new Set(['home','chain','project','discovery','launchpads','launchpad','news','news-topic','narrative','axo','hatchery','changes','research-review','rebound','paper']);
  const fields=['stream','chain','section','address','pool','frame','filters','pad-view','pad-sort'];
  const safeId=value=>typeof value==='string'&&/^[a-z0-9][a-z0-9:-]{0,79}$/i.test(value)?value:null;
  function sectionFor(type,value){

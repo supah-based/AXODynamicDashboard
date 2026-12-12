@@ -134,7 +134,7 @@ function coverage(chain,rows,getChain,getHead,at){
 
 export function createTradingDesk({
  getPools,getChain=()=>null,getRisk=()=>null,getSimulation=()=>null,getProgression=()=>null,
- getMarkets=()=>null,getChanges=()=>[],getHead=()=>null,getContract=null,signalBook=null,getHatchery=null,now=Date.now
+ getMarkets=()=>null,getChanges=()=>[],getHead=()=>null,getContract=null,signalBook=null,traderLab=null,getHatchery=null,now=Date.now
 }){
  let cached,scored;
  function marketSample(){
@@ -164,17 +164,27 @@ export function createTradingDesk({
  }
  function snapshot(){
   const sample=marketSample();
-  if(!signalBook)return sample;
+  if(!signalBook)return traderLab?{...sample,trader:traderLab.view()}:sample;
   const at=now();
   if(scored?.sample!==sample||!Desk.fresh(scored.book.asOf,at,5000)||scored.book.live.some(s=>s.expiresAt<=at)){
    scored={sample,book:signalBook.view(sample)};
   }
-  return {...sample,signals:scored.book,...(getHatchery?{hatchery:getHatchery()}: {})};
+  return {...sample,signals:scored.book,...(traderLab?{trader:traderLab.view()}:{}),...(getHatchery?{hatchery:getHatchery()}: {})};
  }
  async function scan(){
-  if(!signalBook)return;
+  if(!signalBook&&!traderLab)return;
   cached=null;
-  await signalBook.observe(marketSample(),getPools());
+  const sample=marketSample();
+  // Follow exact pools even after they roll out of the public, bounded shortlist.
+  // Extra rows are only eligible to fill existing orders and mark existing positions.
+  const pools=getPools(),followups=[],tracked=new Set(traderLab?.tracked().map(Desk.poolKey));
+  if(tracked.size)for(const raw of pools){
+   if(!raw||!tracked.has(Desk.poolKey(raw))||raw.curve||isLaunchCurveDex(raw.dex))continue;
+   let project;
+   try{project=projectRow(raw);}catch{continue;}
+   followups.push(evidenceRow(raw,project,{getRisk,getSimulation,getProgression},sample.asOf));
+  }
+  await Promise.all([signalBook?.observe(sample,pools),traderLab?.observe(sample,followups)]);
   scored=null;
  }
  function rotationContext(chain=null){

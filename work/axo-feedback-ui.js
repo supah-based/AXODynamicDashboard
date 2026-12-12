@@ -12,7 +12,9 @@ function axoFeedbackAppend(markup,id){
  const template=document.createElement('template');template.innerHTML=markup;const card=template.content.firstElementChild;if(!card)return markup;
  let group=card.querySelector(':scope > .card-header .card-tools,:scope > .pc-header .pc-tools');
  if(!group){const header=card.querySelector(':scope > .news-byline,:scope > .row.spread');if(!header)return markup;group=document.createElement('div');group.className='axo-card-tools';const close=card.querySelector('[data-action-remove],[data-hide]');if(close)group.append(close);header.append(group)}
- group.insertAdjacentHTML('afterbegin',axoFeedbackMarkup(id));return template.innerHTML;
+ group.insertAdjacentHTML('afterbegin',axoFeedbackMarkup(id));
+ if(group.classList.contains('card-tools'))window.AxoStreamGuide?.addOptions(group,card.querySelector('.card-heading h2')?.textContent||'card');
+ return template.innerHTML;
 }
 const feedbackShellBase=shell;shell=function(id,...args){return axoFeedbackAppend(feedbackShellBase(id,...args),id)};
 const feedbackProjectBase=axoProjectCard;axoProjectCard=function(p){return axoFeedbackAppend(feedbackProjectBase(p),'project-'+p.id)};
