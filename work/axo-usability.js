@@ -1,6 +1,11 @@
 /* Presentation and navigation only. No change to screening, accounts or execution. */
 (function(){
  const nav=axoShortcutBar.closest('.top-instruments'),helpers=AxoDiscoveryFilters;
+ document.querySelector('.ax-skip')?.addEventListener('click',event=>{
+  event.preventDefault();
+  const board=$('board');
+  board.focus({preventScroll:true});board.scrollIntoView({block:'start',behavior:'instant'});
+ });
  nav.classList.add('axo-ux-nav');
  const status=document.createElement('div');status.className='axo-navigation-context';status.innerHTML='<button type="button" class="btn" data-stream-back aria-label="Back to previous stream" title="Back to previous stream">←</button><span data-current-stream role="status" aria-atomic="true"></span><button type="button" class="btn" data-find-stream title="Find a stream · Ctrl/⌘ K">Find stream <kbd>⌘ / Ctrl K</kbd></button>';nav.prepend(status);
  const focusHeading=document.querySelector('.focus-heading'),heading=document.querySelector('.stream-heading'),focusDeck=$('axoFocus');
@@ -41,24 +46,117 @@
  }
  marketContext.addEventListener('toggle',()=>requestAnimationFrame(layout));
  projectTools.addEventListener('toggle',()=>requestAnimationFrame(layout));
- const finder=document.createElement('dialog');finder.className='axo-stream-finder';finder.setAttribute('aria-labelledby','axoFinderTitle');finder.innerHTML='<div class="row spread"><h2 id="axoFinderTitle">Find in AXO</h2><button type="button" class="btn" data-finder-close aria-label="Close stream finder">×</button></div><label for="axoFinderQuery">Search streams, projects, cards and saved views</label><input id="axoFinderQuery" type="search" autocomplete="off" placeholder="Stream, ticker, contract or card…"><div class="ag-search-types" role="group" aria-label="Search in"><button type="button" data-search-kind="all" aria-pressed="true">All</button><button type="button" data-search-kind="streams" aria-pressed="false">Streams</button><button type="button" data-search-kind="cards" aria-pressed="false">Cards</button><button type="button" data-search-kind="projects">Projects</button><button type="button" data-search-kind="saved" aria-pressed="false">Saved</button></div><p class="mini" data-finder-count role="status"></p><div data-finder-results></div>';document.body.append(finder);
+ const finder=document.createElement('dialog');finder.className='axo-stream-finder';finder.setAttribute('aria-labelledby','axoFinderTitle');finder.innerHTML='<div class="row spread"><h2 id="axoFinderTitle">Find in AXO</h2><button type="button" class="btn" data-finder-close aria-label="Close stream finder">×</button></div><label for="axoFinderQuery">Search streams, projects, cards and saved views</label><input id="axoFinderQuery" type="search" autocomplete="off" placeholder="Stream, ticker, contract or action…"><div class="ag-search-types" role="group" aria-label="Search in"><button type="button" data-search-kind="all" aria-pressed="true">All</button><button type="button" data-search-kind="streams" aria-pressed="false">Streams</button><button type="button" data-search-kind="cards" aria-pressed="false">Cards</button><button type="button" data-search-kind="projects">Projects</button><button type="button" data-search-kind="saved" aria-pressed="false">Saved</button></div><p class="mini" data-finder-count role="status"></p><div data-finder-results></div>';document.body.append(finder);
  let opener=null,undo=null,draftError='',draftKeys=[],rangeTimer=null,desiredScroll=null,navEpoch=0;const positions=new WeakMap();
  function moveSettings(){const group=axoShortcutBar.querySelector('.axo-saved-group');if(group&&axoToolBar.parentElement!==group)group.append(axoToolBar);}
  moveSettings();const shortcutBase=axoRenderShortcuts;axoRenderShortcuts=function(...args){const focus=axoToolBar.contains(document.activeElement)?document.activeElement:null,result=shortcutBase(...args);moveSettings();focus?.focus({preventScroll:true});return result;};
  function positionSettings(){for(const detail of axoToolBar.querySelectorAll('details[open]')){const anchor=detail.querySelector('summary').getBoundingClientRect(),panel=detail.querySelector('.instrument-popover');if(!panel)continue;if(anchor.bottom<=0||anchor.top>=innerHeight){detail.open=false;continue;}const below=innerHeight-anchor.bottom-16,above=anchor.top-16,down=below>=160||below>=above,space=Math.max(60,down?below:above),height=Math.min(panel.scrollHeight+2,space,520),top=down?anchor.bottom+6:Math.max(8,anchor.top-height-6);Object.assign(panel.style,{position:'fixed',top:top+'px',left:Math.max(12,Math.min(anchor.right-320,innerWidth-332))+'px',right:'auto',width:Math.min(320,innerWidth-24)+'px',maxHeight:Math.min(space,520)+'px',boxSizing:'border-box'});}}
  axoToolBar.addEventListener('toggle',positionSettings,true);let settingFrame=0;function scheduleSettings(){if(!settingFrame)settingFrame=requestAnimationFrame(()=>{settingFrame=0;positionSettings();});}window.addEventListener('resize',scheduleSettings);window.addEventListener('scroll',scheduleSettings,{passive:true});
  function updateNavigation(){const label=status.querySelector('[data-current-stream]'),title=axoStreamTitle();if(label.textContent!==title){label.textContent=title;label.title=title;}status.querySelector('[data-stream-back]').disabled=!axoStreamBack.length;updateContext();}
- const finderAliases={bsc:'bsc binance smart chain',base:'coinbase',robinhood:'rh robin hood',solana:'sol',arc:'circle',launchpads:'launch pad graduation',discovery:'tokens pools'};
+ const finderAliases={bsc:'bsc binance smart chain',base:'coinbase',robinhood:'rh robin hood',solana:'sol',arc:'circle',launchpads:'launch pad graduation',new:'discovery tokens new pools',discovery:'tokens pools',paper:'simulated trading pnl trades positions',watchlist:'following saved tokens',news:'narratives headlines'};
+ const helper=document.createElement('div'),count=finder.querySelector('[data-finder-count]');
+ helper.className='ax-find-aid';count.before(helper);
+ const field=$('axoFinderQuery');
+ field.spellcheck=false;field.autocapitalize='none';
+ const task=(label,aliases,run)=>({label,kind:'Action',aliases,run});
+ const tasks=[
+  task('Wallet & AXO access','holder tier allowance limits voice sign in connect',()=>void axoHolderPanel()),
+  task('Save this stream','bookmark shortcut',()=>axoSaveStreamPanel()),
+  task('Manage saved streams','rename shortcuts',()=>axoManageStreams()),
+  task('Display & keyboard','reduce motion shortcuts compact spacing settings',()=>document.querySelector('[data-ax-display]')?.click())
+ ];
+ let lookup=null,quick=[];
+ const shortId=s=>s.slice(0,6)+'…'+s.slice(-5);
+ function clearLookup(){
+  lookup?.abort();lookup=null;quick=[];
+  helper.replaceChildren();finder.querySelector('[data-finder-results]').removeAttribute('aria-busy');
+ }
+ function showSuggestions(query){
+  const maybeAddress=/^0x[0-9a-f]{40}$/i.test(query)?'evm':/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(query)?'solana':null;
+  if(maybeAddress&&['projects','all'].includes(mode)){
+   const chains=Object.keys(axoChainNames).filter(c=>(c==='solana')===(maybeAddress==='solana'));
+   const networkButtons=chains.map(c=>{
+    const icon=axoShortcutBar.querySelector('[data-common-stream="'+CSS.escape(c)+'"] svg')?.outerHTML||'';
+    return '<button type="button" data-lookup-chain="'+c+'">'+icon+esc(axoChainNames[c])+'</button>';
+   });
+   helper.innerHTML='<b>Check this contract on</b><div class="ax-network-list">'+networkButtons.join('')+'</div>';
+   if(!matches.length)count.textContent='Select a network to check for pools outside this list.';
+   else if(matches.length>1)count.textContent='Multiple matches. Choose the exact chain and pool.';
+   return;
+  }
+  let heading='Recently viewed';
+  if(mode==='saved'&&!axoShortcuts.length){
+   quick=[tasks[1]];
+   heading='';
+   count.textContent='Save the current view to reopen it with fresh data.';
+  }else if(!query&&mode==='all'){
+   quick=window.axoRecentStreams?.()||[];
+   if(!quick.length){
+    heading='Quick actions';
+    quick=[{label:'Find a token',stay:true,run:()=>{mode='projects';search();field.focus();}},
+     {label:'Discovery',run:()=>axoShortcutBar.querySelector('[data-common-stream="new"]').click()},
+     {label:'Access',run:tasks[0].run}];
+   }
+  }else if(mode==='projects'&&!matches.length){
+   count.textContent=(query?'No loaded matches. ':'')+'Paste a token address to check its pools. No wallet needed.';
+  }else if(mode==='projects'&&!query){
+   count.textContent='Loaded pools and Watchlist · Paste a contract to check another project.';
+  }
+  if(quick.length)helper.innerHTML=(heading?'<b>'+heading+'</b>':'')+
+   '<div class="ax-recent-list">'+quick.map((p,i)=>'<button type="button" title="'+esc(p.label)+'" data-quick-view="'+i+'">'+esc(p.label)+'</button>').join('')+'</div>';
+ }
+ async function lookupAddress(chain){
+  const token=field.value.trim();
+  const expected=AxoStreamSchema.exact({chain,address:token});
+  lookup?.abort();
+  const request=new AbortController();lookup=request;
+  const results=finder.querySelector('[data-finder-results]');
+  const relevant=()=>lookup===request&&finder.open&&field.value.trim()===token;
+  for(const button of helper.querySelectorAll('[data-lookup-chain]'))button.setAttribute('aria-pressed',String(chain===button.dataset.lookupChain));
+  results.replaceChildren();results.setAttribute('aria-busy','true');matches=[];
+  count.textContent='Checking '+axoChainNames[chain]+' pools…';
+  const timer=setTimeout(()=>request.abort(),15000);
+  try{
+   const data=await window.AxoResearchAdapter.project(expected,{signal:request.signal});
+   if(!relevant()||request.signal.aborted)return;
+   const pools=new Map();
+   for(const p of data.pools||[]){
+    let identity;
+    try{identity=AxoStreamSchema.exact({chain:p.chain,address:p.address,pair:p.pair},true);}catch{continue;}
+    if(identity.chain!==chain||identity.address!==expected.address)continue;
+    pools.set(identity.pool,{...p,chain,address:identity.address,pair:identity.pool});
+   }
+   const rows=[...pools.values()];
+   if(rows.length===1){opener=null;finder.close();axoOpenProjectStream(rows[0]);return;}
+   if(!rows.length){
+    count.textContent='No matching pools returned on '+axoChainNames[chain]+'. Check the token address or network.';
+    return;
+   }
+   count.textContent=rows.length+' pools on '+axoChainNames[chain]+'. Choose one to open.';
+   matches=rows.map(p=>({label:p.symbol||p.name||shortId(p.address),kind:'Project',chain,
+    title:p.address+' · Pool '+p.pair,
+    detail:[p.dex,Number.isFinite(p.liquidity)?fmt(p.liquidity)+' liq.':'','Pool '+shortId(p.pair)].filter(Boolean).join(' · '),
+    run:()=>axoOpenProjectStream(p)}));
+   renderMatches();
+  }catch{
+   if(relevant())count.textContent='Could not check '+axoChainNames[chain]+'. Select the network to retry.';
+  }finally{
+   clearTimeout(timer);
+   if(relevant()){results.removeAttribute('aria-busy');lookup=null;}
+  }
+ }
  function finderItems(){
   const streams=axoCommonStreams.map(p=>({label:p.name,kind:p.type==='chain'?'Chain':'Stream',aliases:finderAliases[p.key]||'',
    element:()=>axoShortcutBar.querySelector('[data-common-stream="'+CSS.escape(p.key)+'"]')}));
   const saved=axoShortcuts.map(s=>({label:s.name,kind:'Saved',
    element:()=>axoShortcutBar.querySelector('[data-stream-shortcut="'+CSS.escape(s.id)+'"]')}));
   return [...streams,{label:'My profile',kind:'Account',element:()=>axoProfileButton},
-   ...(window.AxoStreamGuide?.cards()||[]),...saved,...projects];
+   ...tasks,...(window.AxoStreamGuide?.cards()||[]),...saved,...projects];
  }
  let matches=[],mode='all',projects=[];
  function search(){
+  clearLookup();
+  field.placeholder=mode==='projects'?'Ticker or token address':mode==='saved'?'Search saved views':mode==='cards'?'Search stream cards':'Stream, ticker or action…';
   const query=finder.querySelector('input').value.trim();
   const terms=query.toLowerCase().split(/\s+/).filter(Boolean);
   const scopes={cards:['Card'],saved:['Saved'],streams:['Stream','Chain','Account'],projects:['Project']};
@@ -75,7 +173,11 @@
   matches=all.slice(0,120);
   for(const b of finder.querySelectorAll('[data-search-kind]'))b.setAttribute('aria-pressed',String(b.dataset.searchKind===mode));
   finder.querySelector('[data-finder-count]').textContent=all.length?(all.length>120?'Showing 120 of '+all.length+' matches. Keep typing to narrow them.':all.length+(all.length===1?' match':' matches')):mode==='saved'&&!axoShortcuts.length?'Save a stream with the + button to see it here.':mode==='projects'?'No matching projects. Search uses loaded pools and your Watchlist.':'No matches. Try a different name or search All.';
-  if(mode==='projects'&&all.length)finder.querySelector('[data-finder-count]').textContent+=' · Loaded pools and Watchlist';
+  if(mode==='projects'&&all.length)count.textContent+=' · Loaded pools and Watchlist';
+  showSuggestions(query);
+  renderMatches();
+ }
+ function renderMatches(){
   const results=finder.querySelector('[data-finder-results]');
   results.innerHTML=matches.map((p,i)=>{
    const detail=p.detail||p.kind;
@@ -85,19 +187,56 @@
   }).join('');
   results.scrollTop=0;
  }
- function openFinder(scope='all'){if(finder.open||modalOpen||document.querySelector('dialog[open]'))return;mode=scope;projects=window.AxoStreamGuide?.projects()||[];opener=document.activeElement;finder.querySelector('input').value='';search();finder.showModal();finder.querySelector('input').focus();}
+ function openFinder(scope='all',initial=''){
+  if(finder.open||modalOpen||document.querySelector('dialog[open]'))return;
+  mode=scope;projects=window.AxoStreamGuide?.projects()||[];opener=document.activeElement;
+  field.value=initial;search();finder.showModal();field.focus();
+ }
+ window.addEventListener('axo:find-contract',e=>openFinder('projects',e.detail));
  finder.addEventListener('input',search);
- finder.addEventListener('close',()=>{if(opener?.isConnected)opener.focus({preventScroll:true});opener=null;matches=[];projects=[];});
+ finder.addEventListener('close',()=>{
+  if(finder.open)return;
+  clearLookup();
+  if(opener?.isConnected)opener.focus({preventScroll:true});
+  opener=null;matches=[];projects=[];
+ });
  finder.addEventListener('click',e=>{
   if(e.target===finder||e.target.closest('[data-finder-close]')){finder.close();return;}
   const filter=e.target.closest('[data-search-kind]');
-  if(filter){mode=filter.dataset.searchKind;search();finder.querySelector('input').focus();return;}
+  const chain=e.target.closest('[data-lookup-chain]');
+  if(chain){void lookupAddress(chain.dataset.lookupChain);return;}
+  const recent=e.target.closest('[data-quick-view]');
+  if(recent){
+   const item=quick[Number(recent.dataset.quickView)];
+   if(!item?.stay){opener=null;finder.close();}
+   item?.run();return;
+  }
+  if(filter){mode=filter.dataset.searchKind;search();field.focus();return;}
   const b=e.target.closest('[data-finder-index]');
   if(b){const item=matches[Number(b.dataset.finderIndex)];opener=null;finder.close();if(item?.run)item.run();else item?.element()?.click();}
  });
- finder.addEventListener('keydown',e=>{const rows=[...finder.querySelectorAll('[data-finder-index]')];if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(!rows.length)return;const i=rows.indexOf(document.activeElement),next=i<0?(e.key==='ArrowDown'?0:rows.length-1):(i+(e.key==='ArrowDown'?1:-1)+rows.length)%rows.length;rows[next].focus();}else if(e.key==='Enter'&&e.target===finder.querySelector('input')){e.preventDefault();rows[0]?.click();}});
+ finder.addEventListener('keydown',e=>{
+  if(e.isComposing)return;
+  if(e.key==='Escape'){
+   e.preventDefault();e.stopPropagation();finder.close();return;
+  }
+  const rows=[...finder.querySelectorAll('[data-finder-index]')];
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+   if(!rows.length)return;
+   e.preventDefault();
+   const i=rows.indexOf(document.activeElement);
+   const next=i<0?(e.key==='ArrowDown'?0:rows.length-1):(i+(e.key==='ArrowDown'?1:-1)+rows.length)%rows.length;
+   rows[next].focus();
+  }else if(e.key==='Enter'&&e.target===field){
+   e.preventDefault();
+   const options=helper.querySelectorAll('[data-lookup-chain]');
+   if(options.length&&rows.length!==1)(rows[0]||options[0]).focus();
+   else if(rows.length>1&&matches[0]?.kind==='Project'&&matches[1]?.kind==='Project'&&matches[0].label===matches[1].label)rows[0].focus();
+   else rows[0]?.click();
+  }
+ });
  document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&!modalOpen){e.preventDefault();openFinder();}});
- document.addEventListener('click',e=>{if(e.target.closest('[data-find-cards]'))openFinder('cards');else if(e.target.closest('[data-find-stream]'))openFinder();const back=e.target.closest('[data-stream-back]');if(back&&!back.disabled){const previous=axoStreamBack.at(-1);desiredScroll=positions.get(previous)??0;}},true);
+ document.addEventListener('click',e=>{if(e.target.closest('[data-public-find]'))openFinder('projects');else if(e.target.closest('[data-find-cards]'))openFinder('cards');else if(e.target.closest('[data-find-stream]'))openFinder();const back=e.target.closest('[data-stream-back]');if(back&&!back.disabled){const previous=axoStreamBack.at(-1);desiredScroll=positions.get(previous)??0;}},true);
  const go=axoGoStream;axoGoStream=function(value,push=true){const scroll=scrollY,index=axoStreamBack.length,restore=desiredScroll;desiredScroll=null;clearDraft(false);undo=null;const result=go(value,push);if(push!==false&&axoStreamBack.length>index)positions.set(axoStreamBack[index],scroll);updateNavigation();const epoch=++navEpoch;requestAnimationFrame(()=>{if(epoch!==navEpoch)return;window.scrollTo({top:restore??0,behavior:'instant'});if(window.AxoStreamGuide)return;const active=axoShortcutBar.querySelector('.axo-common-group [aria-current="page"]'),group=active?.parentElement;if(active&&group&&group.scrollWidth>group.clientWidth)group.scrollTo({left:Math.max(0,active.offsetLeft-group.offsetLeft-group.clientWidth/2),behavior:'instant'});});return result;};
 
  function clearDraft(refresh=true){clearTimeout(rangeTimer);draftError='';draftKeys=[];for(const el of document.querySelectorAll('[data-discovery-range]')){delete el.dataset.discoveryDraft;el.removeAttribute('aria-invalid');if(axoStream.discovery)el.value=helpers.format(axoStream.discovery[el.dataset.discoveryRange]);}if(refresh&&axoStream.type==='discovery')axoFocusRender();}

@@ -2,6 +2,8 @@
 
 Updated: 2026-12-12
 
+[AXO 0.3.27 Access and navigation](docs/OPENCLAW_RELEASE_0.3.27.md) covers public contract lookup, recent streams, holder allowances, microphone access and returning to a draft.
+
 [AXO 0.3.26 Trading Desk and charts](docs/OPENCLAW_RELEASE_0.3.26.md) covers the new layout, five-chain breadth, exact-pool comparison, chart volume, local controls and deployment checks.
 
 [AXO 0.3.25 Adaptive paper exits](docs/OPENCLAW_RELEASE_0.3.25.md) covers runner eligibility, staged sales, trailing stops, the v2 ledger and migration.

@@ -72,9 +72,34 @@
  css.textContent='.axo-stream-link{display:inline-flex;align-items:center;gap:4px}.axo-stream-link[hidden]{display:none}@media(max-width:550px){.axo-navigation-context .axo-stream-link{min-width:34px;justify-content:center}.axo-stream-link span{display:none}}';
  document.head.append(css);
 
+ // Recents are references to public history entries in this tab, never stored or shared.
+ let recentStart=0,recentOwner=null;
+ window.addEventListener('axo:holder-access',()=>{
+  const owner=axoHolderMatches()?axoHolderAccess.wallet:null;
+  if(recentOwner!==owner){recentStart=index+1;recentOwner=owner;}
+ });
+ function returnLabel(s,symbol){
+  if(s.type==='project'){
+   const p=s.project;
+   return (axoChainNames[p.chain]||p.chain)+' · '+(symbol||p.address.slice(0,5)+'…'+p.address.slice(-4));
+  }
+  return axoStreamTitle(s);
+ }
+ window.axoRecentStreams=()=>{
+  const results=[],seen=new Set([axoShortcutSignature(axoStream)]);
+  for(let i=index-1;i>=Math.max(recentStart,index-100)&&results.length<3;i--){
+   const s=entries.get(i)?.stream;
+   if(!s||!shareable(s))continue;
+   const label=returnLabel(s,entries.get(i).symbol),key=axoShortcutSignature(s);
+   if(seen.has(key)||results.some(r=>r.label===label))continue;
+   seen.add(key);results.push({label,run:()=>{if(entries.get(i)?.stream===s&&i<index&&i>=recentStart)history.go(i-index);}});
+  }
+  return results;
+ };
  function remember(){
   const s=axoCaptureStream();
-  entries.set(index,{stream:s,scroll:window.scrollY});
+  const symbol=s.type==='project'&&axoStreamProject?.chain===s.project?.chain&&axoStreamProject.address===s.project.address&&axoStreamProject.pair===s.project.pool?axoStreamProject.symbol:null;
+  entries.set(index,{stream:s,scroll:window.scrollY,symbol});
   if(entries.size>100)entries.delete(entries.keys().next().value);
   return s;
  }
@@ -83,7 +108,11 @@
   const previous=entries.get(index-1);
   // The browser owns the earlier entry even when this page was reloaded.
   if(index>0)axoStreamBack.push(previous?.stream||{type:'home'});
-  for(const button of document.querySelectorAll('[data-stream-back]'))button.disabled=index===0;
+  const target=previous&&index-1>=recentStart&&shareable(previous.stream)?'Back to '+returnLabel(previous.stream,previous.symbol):'Back to previous stream';
+  for(const button of document.querySelectorAll('[data-stream-back]')){
+   button.disabled=index===0;
+   if(button.title!==target){button.title=target;button.setAttribute('aria-description',target);}
+  }
  }
  function publish(s,push=false){
   const url=publicUrl(s,location.href);

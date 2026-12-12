@@ -145,13 +145,13 @@ html[data-theme] body .pc-actions button[data-expand]{background:color-mix(in sr
  html[data-theme] body .app>header .axo-token-observation>*{display:block;min-width:0;max-width:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}
  html[data-theme] body .pc-actions button{min-height:40px}
 }
-</style></head><body><main class="app">
+</style></head><body><a class="ax-skip" href="#board">Skip to stream cards</a><main class="app">
 <header><div class="brand"><picture class="logo axo-brand-logo"><source media="(prefers-reduced-motion: reduce)" srcset="/assets/axo-logo-still.png" type="image/png"><img src="/assets/axo-ani-small.gif" width="64" height="64" alt="Axo — axolotl mascot and AXO wordmark" decoding="async"></picture><div class="line"></div><div><div class="eyebrow">Your perspective. Continuously informed.</div><h1>The market, in motion.</h1></div></div><div class="row header-actions"><span class="pill" id="connection"><i class="live-dot"></i> Connecting feeds</span><button class="btn" id="refresh">↻ Refresh</button></div></header>
 <div class="toolbar"><div class="modes"><button class="active" data-mode="balanced">✦ My overview</button><button data-mode="launches">↗ Discover</button><button data-mode="flows">⇄ Follow capital</button><button data-mode="risk">◇ Check risk</button></div><div class="row wrap"><button class="chip on" id="learn">Learning on</button><button class="chip" id="pause">Ⅱ Pause layout</button><button class="chip" id="reset">Reset view</button></div></div>
 <div class="intro"><span style="font-size:19px">✦</span><span><strong>A living market canvas.</strong> Ask for a card, pin what matters, or let new evidence come forward. Drag a card’s handle to set its order.</span><button class="btn soft" id="coverage">Sources & coverage</button></div>
 <div class="row wrap" id="chains" style="margin-bottom:17px"></div>
 <div class="update-banner hidden" id="pending" role="status"><span>Live updates reconcile automatically.</span></div>
-<div id="board" class="board" aria-label="Adaptive market cards"></div>
+<div id="board" class="board" tabindex="-1" role="region" aria-label="Adaptive market cards"></div>
 <div class="footer"><span>Source-linked market research · no guarantees of safety or returns</span><span id="lastUpdate">Waiting for the first public-data snapshot.</span></div></main>
 <form class="composer" id="askForm"><span class="mark">✦</span><input id="ask" aria-label="Ask Axo for a view or token" placeholder="Show Base launches · compare capital flows · find a token…"><button class="btn microphone" id="mic" type="button" aria-label="Start voice input">◉</button><button class="btn primary">Ask ↗</button></form><div class="composer-note" id="voiceStatus">Public feeds connected locally · live digest + intent controls · OpenClaw AI connection pending</div>
 <div class="drawer-overlay hidden" id="overlay"><section class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle"><div class="row spread"><span class="pill">AXO / INVESTIGATE</span><button class="close" id="close" aria-label="Close detail panel">×</button></div><div id="detail"></div></section></div><div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
@@ -234,8 +234,24 @@ async function pull(immediate=false){
 }
 const stream=new EventSource('/api/events');stream.onmessage=()=>{clearTimeout(updateTimer);updateTimer=setTimeout(pull,450)};stream.onerror=()=>{$('connection').textContent='Reconnecting to local service…'};
 pull();setInterval(pull,20000);
-function open(content){$('detail').innerHTML=content;modalOpen=true;$('overlay').classList.remove('hidden');document.body.style.overflow='hidden';$('close').focus()}
-function close(){modalOpen=false;$('overlay').classList.add('hidden');document.body.style.overflow='';hovered=false;if(queued&&!paused)render(true)}
+let axoDrawerOrigin=null;
+function open(content){
+ if(!modalOpen)axoDrawerOrigin=document.activeElement;
+ else if($('detail').querySelector('[data-holder-panel]')&&!content.includes('data-holder-panel'))window.dispatchEvent(new Event('axo:drawer-close'));
+ $('detail').innerHTML=content;
+ modalOpen=true;$('overlay').classList.remove('hidden');document.body.style.overflow='hidden';
+ const panel=$('detail').querySelector('[data-holder-panel]');
+ $('overlay').querySelector('.drawer>.row .pill').textContent=panel?'AXO / ACCESS':'AXO / INVESTIGATE';
+ $('overlay').querySelector('.drawer').scrollTop=0;$('close').focus({preventScroll:true});
+}
+function close(){
+ if(!modalOpen)return;
+ window.dispatchEvent(new Event('axo:drawer-close'));
+ modalOpen=false;$('overlay').classList.add('hidden');document.body.style.overflow='';hovered=false;
+ if(queued&&!paused)render(true);
+ if(axoDrawerOrigin?.isConnected)axoDrawerOrigin.focus({preventScroll:true});
+ axoDrawerOrigin=null;
+}
 function coverage(){open('<h2 id="drawerTitle">What Axo can see.</h2><p>Fetched data and missing capabilities are shown separately. No synthetic values replace failed feeds.</p><div class="panel">'+Object.entries(snapshot.feeds).map(([k,f])=>'<div class="keyval"><span>'+esc(k.replaceAll('-',' '))+'</span><b>'+esc(f.status)+'</b></div>').join('')+'</div><div class="panel"><h3>Next connections</h3><p>OpenClaw for continuous AI research; your Blockscout interface and Moralis for deeper chain evidence; X for account and topic activity; DEXTools for complementary analytics; bridge data for actual net transfers.</p><p>Public profiles do not cover every launch. Platform-to-project lineage is not yet verified.</p></div><div class="panel"><h3>Your preferences</h3><p>Card inspections increase their local priority when learning is on. Pinning takes precedence. Hidden cards return when you reset the view. Preferences stay in this browser.</p><button class="btn soft" data-reset>Reset preferences and cards</button></div>')}
 function inspect(id){let p=allPairs().find(x=>x.id===id);if(!p)return;activePair=p;open('<h2 id="drawerTitle">'+esc(p.name)+'</h2><div class="small muted">'+esc(p.symbol)+' · '+esc(p.chain)+' · '+esc(p.dex)+'</div><div class="num" style="margin:19px 0 4px">'+price(p.price)+'</div>'+delta(p.change24)+'<span class="mini"> · 24h price change</span><div class="panel"><h3>Observed evidence</h3><div class="keyval"><span>Liquidity</span><b>'+fmt(p.liquidity)+'</b></div><div class="keyval"><span>Volume · last hour</span><b>'+fmt(p.volume1)+'</b></div><div class="keyval"><span>Buys / sells · last hour</span><b>'+(p.buys??'—')+' / '+(p.sells??'—')+'</b></div><div class="keyval"><span>Pool creation</span><b>'+age(p.createdAt)+'</b></div><div class="keyval"><span>Market cap</span><b>'+fmt(p.marketCap)+'</b></div><div class="keyval"><span>Fully diluted value</span><b>'+fmt(p.fdv)+'</b></div><p class="address">'+esc(p.address)+'</p><a href="'+safe(p.url)+'" target="_blank" rel="noopener noreferrer">Inspect this market on DEX Screener ↗</a></div><div class="panel"><h3>Before considering a trade</h3><p>Verify identity, controls, sellability, holder concentration and liquidity. These observations cannot certify an investment as safe.</p><button class="btn soft wide" id="security">Run available public token checks</button><div id="securityResult"></div></div><div class="panel"><h3>Prepare an instruction</h3><label for="tradeAmount">USDC amount</label><input type="number" id="tradeAmount" min="1" value="100"><button class="btn primary wide" id="tradeReview">Review only</button><p id="tradeText">No wallet or executable quote is connected. Nothing can be submitted here.</p></div>');}
 async function checkSecurity(){let p=activePair,button=$('security');button.disabled=true;button.textContent='Checking public data…';try{const d=await fetch('/api/security?chain='+encodeURIComponent(p.chain)+'&address='+encodeURIComponent(p.address)).then(r=>r.json());if(activePair?.id!==p.id||!$('securityResult'))return;let t=d.data;if(!t){$('securityResult').innerHTML='<p>'+esc(d.message||d.error||'No check data available.')+'</p>';return}let labels={is_honeypot:'Honeypot flag',cannot_sell_all:'Cannot sell all',hidden_owner:'Hidden owner',owner_change_balance:'Owner can change balances',can_take_back_ownership:'Ownership reclaimable',is_mintable:'Minting enabled',slippage_modifiable:'Tax modifiable'};let rows=(d.checks||Object.entries(labels).map(([key,label])=>({label,value:t[key]}))).map(x=>'<div class="keyval"><span>'+esc(x.label)+'</span><b>'+(x.value==='1'?'Flag detected':x.value==='0'?'Not flagged':'Unknown')+'</b></div>').join('');$('securityResult').innerHTML=rows+'<p>Source: GoPlus · automated contract indicators. “Not flagged” is not a guarantee of safety.</p>';}catch{$('securityResult').textContent='Checks unavailable. Risk remains unknown.'}finally{if($('security')){$('security').disabled=false;$('security').textContent='Refresh public checks'}layout()}}
@@ -252,7 +268,15 @@ $('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'▷ Resume
 
 $('reset').onclick=()=>{interest={};pins=[];hidden=[];custom=[];manualUntil=0;selected=[];mode='balanced';save();render(true);toast('Default view restored.')};
 $('refresh').onclick=async()=>{try{const response=await fetch('/api/refresh',{signal:AbortSignal.timeout(15000)});if(!response.ok)throw Error();void pull(true);toast('Refresh requested. The latest available readings will load.');}catch{toast('Refresh is unavailable. Try again shortly.','error');}};
-document.addEventListener('keydown',e=>{if(!modalOpen)return;if(e.key==='Escape'){close();return}if(e.key==='Tab'){let a=[...$('overlay').querySelectorAll('button,input,a[href]')].filter(x=>!x.disabled),f=a[0],l=a.at(-1);if(e.shiftKey&&document.activeElement===f){e.preventDefault();l.focus()}else if(!e.shiftKey&&document.activeElement===l){e.preventDefault();f.focus()}}});
+document.addEventListener('keydown',e=>{
+ if(!modalOpen||e.defaultPrevented||document.querySelector('dialog[open]')||!$('overlay').contains(e.target))return;
+ if(e.key==='Escape'){e.preventDefault();close();return;}
+ if(e.key!=='Tab')return;
+ const controls=[...$('overlay').querySelectorAll('button,input,textarea,select,summary,a[href],[tabindex]')]
+  .filter(x=>!x.disabled&&x.tabIndex>=0&&x.checkVisibility?.({visibilityProperty:true})!==false&&x.getClientRects().length);
+ const first=controls[0],last=controls.at(-1);
+ if(first&&e.target===(e.shiftKey?first:last)){e.preventDefault();(e.shiftKey?last:first).focus();}
+});
 $('mic').onclick=()=>{if(recognition){recognition.stop();return}let SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){toast('Voice recognition is unavailable in this browser. You can type the same request.');return}recognition=new SR();recognition.lang='en-US';recognition.interimResults=true;recognition.continuous=false;$('mic').classList.add('active');$('voiceStatus').textContent='Listening only for this request · your browser may use an online speech service';recognition.onresult=e=>{let t=[...e.results].map(r=>r[0].transcript).join(' ');$('ask').value=t;if(e.results[e.results.length-1].isFinal)ask(t)};recognition.onerror=e=>toast('Voice input unavailable: '+e.error+'. Type your request instead.');recognition.onend=()=>{recognition=null;$('mic').classList.remove('active');$('voiceStatus').textContent=window.axoAiNote?window.axoAiNote():'Axo status loading…'};try{recognition.start()}catch{recognition=null;$('mic').classList.remove('active');toast('The browser could not start voice input.')}};
 window.addEventListener('pagehide',()=>{stream.close();recognition?.stop()});render(true);
 </script><script src="/reown.js" defer></script><script src="/wallet.js"></script><script src="/admin-ui.js"></script><script src="/adaptive.js"></script><script src="/research.js"></script><script>
