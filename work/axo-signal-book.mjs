@@ -200,6 +200,15 @@ export function createSignalBook({file=null,now=Date.now,getContract,getSetup=()
   }
   return current;
  }
+ async function confirm(p){
+  const key=Desk.tokenKey(p),at=now(),old=checks.get(key);
+  if(old&&fresh(old.at,at,old.evidence?.status==='available'?240000:60000))return;
+  try{
+   const evidence=await getContract?.(identity(p));
+   const matches=(!evidence?.chain||evidence.chain===p.chain)&&(!evidence?.address||Desk.tokenKey({...p,address:evidence.address})===key);
+   checks.set(key,{at,evidence:matches?evidence:null});
+  }catch{checks.set(key,{at,evidence:null});}
+ }
  async function research(leads,at){
   if(researching||at-lastResearch<60000||!leads.length||!getContract&&!enqueue)return;
   for(let i=0;i<Desk.CHAIN_IDS.length;i++){
@@ -212,9 +221,7 @@ export function createSignalBook({file=null,now=Date.now,getContract,getSetup=()
    lastResearch=at;researching=true;
    try{
     enqueue?.(identity(p));
-    const evidence=await getContract?.(identity(p));
-    const matches=(!evidence?.chain||evidence.chain===p.chain)&&(!evidence?.address||Desk.tokenKey({...p,address:evidence.address})===key);
-    checks.set(key,{at,evidence:matches?evidence:null});
+    await confirm(p);
    }catch{checks.set(key,{at,evidence:null});}
    finally{researching=false;}
    break;
@@ -228,7 +235,10 @@ export function createSignalBook({file=null,now=Date.now,getContract,getSetup=()
    const points=old?.provider===p.provider?old.points:[];
    if(points.length&&p.seenAt-points.at(-1)[0]<60000)continue;
    points.push([p.seenAt,p.price]);
-   history.set(key,{provider:p.provider,points:points.filter(([t])=>p.seenAt-t<=HOUR).slice(-61)});
+   const activity=old?.provider===p.provider?old.activity:[];
+   activity.push({at:p.seenAt,volume:p.volume5,trades:row.activity?.trades5,liquidity:p.liquidity});
+   history.set(key,{provider:p.provider,points:points.filter(([t])=>p.seenAt-t<=HOUR).slice(-61),
+    activity:activity.filter(a=>p.seenAt-a.at<=900000)});
   }
   for(const [key,entry] of history)if(!fresh(entry.points.at(-1)[0],at,HOUR))history.delete(key);
   while(history.size>600)history.delete(history.keys().next().value);
@@ -348,7 +358,14 @@ export function createSignalBook({file=null,now=Date.now,getContract,getSetup=()
   if(!series||series.provider!==project.provider)return [];
   return series.points.filter(([t])=>t<=project.seenAt&&fresh(t,at,HOUR)).slice(-30);
  }
- return {load,observe,view,assessEntry,cardConviction,lab,trend};
+ function priorActivity(p){
+  const series=history.get(Desk.poolKey(p));
+  if(series?.provider!==p.provider)return null;
+  // Use only non-overlapping five-minute observations from this source.
+  return series.activity.findLast(a=>fresh(a.at,p.seenAt,12*60000)&&p.seenAt-a.at>=300000)??null;
+ }
+ return {load,observe,view,assessEntry,cardConviction,lab,trend,priorActivity,confirm,
+  contract:p=>checks.get(Desk.tokenKey(p))?.evidence??null};
 }
 
 export function entryEvidence(row,at,rpc=null,setup=null){

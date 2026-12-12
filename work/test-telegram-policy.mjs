@@ -71,7 +71,7 @@ for(const edit of [
  f=>f.project.changes.m5=20,f=>f.project.change1=-1,f=>f.project.change24=260,f=>f.project.seenAt=start+1,
  f=>f.project.transactions.m5.sells=0,f=>f.project.transactions.m5.buys=8,f=>f.row.activity.liquidityChange=-5,
  f=>f.research.execution.at=start-6*minute,f=>f.research.execution.status='unknown',f=>f.research.execution.sellTax=5,
- f=>f.research.identity.pool=hex(40),f=>f.research.riskStatus='warning',f=>f.project.liquidity=100000
+ f=>f.research.identity.pool=hex(40),f=>f.research.riskStatus='warning',f=>f.project.liquidity=74999
 ]){
  const f=fixture(start);edit(f);
  assert.equal(route(f).length,0,String(edit));assert.equal(size(f).length,0,String(edit));
@@ -80,7 +80,7 @@ for(const edit of [{usd:24999},{usd:100000},{pool:hex(45)},{verified:false},{uni
  const f=fixture(start);Object.assign(f.buy,edit);assert.equal(size(f).length,0,JSON.stringify(edit));
 }
 for(const edit of [
- f=>f.signal.stage='watch',f=>f.signal.conviction=94,f=>f.signal.conviction=101,f=>f.signal.floor=2.2,
+ f=>f.signal.stage='watch',f=>f.signal.conviction=79,f=>f.signal.conviction=101,f=>f.signal.floor=2.2,
  f=>f.signal.pattern='early',f=>f.signal.provider='other',f=>f.signal.reference=1.5,f=>f.signal.issuedAt=start-16*minute,
  f=>f.signal.blockers.push('investigate'),f=>f.signal.rpc=null,f=>f.row.activity.sustained=false,
  f=>f.signal.stats[6].penalty=8,f=>f.signal.stats[1]={rate:.6,median:-1,penalty:0},
@@ -90,11 +90,11 @@ for(const edit of [
  const f=fixture(start);edit(f);
  assert.equal(route(f).length,0,String(edit));
 }
-const mature=fixture(start);mature.signal.conviction=90;
+const mature=fixture(start);mature.signal.conviction=80;
 for(const h of [1,6])mature.signal.stats[h]={rate:.58,median:2,penalty:0};
 assert.equal(route(mature).length,1);
 mature.research.execution.sellTax=3;assert.equal(route(mature).length,0,'median must clear observed extra costs');
-mature.research.execution.sellTax=0;mature.signal.conviction=89;assert.equal(route(mature).length,0);
+mature.research.execution.sellTax=0;mature.signal.conviction=79;assert.equal(route(mature).length,0);
 const sol=fixture(start,1,'solana');sol.research.execution.expiresAt=start;
 assert.equal(route(sol).length,0);assert.equal(size(sol).length,0);
 
@@ -112,7 +112,7 @@ await desk.scan();
 assert.equal(majorEvents(desk.snapshot({refresh:true}),[],start,()=>research).length,1);
 
 // A full day of unusually strong events every twenty minutes, including
-// service restarts, must still only produce two posts. No live network calls.
+// service restarts, must respect the rolling ceiling. No live network calls.
 let at=start,posts=0,f=fixture(at);
 const directory=await mkdtemp(path.join(tmpdir(),'axo-selective-'));
 try{
@@ -138,39 +138,69 @@ try{
  for(let i=0;i<72;i++){
   if(i%7===0)sender=create();
   await send(start+i*20*minute,i+1,i%2===0);
-  assert.equal(posts,i<18?1:2);
+  assert.equal(posts,Math.min(i+1,40));
  }
- assert.equal(posts,2);
+ assert.equal(posts,40);
  assert.equal(sender.status().quietUntil,start+day);
  assert.equal(sender.status().community,false);
- await send(start+day,1);
- assert.equal(posts,2,'same contract across lanes');
- f=fixture(at,9);f.project.address=hex(1);f.buy.address=hex(1);
- await sender.tick({rows:[f.row]},[f.buy]);assert.equal(posts,2,'same contract, different pool');
+ await send(start+day,3);
+ assert.equal(posts,40,'same contract across lanes');
+ f=fixture(at,9);f.project.address=hex(3);f.buy.address=hex(3);
+ await sender.tick({rows:[f.row]},[f.buy]);assert.equal(posts,40,'same contract, different pool');
  await send(start+day,99);
- assert.equal(posts,3);
+ assert.equal(posts,41);
  await send(start+3*day,1);
- assert.equal(posts,4);
- assert.equal(sender.status().paper30d[1].missing,3);
+ assert.equal(posts,42);
+ assert.equal(sender.status().paper30d[1].missing,41);
  assert(!JSON.stringify(sender.status()).includes(f.identity.address));
  const saved=JSON.parse(await readFile(file,'utf8'));
- assert.equal(saved.records.length,4);
+ assert.equal(saved.records.length,42);
  // Deployment over the previous reporter retains the rolling budget.
  const previous=saved.records.at(-1);
  delete previous.entry;delete previous.results;previous.key='old-per-metric-hash';
  saved.records=[previous,{time:at-minute,key:'other',id:'older'}];
  await writeFile(file,JSON.stringify(saved));
- sender=create();await send(at+7*hour,8);assert.equal(posts,4);
- await send(at+day,1);assert.equal(posts,4);
+ sender=create();await send(at+14*minute,8);assert.equal(posts,42);
+ await send(at+hour,1);assert.equal(posts,42);
  // Cold candidate can get research, but a new restriction during prefetch cancels it.
  let researched=0;
  sender=create({research:async()=>{researched++;f.row.risk.status='screened';},
   prepare:async()=>{f.row.execution={status:'restriction'};},recheck:()=>({sample:f.sample,buys:[]})});
  f=fixture(at,52);f.row.risk.status='unknown';
- await sender.tick(f.sample);assert.equal(researched,1);assert.equal(posts,4);
+ await sender.tick(f.sample);assert.equal(researched,1);assert.equal(posts,42);
  assert.equal(sender.status().decision,'withdrawn');
  sender=create({readSetup:()=>({...f.research,at:++at}),recheck:()=>({sample:f.sample,buys:[]})});
- await send(at,65);assert.equal(posts,5);
+ await send(at,65);assert.equal(posts,43);
+ // Three qualifying observations ease the target. A fourth at 82 stays
+ // in the paper sample even after a restart. Stronger evidence can still pass.
+ at+=2*day;
+ for(let i=0;i<5;i++){
+  at+=20*minute;f=fixture(at,110+i);f.signal.conviction=i===4?85:82;
+  sender=create();
+  await sender.tick(f.sample);
+  assert.equal(posts,43+Math.min(i+1,3)+(i===4?1:0));
+  assert.equal(sender.status().threshold,i<2?80:85);
+  if(i===3)assert.equal(sender.status().decision,'below-threshold');
+ }
+ assert.equal(sender.status().sampled30d.byScore[80].last24h,5);
+ assert.equal(sender.status().posted,4);
+ at+=20*minute;f=fixture(at,110);f.signal.conviction=95;
+ await sender.tick(f.sample);
+ assert.equal(sender.status().decision,'repeat');
+ assert.equal(sender.status().sampled30d.byScore[80].last24h,5);
+ assert.equal(sender.status().sampled30d.byScore[90].last24h,1);
+ assert.equal(posts,47);
+ // Trial results veto publication even for a strong score. The veto must
+ // survive a restart and continue allowing fresh paper observations.
+ const state=JSON.parse(await readFile(file,'utf8'));
+ state.trials=Array.from({length:12},(_,i)=>({key:String(i),time:at-(i+1)*8*hour,
+  entry:{...state.records.at(-1).entry,kind:'momentum'},report:previous.report,
+  results:{1:{net:i===1?-55:3},6:{missing:true}}}));
+ await writeFile(file,JSON.stringify(state));sender=create();
+ await send(at+20*minute,175);
+ assert.equal(sender.status().decision,'weak-history');
+ assert.equal(posts,47);
+ assert.equal(sender.status().sampled30d.byKind.momentum.count,13);
 }finally{await rm(directory,{force:true,recursive:true});}
 
 const records=[{time:start,report:{project:baseline.identity},entry:route(baseline)[0].entry,results:{}}];
@@ -184,4 +214,4 @@ assert.equal(markReports(records,fixture(start+hour+minute).sample,start+hour+mi
 assert(markReports(records,fixture(start+7*hour).sample,start+7*hour));
 assert.equal(performance(records,start+7*hour)[6].missing,1);
 assert.equal(quietUntil([],start),0);
-console.log('PASS public receipt and amount, follow-through, five-chain checks, real desk scoring, history vetoes, preflight, 72 events → 2 alerts, restart, migration and paper outcomes.');
+console.log('PASS public receipt and amount, follow-through, five-chain checks, real desk scoring, history vetoes, preflight, 72 strong events → 40 alerts, restart, migration and paper outcomes.');

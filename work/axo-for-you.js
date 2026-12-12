@@ -66,12 +66,17 @@
  function telegramPanel(){
   const p=axoPersonal.value?.preferences||{},enabled=!!p.telegramSince;
   if(telegram.policy?.mode==='selective'){
-   const {maxPer24h,minimumGapHours,minBuyUsd}=telegram.policy;
-   const rules='Up to '+maxPer24h+' alerts per 24 hours, at least '+minimumGapHours+' hours apart. '+
-    'Only screened setups or public buys of '+Number(minBuyUsd).toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0})+
-    ' or more with follow-through. Private activity and community totals stay out.';
+   const {maxPer24h,minimumGapMinutes,minimumGapHours,minBuyUsd,minConviction}=telegram.policy;
+   const gap=minimumGapMinutes?minimumGapMinutes+' minutes':minimumGapHours+' hours';
+   const rules='Up to '+maxPer24h+' alerts per 24 hours, at least '+gap+' apart. '+
+    'Screened breakouts, recoveries, holder growth and public buys of '+Number(minBuyUsd).toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0})+
+    ' or more with follow-through. Current minimum '+(telegram.threshold??minConviction)+'/100. Scores measure evidence. Private activity stays out.';
+   const recent=telegram.paper30d?.[1],summary=recent?.resolved?
+    '<p class="mini">'+esc('30d paper results · '+recent.positive+' of '+recent.resolved+' positive after 1h · '+
+     recent.medianNetPct+'% median · '+recent.missing+' missing · '+recent.pending+' pending')+'</p>':'';
    return '<div class="fy-sharing"><strong>Telegram · Selective alerts</strong><p class="mini">'+
     esc(telegram.active?rules:'Channel reporting is currently off.')+'</p>'+
+    (telegram.active&&Number.isInteger(telegram.posted)?'<p class="mini">'+esc(telegram.posted+' sent in the last 24h · Target '+telegram.policy.targetPer24h+' when qualified')+'</p>':'')+summary+
     (enabled?'<label><input data-fy-telegram type="checkbox" checked> Previously allowed anonymous contributions · uncheck to revoke</label>':'')+'</div>';
   }
   const status=!telegram.active?'Channel reporting is currently off.':!telegram.community?'The channel publishes market reports only.':

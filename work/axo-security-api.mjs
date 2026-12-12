@@ -19,8 +19,18 @@ export function normalizeSecurity(token,chain,address,receivedAt){
  const creatorAddress=!sol&&valid(token.creator_address,false)?token.creator_address:null;
  return {schemaVersion:2,status:'available',chain,address,receivedAt,source:'GoPlus',checks,holderCount:count(token.holder_count),holders,concentration:complete?{share:Math.min(sum,1),addresses:holders.length,exclusions:'None; pool, burn, exchange and locked addresses may be included.',denominator:'Provider-reported total token supply'}:null,creator:creatorAddress?{address:creatorAddress,share:fraction(token.creator_percent),attribution:'Provider-reported creator; direct address only, not linked wallets or team holdings.'}:null,verification:sol?null:bit(token.is_open_source),buyTax:sol?null:fraction(token.buy_tax),sellTax:sol?null:fraction(token.sell_tax),message:'Automated provider observations; incomplete coverage, not a safety rating.',coverage:sol?'Solana beta; source verification and creator holdings are not inferred.':'EVM source availability is not an audit or implementation verification.'};
 }
-export function createSecurityApi({fetchImpl=fetch,now=Date.now,observeHolders=async d=>d}={}){
+export function createSecurityApi({fetchImpl=fetch,now=Date.now,observeHolders:recordHolders=async d=>d}={}){
  const cache=new Map(),pending=new Map(),calls=[];let active=0;const queue=[],batchCooldowns=new Map();
+ // Keep the comparable windows on the same cached observation consumed by
+ // the Trading Desk. A slow write must never enrich a different snapshot.
+ async function observeHolders(d){
+  const observed=await recordHolders(d);
+  const key=d.chain+':'+(d.chain==='solana'?d.address:d.address.toLowerCase());
+  const saved=cache.get(key)?.data;
+  if(saved&&saved.receivedAt===observed?.receivedAt&&observed?.holderTrends&&saved.source===observed.source&&
+     observed.chain===saved.chain&&observed.address===saved.address)saved.holderTrends=observed.holderTrends;
+  return observed;
+ }
  async function many(rows,{background=false}={}){
   const unique=[...new Map(rows.filter(p=>valid(p.address,p.chain==='solana')&&(p.chain==='solana'||ids[p.chain])).map(p=>[p.chain+':'+(p.chain==='solana'?p.address:p.address.toLowerCase()),p])).values()];
   if(!unique.length)return rows.map(p=>({status:'unsupported',chain:p.chain,address:p.address}));

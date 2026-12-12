@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 import D from './axo-trading-desk-model.cjs';
 import Stream from './axo-stream-schema.cjs';
 import {opportunityPost,communityPost,pickArt,makePhoto} from './axo-telegram-post.mjs';
-import {policy,shortlist,qualify,quietUntil,repeated,markReports,performance} from './axo-telegram-policy.mjs';
+import {policy,shortlist,qualify,quietUntil,repeated,markReports,performance,dailyPlan,sampleCrossings,calibration,weakHistory} from './axo-telegram-policy.mjs';
 
 const hour=3600000,minute=60000;
 const actions={interest:'shared research interest',watch:'shared watch signals',like:'liked research',note:'shared sourced notes'};
@@ -21,21 +21,22 @@ const link=(chain,p)=>{
 function reports(leads,at,readSetup){
  const results=[];
  for(const lead of leads){
+  if(lead.researchOnly)continue;
   const p=lead.row.project;
   const setup=readSetup(p);
   // The desk evaluates its cached research on read, sometimes just after the scan.
   const qualified=qualify(lead,setup,typeof at==='function'?at():at);
   if(!qualified)continue;
-  const {kind,triggerAt,priority,factor,expiresAt}=qualified;
+  const {kind,triggerAt,priority,factor,expiresAt,score}=qualified;
   const id=hash(D.poolKey(p)+'|'+kind+'|'+triggerAt);
   results.push({...opportunityPost(qualified),id,at:p.seenAt,chain:p.chain,key:D.tokenKey(p),
    url:link(p.chain,p)+'&report='+id,priority,urgency:3,expiresAt,
-   entry:{provider:p.provider,price:p.price,kind,factor}});
+   entry:{provider:p.provider,price:p.price,kind,score,factor}});
  }
  return results.sort((a,b)=>b.priority-a.priority||b.at-a.at);
 }
 export function majorEvents(sample,buys,at,readSetup=()=>null){
- return reports(shortlist(sample,buys,at),at,readSetup);
+ return reports(shortlist(sample,buys,at),at,readSetup).filter(c=>c.priority>=policy.minConviction);
 }
 
 // Kept for opt-in aggregate previews. The selective channel never sends a digest.
@@ -64,12 +65,14 @@ export function createTelegramReporter({env=process.env,file,now=Date.now,reques
  const configured=/^\d{5,17}:[a-zA-Z0-9_-]{20,}$/.test(token)&&/^(@[a-zA-Z0-9_]{5,32}|-100\d{5,16})$/.test(channel);
  let state=enabled?(configured?'starting':'missing-config'):'disabled',verified=0,busy=false,retry=0,log=null;
  let lastScan=null,decision=null,lastResearch=0;
+ const researched=new Map();
  const destination=hash(channel.toLowerCase());
  const status=()=>{
   const at=now(),history=log?.records||[],until=quietUntil(history,at);
   return {active:enabled&&configured&&state==='ready',state,community:false,policy,lastScan,decision,
    channel:state==='ready'&&channel.startsWith('@')?channel:null,lastSent:log?.lastSent||null,
-   quietUntil:until>at?until:null,paper30d:performance(history,at)};
+   quietUntil:until>at?until:null,...dailyPlan(history,at),paper30d:performance(history,at),
+   sampled30d:calibration(log?.trials||[],at)};
  };
  async function api(method,body={}){
   const res=await request('https://api.telegram.org/bot'+token+'/'+method,{method:'POST',redirect:'error',
@@ -88,6 +91,7 @@ export function createTelegramReporter({env=process.env,file,now=Date.now,reques
   try{saved=JSON.parse(await fs.readFile(file,'utf8'));}catch(e){if(e.code!=='ENOENT')throw Error('History unavailable');}
   if(saved&&(!Array.isArray(saved.records)||saved.version!==1))throw Error('Invalid history');
   log=saved?.destination===destination?saved:{version:1,destination,records:[]};
+  log.trials??=[];
  }
  async function save(){
   await fs.mkdir(path.dirname(file),{recursive:true});
@@ -120,28 +124,52 @@ export function createTelegramReporter({env=process.env,file,now=Date.now,reques
   try{
    await load();
    lastScan=at;
-   const before=log.records.length;
+   const before=log.records.length+log.trials.length;
    log.records=log.records.filter(x=>x.time>at-30*24*hour);
-   const due=log.records.filter(r=>r.entry&&[1,6].some(h=>!r.results[h]&&at>=r.time+h*hour&&at<=r.time+h*hour+10*minute));
+   log.trials=log.trials.filter(x=>x.time>at-30*24*hour);
+   const history=[...log.records,...log.trials];
+   const due=history.filter(r=>r.entry&&[1,6].some(h=>!r.results[h]&&at>=r.time+h*hour&&at<=r.time+h*hour+10*minute));
    const marks=followPools&&due.length?{rows:followPools(due.map(r=>r.report.project))}:sample;
-   if(markReports(log.records,marks,at)||before!==log.records.length)await save();
+   if(markReports(history,marks,at)||before!==history.length)await save();
    if(!verified||at-verified>=15*minute||state!=='ready')await verify(at);
-   if(quietUntil(log.records,at)>at){decision='cooldown';return;}
-   const available=({row:{project:p}})=>!repeated(log.records,p,at)&&
+   const quiet=quietUntil(log.records,at)>at;
+   const {threshold}=dailyPlan(log.records,at);
+   const performanceByKind=calibration(log.trials,at).byKind;
+   const available=p=>!repeated(log.records,p,at)&&
     !log.records.some(r=>r.time>at-policy.tokenGapHours*hour&&r.key===hash(D.tokenKey(p)));
-   let leads=shortlist(sample,buys,at).filter(available);
-   if(!leads.length){decision='no-candidate';return;}
-   let best=reports(leads,now,readSetup)[0];
+   const canSend=c=>available(c.project)&&c.priority>=threshold&&!weakHistory(performanceByKind[c.entry.kind]);
+   const prepareEarly=!!(!quiet&&research&&recheck&&at-lastResearch>=minute);
+   // Keep observing cached scores after a post. If 80 becomes 90 later, the
+   // higher cutoff needs its own price, without a second post or research job.
+   const leads=shortlist(sample,buys,at,{prepareEarly});
+   if(!leads.length){decision=quiet?'cooldown':'no-candidate';return;}
+   let candidates=reports(leads,now,readSetup);
+   const pending=leads.filter(l=>available(l.row.project));
    // One bounded job in the shared queue, behind user work. Re-read all
    // evidence after research so short-lived routes can qualify in this scan.
-   if(!best&&research&&recheck&&at-lastResearch>=minute){
+   for(const [key,job] of researched)if(at-job.at>=5*minute)researched.delete(key);
+   const lastCheck=l=>researched.get(D.poolKey(l.row.project));
+   const target=prepareEarly&&!candidates.some(canSend)&&(
+    pending.find(l=>!l.researchOnly&&(!lastCheck(l)||lastCheck(l).early))||
+    pending.find(l=>!lastCheck(l))||
+    pending.filter(l=>!l.researchOnly&&at-lastCheck(l).at>=2*minute)
+     .sort((a,b)=>lastCheck(a).at-lastCheck(b).at)[0]);
+   if(target){
     lastResearch=at;
-    await research(Stream.exact(leads[0].row.project,true));
+    researched.set(D.poolKey(target.row.project),{at,early:!!target.researchOnly});
+    await research(Stream.exact(target.row.project,true));
     const updated=recheck();
-    leads=shortlist(updated.sample,updated.buys,now()).filter(available);
-    best=reports(leads,now,readSetup)[0];
+    candidates=reports(shortlist(updated.sample,updated.buys,now()),now,readSetup);
    }
-   if(!best){decision='checks-incomplete';return;}
+   let sampled=false;
+   for(const c of candidates){
+    if(sampleCrossings(log.trials,hash(c.key),c,now()))sampled=true;
+   }
+   if(sampled){log.trials=log.trials.slice(-3000);await save();}
+   if(quiet){decision='cooldown';return;}
+   if(candidates.length&&!candidates.some(c=>available(c.project))){decision='repeat';return;}
+   let best=candidates.find(canSend);
+   if(!best){decision=!candidates.length?'checks-incomplete':candidates.some(c=>available(c.project)&&c.priority>=threshold)?'weak-history':'below-threshold';return;}
    const snapshot=c=>({id:c.id,chain:c.chain,project:c.project,at:c.at,title:c.title,why:c.why,values:c.values});
    let timeout;
    try{
@@ -152,7 +180,7 @@ export function createTelegramReporter({env=process.env,file,now=Date.now,reques
    // reading or a sale. Do not send a stale item or substitute another token.
    const updated=recheck?recheck():{sample,buys};
    const latest=shortlist(updated.sample,updated.buys,now());
-   best=reports(latest,now,readSetup).find(c=>c.id===best.id&&c.entry.provider===best.entry.provider);
+   best=reports(latest,now,readSetup).find(c=>c.id===best.id&&c.entry.provider===best.entry.provider&&canSend(c));
    if(!best){decision='withdrawn';return;}
    const asset=pickArt(best.theme,log.recentArt||[]);
    const photo=await makePhoto(best,asset,log.chatId);

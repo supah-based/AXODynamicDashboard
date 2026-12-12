@@ -43,7 +43,8 @@ try{
   if(u.hostname!=='127.0.0.1')return r.abort();
   if(path==='/api/auth/status')return r.fulfill({json:{authenticated:signed,wallet:signed?wallet:null,tier:policy.tiers[signed?2:0],
    limits:policy.serviceLimits[policy.tiers[signed?2:0].id],features:{ask:signed,voice:signed},resetAt:at+86400000,expiresAt:at+7200000,checkedAt:Date.now(),remaining:{aiRequests:30}}});
-  if(path==='/api/telegram/status')return r.fulfill({json:{active:true,channel:'@fixture',community:!selective,...(selective?{policy:telegramPolicy}:{})}});
+  if(path==='/api/telegram/status')return r.fulfill({json:{active:true,channel:'@fixture',community:!selective,...(selective?{policy:telegramPolicy,posted:3,threshold:85,
+   paper30d:{1:{positive:5,resolved:9,medianNetPct:1.75,missing:2,pending:1}}}:{})}});
   if(path==='/api/telegram/report')return r.fulfill({json:alert});
   if(path==='/api/signal-inbox'){
    if(r.request().method()==='POST')await pendingInbox;
@@ -170,7 +171,9 @@ try{
  await page.evaluate(()=>axoGoStream({type:'profile'}));
  const sharing=loc('.fy-sharing').filter({hasText:'Telegram · Selective alerts'}).first();
  await sharing.waitFor();
- assert.match(await sharing.innerText(),/Up to 2 alerts per 24 hours/);
+ assert.match(await sharing.innerText(),/Up to 40 alerts per 24 hours, at least 15 minutes apart/);
+ assert.match(await sharing.innerText(),/Current minimum 85\/100/);
+ assert.match(await sharing.innerText(),/5 of 9 positive after 1h/);
  assert.match(await sharing.innerText(),/\$25,000/);
  assert.equal(await sharing.locator('input').count(),0);
  assert(await sharing.evaluate(n=>n.scrollWidth<=n.clientWidth+1));

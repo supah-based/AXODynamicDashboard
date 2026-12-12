@@ -40,6 +40,7 @@ for(const chain of ['solana','base','bsc','robinhood','arc']){
  const posts=[...majorEvents(f.sample,[],at,f.readSetup),...majorEvents({rows:[f.row]},[f.buy],at,f.readSetup)];
  assert.equal(posts.length,2);assert.equal(posts[0].theme,'discovery');assert.equal(posts[1].theme,'rally');
  assert.match(posts[0].caption,/96\/100/);assert.match(posts[1].caption,/\$35K buy/);
+ assert.match(posts[0].caption,/volume rate.*trade rate/);assert.match(posts[0].caption,/Holder trend unavailable/);
  for(const item of posts){
   const p=f.project;
   const [first,others]=keyboard(item).inline_keyboard;

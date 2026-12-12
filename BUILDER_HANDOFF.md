@@ -2,6 +2,8 @@
 
 Updated: 2026-12-12
 
+[AXO 0.3.34 Telegram momentum alerts](docs/OPENCLAW_RELEASE_0.3.34.md) adds early breakouts, holder growth, dip recoveries, a rolling limit of 40 alerts and a comparison of forward returns at four score thresholds. It supersedes the earlier channel rules.
+
 [AXO 0.3.33 Selective Telegram alerts](docs/OPENCLAW_RELEASE_0.3.33.md) replaces the earlier Telegram thresholds and hourly digests with two evidence checks, rolling limits and paper follow-up.
 
 [AXO 0.3.32 Illustrated alerts and X research](docs/OPENCLAW_RELEASE_0.3.32.md) covers the 20 Telegram scenes, direct project links, dated alert snapshots, data preparation and the optional X API reader.

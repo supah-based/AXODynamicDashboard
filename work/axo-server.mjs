@@ -223,9 +223,13 @@ const sentinel=createSentinel({file:path.join(runtimeRoot,'private','sentinel.js
  push:process.env.AXO_SENTINEL_PUSH==='0'?null:await createSentinelPush(path.join(runtimeRoot,'private','sentinel-vapid.pem'))});
 const telegram=createTelegramReporter({
  file:path.join(runtimeRoot,'private','telegram-reports.json'),
- readSetup:p=>tradeResearch.local(p),
+ readSetup:p=>{
+  const result=tradeResearch.local(p);
+  return result&&{...result,contract:signalBook.contract(p),social:socialApi.local({chain:p.chain,address:p.address}),
+   launch:launchpadApi.exact({chain:p.chain,address:p.address,pool:p.pair})};
+ },
  followPools:projects=>tradingDesk.sentinelRows(projects),
- research:p=>tradeResearch.analyze(p,undefined,{priority:'signal',waitMs:4500}),
+ research:p=>Promise.all([tradeResearch.analyze(p,undefined,{priority:'signal',waitMs:4500}),signalBook.confirm(p)]),
  recheck:()=>({sample:tradingDesk.snapshot({refresh:true}),buys:walletFlow.largeBuys()}),
  prepare:async ({chain,project})=>{
   if(!project)return chainApi.snapshot(chain);

@@ -69,9 +69,10 @@ function evidenceRow(raw,project,{getRisk,getSimulation,getProgression},at){
    sellers5:marketFresh?count(raw.participants?.m5?.sellers):null,
    liquidityChange:finite(progress?.liquidityPct),baselineAt:progress?.from??null,
    sustained:progress?.sustained===true,
-   holderDelta:finite(progression?.holderDelta),holderAt:finite(progression?.holderTo)
+   holderDelta:finite(progress?.holderDelta),holderFrom:finite(progress?.holderFrom),holderAt:finite(progress?.holderTo)
   },
-  holders:holderAt?{count:count(check.holderCount),concentration,at:holderAt}:null,
+  holders:holderAt?{count:count(check.holderCount),concentration,at:holderAt,
+   trends:{h1:check.holderTrends?.h1??null,h24:check.holderTrends?.h24??null}}:null,
   origin:knownOrigin?text(origin.name,60):null,
   cautions:brief.cautions.slice(0,4)
  };
@@ -148,6 +149,7 @@ export function createTradingDesk({
    project.bannerUrl||=mediaUrl(art.bannerUrl);
    const row=evidenceRow(raw,project,{getRisk,getSimulation,getProgression},at);
    row.points=signalBook?.trend?.(project)||[];
+   row.activity.prior=signalBook?.priorActivity?.(project)??null;
    return row;
   });
   const networkRows=Desk.CHAIN_IDS.map(chain=>rows.filter(row=>row.project.chain===chain));

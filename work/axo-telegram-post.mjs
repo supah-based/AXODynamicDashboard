@@ -60,20 +60,35 @@ export function setupPost(s,r){
   why:'The pool passed AXO’s current review checks. Check the latest quote and liquidity before acting. Conviction measures evidence strength.',
   source:'AXO Signals',at:s.observedAt,r});
 }
-export function opportunityPost({row:r,signal,buy,quoted,factor}){
+export function opportunityPost({row:r,signal,buy,quoted,factor,score,shape,pace,holders,event,kind}){
  const p=r.project,tx=p.transactions.m5;
- const label=buy?'🐋 Est. '+money(buy.usd)+' buy':signal.pattern==='reclaim'?'💎 Rebound watch':'💎 Sustained momentum';
+ const labels={breakout:'🚀 Breakout holding',bounce:'↗️ Dip recovery',accumulation:'🌱 Holder growth',recovery:'💎 Rebound watch',momentum:'💎 Sustained momentum'};
+ const label=buy?'🐋 Est. '+money(buy.usd)+' buy':labels[kind];
  const title=label+' · '+ticker(p)+' on '+names[p.chain];
- const facts=[];
- if(buy)facts.push('🔍 '+utc(buy.at)+' · '+buy.buyers+' other buy addresses followed in the sample');
- if(signal)facts.push('🎯 Conviction '+signal.conviction+'/100 · '+(signal.limited?'Limited outcome history':'Positive historical medians')+
-  ' · '+r.activity.pace.toFixed(1)+'× volume pace');
- facts.push('📈 5m '+deltaPercent(p.changes.m5)+' · 1h '+deltaPercent(p.change1)+' · '+tx.buys+' buys / '+tx.sells+' sells in 5m',
-  (quoted?'🔄 Token quotes · taxes unknown':'🔄 Pool simulation')+' · model break-even +'+((1/factor-1)*100).toFixed(1)+'%');
- const why=buy?'Token receipt matched. Other sampled buys exceeded sales by '+money(buy.followThroughUsd)+'. Recheck below '+money(buy.unitPrice)+' or if selling takes over.':
-  'Faster trading held across three readings. Recheck below '+money(signal.floor)+' or if liquidity falls below '+money(signal.liquidityFloor)+'.';
- return compose({title,facts,why,theme:buy?'rally':'discovery',at:p.seenAt,r,
+ const facts=['🎯 '+(shape||buy?'Setup strength ':'Conviction ')+score+'/100'+(signal?.limited?' · Limited outcome history':'')];
+ if(buy)facts.push('🔍 '+utc(buy.at)+' · '+buy.buyers+' other buy addresses followed');
+ if(shape&&!buy){
+  const level=shape.kind==='breakout'?'above prior high':'off observed low';
+  const dip=shape.kind==='bounce'?shape.dipBasis+' · '+shape.drawdown.toFixed(1)+'% dip · ':'';
+  facts.push('📍 '+dip+deltaPercent(shape.extension)+' '+level);
+ }
+ facts.push('📊 5m vs '+pace.basis+' · '+pace.volume.toFixed(1)+'× volume rate · '+pace.trades.toFixed(1)+'× trade rate',
+  '📈 5m '+deltaPercent(p.changes.m5)+' · 1h '+deltaPercent(p.change1)+' · '+tx.buys+' buys / '+tx.sells+' sells in 5m');
+ if(holders)facts.push('👥 '+r.holders.count.toLocaleString('en-US')+' holders · '+(holders.delta>0?'+':'')+
+  holders.delta+' ('+deltaPercent(holders.pct)+') in '+interval(holders.minutes*60000));
+ else facts.push('👥 '+(r.holders?.count>0?r.holders.count.toLocaleString('en-US')+' holders · ':'')+'Holder trend unavailable');
+ if(event)facts.push('🗓 '+event.label+' · '+utc(event.at));
+ facts.push((quoted?'🔄 Token quotes · taxes unknown':'🔄 Pool simulation')+' · model break-even +'+((1/factor-1)*100).toFixed(1)+'%');
+ const reason=buy?'Token receipt matched. Other sampled buys exceeded sales by '+money(buy.followThroughUsd)+'.':
+  kind==='breakout'?'Two readings held above the recent high as participation rose.':
+  kind==='bounce'?'Two successive price rises followed the low. Selling can resume.':
+  kind==='accumulation'?'Holder count and trading picked up inside a tight price range.':
+  'Faster trading held across three readings.';
+ const level=buy?.unitPrice??shape?.floor??signal.floor;
+ const why=reason+' Recheck below '+money(level)+' ('+deltaPercent((level/p.price-1)*100)+' from here) or if buying fades.';
+ const post=compose({title,facts,why,theme:buy?'rally':'discovery',at:p.seenAt,r,
   source:buy?'GeckoTerminal + RPC':'AXO Signals'});
+ return {...post,announcement:event?.url??null};
 }
 export function communityPost(lines,end){
  return compose({title:'🤝 AXO community · Hourly research recap',theme:'community',facts:lines.map(l=>'🔹 '+l),
@@ -102,6 +117,7 @@ export function keyboard(event){
   if(dex)links.push({text:'📈 DEX Screener',url:dex});
   if(matcha)links.push({text:'🍵 Matcha',url:matcha});
   if(links.length)rows.push(links);
+  if(event.announcement)rows.push([{text:'📣 Project announcement',url:event.announcement}]);
  }
  return {inline_keyboard:rows};
 }
