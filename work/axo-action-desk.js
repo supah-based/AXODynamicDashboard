@@ -270,7 +270,8 @@
    'data-chain-project','data-desk-rotation-link','data-rotation-window','data-rotation-chain','data-desk-page',
    'data-select-signal','data-outcome-window','data-signal-refresh','data-signal-history','data-desk-project','data-pc-alert','data-watch',
    'data-ax-pick','data-ax-copy','data-ax-remove','data-ax-compare','data-cycle-signal','data-mq-search','data-mq-fav',
-   'data-mq-mode','data-mq-project','data-mq-score','data-mq-trade','data-mq-copy','data-pos-sell','data-pos-threshold'].find(name=>focus.hasAttribute(name));
+   'data-mq-mode','data-mq-project','data-mq-score','data-mq-trade','data-mq-copy','data-fy-style','data-fy-settings','data-fy-tool',
+   'data-fy-change','data-fy-unread','data-fy-rank','data-fy-more','data-fy-expand','data-pos-sell','data-pos-threshold'].find(name=>focus.hasAttribute(name));
   const value=key&&focus.getAttribute(key);
   const caret=key==='data-mq-search'?focus.selectionStart:null;
   const opened=new Set([...node.querySelectorAll('.mq-more[open]')].map(e=>e.closest('[data-mq-id]')?.dataset.mqId));
@@ -351,7 +352,7 @@
  }
  function paintBoard(view,now){
   const board=view.querySelector('[data-signal-board]'),browser=view.querySelector('[data-pool-browser]');
-  const visible=!!sample?.signals&&deskPage!=='pools'||deskPage==='positions'&&!!window.AxoPositions;
+  const visible=!!sample?.signals&&deskPage!=='pools'||deskPage==='positions'&&!!window.AxoPositions||deskPage==='personal'&&!!window.AxoForYou;
   view.dataset.activeDesk=visible?deskPage:'pools';
   browser.hidden=visible;board.hidden=!visible;
   if(!visible){if(board.childElementCount)patchContent(board,'');return;}
@@ -360,6 +361,7 @@
   const openDetails=board.querySelector('[data-signal-detail]')?.open;
   const openHeat=new Set([...board.querySelectorAll('[data-crew-heat][open]')].map(n=>n.dataset.crewHeat));
   const material=deskPage==='markets'&&window.AxoMarkets?AxoMarkets.view(sample,filters.chain):
+   deskPage==='personal'&&window.AxoForYou?AxoForYou.view(sample,filters.chain):
    deskPage==='positions'&&window.AxoPositions?AxoPositions.view(sample,filters.chain):
    signalBoard.render(sample,deskPage,filters.chain,outcomeHours,selectedSignal,now,
    rows=>signalCards(Desk.signals(rows,now,flowWindow)));

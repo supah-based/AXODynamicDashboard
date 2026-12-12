@@ -1,0 +1,65 @@
+/* Scoped so the project cards retain the same metrics and controls across views. */
+html[data-theme] :is(#board,body) {
+ & .fy-desk {display:grid;min-width:0;gap:10px;container:fy / inline-size;font:500 12px/1.35 var(--ax-display,system-ui)}
+ & .fy-flex,& .fy-head {display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+ & .fy-head {justify-content:space-between}
+ & .fy-overview {display:grid;grid-template-columns: minmax(0,1.05fr) minmax(0,1fr);gap:10px}
+ & .fy-intro,& .fy-brief {
+  padding:13px 15px;display:grid;align-content:space-between;gap:9px;min-width:0;
+  background:var(--ax-inset);border:1px solid var(--ax-divider);border-radius:13px;
+ }
+ & .fy-intro {background:radial-gradient(ellipse at 18% 0%,color-mix(in srgb,var(--ax-strong) 11%,transparent),transparent 90%),var(--ax-inset)}
+ & .fy-head h3,& .fy-head h2 {margin:0;color:var(--ax-text);font:700 19px/1.2 var(--ax-display,system-ui);letter-spacing:-.4px}
+ & .fy-intro h3::before {content:'✦';color:var(--ax-action);margin-right:8px}
+ & .fy-brief strong {font-size:13px;font-weight:650}
+ & :is(.fy-brief,.fy-intro) p {font-size:12px;color:var(--ax-text);margin:0;line-height:1.35}
+ & :is(.fy-intro,.fy-brief) small,& .fy-legend {font-size:11px;color:var(--ax-muted)}
+ & :is(.fy-head,.fy-flex,.fy-brief) button,& .fy-settings button {
+  display:inline-flex;align-items:center;justify-content:center;min-height:31px;min-width:0;line-height:1.25;
+  border:1px solid var(--ax-divider);background:var(--ax-raised);color:var(--ax-text);font-size:12px;font-weight:600;
+  padding:6px 10px;width:auto;border-radius:8px;white-space:normal;cursor:pointer;letter-spacing:normal;
+ }
+ & .fy-head button:not([type="submit"]),& .fy-tools button {border-color:transparent;background:transparent;color:var(--ax-strong)}
+ & .fy-styles button[aria-pressed=true],& .fy-settings [type="submit"] {background:var(--ax-action);color:var(--ax-action-ink)}
+ & :is(.fy-flex,.fy-head,.fy-brief,.fy-settings) button:is(:hover,:focus-visible) {outline:1px solid var(--ax-strong);outline-offset:1px}
+ & .fy-events {display:grid;gap:3px}
+ & .fy-head button[data-fy-expand] {display:none}
+ & .fy-brief .fy-event {display:grid;grid-template-columns:1fr auto auto;text-align:left;gap:9px;align-items:center;justify-content:stretch;min-height:26px;
+  padding:4px 2px;background:transparent;border:0;border-bottom:1px solid var(--ax-divider);border-radius:3px;
+  width:100%;font-size:11px;font-weight:550;font-variant-numeric:tabular-nums}
+ & .fy-event :is(span,time) {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ & .fy-event time {font-size:10px;color:var(--ax-muted)}
+ & .fy-event .fy-up {color:var(--ax-green)}
+ & .fy-event .fy-down {color:var(--ax-red)}
+ & .fy-settings {
+  color:var(--ax-text);background:var(--ax-surface);border:1px solid var(--ax-divider);border-radius:16px;
+  padding:20px;box-shadow:0 12px 50px #0005;width:min(438px,calc(100vw - 24px));max-height:90dvh;overflow:auto;
+  font:500 14px/1.35 var(--ax-display,system-ui);inset:0;margin:auto;box-sizing:border-box;
+ }
+ & .fy-settings::backdrop {background:#080c13ab}
+ & .fy-settings form {display:grid;gap:15px}
+ & .fy-settings fieldset {border:1px solid var(--ax-divider);border-radius:10px;min-width:0;padding:12px}
+ & .fy-settings label,& .fy-settings legend {font-size:13px;line-height:1.45;color:var(--ax-text)}
+ & .fy-settings input[type=checkbox],& .fy-sharing input {width:16px;height:16px;accent-color:var(--ax-action);vertical-align:middle;margin:0 6px 0 0}
+ & .fy-settings form select {box-sizing:border-box;display:block;width:100%;margin-top:5px;font:inherit;font-size:16px;color:inherit;background:var(--ax-inset);padding:8px;border:1px solid var(--ax-divider);border-radius:8px}
+ & .fy-settings p {font-size:12px;color:var(--ax-muted);line-height:1.5;margin:0}
+ & .fy-settings .fy-flex label {display:flex;padding:5px 4px;align-items:center}
+ & .fy-sharing {margin-block:12px;border-top:1px solid var(--ax-divider);padding-top:12px}
+ @container fy (max-width:870px){& .fy-overview{grid-template-columns:1fr}}
+ @container fy (max-width:480px){
+  & .fy-intro,& .fy-brief {padding:8px 10px;gap:6px}
+  & .fy-head button[data-fy-expand] {display:inline-flex}
+  & .fy-brief[data-expanded=false] :is(.fy-event:not(:first-child),small){display:none}
+  & .fy-brief[data-expanded=false] {gap:0}
+  & .fy-event time {display:none}
+  & .fy-brief .fy-event {grid-template-columns:1fr auto;min-height:33px}
+  & .fy-head button,& .fy-flex button {padding:6px 8px;min-height:34px}
+  & .fy-flex.fy-styles {gap:3px}
+  & .fy-flex.fy-styles button {padding:5px 3px;font-size:11px;flex:auto}
+  & .fy-tools {gap:3px}
+ }
+ @container fy (max-width:310px){
+  & .fy-flex.fy-styles button {flex:1 1 28%}
+  & .fy-head button {padding-inline:4px}
+ }
+}

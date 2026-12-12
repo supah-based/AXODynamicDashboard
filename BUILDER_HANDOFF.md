@@ -2,6 +2,8 @@
 
 Updated: 2026-12-12
 
+[AXO 0.3.31 For you and Telegram](docs/OPENCLAW_RELEASE_0.3.31.md) covers the personal market view, optional learning, channel setup, read-only bot verification and opt-in community summaries.
+
 [AXO 0.3.30 Project scores](docs/OPENCLAW_RELEASE_0.3.30.md) covers the compact AXO score, conviction ring and evidence tooltip.
 
 [AXO 0.3.29 Markets and Positions](docs/OPENCLAW_RELEASE_0.3.29.md) covers the common card format, Quick Trade, optional LI.FI credentials, wallet-specific swap history and move alerts.

@@ -45,7 +45,7 @@ function axoStreamPaths({board,items,jump}){
    link('home','Trading Desk');link('paper','AXO Trader');break;
   case 'home':
    title='Market home';hint='Scan projects, review a trade or track your positions.';
-   for(const [key,label,icon] of [['markets','Markets','pulse'],['positions','My positions','chart'],['setups','Active setups','target'],['pools','All pools','layers'],['hatchery','Hatchery picks','people'],['results','Paper results','chart']]){
+   for(const [key,label,icon] of [['markets','Markets','pulse'],['personal','For you','spark'],['positions','My positions','chart'],['setups','Active setups','target'],['pools','All pools','layers'],['hatchery','Hatchery picks','people'],['results','Paper results','chart']]){
     const tab=desk(key);
     if(tab)add('desk-'+key,label,icon,()=>switchDesk(key),tab.getAttribute('aria-pressed')==='true');
    }

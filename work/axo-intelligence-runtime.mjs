@@ -12,7 +12,7 @@ import {createAccountingApi} from './axo-accounting-api.mjs';
 import {createAccountHistory} from './axo-account-history.mjs';
 import {createSignalInbox} from './axo-signal-inbox.mjs';
 import {createQualityMetrics} from './axo-quality-metrics.mjs';
-export function createIntelligenceRuntime({root,store,auth,getProject,getCachedProject,profiles,security,development,origin,attention,sectors,changes,bounces,positions,review,hatchery,coordination,positionMonitor,tradingDesk,sentinel}){
+export function createIntelligenceRuntime({root,store,auth,getProject,getCachedProject,profiles,security,development,origin,attention,sectors,changes,bounces,positions,review,hatchery,coordination,positionMonitor,tradingDesk,sentinel,telegram}){
  const session=req=>auth.verifiedSession(req),authorize=(req,feature)=>auth.checkFeature(req,feature),repository=createPersonalStore(store);
  const communityLab=createCommunityLab({store,session,authorize,personal:repository});
  const hatcheryHeat=createHatcheryHeat({session});
@@ -30,6 +30,7 @@ export function createIntelligenceRuntime({root,store,auth,getProject,getCachedP
  Object.assign(files,{'/terminal.js':'axo-terminal.js','/terminal.css':'axo-terminal.css'});
  Object.assign(files,{'/sentinel.js':'axo-sentinel-ui.js','/sentinel-model.js':'axo-sentinel-model.cjs','/sentinel.css':'axo-sentinel.css','/sentinel-sw.js':'axo-sentinel-sw.js'});
  Object.assign(files,{'/markets.js':'axo-markets.js','/markets.css':'axo-markets.css','/positions-model.js':'axo-positions-model.cjs','/positions.js':'axo-positions-ui.js'});
+ Object.assign(files,{'/for-you-model.js':'axo-for-you-model.cjs','/for-you.js':'axo-for-you.js','/for-you.css':'axo-for-you.css'});
  async function handle(req,res,u){
   if(req.method==='GET'&&/^\/type\/(?:geist|geist-mono|space-grotesk)-latin-wght-normal\.woff2$/.test(u.pathname)){
    const body=await fs.readFile(path.join(root,'outputs','assets',path.basename(u.pathname)));
@@ -37,6 +38,7 @@ export function createIntelligenceRuntime({root,store,auth,getProject,getCachedP
    res.end(body);return true;
   }
   if(req.method==='GET'&&files[u.pathname]){res.writeHead(200,{'content-type':u.pathname.endsWith('.css')?'text/css':'text/javascript','cache-control':'no-store'});res.end(await fs.readFile(path.join(root,'work',files[u.pathname])));return true;}
+ if(telegram?.handle(req,res,u))return true;
  if(await tradingDesk?.handle(req,res,u))return true;
  if(await sentinel?.handle(req,res,u))return true;
  if(u.pathname==='/api/intelligence-quality'&&req.method==='GET'){res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify({...await quality.snapshot(),database:store.status().state,evidenceQueue:evidence.status(),coordination:coordination?.status()||{configured:false,connected:false},capabilities:Registry.actions,streamSchema:Stream.version}));return true;}
