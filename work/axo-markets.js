@@ -28,7 +28,7 @@
  function facts(input,row){
   index();
   const base=axoRowModel(input),p=base.p;
-  row=row||byPool.get(D.poolKey(p));
+  if(!row?.project||D.poolKey(row.project)!==D.poolKey(p))row=byPool.get(D.poolKey(p));
   const other=row?.project;
   const newer=other&&other.seenAt>0&&other.seenAt<=now()&&other.seenAt>=(base.seen||0);
   const a=art.get(D.tokenKey(p)),project={...p,...(newer?other:{}),id:p.id,
@@ -40,10 +40,24 @@
   const h=row?.holders&&row.holders.at<=now()&&row.holders.at>(base.h.at||0)&&finite(row.holders.count)?
    {...row.holders,source:row.risk?.source||'Holder check'}:base.h;
   const state=newer&&row.risk?.fresh?row.risk:risk;
-  return {p:project,h,row,blocked,seen:newer?other.seenAt:base.seen,
-   fresh:newer?row.quality==='current'&&D.fresh(other.seenAt,now(),180000):!!base.fresh,
+  return {p:project,h,row,blocked,riskState:risk,seen:newer?other.seenAt:base.seen,deskObservation:!!newer,
+   fresh:newer?row.quality==='current'&&project.observationStatus!=='stale'&&D.fresh(other.seenAt,now(),180000):!!base.fresh,
    risk:blocked?'Risk flag':state?.fresh&&state.status==='screened'?'Screened':state?.fresh?'Partial checks':'Risk unknown',
    riskLabel:state?.label||'Risk coverage incomplete'};
+ }
+ function conviction({p,seen,fresh,row,blocked}){
+  const at=now(),key=D.poolKey(p),book=window.axoDeskSnapshot?.().sample?.signals;
+  if(!fresh||blocked||!p.address||!p.pair||!p.provider||!row||row.quality!=='current'||row.promoted||
+     row.project.seenAt!==seen||row.project.provider!==p.provider||!D.fresh(seen,at,180000))return null;
+  const valid=s=>s&&s.observedAt===seen&&s.provider===p.provider&&finite(s.expiresAt)&&s.expiresAt>at&&
+   finite(s.conviction)&&s.conviction>=0&&s.conviction<=100;
+  const live=book?.live?.find(s=>s.key===key);
+  if(live){
+   if(D.poolKey(live)!==key||!valid(live)||!D.fresh(book.lastScan,at,180000))return null;
+   return {value:live.conviction,until:Math.min(live.expiresAt,book.lastScan+180000,seen+180000),
+    label:'Live setup · '+(book.patterns?.[live.pattern]||'Current signal')};
+  }
+  return valid(row.entry)?{value:row.entry.conviction,until:Math.min(row.entry.expiresAt,seen+180000),label:'Entry checks · no live signal'}:null;
  }
  function remember(p,blocked){
   const k=D.poolKey(p);
@@ -84,9 +98,11 @@
   return '<span class="mq-spark '+tone(prices.at(-1)-prices[0])+'"><svg viewBox="0 0 90 26" role="img" aria-label="USD price · sampled over '+Math.round(span/60000)+' minutes"><path d="'+path+'" stroke="currentColor" stroke-width="1.7" fill="none"/></svg></span>';
  }
  function card(input,options={}){
-  const {p,h,row,fresh,seen,blocked,risk,riskLabel}=facts(input,options.row);
+  const snapshot=facts(input,options.row);
+  const {p,h,row,fresh,seen,blocked,risk,riskLabel}=snapshot;
   const {head=true,open='',extra='',context=''}=options;
-  const k=remember(p,blocked),sym=p.symbol||p.name||'Unknown',name=p.name||p.symbol||'Unknown token',a=watchOverviewArtwork(p);
+  const k=remember(p,blocked),sym=p.symbol||p.name||'Unknown',name=p.name||p.symbol||'Unknown token';
+  const a=p.address?watchOverviewArtwork(p):{};
   const img=(url,cls)=>url?'<img class="'+cls+'" src="'+esc(url)+'" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">':'';
   const chain=axoCommonStreams.find(s=>s.chain===p.chain);
   const mark=chain?.icon?'<i class="mq-chain" data-chain-chip="'+esc(p.chain)+'" title="'+esc(chainName(p.chain))+'"><svg viewBox="0 0 24 24" aria-hidden="true">'+chain.icon+'</svg></i>':'';
@@ -101,7 +117,7 @@
    (head?'<span class="mq-avatar"><b>'+esc(sym.slice(0,2).toUpperCase())+'</b>'+img(a.logo,'mq-logo')+mark+'</span>':'')+
    '<span class="mq-name">'+(head?'<b>'+esc(sym)+(sym.toLowerCase()===name.toLowerCase()?'':' <small>'+esc(name)+'</small>')+'</b>':'')+'<small>'+identity+'</small></span>'+
    '<span class="mq-price"><b>'+esc(price)+'</b>'+spark(p,row)+'</span></button>'+
-   (head?'<button class="mq-fav" type="button" '+(options.favorite||'data-mq-fav="'+k+'"')+' aria-pressed="'+checked+'" title="'+(checked?'Remove from Watchlist':'Add to Watchlist')+'" aria-label="'+(checked?'Unwatch ':'Watch ')+label+'">'+glyph.star(checked)+'</button>':'')+'</div>';
+   (head?'<button class="mq-fav" type="button" '+(options.favorite||'data-mq-fav="'+k+'"')+' aria-pressed="'+checked+'" title="'+(checked?'Remove from Watchlist':'Add to Watchlist')+'" aria-label="'+(checked?'Unwatch ':'Watch ')+label+'">'+glyph.star(checked)+'</button>'+AxoScoreRing.render(snapshot):'')+'</div>';
   const metric=(label,value,cls='',title='')=>{
    const missing=cls==='mq-mc'?'Market cap':cls==='mq-holders'?'Holder count':label;
    return '<span class="'+cls+'" title="'+esc(title||label)+'"'+(value==='—'?' aria-label="'+esc(missing)+' unavailable"':'')+
@@ -160,7 +176,7 @@
    '<div class="mq-caption"><span>'+shown.length+' / '+order.length+' projects · '+(mode==='new'?'Newest pools':mode==='movers'?'1h price change':mode==='active'?(!chain&&!term?'Chain leads, then activity':'Setups, then 5m volume'):'Watchlist in sample')+'</span><span>USD · sampled pools</span></div>'+
    (shown.length?'<div class="mq-grid">'+shown.map(k=>{
     const row=rowById.get(k),s=signals[rank.get(k)];
-    const ctx=s?'Conviction '+s.conviction+'/100':row.promoted?'Promoted':row.activity?.pace>0?row.activity.pace.toFixed(1)+'× pace':'';
+    const ctx=s?sample.signals.patterns?.[s.pattern]||'Setup':row.promoted?'Promoted':row.activity?.pace>0?row.activity.pace.toFixed(1)+'× pace':'';
     return card(row.project,{row,context:ctx});
    }).join('')+'</div>':'<div class="mq-message">No matching current projects. Try another chain or check <button data-desk-page="pools">All pools</button> for coverage.</div>')+
    (order.length>limit?'<div class="mq-controls"><button data-mq-more>Show '+Math.min(12,order.length-limit)+' more</button></div>':'')+'</section>';
@@ -268,11 +284,11 @@
    if(!top)return;
    el.classList.add('mq-project');
    top.insertAdjacentHTML('afterend',card(p,{head:false}));
-   const external=el.querySelector('.pc-external'),info=external?.querySelector('[data-pc-evidence]');
-   if(info)external.replaceChildren(info);
+   const external=el.querySelector('.pc-external'),info=external?.querySelectorAll('[data-pc-evidence],[data-axo-evidence]');
+   if(info?.length)external.replaceChildren(...info);
    else external?.remove();
   });
  };
- window.AxoMarkets={view,card,tools};
+ window.AxoMarkets={view,card,tools,facts,conviction,projectForScore:key=>projects.get(key)?.p};
  window.axoDeskShowPage('markets');
 })(AxoTradingDesk);

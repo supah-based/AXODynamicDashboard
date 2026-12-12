@@ -30,6 +30,29 @@ async function scan(d,pools){raw=pools;await d.scan();return d.snapshot().signal
 const stats=(book,h=1,chain=null)=>book.breakdown.find(b=>b.chain===chain).stats[h];
 const recent=book=>book.breakdown[0].recent;
 
+// Compact cards should expose entry evidence without publishing new signals.
+{
+ const reader=createSignalBook({now}),cards=desk(reader);
+ const pools=[pool(1,{changes:{m5:-2,h1:-5,h24:-12}}),pool(2,{boosts:1}),
+  pool(3,{transactions:{m5:{buys:8,sells:0}}}),pool(4,{seenAt:at-300001})];
+ const snapshot=await scan(cards,pools);
+ const row=cards.snapshot().rows.find(r=>r.project.address===hex(1));
+ assert.equal(snapshot.live.length,0);
+ assert.equal(recent(snapshot).length,0);
+ assert.equal(row.entry.conviction,reader.assessEntry(row).conviction);
+ assert.ok(row.entry.conviction>0&&row.entry.conviction<=59);
+ assert.equal(row.entry.observedAt,at);
+ assert.equal(row.entry.expiresAt,at+Desk.MARKET_MAX_AGE);
+ assert.equal(row.entry.provider,row.project.provider);
+ assert(cards.snapshot().rows.filter(r=>r!==row).every(r=>!r.entry));
+ for(const change of [{quality:'stale'},{risk:{excluded:true}},{risk:{status:'warning'}},
+  {execution:{status:'restriction'}},{project:{...row.project,change1:null}},
+  {project:{...row.project,seenAt:at+1}},{project:{...row.project,transactions:{}}}]){
+  assert.equal(reader.cardConviction({...row,...change}),null);
+ }
+ raw=[];
+}
+
 const ids=[],queued=[];
 const stable=desk(createSignalBook({now,getSetup:setup,enqueue:id=>queued.push(id),getContract:async p=>{
  ids.push(p);return {...p,status:'available',kind:'contract',provider:'Alchemy',observedAt:at,height:42};
@@ -40,6 +63,7 @@ const allChains=Desk.CHAIN_IDS.map((chain,i)=>pool(i+1,{chain,...(chain==='solan
  chain==='arc'?{pair:hex(i+400,64)}:{})}));
 let b=await scan(stable,allChains);
 assert.equal(b.live.length,5);
+assert(stable.snapshot().rows.every(row=>row.entry?.conviction>0&&row.entry.observedAt===row.project.seenAt));
 assert.equal(ids.length,1);
 assert.deepEqual(ids,queued);
 await scan(stable,allChains);stable.snapshot();stable.rotationContext();

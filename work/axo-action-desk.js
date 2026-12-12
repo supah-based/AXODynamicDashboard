@@ -270,7 +270,7 @@
    'data-chain-project','data-desk-rotation-link','data-rotation-window','data-rotation-chain','data-desk-page',
    'data-select-signal','data-outcome-window','data-signal-refresh','data-signal-history','data-desk-project','data-pc-alert','data-watch',
    'data-ax-pick','data-ax-copy','data-ax-remove','data-ax-compare','data-cycle-signal','data-mq-search','data-mq-fav',
-   'data-mq-mode','data-mq-project','data-mq-trade','data-mq-copy','data-pos-sell','data-pos-threshold'].find(name=>focus.hasAttribute(name));
+   'data-mq-mode','data-mq-project','data-mq-score','data-mq-trade','data-mq-copy','data-pos-sell','data-pos-threshold'].find(name=>focus.hasAttribute(name));
   const value=key&&focus.getAttribute(key);
   const caret=key==='data-mq-search'?focus.selectionStart:null;
   const opened=new Set([...node.querySelectorAll('.mq-more[open]')].map(e=>e.closest('[data-mq-id]')?.dataset.mqId));
@@ -854,6 +854,7 @@
    else if(axoStream.type==='chain')paintChainSignals();
    window.AxoTrader?.refresh();
    window.AxoStreamGuide?.marketChanged();
+   if(next)window.AxoScoreRing?.refresh(true);
   };
   if(immediate||!sample)axoPresentMarketNow(id,present);
   else axoQueueMarketUpdate(id,present,()=>!deskReading());
@@ -918,9 +919,13 @@
   else void poll();
   return result;
  };
- document.addEventListener('visibilitychange',()=>{if(!document.hidden){signalBoard.expire(Date.now());void poll();}});
+ function expireReadings(){
+  signalBoard.expire(Date.now());
+  window.AxoScoreRing?.refresh();
+ }
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden){expireReadings();void poll();}});
  document.addEventListener('error',event=>{if(event.target.matches?.('.sb-coin img,.axo-desk-token img'))event.target.remove();},true);
- setInterval(()=>{if(!document.hidden)signalBoard.expire(Date.now());},1000);
+ setInterval(()=>{if(!document.hidden)expireReadings();},1000);
  setInterval(()=>{void poll();},40000);
  render(true);
 })();

@@ -2,6 +2,8 @@
 
 Updated: 2026-12-12
 
+[AXO 0.3.30 Project scores](docs/OPENCLAW_RELEASE_0.3.30.md) covers the compact AXO score, conviction ring and evidence tooltip.
+
 [AXO 0.3.29 Markets and Positions](docs/OPENCLAW_RELEASE_0.3.29.md) covers the common card format, Quick Trade, optional LI.FI credentials, wallet-specific swap history and move alerts.
 
 [AXO 0.3.28 Sentinel](docs/OPENCLAW_RELEASE_0.3.28.md) covers the personal briefing, background monitors, wallet activity samples, private paper plans and the Intelligence Lab.

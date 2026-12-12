@@ -71,7 +71,7 @@
   return (unread().length?alerts(unread().filter(a=>match(a.identity)).slice(0,3),true):'')+
    box('Top setups',leads.length?'<div class="sx-leads">'+leads.map(s=>{
     const p=resolve(s.key);
-    if(window.AxoMarkets)return '<article>'+AxoMarkets.card(p,{context:'Conviction '+s.conviction+'/100'})+
+    if(window.AxoMarkets)return '<article>'+AxoMarkets.card(p,{context:sample().signals.patterns?.[s.pattern]||'Setup'})+
      actions(btn('Monitor','watch',s.key)+btn('Plan ↗','plan',s.key))+'</article>';
     return '<article>'+line(project(p),'<strong class="sx-score">'+s.conviction+'<small>/100</small></strong>')+
      '<b>'+esc(({strength:'Steady climb',reclaim:'Dip recovery',momentum:'Momentum',early:'Opening activity'})[s.pattern]||s.pattern)+' · '+(s.stage==='review'?'Review':'Watch')+'</b>'+

@@ -314,6 +314,17 @@ export function createSignalBook({file=null,now=Date.now,getContract,getSetup=()
   const setup=getSetup(p);
   return entryEvidence(row,now(),rpc,setup);
  }
+ // The compact card can show the same entry evidence for a pool that has
+ // no issued signal. This read never issues a call or queues research.
+ function cardConviction(row){
+  const p=row.project,tx=p.transactions?.m5;
+  if(row.quality!=='current'||row.promoted||row.risk?.excluded||row.risk?.status==='warning'||
+     row.execution?.status==='restriction'||p.observationStatus==='stale'||!p.provider||!fresh(p.seenAt,now())||
+     !positive(p.price)||!positive(p.liquidity)||!Number.isFinite(p.change1)||
+     !Number.isSafeInteger(tx?.buys)||!Number.isSafeInteger(tx.sells)||tx.buys<1||tx.sells<1)return null;
+  const entry=assessEntry(row);
+  return entry&&{conviction:entry.conviction,observedAt:p.seenAt,provider:p.provider,expiresAt:entry.expiresAt};
+ }
  function lab(){
   const at=now(),sample=calls.filter(c=>fresh(c.issuedAt,at,30*DAY));
   const groups=[];
@@ -337,7 +348,7 @@ export function createSignalBook({file=null,now=Date.now,getContract,getSetup=()
   if(!series||series.provider!==project.provider)return [];
   return series.points.filter(([t])=>t<=project.seenAt&&fresh(t,at,HOUR)).slice(-30);
  }
- return {load,observe,view,assessEntry,lab,trend};
+ return {load,observe,view,assessEntry,cardConviction,lab,trend};
 }
 
 export function entryEvidence(row,at,rpc=null,setup=null){
@@ -347,5 +358,5 @@ export function entryEvidence(row,at,rpc=null,setup=null){
  if(!info)return null;
  const points=Object.values(info.factors).reduce((n,v)=>n+v,0);
  const conviction=Math.min(info.ceiling,points-(row.project.change1<0?10:0));
- return {conviction,checked:info.factors.screening>0,stage:info.stage,atr:info.technical?.atrPct??null};
+ return {conviction,expiresAt:info.expiresAt,checked:info.factors.screening>0,stage:info.stage,atr:info.technical?.atrPct??null};
 }

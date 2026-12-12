@@ -61,13 +61,98 @@ try{
  await shot('markets');
  assert.equal(await cards.count(),5);
  const base=grid.locator('[data-mq-id^="base:"]');
+ const ring=base.locator('[data-mq-score]'),tip=loc('#axo-score-tooltip');
+ const checkRings=async()=>{
+  assert.equal(await grid.locator('.mq-grid [data-mq-score]').count(),await cards.count());
+  const misplaced=await cards.evaluateAll(list=>list.filter(card=>{
+   const b=card.querySelector('[data-mq-score]').getBoundingClientRect(),c=card.getBoundingClientRect();
+   return b.top<c.top||b.top-c.top>10||c.right-b.right>10||b.right>c.right||b.width<36||
+    b.left<card.querySelector('.mq-fav').getBoundingClientRect().right-1||
+    card.querySelector('.mq-name').clientWidth<40;
+  }).map(c=>c.dataset.mqId));
+  assert.deepEqual(misplaced,[]);
+ };
+ await checkRings();
  for(const card of await cards.all()){
   await fit(card);
+  const value=await card.locator('[data-mq-score]').evaluate(button=>{
+   const row=axoDeskSnapshot().sample.rows.find(r=>AxoTradingDesk.poolKey(r.project)===button.dataset.mqScore);
+   return {actual:button.textContent,expected:String(axoScoreData(row.project).score),arc:button.dataset.axConviction,
+    progress:button.querySelector('.ax-ring-fill')?.getAttribute('stroke-dasharray'),expectedArc:String(row.entry.conviction)};
+  });
+  assert.equal(value.actual,value.expected);
+  assert.equal(value.arc,value.expectedArc);
+  assert.equal(value.progress,value.arc+' 100');
   assert.deepEqual(await card.locator('[data-mq-service]').evaluateAll(list=>list.map(x=>x.dataset.mqService)),['dex','dextools','gmgn','matcha']);
   assert.equal(await card.locator('[data-mq-trade]').count(),1);
   assert.equal(await card.locator('.mq-changes b').count(),4);
  }
  assert.equal(await base.locator('.mq-rail a').count(),4);
+ await ring.hover();await tip.waitFor();
+ assert.match(await tip.innerText(),/AXO score[\s\S]*Conviction[\s\S]*Entry checks/);
+ assert.match(await ring.getAttribute('aria-label'),/score \d+ out of 100. Conviction \d+ out of 100/);
+ assert.equal(await ring.getAttribute('aria-describedby'),'axo-score-tooltip');
+ await shot('score-hover');
+ await page.mouse.move(0,0);await tip.waitFor({state:'detached'});
+ await ring.focus();await tip.waitFor();
+ await page.keyboard.press('Escape');await tip.waitFor({state:'detached'});
+ await page.keyboard.press('Enter');await tip.waitFor();
+ await page.keyboard.press('Tab');await tip.waitFor({state:'detached'});
+ assert.equal(await loc('dialog[open]').count(),0);
+ const retired=await ring.evaluate(button=>{
+  const row=axoDeskSnapshot().sample.rows.find(r=>AxoTradingDesk.poolKey(r.project)===button.dataset.mqScore);
+  const saved=row.entry;
+  button.focus();
+  try{
+   row.entry={...saved,expiresAt:Date.now()-1};
+   AxoScoreRing.refresh(true);
+   return {arc:button.dataset.axConviction,tooltip:document.getElementById('axo-score-tooltip')?.innerText,
+    focused:document.activeElement===button};
+  }finally{row.entry=saved;AxoScoreRing.refresh(true);}
+ });
+ assert.equal(retired.arc,'');assert.equal(retired.focused,true);assert.match(retired.tooltip,/No fresh setup/);
+ await page.keyboard.press('Escape');
+ const readings=await page.evaluate(()=>{
+  const sample=axoDeskSnapshot().sample,book=sample.signals,live=book.live,scan=book.lastScan;
+  const r=structuredClone(sample.rows.find(r=>r.project.chain==='base')),p=r.project;
+  const key=AxoTradingDesk.poolKey(p),signal={...r.entry,key,address:p.address,pool:p.pair,chain:p.chain,pattern:'strength',conviction:86};
+  function read(input,row){
+   const t=document.createElement('template');t.innerHTML=AxoMarkets.card(input,{row});
+   const btn=t.content.querySelector('[data-mq-score]');
+   return [btn.textContent,btn.dataset.axConviction,!!btn.querySelector('.ax-ring-fill'),
+    btn.querySelector('.ax-ring-track').hasAttribute('stroke-dasharray'),btn.dataset.axBasis];
+  }
+  try{
+   const cases={};
+   book.live=[signal];book.lastScan=Date.now()-190000;cases.oldScan=read(p,r);
+   book.lastScan=Date.now();cases.live=read(p,r);
+   book.live=[{...signal,pool:'0x'+'b'.repeat(40)}];cases.otherPool=read(p,r);
+   book.live=[{...signal,provider:'Different'}];cases.provider=read(p,r);
+   book.live=[{...signal,expiresAt:Date.now()-1}];cases.expired=read(p,r);
+   book.live=[];
+   cases.zero=read(p,{...r,entry:{...r.entry,conviction:0}});
+   cases.full=read(p,{...r,entry:{...r.entry,conviction:100}});
+   cases.stale=read({...p,pair:'0x'+'e'.repeat(40),seenAt:Date.now()-950000},r);
+   const saved=axoIntel.dossiers.get(key);
+   try{
+    axoIntel.dossiers.set(key,{narrative:{verified:true,sources:['Fixture'],at:Date.now(),confirmations:2}});
+    cases.withNarrative=read(p,r);
+    cases.risk=read(p,{...r,risk:{excluded:true}});
+   }finally{if(saved)axoIntel.dossiers.set(key,saved);else axoIntel.dossiers.delete(key);}
+   cases.undated=read({...p,address:undefined,pair:undefined,seenAt:null},null);
+   cases.otherTime=read(p,{...r,entry:{...r.entry,observedAt:p.seenAt-1}});
+   return cases;
+  }finally{book.live=live;book.lastScan=scan;}
+ });
+ assert.deepEqual(readings.live.slice(1),['86',true,false,'Live setup · Steady climb']);
+ for(const name of ['otherPool','provider','expired','stale','risk','otherTime','oldScan'])
+  assert.deepEqual(readings[name].slice(1,4),['',false,true],name);
+ assert.equal(readings.stale[0],'—');
+ assert.deepEqual(readings.undated.slice(0,4),['—','',false,true]);
+ assert.equal(Number(readings.withNarrative[0]),Number(readings.live[0])+10);
+ assert(Number(readings.risk[0])<=19);
+ assert.deepEqual(readings.zero.slice(1,4),['0',false,false]);
+ assert.deepEqual(readings.full.slice(1,4),['100',true,false]);
  assert.equal(await grid.locator('[data-mq-id^="arc:"] .mq-rail a').count(),2);
  const surfaces=await page.evaluate(input=>{
   const prev=axoStream,watch=axoWatch;
@@ -85,12 +170,14 @@ try{
     const rail=root.content.querySelector('.mq-rail');
     return [name,rail?.querySelector('[data-mq-trade]')?.dataset.mqTrade||value.slice(0,500),
      [...root.content.querySelectorAll('.mq-rail [data-mq-service]')].map(a=>a.dataset.mqService),
-     [...root.content.querySelectorAll('.mq .mq-values:not(.mq-more .mq-values) small')].map(n=>n.textContent)];
+     [...root.content.querySelectorAll('.mq .mq-values:not(.mq-more .mq-values) small')].map(n=>n.textContent),
+     [...root.content.querySelectorAll('[data-mq-score]')].map(n=>n.dataset.mqScore)];
    });
   }finally{axoStream=prev;axoWatch=watch;}
  },p);
- for(const [name,key,actions,labels] of surfaces){
+ for(const [name,key,actions,labels,scores] of surfaces){
   assert.equal(key,Desk.poolKey(p),name);
+  assert.deepEqual(scores,[key],name);
   assert.deepEqual(actions,['dex','dextools','gmgn','matcha'],name);
   assert.deepEqual(labels,['5m','1h','6h','24h','Mkt cap','Liquidity','Vol 24h','Holders'],name);
  }
@@ -107,7 +194,12 @@ try{
  await page.waitForTimeout(300);
  await view.evaluate(el=>el.scrollIntoView({block:'start'}));await shot('markets-mobile');
  await fit(view);await fit(grid);await fit(base);
- await page.setViewportSize({width:320,height:780});await fit(grid);await fit(base);
+ await checkRings();await ring.click();await tip.waitFor();await fit(tip);await shot('score-mobile');
+ await ring.click();await tip.waitFor({state:'detached'});
+ await page.setViewportSize({width:320,height:780});await fit(grid);await fit(base);await checkRings();
+ await ring.click();await tip.waitFor();
+ assert(await tip.evaluate(el=>{const r=el.getBoundingClientRect();return r.x>=0&&r.right<=innerWidth&&r.y>=0&&r.bottom<=innerHeight;}));
+ await page.keyboard.press('Escape');
  await page.setViewportSize({width:1440,height:940});
  await view.locator('.sb-tabs [data-desk-page=positions]').click();
  const connect=async w=>page.evaluate(addr=>{axoWallet={kind:'evm',address:addr,chain:'0x2105'};window.dispatchEvent(new Event('axo:wallet-state'));},w);
@@ -121,6 +213,7 @@ try{
  await view.locator('[data-status="confirmed"]').waitFor();
  const holding=view.locator('.mq-holding');
  await holding.waitFor();assert.match(await holding.innerText(),/5,000/);
+ assert.equal(await holding.locator('[data-mq-score]').count(),1);
  await page.evaluate(()=>{
   const sample=structuredClone(axoDeskSnapshot().sample),row=sample.rows.find(r=>r.project.chain==='base');
   row.project.seenAt=Date.now();AxoPositions.observe(sample);row.project.seenAt++;row.project.price*=1.2;
@@ -138,5 +231,5 @@ try{
  await page.reload({waitUntil:'domcontentloaded'});
  await view.locator('.sb-tabs [data-desk-page=positions]').click();await connect(wallet);await holding.waitFor();
  assert.deepEqual(errors,[]);
- console.log('PASS five-chain project actions, review-only, search, mobile, receipt settlement, alerts, wallet isolation, reload.');
+ console.log('PASS five-chain cards, AXO scores, conviction, tooltip, search, mobile, review-only, receipt settlement, alerts, wallet isolation, reload.');
 }finally{await browser.close();}

@@ -161,8 +161,10 @@ export function createTradingDesk({
      return [{...identity,metric:text(e.metric,20),symbol:text(e.symbol,40),change:finite(e.change),toAt:e.toAt}];
     }catch{return [];}
    });
+  const sampleRows=networkRows.flatMap(group=>clippedSample(group,at));
+  for(const row of sampleRows)row.entry=signalBook?.cardConviction?.(row)??null;
   cached={
-   asOf:at,rows:networkRows.flatMap(group=>clippedSample(group,at)),
+   asOf:at,rows:sampleRows,
    chains:Desk.CHAIN_IDS.map((chain,i)=>coverage(chain,networkRows[i],getChain,getHead,at)),
    bitcoin:Desk.fresh(market?.receivedAt,at,cutoff)&&Desk.fresh(btcAt,at,cutoff)&&['live','available'].includes(market.status)
     ?{price:finite(btc.price),change24:finite(btc.change),at:btcAt,source:text(market.source,60)}:null,

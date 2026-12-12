@@ -141,3 +141,56 @@ html[data-theme] :is(#board,body) {
   & .mq-caption {font-size:10px}
  }
 }
+
+/* One top-right reading across the shared snapshot and the full project header. */
+html[data-theme] :is(#board,body) {
+ & .pc-card:has(>.axo-score-badge)>.pc-header {padding-right:50px}
+ & :is(.mq .mq-top,.pc-card)>button.ax-score-ring {
+  --ring:var(--ax-strong);
+  flex:none;display:grid;place-items:center;position:relative;width:44px;height:44px;min-width:44px;min-height:44px;
+  padding:0;border:0;border-radius:50%;margin:0;color:var(--ax-text);background:none;box-shadow:none;
+  font:750 15px/1 var(--ax-display,system-ui);font-variant-numeric:tabular-nums;letter-spacing:-.4px;
+  text-shadow:none;text-decoration:none;cursor:pointer;transform:none;
+ }
+ & .mq .mq-top>.ax-score-ring {margin-right:-4px}
+ & .pc-card>button.ax-score-ring.axo-score-badge {position:absolute;top:0;right:0;z-index:4}
+ & button.ax-score-ring:is(:hover,:focus-visible,[aria-describedby]) {outline:1px solid var(--ring);outline-offset:-1px}
+ & button.ax-score-ring:focus-visible {outline-width:2px}
+ & button.ax-score-ring>svg,& button.ax-score-ring>b {grid-area:1/1}
+ & button.ax-score-ring>svg {width:40px;height:40px;display:block;position:static;pointer-events:none;overflow:visible}
+ & button.ax-score-ring>b {
+  font:inherit;font-weight:750;color:inherit;pointer-events:none;position:relative;line-height:1;
+  background:none;text-align:center;padding:0;letter-spacing:inherit;
+ }
+ & .ax-score-ring .ax-ring-track {stroke:color-mix(in srgb,var(--ax-muted) 28%,var(--ax-inset));stroke-width:3;fill:var(--ax-inset)}
+ & .ax-score-ring[data-ax-conviction=""] .ax-ring-track {stroke:color-mix(in srgb,var(--ax-muted) 65%,var(--ax-inset));stroke-width:2}
+ & .ax-score-ring .ax-ring-fill {fill:none;stroke:var(--ring);stroke-width:3.4;stroke-linecap:round;
+  filter:drop-shadow(0 0 2px color-mix(in srgb,var(--ring) 30%,transparent))}
+ @container mq (max-width:360px) {
+  & .mq .mq-top {gap:2px;padding-inline:8px 7px}
+  & .mq .mq-open {gap:7px}
+  & .mq .mq-fav {flex:none;width:25px}
+  & .mq .mq-name b {font-size:14px}
+  & .mq .mq-price {max-width:97px}
+ }
+ @container mq (max-width:290px) {
+  & .mq .mq-price {max-width:74px}
+  & .mq .mq-open {gap:5px}
+  & .mq .mq-top>.ax-score-ring {min-width:38px;width:38px}
+  & .mq .ax-score-ring>svg {width:36px;height:36px}
+  & .mq .mq-name b small {display:none}
+ }
+}
+#axo-score-tooltip {
+ position:fixed;inset:auto;z-index:2147483646;pointer-events:none;box-sizing:border-box;
+ width:min(255px,calc(100vw - 16px));padding:13px 15px;display:grid;gap:4px;
+ border:1px solid color-mix(in srgb,var(--ax-strong) 35%,var(--ax-border));border-radius:13px;
+ background:var(--ax-surface);box-shadow:0 10px 28px #0004;color:var(--ax-text);
+ text-align:left;text-transform:none;letter-spacing:normal;font:500 12px/1.35 var(--ax-display,system-ui);
+ font-variant-numeric:tabular-nums;
+}
+#axo-score-tooltip div {display:flex;justify-content:space-between;font-size:13px;gap:8px}
+#axo-score-tooltip div:nth-of-type(2){margin-top:5px}
+#axo-score-tooltip b {color:var(--ax-strong)}
+#axo-score-tooltip p,#axo-score-tooltip small {color:var(--ax-muted);font:inherit;margin:0}
+#axo-score-tooltip small {margin-top:5px;padding-top:8px;border-top:1px solid var(--ax-divider);font-size:11px}
