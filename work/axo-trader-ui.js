@@ -27,33 +27,72 @@
   const open=lanes.filter(l=>l.open),missing=open.filter(l=>!hasQuote(b,l)).length;
   const floating=missing?null:sum(open,l=>l.open.quote.pnl);
   return '<dl class="tr-totals">'+stat('Paper equity',cash(missing?null:start+realized+floating),'Started at '+cash(start))+
-   stat('Realized P&L',cash(realized),closed+' closed · '+cash(sum(lanes,l=>l.costs))+' costs',tone(realized))+
+   stat('Realized P&L',cash(realized),closed+' closed · '+cash(sum(lanes,l=>l.costs+(l.open?.fee||0)+(l.open?.plan?.fees||0)))+' costs',tone(realized))+
    stat('Open P&L',cash(floating),open.length+' open · '+(missing?missing+' unpriced':lanes.filter(l=>l.order).length+' queued'),tone(floating))+
    stat('Win rate',closed?(100*wins/closed).toFixed(1)+'%':'—',closed?wins+' profitable / '+closed+' closed':'No exits yet')+'</dl>';
+ }
+ const partsPct=n=>(n/10000).toFixed(2)+'%';
+ const levelName={extended:'Extended runner',runner:'Runner',standard:'Standard'};
+ const running=a=>a&&a.level!=='standard';
+ function ladder(a,exit,entry){
+  const steps=[20,50,100,150,200];
+  if(a?.legs.some(x=>x.step===10)||exit?.step===10)steps.unshift(10);
+  if(a?.through>=200||exit?.step>200)steps.push(Math.max(250,a.through+50,exit?.step||0));
+  return '<ol class="tr-ladder" aria-label="Price milestones from entry">'+steps.map(n=>{
+   const state=exit?.step===n?'Queued':a?.legs.some(x=>x.step===n)?'Sold':a?.through>n?'Crossed':'';
+   const next=a&&!exit&&n===steps.find(s=>s>a.through);
+   const caption=state||(entry?price(entry*(1+n/100)):(1+n/100)+'×');
+   return '<li class="'+(state==='Sold'?'filled':state==='Queued'||next?'pending':'')+'"><b>+'+n+'%</b><small>'+caption+'</small></li>';
+  }).join('')+'</ol>';
+ }
+ function runnerBar(t){
+  const a=t.plan;
+  if(!a)return '';
+  if(!running(a))return a.stop?'<div class="tr-standard">Trailing stop '+price(a.stop)+' · Peak '+price(a.peak)+'</div>':'';
+  const realized=sum(a.legs,x=>x.pnl);
+  return '<section class="tr-runner"><div class="tr-runner-head"><b>'+levelName[a.level]+' · '+a.conviction+'/100</b>'+
+   '<span>'+partsPct(a.remaining)+' left · '+(a.fast?'Fast move':'Peak '+price(a.peak))+'</span></div>'+
+   ladder(a,t.exit,t.price)+'<div class="tr-recovery"><div><small>'+(a.received>=t.debit?'Entry recovered':'Net cash back')+'</small><b>'+
+   cash(a.received)+' / '+cash(t.debit)+'</b><progress aria-label="Entry cash recovered" max="'+t.debit+'" value="'+Math.min(a.received,t.debit)+'"></progress></div>'+
+   '<div><small>Realized on trims</small><b class="'+tone(realized)+'">'+cash(realized)+'</b></div>'+
+   '<div><small>Trailing stop</small><b>'+(a.stop?price(a.stop):'Arms at +10%')+'</b></div></div></section>';
+ }
+ function fills(t,closed){
+  const a=t.plan;
+  if(!a)return '';
+  const rows=a.legs.map(x=>['+'+x.step+'%'+(x.fast?' · fast':''),x.at,x.parts,x.price,x.net,x.fee]);
+  if(closed)rows.push(['Final',t.closedAt,a.remaining,t.exitPrice,t.finalNet,t.finalFee]);
+  const paired=closed&&a.baseline?.closedAt;
+  return '<p>'+levelName[a.level]+' · Entry conviction '+a.conviction+'/100 · Peak '+price(a.peak)+
+   (a.recoveredAt?' · Entry recovered '+when(a.recoveredAt):'')+(paired?' · Change vs full exit '+cash(t.pnl-a.baseline.pnl):'')+'</p>'+
+   (rows.length?'<div class="tr-fills">'+rows.map(([label,at,size,mark,net,fee])=>'<div><b>'+label+'</b><small>'+when(at)+'</small><span>'+partsPct(size)+' at '+price(mark)+'</span><span>'+cash(net)+' net · '+cash(fee)+' costs</span></div>').join('')+'</div>':'');
  }
  function tradeRow(b,l,t,kind){
   const open=kind==='open',closed=kind==='closed',rule=b.styles.find(x=>x.key===l.style);
   const mark=hasQuote(b,l)?l.open.quote:null;
   const value=closed?t.pnl:open?mark?.pnl:null;
-  const state=closed?t.exitReason:open?(!mark?'Exit unpriced':t.exit?'Exit queued · '+t.exit.reason:'Open'):'Entry queued';
+  const state=closed?t.exitReason:open?(!mark?'Exit unpriced':t.exit?.parts?'Trim queued · +'+t.exit.step+'%':t.exit?'Exit queued · '+t.exit.reason:'Open'):'Entry queued';
   const date=closed?t.closedAt:open?t.entryAt:t.signalAt;
   const target=closed?'Entry → exit':open?'Entry → mark':'Signal price';
   const identity=encodeURIComponent(JSON.stringify([t.chain,t.address,t.pair]));
   return '<div class="tr-line"><button type="button" data-trader-project="'+esc(identity)+'" title="'+esc(t.address+' · '+t.pair)+'"><b>'+esc(t.symbol)+' ↗</b><small>'+esc(axoChainNames[t.chain])+' · '+esc(rule.label)+'</small></button>'+
    '<div><b>'+esc(state)+'</b><small>'+when(date)+'</small>'+(t.debit&&!t.checked?'<small class="tr-caution">Checks incomplete</small>':'')+'</div><div><small>'+target+'</small><strong>'+price(t.price)+(closed?' → '+price(t.exitPrice):open?' → '+price(mark?.mark):'')+'</strong></div>'+
-   '<div><small>'+(closed?'Net P&L':open?'Est. P&L':'Size limit')+'</small><b class="'+tone(value)+'">'+cash(open||closed?value:t.limit)+'</b></div>'+
+   '<div><small>'+(closed?'Net P&L':open?'Open P&L':'Size limit')+'</small><b class="'+tone(value)+'">'+cash(open||closed?value:t.limit)+'</b></div>'+
    '<details><summary>Trade details</summary><p>'+esc(t.reason)+' · Signal '+when(t.signalAt)+(t.entryAt?' · Entry '+when(t.entryAt):'')+
     (closed?' · Exit signal '+when(t.exitSignalAt)+' · Net return '+pct(t.returnPct)+' · Total costs '+cash(t.costs):open?' · Time limit '+when(t.until)+' · Last mark '+when(mark?.markAt):' · Waiting for a later quote')+
     (t.debit?' · Entry cost '+cash(t.debit)+' · '+(t.checked?'Core checks observed at entry':'Incomplete checks at entry'):'')+
-    ' · Target +'+rule.target+'% · Stop −'+rule.stop+'%</p><p>'+esc(t.provider||'Source unavailable')+' · '+esc(t.address)+' · Pool '+esc(t.pair)+'</p></details></div>';
+    (running(t.plan)?' · Scaled exits':t.debit?' · Target +'+rule.target+'%':' · Exit plan set at fill')+' · Initial stop −'+rule.stop+'%</p>'+
+    fills(t,closed)+'<p>'+esc(t.provider||'Source unavailable')+' · '+esc(t.address)+' · Pool '+esc(t.pair)+'</p></details>'+
+    (open?runnerBar(t):closed&&running(t.plan)?'<div class="tr-standard">'+levelName[t.plan.level]+' · '+t.plan.legs.length+' trims · Peak '+(t.plan.peak/t.price).toFixed(2)+'×</div>':'')+'</div>';
  }
  function activity(b,lanes){
   const chains=[...new Set(lanes.map(l=>l.chain))];
   const pools=chains.reduce((n,c)=>n+(b.coverage?.[c]||0),0);
   const last=lanes.filter(l=>l.lastMiss).sort((a,b)=>b.lastMiss.at-a.lastMiss.at)[0];
   const miss=last?.lastMiss;
-  return '<div class="tr-scans"><b>'+(b.asOf?pools+' pools checked at last scan':'Awaiting data')+'</b>'+
-   '<span>'+sum(lanes,l=>l.flags)+' signals · '+sum(lanes,l=>l.missed)+' unfilled</span>'+
+  const signals=sum(lanes,l=>l.flags);
+  return '<div class="tr-scans"><b>'+(b.asOf?pools+(pools===1?' pool':' pools')+' checked at last scan':'Awaiting data')+'</b>'+
+   '<span>'+signals+(signals===1?' signal':' signals')+' · '+sum(lanes,l=>l.missed)+' unfilled</span>'+
    (miss?'<small>Last skip · '+esc(miss.symbol+' on '+axoChainNames[miss.chain]+' · '+laneName(b,last)+' · '+miss.reason)+' · '+when(miss.at)+'</small>':'')+'</div>';
  }
  function transactions(b,lanes){
@@ -64,7 +103,8 @@
     (all.length>limit?'<button class="btn" type="button" data-trader-more>Show more trades</button>':''):
     '<div class="tr-empty"><b>'+(tab==='closed'?'No trades closed in this view':'No open positions in this view')+'</b><p>'+
      (tab==='closed'?'Exits appear here after a later two-sided pool observation.':'Watching for liquid, two-sided activity. A signal needs a second qualifying observation before a fill.')+
-     '</p>'+button('tab','strategies','Compare strategies',tab)+'</div>');
+     '</p>'+button('tab','strategies','Compare strategies',tab)+'</div>'+
+     (tab==='open'?'<div class="tr-runner"><div class="tr-runner-head"><b>Runner exit plan</b>'+button('tab','method','See rules',tab)+'</div>'+ladder()+'<small>Price milestones for qualifying entries. Fast moves can trigger a first trim at +10%.</small></div>':''));
  }
  function comparison(b,lanes){
   const ranked=lanes.filter(l=>l.stats.proven&&!l.paused&&!l.open?.missingSince).sort((a,b)=>b.stats.test-a.stats.test);
@@ -75,15 +115,25 @@
     return '<div><strong>'+esc(axoChainNames[l.chain])+' · '+esc(laneName(b,l))+'</strong><b class="'+tone(l.realized)+'">'+cash(l.realized)+'</b>'+
      '<small>'+l.closed+' closed · '+l.wins+' wins · '+l.missed+' unfilled</small><progress max="30" value="'+Math.min(v.n,30)+'" aria-label="Closed sample toward 30 trades"></progress>'+
      '<span>Earlier '+pct(v.train)+' · Later '+pct(v.test)+'</span><small>'+v.days+' days · '+v.tokens+' tokens · '+l.maxDrawdown.toFixed(1)+'% drawdown</small>'+
+     (v.runners?'<small>Runners vs full exit · <strong class="'+tone(v.lift)+'">'+(v.paired?cash(v.lift):'—')+'</strong> · '+v.paired+'/'+v.runners+' paired</small>':'')+
      '<em>'+(l.paused?'Risk limit reached':v.proven?'Validated in paper':v.risk===.5?'Size reduced':'Collecting evidence')+' · '+Math.round(v.risk*100)+'% size</em></div>';
    }).join('')+'</div>';
  }
  function method(b){
-  return '<div class="tr-rules">'+b.styles.map(s=>'<section><h3>'+esc(s.label)+'</h3><p>'+esc(s.description)+'</p><b>+'+s.target+'% target · −'+s.stop+'% stop · '+s.minutes+'m timeout</b></section>').join('')+
+  return '<section class="tr-runner"><div class="tr-runner-head"><b>Runner exits</b><span>Price change from entry</span></div>'+ladder()+
+   '<p>A fresh contract screen and at least 65/100 conviction at entry unlock up to 6h for dip flips, new breakouts and tokens up to $2M market cap. A score of 75+ with all review checks allows up to 12h. Other entries keep their standard target and time limit.</p>'+
+   '<table class="tr-goals"><caption>Target cash recovered after costs</caption><thead><tr><th>Plan</th><th>+20%</th><th>+50%</th><th>+100%</th><th>Later trim</th></tr></thead><tbody>'+
+   '<tr><th>Runner</th><td>25%</td><td>65%</td><td>100%</td><td>18%</td></tr>'+
+   '<tr><th>Extended</th><td>15%</td><td>45%</td><td>100%</td><td>12%</td></tr>'+
+   '<tr><th>Fast move</th><td>35%</td><td>80%</td><td>100%</td><td>25%</td></tr></tbody></table>'+
+   '<p>A 10% rise within 2 minutes or a 15% five-minute rise accelerates trims, starting at +10% for 12% cash recovery. Above 2×, every additional 50 percentage points sells the indicated fraction of remaining units. Gaps combine levels in one order. Actual cash recovery depends on the fill.</p>'+
+   '<p>The runner trail arms at +10% and only moves up. The gap adapts to recent price swings, usually 11–24% and 8% on a surge. Held pools are checked every 15 seconds for new data. Every exit waits for a later quote. A stop cannot guarantee a profit.</p></section>'+
+   '<div class="tr-rules">'+b.styles.map(s=>'<section><h3>'+esc(s.label)+'</h3><p>'+esc(s.description)+'</p><b>Standard +'+s.target+'% target · −'+s.stop+'% stop · '+s.minutes+'m timeout</b></section>').join('')+
    '<p>Each chain tests three independent $500 accounts. The screen requires $50k liquidity, $2k volume and 20 trades in 5m, a reported market cap up to $25M and a 5m rise of 0.5–20%. It skips paid boosts, reported restrictions and extreme moves of +100% or more in 1h. Contract and route evidence can be incomplete.</p>'+
    '<p>Each order waits for a new pool observation. Entry expires after 3m or a move above +3%. Each side models 0.30% fees, 0.30% slippage, liquidity impact and a $0.05 network allowance. Actual gas, taxes, routing, MEV and failed transactions may differ. Stops can slip. A missing exit leaves the position open and its value unknown.</p>'+
    '<p>Trade size is capped at $50, 10% of available cash, 0.1% of liquidity and 0.5% of 5m volume. Initial size is 75% of that cap. Ten weak trades reduce size to 50%. A 5% daily or 20% overall realized loss halts entries for that account.</p>'+
-   '<p>Earlier and later averages split the last 60 closed returns in time order. Full paper size requires 30 exits, 10 tokens, 7 active days, positive earlier returns, later and overall averages above 1%, realized drawdown under 10% and profitability without the best trade. A positive recent average is also required. This is exploratory evidence. Live trading stays disabled.</p></div>';
+   '<p>Earlier and later averages split the last 60 trades closed under these rules. Runner comparisons sum the net difference against a simulated full exit at the original target, stop or timeout. Only cases with both exit prices count. A trim realizes P&L on the units sold. A win is counted only after the final exit.</p>'+
+   '<p>Full paper size requires 30 exits, 10 tokens, 7 active days, positive earlier returns, later and overall averages above 1%, realized drawdown under 10% and profitability without the best trade. A positive recent average is also required. This is exploratory evidence. Live trading stays disabled.</p></div>';
  }
  function markup(b){
   const lanes=b.lanes.filter(l=>(!chain||chain===l.chain)&&(!strategy||strategy===l.style));

@@ -66,6 +66,13 @@ for(let i=0;i<16;i++){
  const rows=data.map((p,n)=>({quality:'current',activity:{pace:2},project:{...p,
   price:i===2?1.18:i<3?1:i<6?1.09:1.04,volume5:11000,liquidity:120000,marketCap:800000,
   transactions:{m5:{buys:32,sells:18}},change1:n===2?-6:4,changes:{m5:n===1?4:1},createdAt:paperAt-7200000,seenAt:paperAt}}));
+ if(i>=8){
+  const runner=rows[2];
+  runner.risk={status:'screened',fresh:true,observedAt:paperAt};
+  runner.activity={pace:4,sustained:true,liquidityChange:0};
+  runner.project.liquidity=350000;
+  runner.project.price=[1,1,1.20,1.21,1.5,1.51,2,2.1][i-8];
+ }
  await experiment.observe({rows,asOf:paperAt});paperAt+=60000;
 }
 const ecosystem=JSON.parse(await fs.readFile('work/axo-ecosystem-fixture.json','utf8'));
@@ -302,6 +309,23 @@ try{
  assert.equal(new URL(page.url()).searchParams.get('stream'),'paper','Paper stream has a public link');
  await page.locator('.tr-board').waitFor();
  assert.match(await page.locator('.tr-totals').innerText(),/6 closed/);
+ await page.locator('[data-trader-chain="bsc"]').click();
+ const runner=page.locator('.tr-line .tr-runner');
+ assert.match(await runner.innerText(),/Entry recovered/);
+ assert.match(await runner.innerText(),/Trailing stop/);
+ assert.equal(await runner.locator('.tr-ladder .filled').count(),3);
+ await page.locator('.tr-line summary').first().click();
+ assert.equal(await page.locator('.tr-fills>div').count(),3);
+ for(const width of [1440,390,320]){
+  await page.setViewportSize({width,height:844});await page.evaluate(()=>layout());
+  assert.ok(await runner.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1),'Runner fits '+width);
+ }
+ await page.locator('[data-trader-tab="method"]').click();
+ await page.locator('.tr-goals').waitFor();
+ assert.match(await page.locator('.tr-goals').innerText(),/Extended/);
+ assert.ok(await page.locator('.tr-board').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Recovery table fits at 320px');
+ await page.setViewportSize({width:1440,height:940});
+ await page.locator('[data-trader-chain=""]').click();
  await page.locator('[data-path="trader-closed"]').click();
  assert.equal(await page.locator('.tr-line').count(),6);
  await page.locator('[data-trader-chain="base"]').click();

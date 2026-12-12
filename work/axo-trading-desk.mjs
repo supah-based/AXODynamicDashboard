@@ -171,19 +171,27 @@ export function createTradingDesk({
   }
   return {...sample,signals:scored.book,...(traderLab?{trader:traderLab.view()}:{}),...(getHatchery?{hatchery:getHatchery()}: {})};
  }
+ function followPools(pools,tracked,at){
+  const followups=[];
+  if(tracked.size)for(const raw of pools){
+   if(!raw||!tracked.has(Desk.poolKey(raw))||raw.curve||isLaunchCurveDex(raw.dex))continue;
+   let project;
+   try{project=projectRow(raw);}catch{continue;}
+   followups.push(evidenceRow(raw,project,{getRisk,getSimulation,getProgression},at));
+  }
+  return followups;
+ }
+ async function monitor(){
+  const held=new Set(traderLab?.tracked(true).map(Desk.poolKey));
+  if(held.size)await traderLab.monitor(followPools(getPools(),held,now()));
+ }
  async function scan(){
   if(!signalBook&&!traderLab)return;
   cached=null;
   const sample=marketSample();
   // Follow exact pools even after they roll out of the public, bounded shortlist.
-  // Extra rows are only eligible to fill existing orders and mark existing positions.
-  const pools=getPools(),followups=[],tracked=new Set(traderLab?.tracked().map(Desk.poolKey));
-  if(tracked.size)for(const raw of pools){
-   if(!raw||!tracked.has(Desk.poolKey(raw))||raw.curve||isLaunchCurveDex(raw.dex))continue;
-   let project;
-   try{project=projectRow(raw);}catch{continue;}
-   followups.push(evidenceRow(raw,project,{getRisk,getSimulation,getProgression},sample.asOf));
-  }
+  const pools=getPools(),tracked=new Set(traderLab?.tracked().map(Desk.poolKey));
+  const followups=followPools(pools,tracked,sample.asOf);
   await Promise.all([signalBook?.observe(sample,pools),traderLab?.observe(sample,followups)]);
   scored=null;
  }
@@ -236,5 +244,5 @@ export function createTradingDesk({
   res.end(JSON.stringify(value));
   return true;
  }
- return {snapshot,rotationContext,scan,handle};
+ return {snapshot,rotationContext,scan,monitor,handle};
 }

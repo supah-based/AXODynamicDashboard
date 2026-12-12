@@ -307,5 +307,22 @@ export function createSignalBook({file=null,now=Date.now,getContract,getSetup=()
   return {version:VERSION,asOf:at,lastScan,storage,live,breakdown,adjustments,minimum:MATCH_MINIMUM,costBps:COST_BPS,
    horizons:HORIZONS,graceMinutes:GRACE/60000,patterns:patternNames,capacity:MAX_CALLS};
  }
- return {load,observe,view};
+ // Use the same evidence and caps for a paper entry even when a negative
+ // hourly return means it is not eligible for the public momentum shortlist.
+ function assessEntry(row){
+  const p=row.project,rpc=checks.get(Desk.tokenKey(p))?.evidence;
+  const setup=getSetup(p);
+  return entryEvidence(row,now(),rpc,setup);
+ }
+ return {load,observe,view,assessEntry};
+}
+
+export function entryEvidence(row,at,rpc=null,setup=null){
+ const tx=row.project.transactions.m5;
+ const activity={...row.activity,trades5:tx.buys+tx.sells};
+ const info=score({...row,activity},'paper',rpc,setup,at);
+ if(!info)return null;
+ const points=Object.values(info.factors).reduce((n,v)=>n+v,0);
+ const conviction=Math.min(info.ceiling,points-(row.project.change1<0?10:0));
+ return {conviction,checked:info.factors.screening>0,stage:info.stage,atr:info.technical?.atrPct??null};
 }

@@ -191,7 +191,9 @@ const signalBook=createSignalBook({
  enqueue:p=>tradeResearch.enqueue(p,undefined,{priority:'signal'})
 });
 await signalBook.load();
-const traderLab=createTraderLab({file:path.join(runtimeRoot,'private','axo-forward-lab-v1.json'),enabled:process.env.AXO_TRADER_LAB_ENABLED!=='0'});
+const traderLab=createTraderLab({file:path.join(runtimeRoot,'private','axo-forward-lab-v2.json'),
+ legacyFile:path.join(runtimeRoot,'private','axo-forward-lab-v1.json'),enabled:process.env.AXO_TRADER_LAB_ENABLED!=='0',
+ assessEntry:signalBook.assessEntry});
 await traderLab.load();
 const tradingDesk=createTradingDesk({
  signalBook,traderLab,getHatchery:ecosystemApi.latestHatchery,
@@ -209,6 +211,7 @@ const refreshCrew=()=>void ecosystemApi.refreshHatchery(chainRpc.token).catch(()
 setTimeout(refreshCrew,3000).unref();
 setInterval(refreshCrew,300000).unref();
 setInterval(scanSignals,60000).unref();
+setInterval(()=>void tradingDesk.monitor().catch(()=>console.warn('Paper exit check unavailable')),15000).unref();
 setTimeout(scanSignals,10000).unref();
 let discoveryCommunityBusy=false;
 async function updateDiscoveryMemory(){const pools=[...chains.flatMap(c=>chainApi.local(c.id).pools||[]),...launchpadApi.context(null).projects,...(state.feeds.launches?.data?.items||[])];for(const p of pools)observationBook.observe(p,securityApi.local(p));await discoveryMemory.ingest(pools);if(!discoveryCommunityBusy){discoveryCommunityBusy=true;void intelligence.community.snapshot().then(d=>discoveryMemory.collectCommunity(d,p=>projectData.primary(p))).catch(()=>{}).finally(()=>{discoveryCommunityBusy=false;});}}
