@@ -27,7 +27,14 @@ export function createIntelligenceRuntime({root,store,auth,getProject,getCachedP
  Object.assign(files,{'/community-lab.js':'axo-community-lab-ui.js','/community-lab-model.js':'axo-community-lab-model.cjs','/community-lab.css':'axo-community-lab.css','/hatchery-heat.js':'axo-hatchery-heat-ui.js','/hatchery-heat.css':'axo-hatchery-heat.css','/stream-links.js':'axo-stream-links.js'});
  Object.assign(files,{'/stream-guide.js':'axo-stream-guide.js','/stream-guide.css':'axo-stream-guide.css','/stream-paths.js':'axo-stream-paths.js'});
  Object.assign(files,{'/trader-ui.js':'axo-trader-ui.js','/trader.css':'axo-trader.css'});
- async function handle(req,res,u){if(req.method==='GET'&&files[u.pathname]){res.writeHead(200,{'content-type':u.pathname.endsWith('.css')?'text/css':'text/javascript','cache-control':'no-store'});res.end(await fs.readFile(path.join(root,'work',files[u.pathname])));return true;}
+ Object.assign(files,{'/terminal.js':'axo-terminal.js','/terminal.css':'axo-terminal.css'});
+ async function handle(req,res,u){
+  if(req.method==='GET'&&/^\/type\/(?:geist|geist-mono|space-grotesk)-latin-wght-normal\.woff2$/.test(u.pathname)){
+   const body=await fs.readFile(path.join(root,'outputs','assets',path.basename(u.pathname)));
+   res.writeHead(200,{'content-type':'font/woff2','cache-control':'public, max-age=604800','content-length':body.length});
+   res.end(body);return true;
+  }
+  if(req.method==='GET'&&files[u.pathname]){res.writeHead(200,{'content-type':u.pathname.endsWith('.css')?'text/css':'text/javascript','cache-control':'no-store'});res.end(await fs.readFile(path.join(root,'work',files[u.pathname])));return true;}
  if(await tradingDesk?.handle(req,res,u))return true;
  if(u.pathname==='/api/intelligence-quality'&&req.method==='GET'){res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify({...await quality.snapshot(),database:store.status().state,evidenceQueue:evidence.status(),coordination:coordination?.status()||{configured:false,connected:false},capabilities:Registry.actions,streamSchema:Stream.version}));return true;}
  for(const api of [personal,evidence,inbox,community,communityLab,hatcheryHeat,accounting])if(await api.handle(req,res,u))return true;return false;}

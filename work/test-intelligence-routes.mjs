@@ -3,6 +3,15 @@ import fs from 'node:fs/promises';
 const expectedVersion=process.env.AXO_TEST_VERSION||JSON.parse(await fs.readFile(new URL('../package.json',import.meta.url),'utf8')).version;
 const base=process.env.AXO_TEST_URL||'http://127.0.0.1:43187',origin=new URL(base).origin;
 const html=await (await fetch(base)).text(),scripts=[...new Set([...html.matchAll(/<script[^>]*src="([^"]+)"/g)].map(m=>m[1]))];
+const sheet=await fetch(origin+'/terminal.css');
+assert.equal(sheet.status,200);assert.match(sheet.headers.get('content-type'),/text\/css/);
+const typefaces=[...(await sheet.text()).matchAll(/url\('(\/type\/[a-z-]+\.woff2)'\)/g)].map(m=>m[1]);
+assert.equal(new Set(typefaces).size,3);
+for(const url of typefaces){
+ const res=await fetch(origin+url);
+ assert.equal(res.status,200,url);assert.equal(res.headers.get('content-type'),'font/woff2');
+ assert.equal(Buffer.from(await res.arrayBuffer()).toString('ascii',0,4),'wOF2');
+}
 for(let i=0;i<scripts.length;i+=6)await Promise.all(scripts.slice(i,i+6).map(async url=>{assert(url.startsWith('/'));const r=await fetch(origin+url);assert.equal(r.status,200,url);assert.match(r.headers.get('content-type'),/javascript/);assert((await r.text()).length>10,url);}));
 const release=await (await fetch(origin+'/api/release')).json();assert.equal(release.version,expectedVersion,'Running server must match the requested release; restart after updating assets');assert(['startup-git','unknown','deployment-environment','build-manifest'].some(s=>release.source.startsWith(s)));assert(!JSON.stringify(release).includes('C:\\Users'));
 const quality=await (await fetch(origin+'/api/intelligence-quality')).json();assert.equal(quality.streamSchema,2);assert(quality.capabilities.manage_inbox);assert(quality.capabilities.investigate);assert(quality.capabilities.add_card);

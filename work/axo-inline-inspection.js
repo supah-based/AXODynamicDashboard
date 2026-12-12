@@ -7,7 +7,16 @@ const inlineProjectBase=axoProjectCard;axoProjectCard=function(p){const html=inl
 const inlineStreamBase=axoProjectStreamMarkup;axoProjectStreamMarkup=function(){const html=inlineStreamBase();return axoStreamProject?html.replace('</div>',axoMomentumMarkup(axoStreamProject)+'</div>')+axoInlineMarkup(axoStreamProject):html};
 const inlineSecurityBase=axoSecurityCompact;axoSecurityCompact=function(p){return inlineSecurityBase(p).replace('<button ', '<button aria-expanded="'+!!axoInlineInspections.get(p.id)?.open+'" aria-controls="inspect-'+esc(p.id)+'" ')};
 axoSecurityPanel=function(p){void axoToggleInline(p,true)};
-document.addEventListener('click',e=>{const b=e.target.closest('[data-pc-security]');if(!b)return;const p=axoProjectMap.get('project-'+b.dataset.pcSecurity)||axoStreamProject;if(!p||p.id!==b.dataset.pcSecurity)return;e.preventDefault();e.stopImmediatePropagation();void axoToggleInline(p)},true);
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-pc-security]');
+ if(!b)return;
+ const p=axoProjectMap.get('project-'+b.dataset.pcSecurity)||axoStreamProject;
+ if(!p||p.id!==b.dataset.pcSecurity)return;
+ // This capture listener takes ownership before the ordinary reading-layout handler.
+ e.preventDefault();e.stopImmediatePropagation();
+ window.axoLayoutHold?.allowAction?.(b);
+ void axoToggleInline(p);
+},true);
 const inlineStyle=document.createElement('style');inlineStyle.textContent='.axo-inline-inspection{padding:12px;margin:10px 0;border:1px solid var(--ax-border);border-radius:8px;background:var(--ax-surface);grid-column:1/-1;min-width:0;overflow-wrap:anywhere}.axo-inline-inspection h2{font-size:13px}.axo-inline-inspection h3{font-size:12px}.axo-inline-inspection p,.axo-inline-inspection .keyval{font-size:10px;line-height:1.6}.axo-inline-inspection .pc-evidence-grid{display:block}.axo-inline-inspection .keyval{gap:8px;align-items:start}.axo-inline-inspection .keyval span{min-width:0;overflow-wrap:anywhere}.axo-inline-inspection .keyval b{flex-shrink:0}.axo-inline-inspection .address{overflow-wrap:anywhere}.axo-momentum{border-top:1px solid var(--ax-divider);margin:8px 0;padding-top:8px}.axo-momentum-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;font-size:9px;color:var(--ax-muted)}.axo-momentum-grid b{display:block;font-size:11px;color:var(--ax-text)}.axo-momentum p{font-size:9px;margin:5px 0;color:var(--ax-muted)}';document.head.append(inlineStyle);
 
 const inlineGoBase=axoGoStream;axoGoStream=function(...args){if(typeof axoCreatorJobs!=='undefined')for(const controller of axoCreatorJobs.values())controller.abort();axoInlineInspections.clear();return inlineGoBase(...args)};document.addEventListener('click',e=>{const b=e.target.closest('[data-hide]');if(b?.dataset.hide.startsWith('project-'))axoInlineInspections.delete(b.dataset.hide.slice(8))},true);

@@ -82,6 +82,21 @@ function axoSignalBoard({rowFor,money,pct,tone,share,stamp,asOf,chainMark,watchL
    '<p>At issue '+moment(s.issuedAt)+' · '+s.initialConviction+'/100 · '+price(s.reference)+'. '+model+'</p><p>'+proof+'<br>'+tech+'<br>'+route+'</p>'+
    (s.blockers.length?'<p><b>Before review</b> · '+s.blockers.map(esc).join(' · ')+'</p>':'')+'</details>';
  }
+ function compareButton(key){
+  return '<button type="button" class="btn ax-add" data-ax-pick="'+esc(key)+'" aria-label="Add to comparison" aria-pressed="false">'+
+   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h8v14H3zM15 5h6v5M15 17h6m-3-3v6"/></svg><span>Compare</span></button>';
+ }
+ function address(p,key){
+  return '<button type="button" class="ax-copy" data-ax-copy="'+esc(key)+'" aria-label="Copy '+esc(axoChainNames[p.chain])+' contract" title="'+esc(p.address)+'">'+
+   '<span>'+esc(p.address.slice(0,5)+'…'+p.address.slice(-4))+'</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">'+
+   '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M5 16H4q-1 0-1-2V5q0-2 2-2h10q1 0 1 2"/></svg></button>';
+ }
+ function checks(s){
+  const marks=[['Core checks',s.factors.screening?'Screened':'Pending'],['On-chain ID',s.factors.onchain?'Observed':'Pending'],
+   ['Exit',s.factors.exit?(s.route?.kind==='simulation'?'Simulated':'Quoted'):'Unconfirmed']];
+  return '<div class="ax-proof">'+marks.map(([label,status])=>
+   '<span class="'+(['Pending','Unconfirmed'].includes(status)?'unknown':'seen')+'">'+label+' <b>'+status+'</b></span>').join('')+'</div>';
+ }
  function setup(book,s,hours){
   const row=rowFor(s.key),p=row.project,a=row.activity;
   const projectId='desk:'+s.key;
@@ -92,10 +107,11 @@ function axoSignalBoard({rowFor,money,pct,tone,share,stamp,asOf,chainMark,watchL
   return '<section class="sb-lead" data-signal-lead="'+esc(s.key)+'" data-stage="'+s.stage+'"'+expires(book,s)+ref(p)+'>'+
    '<div class="sb-profile"><div class="sb-kicker"><span>'+esc(book.patterns[s.pattern])+'</span><b>'+(extreme?'Outlier · watch only':s.stage==='review'?'Ready for review':'Watch only')+'</b>'+
     '<small>'+esc(s.provider)+' · '+moment(s.observedAt)+'</small></div>'+
-   '<div class="sb-title">'+coin(p)+'<div><h3>'+name(p)+'</h3><small>'+esc(axoChainNames[p.chain])+' · '+esc(p.dex||p.name)+'</small></div>'+
+   '<div class="sb-title">'+coin(p)+'<div><h3>'+name(p)+'</h3><small>'+esc(axoChainNames[p.chain])+' · '+esc(p.dex||p.name)+'</small></div>'+address(p,s.key)+
     '<div class="sb-quote"><b>'+price(p.price)+'</b><small>'+formatChange(p.change1)+' 1h · '+money(p.liquidity)+' liq.</small></div></div>'+
    '<div class="sb-data"><div class="sb-flow"><strong>'+esc(lead)+'</strong><div class="sb-split" aria-hidden="true"><i style="width:'+share(s.buyShare)+'"></i></div>'+
     '<div><span>'+share(s.buyShare)+' buys</span><span>'+a.trades5.toLocaleString()+' trades · 5m</span></div></div>'+(chart(s.points)||changes(p))+'</div></div>'+
+   checks(s)+
    '<div class="sb-grade">'+scorePair(book,s,hours)+'<small>Past '+esc(axoChainNames[p.chain])+' setups · '+s.band+' at issue · modeled costs</small></div>'+
    '<dl class="sb-plan">'+label('Paper P&amp;L · '+moment(s.issuedAt),formatChange(s.netNow)+' <small>from '+price(s.reference)+'</small>')+
     label('Break-even',price(s.breakEven)+' <small>· '+book.costBps+' bps / side</small>')+
@@ -104,7 +120,7 @@ function axoSignalBoard({rowFor,money,pct,tone,share,stamp,asOf,chainMark,watchL
    '<div class="sb-actions"><button type="button" class="btn sb-primary" data-desk-inspect="'+esc(s.key)+'">Review evidence</button>'+
     '<button type="button" class="btn" data-desk-project="'+esc(s.key)+'">Chart ↗</button>'+
     '<button type="button" class="btn" data-watch="'+esc(projectId)+'">'+watchLabel(p)+'</button>'+
-    '<button type="button" class="btn" data-pc-alert="'+esc(projectId)+'">Set alert</button></div>'+
+    '<button type="button" class="btn" data-pc-alert="'+esc(projectId)+'">Set alert</button>'+compareButton(s.key)+'</div>'+
    evidence(book,s,hours)+'</section>';
  }
  function option(book,s,hours,active){
@@ -208,6 +224,31 @@ function axoSignalBoard({rowFor,money,pct,tone,share,stamp,asOf,chainMark,watchL
    '<h3 class="sb-list-heading">Crew research <small>Heat measures attention. Votes never increase conviction.</small></h3>'+
    (projects||'<p class="sb-quiet">'+(fresh?'No projects in this queue.':'Check again after the next public refresh. You can still visit the full stream.')+'</p>')+'</section>';
  }
+ // Descriptive only. When the signal book is quiet, show real trading activity
+ // without relaxing its ranking rules or assigning an invented score.
+ function turnover(rows,now){
+  const ordered=rows.filter(({project:p,risk,execution,promoted})=>{
+   const tx=p.transactions?.m5;
+   return !promoted&&risk?.status!=='warning'&&execution?.status!=='restriction'&&
+    Number.isFinite(p.liquidity)&&p.liquidity>=25000&&Number.isFinite(p.volume5)&&p.volume5>0&&p.price>0&&
+    Number.isSafeInteger(tx?.buys)&&tx.buys>0&&Number.isSafeInteger(tx.sells)&&tx.sells>0;
+  }).sort((a,b)=>b.project.volume5-a.project.volume5);
+  const tiles=[];
+  for(const {project:p,risk} of ordered){
+   const key=Desk.poolKey(p);
+   const {buys,sells}=p.transactions.m5,buy=share(buys/(buys+sells));
+   const checked=risk?.status==='screened'&&risk.fresh&&Desk.fresh(risk.observedAt,now);
+   tiles.push('<article data-ax-reading="'+p.seenAt+'"'+ref(p)+'><button type="button" class="ax-volume-row" data-desk-inspect="'+esc(key)+'">'+
+    '<span class="ax-asset">'+coin(p)+'<span><b>'+name(p)+'</b><small>'+esc(axoChainNames[p.chain])+' · '+moment(p.seenAt)+'</small></span></span>'+
+    '<span><b>'+money(p.volume5)+'</b><small>5m vol</small></span>'+
+    '<span class="ax-volume-flow"><span>'+buy+' buys</span><span class="sb-split" aria-hidden="true"><i style="width:'+buy+'"></i></span><small>'+(buys+sells).toLocaleString()+' trades</small></span>'+
+    '<span>'+formatChange(p.changes?.m5)+'<small>5m</small></span><span>'+formatChange(p.change1)+'<small>1h</small></span>'+
+    '<span><b>'+money(p.liquidity)+'</b><small>Liquidity</small></span>'+
+    '<span class="ax-review'+(checked?' observed':'')+'">'+(checked?'Screened':'Checks due')+' ↗</span></button>'+compareButton(key)+'</article>');
+   if(tiles.length===3)break;
+  }
+  return tiles.length?'<div class="ax-turnover"><h3>5m volume leaders <small>Activity only · $25k+ liquidity · both sides trading</small></h3>'+tiles.join('')+'</div>':'';
+ }
  function render(sample,page,chain,hours,selected,now,marketContext){
   const book=sample.signals;
   if(page==='hatchery')return hatchery(sample,now);
@@ -218,17 +259,18 @@ function axoSignalBoard({rowFor,money,pct,tone,share,stamp,asOf,chainMark,watchL
   const stale=!Desk.fresh(book.lastScan,now,180000);
   const header=toolbar(book,hours,ranked.length+' active '+(ranked.length===1?'setup':'setups'),pager(ranked,winner));
   if(!winner){
-   const rows=sample.rows.filter(row=>(!chain||row.project.chain===chain)&&row.quality==='current'&&Desk.fresh(row.project.seenAt,now));
-   const checked=rows.filter(r=>r.risk.status==='screened'&&Desk.fresh(r.risk.observedAt,now)).length;
-   return header+status+'<section class="sb-empty"><h3>'+(stale?'Waiting for a fresh scan':'No setup clears the screen yet')+'</h3>'+
-    '<p>'+rows.length+' current pools · '+checked+' with core checks. Watching for rising prices, two-sided trading and sustained activity.</p>'+
-    '<button type="button" class="btn sb-primary" data-desk-page="pools">Explore all pools</button></section>'+
+   const rows=[...Desk.currentSample(sample.rows,now).values()].filter(row=>!chain||row.project.chain===chain);
+   const checked=rows.filter(r=>r.risk?.status==='screened'&&r.risk.fresh&&Desk.fresh(r.risk.observedAt,now)).length;
+   return header+status+'<section class="sb-empty"><div><h3>'+(stale?'Waiting for a fresh scan':'No setup clears the screen yet')+'</h3>'+
+    '<p>'+rows.length+' current pools · '+checked+' with core checks. Watching for price strength and sustained activity.</p></div>'+
+    '<button type="button" class="btn sb-primary" data-desk-page="pools">Explore all pools</button></section>'+turnover(rows,now)+
     (rows.length?'<h3 class="sb-list-heading">Market pulse <small>All current pools in this scope</small></h3>'+marketContext(rows):'')+method(book);
   }
-  const picks=ranked.length>1?'<h3 class="sb-list-heading">Ranked setups <small>Select a project to see its plan</small></h3>'+
-   '<div class="sb-picks">'+ranked.map(s=>option(book,s,hours,winner.key)).join('')+'</div>':'';
+  const picks=ranked.length>1?'<section class="ax-ranked"><h3 class="sb-list-heading">Ranked setups <small><kbd>J</kbd> <kbd>K</kbd> to cycle</small></h3>'+
+   '<div class="sb-picks">'+ranked.map(s=>option(book,s,hours,winner.key)).join('')+'</div></section>':'';
   const crew=crewProject(sample.hatchery,winner,now);
-  return header+status+setup(book,winner,hours)+(crew?'<button type="button" class="sb-chain-link" data-crew-chain="'+esc(crew.chain)+'" data-crew-focus="'+esc(crew.address)+'"><b>In the Hatchery queue</b><span>Review crew evidence ↗</span></button>':'')+picks+method(book);
+  return header+status+'<div class="ax-setups">'+setup(book,winner,hours)+picks+'</div>'+
+   (crew?'<button type="button" class="sb-chain-link" data-crew-chain="'+esc(crew.chain)+'" data-crew-focus="'+esc(crew.address)+'"><b>In the Hatchery queue</b><span>Review crew evidence ↗</span></button>':'')+method(book);
  }
  function detail(sample,row,hours){
   const book=sample?.signals;
@@ -245,6 +287,13 @@ function axoSignalBoard({rowFor,money,pct,tone,share,stamp,asOf,chainMark,watchL
  // A user can pause the layout or keep the inspector open past the evidence lifetime.
  // Retire the visible score in place without moving the card or stealing focus.
  function expire(now){
+  for(const node of document.querySelectorAll('[data-ax-reading]:not(.ax-dated)')){
+   if(!Desk.fresh(Number(node.dataset.axReading),now)){
+    node.classList.add('ax-dated');
+    node.querySelector('.ax-review').textContent='Dated ↗';
+    node.querySelector('time').textContent='Dated';
+   }
+  }
   for(const node of document.querySelectorAll('[data-crew-until]')){
    if(now>=Number(node.dataset.crewUntil)){node.textContent='Confirm window';node.removeAttribute('data-crew-until');}
   }
@@ -253,6 +302,7 @@ function axoSignalBoard({rowFor,money,pct,tone,share,stamp,asOf,chainMark,watchL
    node.classList.add('sb-stale');
    const replace=(selector,text)=>{const target=node.querySelector(selector);if(target)target.textContent=text;};
    replace('.sb-kicker b','Dated · refresh');
+   for(const check of node.querySelectorAll('.ax-proof b'))check.textContent='Dated';
    replace('.sb-ring b','—');
    replace('.sb-conviction strong','Dated');
    replace('.sb-profit b','Refresh');

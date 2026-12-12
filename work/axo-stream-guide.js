@@ -179,10 +179,13 @@
   const focused=views.contains(document.activeElement)?document.activeElement?.dataset.path:null;
   const action=(item,small=false)=>'<button type="button" data-path="'+esc(item.key)+'"'+(item.current?' aria-current="true"':'')+'>'+
    (small?'':icons[item.icon])+'<span>'+esc(item.label)+'</span>'+(small?icons.right:'')+'</button>';
-  views.innerHTML='<h2>'+esc(state.title)+'</h2><p>'+esc(state.hint)+'</p><div class="ag-paths">'+
+  const displayFocus=document.activeElement?.hasAttribute('data-ax-display');
+  views.innerHTML='<h2>'+esc(state.title)+'</h2><button class="ax-display" type="button" aria-label="Display and keyboard settings" title="Display and keyboard settings" aria-haspopup="dialog" data-ax-display>'+
+    svg('<path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>')+'</button><p>'+esc(state.hint)+'</p><div class="ag-paths">'+
     state.views.map(item=>action(item)).join('')+'</div>'+highlight(lead)+
     (state.related.length?'<div class="ag-related"><b>Related</b>'+state.related.map(item=>action(item,true)).join('')+'</div>':'');
   if(focused)views.querySelector('[data-path="'+CSS.escape(focused)+'"]')?.focus({preventScroll:true});
+  if(displayFocus)views.querySelector('[data-ax-display]')?.focus({preventScroll:true});
  }
  function queueViews(){if(!guideFrame)guideFrame=requestAnimationFrame(updateViews);}
  views.addEventListener('click',e=>{

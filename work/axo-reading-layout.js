@@ -32,7 +32,7 @@
   target.dataset.axoReading='true';return false;
  }
  window.axoPatchLiveCard=(a,b)=>patch(a,b,livePatch);window.axoPatchProjectCard=(a,b)=>patch(a,b,projectPatch);
- window.axoLayoutHold={active:()=>locks.size>0,held:el=>locks.has(el),reset,reconcile(cards){sync();const ids=new Set(cards.map(c=>c[0]));for(const el of locks.keys())if(!ids.has(el.dataset.card)&&!hidden.includes(el.dataset.card)){cards.push([el.dataset.card,rendered.get(el.dataset.card)||el.outerHTML]);pending=true;}return cards;}};
+ window.axoLayoutHold={active:()=>locks.size>0,held:el=>locks.has(el),reset,allowAction,reconcile(cards){sync();const ids=new Set(cards.map(c=>c[0]));for(const el of locks.keys())if(!ids.has(el.dataset.card)&&!hidden.includes(el.dataset.card)){cards.push([el.dataset.card,rendered.get(el.dataset.card)||el.outerHTML]);pending=true;}return cards;}};
  const pack=axoPackDense;axoPackDense=function(items,count,g,_reserved,previous){return pack(items,count,g,layoutDepth?reservations:[],previous);};
  const baseLayout=layout;layout=function(...args){
   if(layoutDepth)return baseLayout(...args);sync();if(!locks.size)return baseLayout(...args);
@@ -47,7 +47,28 @@
  const go=axoGoStream;axoGoStream=function(...args){if(card(document.activeElement))document.activeElement.blur();if(selectedCards().size)getSelection().removeAllRanges();reset();return go(...args);};
  // Capture current geometry before any deliberate control changes it. The clicked
  // card is temporarily released so expanding, closing and editing remain immediate.
- document.addEventListener('click',e=>{const el=card(e.target);if(e.target.closest('[data-pin],[data-hide],[data-drag],[data-reset],[data-mode],[data-chain],#reset')){reset();axoResetBoardGeometry();return;}if(!el)return;if(e.target.closest('summary,[data-article-expand],[data-expand],[data-action-remove],[data-attached-remove]'))axoResetBoardGeometry();suppressed.add(el);remove(el);requestAnimationFrame(()=>{suppressed.delete(el);if(e.target.closest('summary,[data-article-expand]')){if(el.querySelector('details[open],[data-article-expand][aria-expanded="true"]'))inspecting.add(el);else inspecting.delete(el);}sync();layout();});},true);
+ function allowAction(target){
+  const el=card(target);
+  if(!el)return;
+  const detail=target.closest('summary,[data-article-expand]');
+  if(detail||target.closest('[data-expand],[data-pc-security],[data-action-remove],[data-attached-remove]'))axoResetBoardGeometry();
+  suppressed.add(el);
+  remove(el);
+  requestAnimationFrame(()=>{
+   suppressed.delete(el);
+   if(detail){
+    if(el.querySelector('details[open],[data-article-expand][aria-expanded="true"]'))inspecting.add(el);
+    else inspecting.delete(el);
+   }
+   sync();layout();
+  });
+ }
+ document.addEventListener('click',e=>{
+  if(e.target.closest('[data-pin],[data-hide],[data-drag],[data-reset],[data-mode],[data-chain],#reset')){
+   reset();axoResetBoardGeometry();return;
+  }
+  allowAction(e.target);
+ },true);
  board.addEventListener('pointerover',e=>{if(e.pointerType==='touch')return;const el=card(e.target);if(el&&el!==pointer){setPointer(el);sync();}});
  board.addEventListener('pointerout',e=>{if(e.pointerType==='touch')return;if(pointer&&!pointer.contains(e.relatedTarget)){setPointer(card(e.relatedTarget));sync();}});
  document.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'){touch=card(e.target);sync();}else if(!board.contains(e.target)){setPointer(null);touch=null;sync();}},true);

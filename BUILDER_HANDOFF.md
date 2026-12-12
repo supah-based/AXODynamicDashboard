@@ -2,6 +2,8 @@
 
 Updated: 2026-12-12
 
+[AXO 0.3.26 Trading Desk and charts](docs/OPENCLAW_RELEASE_0.3.26.md) covers the new layout, five-chain breadth, exact-pool comparison, chart volume, local controls and deployment checks.
+
 [AXO 0.3.25 Adaptive paper exits](docs/OPENCLAW_RELEASE_0.3.25.md) covers runner eligibility, staged sales, trailing stops, the v2 ledger and migration.
 
 [AXO 0.3.24 Stream guide and AXO Trader](docs/OPENCLAW_RELEASE_0.3.24.md) covers navigation, the five-chain paper experiment, limitations and rollout checks.

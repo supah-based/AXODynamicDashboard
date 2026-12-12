@@ -83,8 +83,26 @@
   const icon=axoCommonStreams.find(s=>s.chain===chain)?.icon;
   return icon?'<svg viewBox="0 0 24 24" aria-hidden="true">'+icon+'</svg>':cardIcon('layers');
  }
+ // Same population as the desk, independent of sorting, search and pagination.
+ function breadth(now){
+  const counts=new Map(['',...sample.chains.map(c=>c.chain)].map(k=>[k,[0,0,0]]));
+  for(const {project:p} of Desk.currentSample(sample.rows,now).values()){
+   if(!Number.isFinite(p.change1)||!counts.has(p.chain))continue;
+   const i=p.change1>0?0:p.change1<0?2:1;
+   counts.get('')[i]++;counts.get(p.chain)[i]++;
+  }
+  return (chain='',plain=false)=>{
+   const [up,flat,down]=counts.get(chain),n=up+flat+down;
+   const label=n?'1h · '+up+' up, '+flat+' flat, '+down+' down':'1h · No readings';
+   if(plain)return n?' · 1h ↑'+up+' ↓'+down:' · 1h —';
+   return '<span class="ax-breadth" title="'+label+'" aria-label="'+label+'" role="img">'+
+    '<i aria-hidden="true"><i style="flex:'+up+'"></i><i style="flex:'+flat+'"></i><i style="flex:'+down+'"></i></i>'+
+    '<small>'+(n?'<b class="gain">↑'+up+'</b> <b class="loss">↓'+down+'</b>':'—')+'</small></span>';
+  };
+ }
  function overview(){
   if(!sample)return '';
+  const bar=breadth(Date.now());
   const t=sample.bitcoin;
   const bitcoin=t&&Desk.fresh(t.at,Date.now(),900000)
    ?'<span title="'+esc((t.source||'Bitcoin source')+' · '+asOf(t.at))+'"><b>BTC '+esc(money(t.price))+'</b> <em class="'+tone(t.change24)+'">'+esc(pct(t.change24))+'</em> <small>24h</small></span>'
@@ -96,14 +114,14 @@
    const measure=volume&&Number.isFinite(volume.change24)
     ?'<strong class="'+tone(volume.change24)+'">'+esc(pct(volume.change24))+'</strong>'
     :'<span class="axo-desk-chain-state"><i data-current="'+fresh+'"></i>'+esc(fresh?c.current:'—')+'</span>';
-   return '<button type="button" class="axo-desk-chain" data-desk-chain="'+esc(c.chain)+'" data-scope-chain="'+esc(c.chain)+'" aria-pressed="'+selected+'" title="'+esc(c.name+' · '+status+(volume?.source?' · 24h DEX volume from '+volume.source:''))+'"><span class="axo-desk-chain-mark">'+chainMark(c.chain)+'</span><span class="axo-desk-chain-name">'+esc(c.name)+'</span>'+measure+'</button>';
+   return '<button type="button" class="axo-desk-chain" data-desk-chain="'+esc(c.chain)+'" data-scope-chain="'+esc(c.chain)+'" aria-pressed="'+selected+'" title="'+esc(c.name+' · '+status+(volume?.source?' · 24h DEX volume from '+volume.source:''))+'"><span class="axo-desk-chain-mark">'+chainMark(c.chain)+'</span><span class="axo-desk-chain-name">'+esc(c.name)+'</span>' +measure+bar(c.chain)+'</button>';
   });
-  const chainOptions=sample.chains.map(c=>'<option value="'+esc(c.chain)+'" '+(filters.chain===c.chain?'selected':'')+'>'+esc(c.name)+'</option>').join('');
-  return '<div class="axo-desk-marketline">'+(sample.signals?signalBoard.tabs(deskPage):'')+bitcoin+'<span class="axo-desk-network-legend"><small>24h DEX volume change or current pool count</small></span><div class="axo-desk-market-links">'+
+  const chainOptions=sample.chains.map(c=>'<option value="'+esc(c.chain)+'" '+(filters.chain===c.chain?'selected':'')+'>'+esc(c.name)+bar(c.chain,true)+'</option>').join('');
+  return '<div class="axo-desk-marketline">'+(sample.signals?signalBoard.tabs(deskPage):'')+bitcoin+'<span class="axo-desk-network-legend"><small>24h DEX Δ · 1h pool breadth</small></span><div class="axo-desk-market-links">'+
    (hidden.includes(rotationId)?'':'<button class="btn" type="button" data-desk-rotation-link>Rotation</button>')+
    '<button class="btn" type="button" data-desk-open="news">News &amp; narratives</button></div></div><div class="axo-desk-chains" role="group" aria-label="Trading Desk chain">'+
-   '<button type="button" class="axo-desk-chain all" data-desk-chain="" aria-pressed="'+!filters.chain+'"><span class="axo-desk-chain-mark">'+chainMark(null)+'</span><span class="axo-desk-chain-name">All chains</span><small>'+sample.chains.filter(c=>Desk.fresh(c.observedAt,Date.now())).length+'/5</small></button>'+networks.join('')+'</div>'+
-   '<label class="axo-desk-chain-picker">Chain <select data-desk-chain-picker><option value="">All chains</option>'+chainOptions+'</select></label>';
+   '<button type="button" class="axo-desk-chain all" data-desk-chain="" aria-pressed="'+!filters.chain+'"><span class="axo-desk-chain-mark">'+chainMark(null)+'</span><span class="axo-desk-chain-name">All chains</span><small>'+sample.chains.filter(c=>Desk.fresh(c.observedAt,Date.now())).length+'/5</small>'+bar()+'</button>'+networks.join('')+'</div>'+
+   '<label class="axo-desk-chain-picker">Chain <select data-desk-chain-picker><option value="">All chains'+bar('',true)+'</option>'+chainOptions+'</select></label>';
  }
  function signalCards(evidence,chainView=false){
   const {pools,sampleSize,trades,liquidity,withChange,gainers,losers,movers,oldestAt,newestAt}=evidence;
@@ -225,7 +243,7 @@
    .slice(0,3).map(e=>'<li><button class="btn" data-desk-change="'+esc(Desk.poolKey(e))+'">'+esc(e.symbol||'Pool')+'</button> '+esc(axoChainNames[e.chain])+' · '+esc(({liquidity:'Liquidity',price:'Price',volume24:'24h volume',holders:'Holders'})[e.metric]||e.metric)+' <strong class="'+tone(e.change)+'">'+esc(pct(e.change))+'</strong> · '+esc(stamp(e.toAt))+'</li>').join('');
  }
  function fields(){
-  return '<div data-desk-market></div><p class="axo-desk-error" data-desk-error role="status" hidden></p>'+
+  return '<div data-desk-market></div><div class="ax-tray" data-ax-tray hidden></div><p class="axo-desk-error" data-desk-error role="status" hidden></p>'+
    '<div class="sb-board" data-signal-board hidden></div><div data-pool-browser><div class="axo-desk-filters"><div class="axo-desk-modes" role="group" aria-label="Project screen">'+
    Object.entries(Desk.MODES).map(([key,m])=>'<button class="btn" type="button" data-desk-mode="'+key+'">'+esc(m.label)+'</button>').join('')+
    '</div><div class="axo-desk-filter-row"><label class="axo-desk-search"><span class="axo-desk-sr">Search sample</span>'+cardIcon('search')+'<input type="search" data-desk-query maxlength="120" placeholder="Ticker, token or pool address" autocomplete="off" aria-keyshortcuts="/"><kbd aria-hidden="true">/</kbd></label>'+
@@ -248,7 +266,8 @@
   const focus=document.activeElement;
   const key=focus&&node.contains(focus)&&['data-desk-chain','data-desk-chain-picker','data-desk-flow-window','data-desk-inspect',
    'data-chain-project','data-desk-rotation-link','data-rotation-window','data-rotation-chain','data-desk-page',
-   'data-select-signal','data-outcome-window','data-signal-refresh','data-signal-history','data-desk-project','data-pc-alert','data-watch'].find(name=>focus.hasAttribute(name));
+   'data-select-signal','data-outcome-window','data-signal-refresh','data-signal-history','data-desk-project','data-pc-alert','data-watch',
+   'data-ax-pick','data-ax-copy','data-ax-remove','data-ax-compare','data-cycle-signal'].find(name=>focus.hasAttribute(name));
   const value=key&&focus.getAttribute(key);
   node.innerHTML=markup;
   painted.set(node,markup);
@@ -344,6 +363,22 @@
   }
   board.querySelector('[data-signal-refresh]').disabled=loading;
  }
+ function paintCompare(view){
+  const tray=view.querySelector('[data-ax-tray]');
+  tray.hidden=!picked.size;
+  for(const button of view.querySelectorAll('[data-ax-pick]')){
+   const chosen=picked.has(button.dataset.axPick);
+   button.setAttribute('aria-pressed',String(chosen));
+   button.title=chosen?'Remove from comparison':'Add to comparison';
+   button.setAttribute('aria-label',button.title);
+  }
+  const labels=[...picked].map(([key,{project:p}])=>
+   '<button type="button" class="ax-tag" data-ax-remove="'+esc(key)+'" title="Remove '+esc(p.symbol||p.name)+' · '+esc(p.pair)+'">'+
+    '<b>'+esc(p.symbol||p.name)+'</b> '+esc(axoChainNames[p.chain])+' ×</button>').join('');
+  patchContent(tray,'<span>'+picked.size+'/3</span>'+labels+
+   '<button type="button" class="ax-clear" data-ax-clear>Clear</button>'+
+   '<button type="button" class="btn" data-ax-compare '+(picked.size<2?'disabled':'')+'>Compare</button>');
+ }
  function paint(){
   const view=root();
   const now=Date.now();
@@ -358,6 +393,7 @@
   if(!view.firstElementChild)view.innerHTML=fields();
   patchContent(view.querySelector('[data-desk-market]'),overview());
   paintBoard(view,now);
+  paintCompare(view);
   for(const button of view.querySelectorAll('[data-desk-mode]'))button.setAttribute('aria-pressed',String(button.dataset.deskMode===filters.mode));
   const field=view.querySelector('[data-desk-query]');
   if(document.activeElement!==field)field.value=filters.query;
@@ -467,35 +503,48 @@
    '<button class="btn" type="button" data-pc-alert="'+esc(projectId)+'">Set alert</button>'+
    '<button class="btn axo-desk-primary" type="button" data-desk-review="'+identity+'" '+(row.risk?.excluded?'disabled':'')+'>Review swap</button></footer>';
  }
- async function copyIdentity(key){
-  const project=inspected?.project,value=project?.[key];
+ async function copyIdentity(key,quickRow=null){
+  const project=(quickRow||inspected)?.project,value=project?.[key];
   if(!value)return;
-  const manual=dialog.querySelector('[data-desk-manual-copy]');
-  const status=dialog.querySelector('[data-desk-copy-status]');
   try{
    await navigator.clipboard.writeText(value);
-   if(!manual.isConnected||!dialog.open)return;
-   manual.hidden=true;
-   status.textContent=key==='address'?'Contract copied.':'Pool copied.';
+   if(quickRow){toast('Copied '+axoChainNames[project.chain]+' contract.');return;}
+   if(!dialog.open||inspected?.project!==project)return;
+   dialog.querySelector('[data-desk-manual-copy]').hidden=true;
+   dialog.querySelector('[data-desk-copy-status]').textContent=key==='address'?'Contract copied.':'Pool copied.';
   }catch{
-   if(!manual.isConnected||!dialog.open)return;
+   if(quickRow){
+    if(dialog.open||root()?.querySelector('[data-signal-lead]')?.dataset.signalLead!==Desk.poolKey(project))return;
+    showInspect(quickRow);
+   }
+   const manual=dialog.querySelector('[data-desk-manual-copy]');
+   if(!manual||!dialog.open||inspected?.project!==project)return;
    const input=manual.querySelector('input');
    input.value=value;
    manual.hidden=false;
    input.focus();
    input.select();
-   status.textContent='Address selected for copying.';
+   dialog.querySelector('[data-desk-copy-status]').textContent='Address selected for copying.';
   }
  }
  function compareMarkup(){
-  return '<header><div><h2 id="axoDeskDialogTitle">Compare pools</h2><p>Separate exact pools and source times</p></div><button class="btn" type="button" data-desk-close aria-label="Close comparison">×</button></header>'+
-   '<div class="axo-desk-compare-grid">'+[...picked].map(([key,original])=>{
-    const row=rowFor(key)||original,p=row.project,b=currentBadge(row);
+  const rows=[...picked].map(([key,original])=>rowFor(key)||original);
+  const relative=(p,metric,label)=>{
+   const max=Math.max(0,...rows.map(({project})=>project[metric]).filter(Number.isFinite));
+   const value=p[metric];
+   return '<div><dt>'+label+'</dt><dd>'+esc(money(value))+'</dd>'+
+    (max>0&&Number.isFinite(value)&&value>=0?'<i aria-hidden="true"><i style="width:'+100*value/max+'%"></i></i>':'')+'</div>';
+  };
+  return '<header><div><h2 id="axoDeskDialogTitle">Compare pools</h2><p>Each bar compares one metric against the largest selected value.</p></div><button class="btn" type="button" data-desk-close aria-label="Close comparison">×</button></header>'+
+   '<div class="axo-desk-compare-grid">'+rows.map(row=>{
+    const p=row.project,key=Desk.poolKey(p),b=currentBadge(row);
+    const moves=[['5m',p.changes?.m5],['1h',p.change1],['24h',p.change24]].map(([label,v])=>
+     '<span><small>'+label+'</small><b class="'+tone(v)+'">'+esc(pct(v))+'</b></span>').join('');
     return '<section><h3>'+esc(p.symbol||p.name)+'</h3><p>'+esc(axoChainNames[p.chain])+' · '+esc(p.provider||'Source unknown')+' · '+esc(stamp(p.seenAt))+'</p><span class="axo-desk-badge '+b.className+'">'+esc(b.label)+'</span>'+
-     '<dl>'+detailMetric('Liquidity',money(p.liquidity))+detailMetric('Market cap',money(p.marketCap))+detailMetric('1h volume',money(p.volume1))+
-     detailMetric('5m / 1h / 24h',pct(p.changes?.m5)+' / '+pct(p.change1)+' / '+pct(p.change24))+
-     detailMetric('5m trades',tradeCounts(p.transactions?.m5))+detailMetric('Unique traders · 5m',count(row.activity.unique5))+'</dl>'+
-     '<button class="btn" type="button" data-desk-inspect="'+esc(key)+'">Inspect '+esc(p.symbol||p.name)+'</button> <button class="btn" type="button" data-desk-pick="'+esc(key)+'">Remove</button></section>';
+     '<div class="ax-returns">'+moves+'</div><dl class="ax-relative">'+relative(p,'liquidity','Liquidity')+relative(p,'volume1','1h volume')+relative(p,'marketCap','Market cap')+
+     detailMetric('5m trades',tradeCounts(p.transactions?.m5))+detailMetric('Traders · 5m',count(row.activity.unique5))+'</dl>'+
+     '<details><summary>Contract &amp; pool</summary><dl>'+detailMetric('Contract',p.address)+detailMetric('Pool',p.pair)+detailMetric('Observed',asOf(p.seenAt))+'</dl></details>'+
+     '<div class="ax-buttons"><button class="btn" type="button" data-desk-inspect="'+esc(key)+'">Inspect '+esc(p.symbol||p.name)+'</button> <button class="btn" type="button" data-desk-pick="'+esc(key)+'">Remove</button></div></section>';
    }).join('')+'</div>';
  }
  function show(content){
@@ -603,7 +652,7 @@
   searchTimer=setTimeout(()=>setFilters({query}),125);
  });
  document.addEventListener('keydown',event=>{
-  if(event.key!=='/'||event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||
+  if(event.key!=='/'||event.defaultPrevented||event.isComposing||document.documentElement.hasAttribute('data-ax-no-keys')||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||
      event.target.closest?.('input,textarea,select,[contenteditable]')||modalOpen||document.querySelector('dialog[open]'))return;
   if(root()&&deskPage!=='pools'){deskPage='pools';paint();}
   const search=root()?.querySelector('[data-desk-query]');
@@ -672,15 +721,22 @@
     const i=ranked.findIndex(s=>s.key===current);
     selectedSignal=ranked[i<0?0:(i+step+ranked.length)%ranked.length]?.key||null;
    }else selectedSignal=button.dataset.selectSignal;
-   paint();
-   const lead=root()?.querySelector('[data-signal-lead]');
-   if(lead){
+   const update=()=>{
+    paint();
+    const lead=root()?.querySelector('[data-signal-lead]');
+    if(!lead)return;
     const control=step&&root()?.querySelector('[data-cycle-signal="'+step+'"]');
     lead.tabIndex=-1;
     (control||lead).focus({preventScroll:true});
     const rect=lead.getBoundingClientRect(),bottom=$('askForm')?.getBoundingClientRect().top||innerHeight;
-    if(!control&&(rect.top<85||rect.bottom>bottom-14))lead.scrollIntoView({block:'start',behavior:'instant'});
-   }
+    if(!control&&(rect.top<85||rect.top>bottom/2))lead.scrollIntoView({block:'start',behavior:'instant'});
+    const chosen=root()?.querySelector('.ax-ranked [aria-pressed="true"]');
+    if(chosen){
+     const list=chosen.parentElement,box=list.getBoundingClientRect(),item=chosen.getBoundingClientRect();
+     list.scrollTop+=Math.min(0,item.top-box.top)+Math.max(0,item.bottom-box.bottom);
+    }
+   };
+   if(window.AxoTerminal)window.AxoTerminal.select(root(),update);else update();
   }else if(button.hasAttribute('data-signal-history')){
    const record=sample?.signals.breakdown.find(group=>group.chain===filters.chain)?.recent
     .find(c=>Desk.poolKey(c)===button.dataset.signalHistory);
@@ -733,8 +789,13 @@
    const row=rowFor(button.dataset.deskChange);
    const change=sample?.changes.find(e=>Desk.poolKey(e)===button.dataset.deskChange);
    if(row)showInspect(row);else if(change)axoOpenProjectStream({...change,pair:change.pool});
-  }else if(button.hasAttribute('data-desk-pick')){
-   const key=button.dataset.deskPick,row=rowFor(key);
+  }else if(button.hasAttribute('data-ax-copy')){
+   const row=rowFor(button.dataset.axCopy);
+   if(row)void copyIdentity('address',row);
+  }else if(button.hasAttribute('data-ax-clear')){
+   picked.clear();paint();
+  }else if(button.matches('[data-desk-pick],[data-ax-pick],[data-ax-remove]')){
+   const key=button.dataset.deskPick||button.dataset.axPick||button.dataset.axRemove,row=rowFor(key);
    if(picked.has(key))picked.delete(key);
    else if(picked.size<3&&row)picked.set(key,row);
    else if(row)toast('Compare up to three pools at a time.');
@@ -742,7 +803,7 @@
    if(dialog.open&&mode==='compare'){
     if(picked.size<2)dialog.close();else show(compareMarkup());
    }
-  }else if(button.hasAttribute('data-desk-compare')&&picked.size>=2){mode='compare';show(compareMarkup());}
+  }else if(button.matches('[data-desk-compare],[data-ax-compare]')&&picked.size>=2){mode='compare';show(compareMarkup());}
   else if(button.hasAttribute('data-desk-search-all')&&filters.query)void find(filters.query);
   else if(button.hasAttribute('data-desk-open')){
    const type=button.dataset.deskOpen;

@@ -142,8 +142,10 @@ function axoCandleLabel(row){
 }
 function axoCandleReadout(row){
  const iso=new Date(row[0]*1000).toISOString();
+ const change=(row[4]/row[1]-1)*100;
  return '<time datetime="'+iso+'">'+iso.slice(5,16).replace('T',' ')+' UTC</time>'+
   [['O',row[1]],['H',row[2]],['L',row[3]],['C',row[4]],['Vol',row[5]]].map(([label,value])=>'<span>'+label+' <b>'+esc(label==='Vol'?fmt(value):price(value))+'</b></span>').join('')+
+  (Number.isFinite(change)?'<span class="ax-candle-return" title="Open to close" data-direction="'+Math.sign(change)+'">'+(change>0?'+':'')+change.toFixed(2)+'%</span>':'')+
   (row[6]?'<span>'+esc(row[6])+' observed days</span>':'');
 }
 function axoSelectCandle(card,index,focus=false){
@@ -161,6 +163,7 @@ function axoSelectCandle(card,index,focus=false){
  }
  if(focus)candle.focus({preventScroll:true});
 }
+let axoChartVolume=true;
 function axoCandleSvg(d){
  if(!d?.candles?.length)return '';
  const chart=document.querySelector('[data-card="stream-data-project-chart"]');
@@ -170,7 +173,11 @@ function axoCandleSvg(d){
  const padding=observedHigh===observedLow?Math.max(observedHigh*.005,Number.MIN_VALUE):0;
  const low=Math.max(0,observedLow-padding),high=observedHigh+padding,span=high-low;
  const min=rows[0][0],max=rows.at(-1)[0]+d.bucketSeconds,plotWidth=w-left-right,cw=Math.max(1,Math.min(14,d.bucketSeconds/(max-min)*plotWidth*.65));
- const x=t=>left+(t-min)/(max-min)*plotWidth,y=v=>top+(high-v)/span*(h-top-bottom);
+ // Volume has a separate zero-based USD scale. Both panes use the same
+ // timestamps, leaving any intervals missing from the source blank.
+ const peak=axoChartVolume?Math.max(...rows.map(r=>r[5])):0;
+ const volumeHeight=peak?Math.round(h*.16):0;
+ const x=t=>left+(t-min)/(max-min)*plotWidth,y=v=>top+(high-v)/span*(h-top-bottom-(peak?volumeHeight+15:0));
  const selected=axoCandleIndex(d);
  let svg='<svg class="axo-candles" viewBox="0 0 '+w+' '+h+'" role="group" aria-label="'+esc(d.timeframe)+' USD candles. Use Left and Right to read candles." >';
  for(let i=0;i<=4;i++){
@@ -178,12 +185,20 @@ function axoCandleSvg(d){
   const label=value<.00001?'$'+value.toExponential(2):price(value);
   svg+='<line x1="'+left+'" x2="'+(w-right)+'" y1="'+yy+'" y2="'+yy+'" stroke="var(--ax-divider)"/><text x="'+(left-6)+'" y="'+(yy+3)+'" text-anchor="end" fill="var(--ax-muted)" font-size="10">'+esc(label)+'</text>';
  }
+ if(peak){
+  const yy=h-bottom-volumeHeight;
+  svg+='<line x1="'+left+'" x2="'+(w-right)+'" y1="'+yy+'" y2="'+yy+'" stroke="var(--ax-divider)" stroke-dasharray="3 4"/>'+
+   '<text x="'+(left-6)+'" y="'+(yy+5)+'" text-anchor="end" fill="var(--ax-muted)" font-size="10">Vol</text>'+
+   '<text x="'+(left-6)+'" y="'+(yy+18)+'" text-anchor="end" fill="var(--ax-muted)" font-size="10">'+esc(fmt(peak))+'</text>';
+ }
  for(const [i,row]of rows.entries()){
   const xx=x(row[0]+d.bucketSeconds/2),color=row[4]>=row[1]?'var(--ax-green)':'var(--ax-red)',label=esc(axoCandleLabel(row));
   const half=d.bucketSeconds/(max-min)*plotWidth/2;
+  const barHeight=peak?row[5]/peak*volumeHeight:0,barWidth=Math.min(cw,half*1.6);
   svg+='<g tabindex="'+(i===selected?0:-1)+'" data-candle="'+i+'" aria-current="'+(i===selected)+'" aria-label="'+label+'"><title>'+label+'</title>'+
    '<rect class="axo-candle-hit" x="'+(xx-half)+'" y="'+top+'" width="'+(half*2)+'" height="'+(h-top-bottom)+'" fill="transparent"/>'+
    '<line class="axo-candle-cursor" x1="'+xx+'" x2="'+xx+'" y1="'+top+'" y2="'+(h-bottom)+'"/>'+
+   (barHeight?'<rect class="ax-candle-volume" x="'+(xx-barWidth/2)+'" y="'+(h-bottom-barHeight)+'" width="'+barWidth+'" height="'+barHeight+'" fill="'+color+'"/>':'')+
    '<line x1="'+xx+'" x2="'+xx+'" y1="'+y(row[2])+'" y2="'+y(row[3])+'" stroke="'+color+'"/>'+
    '<rect x="'+(xx-cw/2)+'" y="'+Math.min(y(row[1]),y(row[4]))+'" width="'+cw+'" height="'+Math.max(1,Math.abs(y(row[1])-y(row[4])))+'" fill="'+color+'"/></g>';
  }
@@ -196,7 +211,9 @@ function axoCandleSvg(d){
  return svg+'</svg>';
 }
 function axoProjectChartMarkup(){
- const controls='<div class="axo-chart-heading"><h3>Price history</h3><div class="axo-chart-frames" role="group" aria-label="Candle interval">'+
+ const volume=axoChartData?.status==='available'&&axoChartData.candles.some(r=>r[5]>0)?
+  '<button type="button" class="btn ax-volume-toggle" data-chart-volume aria-pressed="'+axoChartVolume+'" aria-label="Show candle volume" title="USD volume per candle, colored by close vs open"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M2 14V9M6 14V3M10 14V7M14 14V1"/></svg></button>':'';
+ const controls='<div class="axo-chart-heading"><h3>Price history</h3>'+volume+'<div class="axo-chart-frames" role="group" aria-label="Candle interval">'+
   ['15m','1h','1d','1w'].map(id=>'<button type="button" class="btn '+(axoStream.timeframe===id?'soft':'')+'" data-stream-frame="'+id+'" aria-pressed="'+(axoStream.timeframe===id)+'">'+id+'</button>').join('')+'</div></div>';
  let result;
  const d=axoChartData;
@@ -226,6 +243,14 @@ document.addEventListener('click',e=>{if(e.target.closest('[data-project-dashboa
 document.addEventListener('click',e=>{let b;if(e.target.closest('[data-stream-home]')){axoGoStream({type:'home',filters:{liquidity:axoLiquidity,lens:axoLens,sensitivity:axoSensitivity,chains:[]}});return}if(e.target.closest('[data-stream-back]')){const previous=axoStreamBack.pop();if(previous)axoGoStream(previous,false);return}if((b=e.target.closest('[data-stream-chain]'))){axoGoStream(axoStreamTarget('chain',{chain:b.dataset.streamChain}));return}if(e.target.closest('[data-stream-pads]')){axoGoStream(axoStreamTarget('launchpads'));return}if((b=e.target.closest('[data-stream-pad]'))){axoGoStream(axoStreamTarget('launchpad',{id:b.dataset.streamPad}));return}if((b=e.target.closest('[data-stream-narrative]'))){axoGoStream(axoStreamTarget('narrative',{id:b.dataset.streamNarrative}));return}if((b=e.target.closest('[data-stream-shortcut]'))){const saved=axoShortcuts.find(s=>s.id===b.dataset.streamShortcut);if(saved)axoGoStream(saved.stream);return}if(e.target.closest('[data-stream-save]'))axoSaveStreamPanel();if(e.target.closest('[data-stream-manage]'))axoManageStreams();if((b=e.target.closest('[data-stream-rename]'))){const s=axoShortcuts.find(s=>s.id===b.dataset.streamRename),input=[...document.querySelectorAll('[data-stream-name]')].find(x=>x.dataset.streamName===s?.id);if(s&&input?.value.trim()){s.name=input.value.trim().slice(0,40);s.updatedAt=Date.now();if(axoPersistShortcuts()){axoRenderShortcuts();toast('Stream shortcut renamed.')}}}if((b=e.target.closest('[data-stream-remove]'))){const removed=axoShortcuts.find(s=>s.id===b.dataset.streamRemove);axoShortcuts=axoShortcuts.filter(s=>s.id!==b.dataset.streamRemove);if(removed)axoShortcutTombstones=[...axoShortcutTombstones.filter(t=>t.id!==removed.id),{id:removed.id,deletedAt:Date.now()}].slice(-128);if(axoPersistShortcuts()){axoRenderShortcuts();axoManageStreams();toast('Stream shortcut removed.')}}if((b=e.target.closest('[data-memory-open]'))){const [chain,address,pool]=b.dataset.memoryOpen.split('|');axoGoStream(axoStreamTarget('project',{chain,project:{chain,address,pool}}));return}if((b=e.target.closest('[data-project-dashboard]'))){const p=axoProjectMap.get('project-'+b.dataset.projectDashboard);if(p)axoOpenProjectStream(p)}if((b=e.target.closest('[data-stream-frame]'))){axoStream.timeframe=b.dataset.streamFrame;axoLoadStreamChart()}if(e.target.closest('[data-stream-project-refresh]'))axoLoadStreamProject();});
 for(const event of ['pointerover','focusin','click'])document.addEventListener(event,e=>{
  const chart=e.target.closest('[data-card="stream-data-project-chart"]');
+ const volume=event==='click'&&chart&&e.target.closest('[data-chart-volume]');
+ if(volume&&axoChartData?.status==='available'){
+  axoChartVolume=!axoChartVolume;
+  volume.setAttribute('aria-pressed',String(axoChartVolume));
+  const plot=chart.querySelector('.axo-candles');
+  if(plot)plot.outerHTML=axoCandleSvg(axoChartData);
+  return;
+ }
  const candle=chart&&e.target.closest('[data-candle]');
  if(candle)axoSelectCandle(chart,Number(candle.dataset.candle));
  const step=event==='click'&&chart&&e.target.closest('[data-candle-step]');

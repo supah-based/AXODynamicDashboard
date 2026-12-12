@@ -211,5 +211,5 @@
   return book.live.filter(s=>(!chain||s.chain===chain)&&s.expiresAt>now&&fresh(s.observedAt,now))
    .sort((a,b)=>priority(b)-priority(a)||b.observedAt-a.observedAt||a.key.localeCompare(b.key));
  }
- return {CHAIN_IDS,MARKET_MAX_AGE,MODES,LIQUIDITY,CAPS,FLOW_WINDOWS,ROTATION_WINDOWS,ROTATION_RULES,SORTS,tokenKey,poolKey,fresh,criteria,qualifies,order,select,signals,followThrough,rotation,rankedSignals};
+ return {CHAIN_IDS,MARKET_MAX_AGE,MODES,LIQUIDITY,CAPS,FLOW_WINDOWS,ROTATION_WINDOWS,ROTATION_RULES,SORTS,tokenKey,poolKey,fresh,criteria,qualifies,order,select,currentSample,signals,followThrough,rotation,rankedSignals};
 });
