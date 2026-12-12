@@ -30,7 +30,8 @@ export function createIntelligenceRuntime({root,store,auth,getProject,getCachedP
  Object.assign(files,{'/terminal.js':'axo-terminal.js','/terminal.css':'axo-terminal.css'});
  Object.assign(files,{'/sentinel.js':'axo-sentinel-ui.js','/sentinel-model.js':'axo-sentinel-model.cjs','/sentinel.css':'axo-sentinel.css','/sentinel-sw.js':'axo-sentinel-sw.js'});
  Object.assign(files,{'/markets.js':'axo-markets.js','/markets.css':'axo-markets.css','/positions-model.js':'axo-positions-model.cjs','/positions.js':'axo-positions-ui.js'});
- Object.assign(files,{'/for-you-model.js':'axo-for-you-model.cjs','/for-you.js':'axo-for-you.js','/for-you.css':'axo-for-you.css'});
+ Object.assign(files,{'/for-you-model.js':'axo-for-you-model.cjs','/for-you.js':'axo-for-you.js','/for-you.css':'axo-for-you.css',
+  '/report-landing.js':'axo-report-landing.js'});
  async function handle(req,res,u){
   if(req.method==='GET'&&/^\/type\/(?:geist|geist-mono|space-grotesk)-latin-wght-normal\.woff2$/.test(u.pathname)){
    const body=await fs.readFile(path.join(root,'outputs','assets',path.basename(u.pathname)));

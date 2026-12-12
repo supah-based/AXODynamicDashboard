@@ -6,14 +6,12 @@ import D from './axo-trading-desk-model.cjs';
 import Stream from './axo-stream-schema.cjs';
 import Assets from './axo-stablecoins.cjs';
 
+import {changePost,setupPost,communityPost,pickArt,makePhoto} from './axo-telegram-post.mjs';
+
 const hour=3600000,minute=60000;
-const names={solana:'Solana',base:'Base',bsc:'BNB Chain',robinhood:'Robinhood',arc:'Arc'};
 const actions={interest:'shared research interest',watch:'shared watch signals',like:'liked research',note:'shared sourced notes'};
 const thresholds={price:20,liquidity:25,volume24:70,chainVolume:30,chainTvl:12,stablecoinSupply:8};
-const labels={price:'Pool price',liquidity:'Pool liquidity',volume24:'Rolling 24h volume',chainVolume:'Rolling 24h DEX volume',chainTvl:'USD value locked',stablecoinSupply:'Stablecoin supply'};
 const hash=s=>createHash('sha256').update(s).digest('hex');
-const symbol=p=>/^[a-z0-9_-]{1,14}$/i.test(p.symbol||'')?p.symbol:'Token';
-const date=at=>new Date(at).toISOString().slice(0,16).replace('T',' ')+' UTC';
 const link=(chain,p)=>{
  const url=new URL('https://streams.axo.vision/');
  url.searchParams.set('view','compact-intel');
@@ -28,7 +26,8 @@ function poolRows(sample,at){
   const p=r.project;
   if(!p||!D.CHAIN_IDS.includes(p.chain)||!p.provider||p.observationStatus==='stale'||!D.fresh(p.seenAt,at,180000)||
     r.quality!=='current'||r.promoted||r.risk?.excluded||['warning','flagged','blocked','excluded'].includes(r.risk?.status)||
-    r.execution?.status==='restriction'||!Assets.isSuggestedProject(p)||!(p.price>0&&p.volume24>=25000&&p.liquidity>=50000))continue;
+    r.execution?.status==='restriction'||!Assets.isSuggestedProject(p)||![p.price,p.volume24,p.liquidity].every(Number.isFinite)||
+    !(p.price>0&&p.volume24>=25000&&p.liquidity>=50000))continue;
   try{Stream.exact(p,true);}catch{continue;}
   map.set(D.poolKey(p),r);
  }
@@ -49,15 +48,8 @@ export function majorEvents(sample,events,at){
     p.provider!==e.source||p.seenAt<e.toAt||!Number.isFinite(p[e.metric])||Math.sign(p[e.metric]-e.from)!==Math.sign(delta)||
     Math.abs((p[e.metric]/e.from-1)*100)<thresholds[e.metric]*.8)continue;
   const topic=scope?e.chain:D.poolKey(p);
-  const title=scope?names[e.chain]:symbol(p)+' · '+names[e.chain];
-  const pct=(delta>0?'+':'')+delta.toFixed(1)+'%';
-  const source=/^[a-z0-9 ()_-]{1,36}$/i.test(e.source||'')?e.source:'AXO observations';
-  const meta=scope?'USD snapshot change. This does not isolate net inflows.':
-   'Liquidity $'+Math.round(p.liquidity).toLocaleString('en-US')+' · '+(r.risk?.status==='screened'&&r.risk.fresh?'Core screened':'Checks incomplete')+'\nToken '+p.address;
-  result.push({key:topic+'|'+e.metric+'|'+Math.sign(delta),id:hash(topic+'|'+e.metric+'|'+e.toAt),at:e.toAt,
-   urgency:e.metric==='liquidity'&&delta<0?5:scope?4:2,url:link(e.chain,p),
-   text:'AXO · '+title+'\n'+labels[e.metric]+' '+pct+' in '+Math.max(1,Math.round((e.toAt-e.fromAt)/minute))+' min\n'+meta+
-    '\n'+source+' · '+date(e.toAt)+'\nResearch alert · DYOR'});
+  result.push({...changePost(e,r,delta),chain:e.chain,key:topic+'|'+e.metric+'|'+Math.sign(delta),id:hash(topic+'|'+e.metric+'|'+e.toAt),at:e.toAt,
+   urgency:e.metric==='liquidity'&&delta<0?5:scope?4:2,url:link(e.chain,p)});
  }
  const book=sample.signals;
  if(D.fresh(book?.lastScan,at,180000))for(const s of book.live||[]){
@@ -65,9 +57,7 @@ export function majorEvents(sample,events,at){
   if(!p||D.poolKey(s)!==s.key||s.provider!==p.provider||s.observedAt!==p.seenAt||!D.fresh(s.issuedAt,at,10*minute)||
      !(s.expiresAt>at)||s.stage!=='review'||!Number.isFinite(s.conviction)||!(s.conviction>=75&&s.conviction<=100)||
      r.risk?.status!=='screened'||!r.risk.fresh)continue;
-  result.push({key:s.key+'|setup',id:hash(s.key+'|setup|'+s.issuedAt),at:s.observedAt,urgency:3,url:link(p.chain,p),
-   text:'AXO · New setup for review\n'+symbol(p)+' · '+names[p.chain]+' · Conviction '+s.conviction+'/100\n'+
-    'Token '+p.address+'\nAXO Signals · '+date(s.observedAt)+'\nSetup strength only. Profit is uncertain.'});
+  result.push({key:s.key+'|setup',id:hash(s.key+'|setup|'+s.issuedAt),at:s.observedAt,urgency:3,expiresAt:s.expiresAt,url:link(p.chain,p),chain:p.chain,...setupPost(s,r)});
  }
  return result.sort((a,b)=>b.urgency-a.urgency||b.at-a.at);
 }
@@ -87,12 +77,10 @@ export async function communityDigest(store,end){
  const lines=result.rows.filter(x=>Object.hasOwn(actions,x.kind)&&Number.isSafeInteger(x.members)&&x.members>=5)
   .map(x=>x.members+' accounts '+actions[x.kind]);
  if(!lines.length)return null;
- return {key:'community',id:hash('community|'+end),at:end,urgency:1,url:link(),
-  text:'AXO · Community activity\nHour ending '+date(end)+'\n'+lines.join('\n')+
-   '\nOpt-in public actions only. Accounts can appear in more than one category.'};
+ return {key:'community',id:hash('community|'+end),at:end,urgency:1,url:link(),...communityPost(lines,end)};
 }
 
-export function createTelegramReporter({env=process.env,store,file,now=Date.now,request=fetch}){
+export function createTelegramReporter({env=process.env,store,file,now=Date.now,request=fetch,prepare=async()=>{}}){
  const token=env.AXO_TELEGRAM_BOT_TOKEN||'',channel=String(env.AXO_TELEGRAM_CHAT_ID||'').trim();
  const enabled=env.AXO_TELEGRAM_ENABLED==='1',community=env.AXO_TELEGRAM_COMMUNITY==='1';
  const configured=/^\d{5,17}:[a-zA-Z0-9_-]{20,}$/.test(token)&&/^(@[a-zA-Z0-9_]{5,32}|-100\d{5,16})$/.test(channel);
@@ -102,7 +90,8 @@ export function createTelegramReporter({env=process.env,store,file,now=Date.now,
   channel:state==='ready'&&channel.startsWith('@')?channel:null,lastSent:log?.lastSent||null});
  async function api(method,body={}){
   const res=await request('https://api.telegram.org/bot'+token+'/'+method,{method:'POST',redirect:'error',
-   headers:{'content-type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(8000)});
+   ...(body instanceof FormData?{body}:{headers:{'content-type':'application/json'},body:JSON.stringify(body)}),
+   signal:AbortSignal.timeout(method==='sendPhoto'?20000:8000)});
   const data=await res.json();
   if(!res.ok||data.ok!==true){
    if(res.status===429||data.error_code===429)throw {wait:Math.max(1,Number(data.parameters?.retry_after)||60)};
@@ -157,12 +146,28 @@ export function createTelegramReporter({env=process.env,store,file,now=Date.now,
    }
    const best=candidates.find(c=>!log.records.some(r=>r.id===c.id||r.key===hash(c.key)&&r.time>at-(c.key==='community'?30*minute:2*hour)));
    if(!best)return;
+   const asset=pickArt(best.theme,log.recentArt||[]);
+   const report=best.chain?{id:best.id,chain:best.chain,project:best.project,at:best.at,
+    title:best.title,why:best.why,values:best.values}:null;
+   if(report){
+    best.url+='&report='+best.id;
+    // Warm the same read-only caches as the public project page. Slow providers
+    // may finish in the background without holding up a time-sensitive alert.
+    let timeout;
+    try{
+     await Promise.race([Promise.resolve().then(()=>prepare(report)).catch(()=>{}),
+      new Promise(resolve=>{timeout=setTimeout(resolve,4500);timeout.unref?.();})]);
+    }finally{clearTimeout(timeout);}
+   }
+   if((best.expiresAt&&best.expiresAt<=now())||(report&&now()-best.at>10*minute))return;
+   const photo=await makePhoto(best,asset,log.chatId);
    // Reserve before delivery. A lost response must not duplicate a channel post.
    reserved={id:best.id,key:hash(best.key),time:at};
    log.records.push(reserved);await save();
-   const sent=await api('sendMessage',{chat_id:log.chatId,text:best.text,link_preview_options:{is_disabled:true},
-    disable_notification:best.urgency<4,reply_markup:{inline_keyboard:[[{text:'Open AXO Streams',url:best.url}]]}});
+   const sent=await api('sendPhoto',photo);
    if(sent?.chat?.id!==log.chatId||!sent.message_id)throw Error('Missing receipt');
+   if(report)reserved.report=report;
+   log.recentArt=[...(log.recentArt||[]),asset].slice(-24);
    log.lastSent=at;await save();
   }catch(e){
    // Never log provider URLs, credentials, response bodies, or private input.
@@ -172,9 +177,18 @@ export function createTelegramReporter({env=process.env,store,file,now=Date.now,
   }finally{busy=false;}
  }
  function handle(req,res,u){
+  if(u.pathname==='/api/telegram/report'&&req.method==='GET'){
+   const id=u.searchParams.get('id');
+   const row=/^[a-f0-9]{64}$/.test(id||'')?log?.records.find(r=>r.id===id&&r.time>now()-24*hour&&r.time<=now()):null;
+   res.writeHead(row?.report?200:404,{'content-type':'application/json','cache-control':'no-store'});
+   res.end(JSON.stringify(row?.report||{error:'Report expired or unavailable'}));return true;
+  }
   if(u.pathname!=='/api/telegram/status'||req.method!=='GET')return false;
   res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});
   res.end(JSON.stringify(status()));return true;
  }
- return {tick,status,handle,check};
+ async function restore(){
+  if(enabled&&configured)await load().catch(()=>{state='unavailable';});
+ }
+ return {tick,status,handle,check,restore};
 }

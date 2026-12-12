@@ -1,4 +1,10 @@
-<!doctype html><html lang="en" data-theme="dark"><head><script id="axo-theme-bootstrap">try{document.documentElement.dataset.theme=localStorage.getItem("axo-theme")==="light"?"light":"dark"}catch{}</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Axo — The market, in motion</title>
+<!doctype html><html lang="en" data-theme="dark"><head><script>
+if(new URLSearchParams(location.search).has('report')){
+ const landing=document.createElement('script');
+ landing.src='/report-landing.js';
+ document.head.append(landing);
+}
+</script><script id="axo-theme-bootstrap">try{document.documentElement.dataset.theme=localStorage.getItem("axo-theme")==="light"?"light":"dark"}catch{}</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Axo — The market, in motion</title>
 <link rel="preload" href="/type/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/type/space-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/terminal.css" as="style">
@@ -151,6 +157,7 @@ html[data-theme] body .pc-actions button[data-expand]{background:color-mix(in sr
 <div class="intro"><span style="font-size:19px">✦</span><span><strong>A living market canvas.</strong> Ask for a card, pin what matters, or let new evidence come forward. Drag a card’s handle to set its order.</span><button class="btn soft" id="coverage">Sources & coverage</button></div>
 <div class="row wrap" id="chains" style="margin-bottom:17px"></div>
 <div class="update-banner hidden" id="pending" role="status"><span>Live updates reconcile automatically.</span></div>
+<aside id="axo-report-context" hidden aria-label="At the time of this alert"></aside>
 <div id="board" class="board" tabindex="-1" role="region" aria-label="Adaptive market cards"></div>
 <div class="footer"><span>Source-linked market research · no guarantees of safety or returns</span><span id="lastUpdate">Waiting for the first public-data snapshot.</span></div></main>
 <form class="composer" id="askForm"><span class="mark">✦</span><input id="ask" aria-label="Ask Axo for a view or token" placeholder="Show Base launches · compare capital flows · find a token…"><button class="btn microphone" id="mic" type="button" aria-label="Start voice input">◉</button><button class="btn primary">Ask ↗</button></form><div class="composer-note" id="voiceStatus">Public feeds connected locally · live digest + intent controls · OpenClaw AI connection pending</div>

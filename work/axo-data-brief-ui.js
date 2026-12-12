@@ -25,7 +25,7 @@
   const which=source,epoch=++pollEpoch,controller=new AbortController();pollController=controller;busy=true;const timeout=setTimeout(()=>controller.abort(),25000),query=new URLSearchParams(exact(p)),pageQuery=new URLSearchParams({...exact(p),url:pageUrl(p,which)});
   const current=()=>epoch===pollEpoch&&activeKey===k&&axoStream.type==='project'&&target()&&key(target())===k;
   try{await Promise.allSettled([
-   (async()=>{const r=await fetch('/api/project?'+query,{signal:controller.signal});if(!r.ok)return;const value=await r.json();if(current()){data=value;const market=value.market?.primary;if(market?.chain===p.chain&&AxoRiskPolicy.eq(market.address,p.address,p.chain)&&AxoRiskPolicy.eq(market.pair||market.pool,p.pair||p.pool,p.chain))axoRiskRecord(market,value.onchain?.contract);render(false);}})(),
+   (async()=>{const r=await window.AxoReportLanding?.take(p)||await fetch('/api/project?'+query,{signal:controller.signal});if(!r.ok)return;const value=await r.json();if(current()){data=value;const market=value.market?.primary;if(market?.chain===p.chain&&AxoRiskPolicy.eq(market.address,p.address,p.chain)&&AxoRiskPolicy.eq(market.pair||market.pool,p.pair||p.pool,p.chain))axoRiskRecord(market,value.onchain?.contract);render(false);}})(),
    (async()=>{const r=await fetch('/api/public-page-research?'+pageQuery,{signal:controller.signal});if(!r.ok)return;const value=await r.json();if(current()&&source===which){report=value;render(false);}})()
   ]);}finally{clearTimeout(timeout);if(epoch===pollEpoch){busy=false;pollController=null;if(target()&&(key(target())!==k||which!==source))queueMicrotask(()=>void poll());}}
  }

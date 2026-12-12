@@ -82,21 +82,26 @@ const signals=conviction=>majorEvents({rows:[screened],signals:{lastScan:at,live
 assert.equal(signals(74).length,0);assert.equal(signals('95').length,0);assert.equal(signals(75).length,1);
 const directory=await mkdtemp(path.join(tmpdir(),'axo-tg-'));
 try{
- const file=path.join(directory,'log.json'),messages=[];
+ const file=path.join(directory,'log.json'),messages=[],prepared=[];
  const env={AXO_TELEGRAM_BOT_TOKEN:'123456789:'+'x'.repeat(26),AXO_TELEGRAM_ENABLED:'1',AXO_TELEGRAM_CHAT_ID:'@fixture'};
  let grant=true,flood=false,calls=0;
  const request=async(url,spec)=>{
   calls++;const method=url.split('/').at(-1);
-  if(method==='sendMessage'){
+  if(method==='sendPhoto'){
+   assert(spec.body instanceof FormData);
+   assert.equal(spec.body.get('parse_mode'),'HTML');
+   assert.equal(spec.body.get('photo').type,'image/jpeg');
+   assert(spec.body.get('photo').size>10000);
+   assert(spec.body.get('caption').includes('Why it matters'));
    if(flood)return {ok:false,status:429,json:async()=>({ok:false,parameters:{retry_after:120}})};
-   messages.push(JSON.parse(spec.body));
+   messages.push({chat_id:Number(spec.body.get('chat_id')),text:spec.body.get('caption'),reply_markup:JSON.parse(spec.body.get('reply_markup'))});
   }
   return {ok:true,json:async()=>({ok:true,result:{
    getMe:{is_bot:true,id:99},getChat:{id:-100123456,type:'channel',username:'fixture'},
    getChatMember:{user:{id:99},status:'administrator',can_post_messages:grant},
-   sendMessage:{message_id:7,chat:{id:-100123456}}}[method]})};
+   sendPhoto:{message_id:7,chat:{id:-100123456}}}[method]})};
  };
- const create=(config=env)=>createTelegramReporter({env:config,file,now:()=>at,request,store});
+ const create=(config=env)=>createTelegramReporter({env:config,file,now:()=>at,request,store,prepare:async evt=>{prepared.push(evt.project);}});
  await create({}).tick(sample,[change()]);assert.equal(calls,0);
  const probe=await create({...env,AXO_TELEGRAM_ENABLED:'0'}).check();
  assert.equal(probe.ok,true);assert.equal(calls,3);assert.equal(messages.length,0);
@@ -108,11 +113,27 @@ try{
  await Promise.all([sender.tick(sample,[change()]),sender.tick(sample,[change()])]);
  assert.equal(messages.length,1);assert.equal(messages[0].chat_id,-100123456);
  assert.match(messages[0].reply_markup.inline_keyboard[0][0].url,/stream=project&chain=base&address=/);
- await create().tick(sample,[change()]);assert.equal(messages.length,1);
+ const keys=messages[0].reply_markup.inline_keyboard;
+ assert.equal(keys[1][0].url,'https://dexscreener.com/base/'+hex(101));
+ assert.equal(keys[1][1].url,'https://matcha.xyz/tokens/base/'+hex(1));
+ assert.deepEqual(prepared.at(-1),{chain:'base',address:hex(1),pool:hex(101)});
+ const id=new URL(keys[0][0].url).searchParams.get('report');
+ assert.match(id,/^[a-f0-9]{64}$/);
+ const reboot=create();await reboot.restore();
+ function reportFor(id){
+  const res={writeHead(code){this.code=code;},end(body){this.data=JSON.parse(body);}};
+  reboot.handle({method:'GET'},res,new URL('https://streams.axo.vision/api/telegram/report?id='+id));
+  return res;
+ }
+ assert.equal(reportFor(id).code,200);assert.deepEqual(reportFor(id).data.project,prepared.at(-1));
+ assert.equal(reportFor('no').code,404);
+ await reboot.tick(sample,[change()]);assert.equal(messages.length,1);
  assert(!JSON.stringify(sender.status()).includes(env.AXO_TELEGRAM_BOT_TOKEN));
  assert(!(await readFile(file,'utf8')).includes(env.AXO_TELEGRAM_BOT_TOKEN));
  at=Math.ceil(at/3600000)*3600000+11*60000;
  await create({...env,AXO_TELEGRAM_COMMUNITY:'1'}).tick({rows:[]},[]);
  assert.equal(messages.length,2);assert.match(messages[1].text,/7 accounts/);assert.doesNotMatch(messages[1].text,/0x|TEST|wallet/);
+ assert.equal(messages[1].reply_markup.inline_keyboard.length,1);
+ at+=86400000;assert.equal(reportFor(id).code,404);
 }finally{await rm(directory,{force:true,recursive:true});}
 console.log('PASS preference fit, exploration, alerts, private consent, Telegram filtering, permissions, backoff and restart deduplication. No live messages.');

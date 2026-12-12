@@ -116,6 +116,7 @@
  }
  function publish(s,push=false){
   const url=publicUrl(s,location.href);
+  window.AxoReportLanding?.show(s,url);
   const state={...history.state,axoNavigation:{session,index}};
   const marker=history.state?.axoNavigation;
   if(push)history.pushState(state,'',url);

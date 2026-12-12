@@ -53,6 +53,8 @@ Thumbs.db
 !/outputs/axo-live-dashboard.html
 !/outputs/assets/
 !/outputs/axo-brand-set/
+!/outputs/axo-telegram/
+!/outputs/axo-telegram/*.jpg
 /outputs/axo-brand-set/manifest.json
 
 !/work/build-reown.mjs

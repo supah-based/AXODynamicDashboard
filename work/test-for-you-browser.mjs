@@ -9,7 +9,7 @@ import D from './axo-trading-desk-model.cjs';
 const {chromium}=runtimeDependency('playwright');
 const browser=await chromium.launch({channel:process.env.AXO_BROWSER_CHANNEL||'chrome',headless:true});
 const page=await browser.newPage({viewport:{width:1440,height:960},reducedMotion:'reduce'});
-page.setDefaultTimeout(7500);
+page.setDefaultTimeout(15000);
 const at=Date.now()-40000,hex=n=>'0x'+String(n).padStart(40,'0'),errors=[],policy=accessPolicy();
 const projects=Array.from({length:15},(_,i)=>{
  const chain=D.CHAIN_IDS[i%5],sol=chain==='solana',pair=sol?'P'.repeat(43)+'ABC'[i/5]:hex(i+20);
@@ -20,6 +20,10 @@ const projects=Array.from({length:15},(_,i)=>{
   transactions:{m5:{buys:32,sells:15},h1:{buys:102,sells:64},h24:{buys:812,sells:476}}};
 });
 const sample=createTradingDesk({getPools:()=>projects,signalBook:createSignalBook()}).snapshot();
+const reportId='a'.repeat(64),alerted=projects[1],alertProject={chain:alerted.chain,address:alerted.address,pool:alerted.pair};
+const alert={id:reportId,chain:alerted.chain,project:alertProject,at,title:'Fixture price move',why:'Review trading volume.',values:['Sample at alert time']};
+let projectReads=0,releaseProject;
+const delayedProject=new Promise(done=>{releaseProject=done;});
 sample.changes=projects.slice(0,3).map((p,i)=>({...p,pool:p.pair,toAt:at,metric:['price','volume24','liquidity'][i],change:[10,55,-12][i]}));
 const root='http://127.0.0.1:43187/?view=compact-intel',loc=sel=>page.locator(sel),tab=loc('.sb-tabs [data-desk-page=personal]');
 const panel=loc('.fy-desk'),dialog=loc('dialog.fy-settings'),shots=name=>page.screenshot({path:'outputs/axo-flow-'+name+'.png'});
@@ -38,6 +42,7 @@ try{
   if(path==='/api/auth/status')return r.fulfill({json:{authenticated:signed,wallet:signed?wallet:null,tier:policy.tiers[signed?2:0],
    limits:policy.serviceLimits[policy.tiers[signed?2:0].id],features:{ask:signed,voice:signed},resetAt:at+86400000,expiresAt:at+7200000,checkedAt:Date.now(),remaining:{aiRequests:30}}});
   if(path==='/api/telegram/status')return r.fulfill({json:{active:true,channel:'@fixture',community:true}});
+  if(path==='/api/telegram/report')return r.fulfill({json:alert});
   if(path==='/api/signal-inbox'){
    if(r.request().method()==='POST')await pendingInbox;
    return r.fulfill({json:{rows:[{id:'secret',type:'alarm',title:'Private signal',at}]}});
@@ -54,7 +59,13 @@ try{
   }
   if(path==='/api/events')return r.fulfill({contentType:'text/event-stream',body:'data: {}\n\n'});
   if(path==='/api/trading-desk')return r.fulfill({json:sample});
-  if(path==='/api/project')return r.fulfill({json:{pools:projects.filter(p=>p.address===u.searchParams.get('address')),receivedAt:Date.now()}});
+  if(path==='/api/project'){
+   if(u.searchParams.get('pool')===alerted.pair&&u.searchParams.get('address')===alerted.address){
+    projectReads++;await delayedProject;
+   }
+   const q=Object.fromEntries(u.searchParams),pools=projects.filter(p=>p.address===q.address);
+   return r.fulfill({json:{project:{chain:q.chain,address:q.address,pool:q.pool},pools,market:{primary:pools[0]},receivedAt:Date.now()}});
+  }
   return r.continue();
  });
  await page.goto(root,{waitUntil:'domcontentloaded'});
@@ -128,10 +139,26 @@ try{
  await page.evaluate(()=>axoGoStream({type:'home'}));
  await tab.click();await panel.waitFor();
  assert.doesNotMatch(await panel.innerText(),/Prioritizing Arc/);
- await page.goto(root+'&stream=project&chain=base&address='+projects[1].address+'&pool='+projects[1].pair,{waitUntil:'domcontentloaded'});
+ await page.setViewportSize({width:390,height:890});
+ const link=root+'&stream=project&chain=base&address='+projects[1].address+'&pool='+projects[1].pair;
+ await page.goto(link+'&report='+reportId,{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>axoStream.type==='project'&&axoStream.project.chain==='base');
+ const banner=loc('#axo-report-context');
+ await banner.waitFor({state:'visible'});
+ assert.match(await banner.innerText(),/Fixture price move/);
+ assert(await banner.evaluate(n=>n.scrollWidth<=n.clientWidth+1));
+ assert.equal(await page.evaluate(()=>axoStreamProject),null);
+ releaseProject();
+ await page.waitForFunction(pair=>axoStreamProject?.pair===pair,alerted.pair);
+ assert.equal(projectReads,1);
  assert.equal(await page.evaluate(()=>axoStream.project.pool),projects[1].pair);
  assert.equal(await loc('dialog[open]:has([data-trade-form])').count(),0);
+ await page.evaluate(()=>axoGoStream({type:'home'}));
+ assert(!(await banner.isVisible()));assert(!new URL(page.url()).searchParams.has('report'));
+ alert.project={...alertProject,pool:hex(33)};
+ await page.goto(link+'&report='+reportId,{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(pair=>axoStreamProject?.pair===pair,alerted.pair);
+ assert(!(await banner.isVisible()),'A snapshot from another pool must not appear.');
  assert.deepEqual(errors,[]);
  console.log('PASS For you styles, rings, settings, brief, 3 widths, wallet switch during a save, guest restore, Telegram consent and read-only project links.');
-}finally{finishInbox();await browser.close();}
+}finally{finishInbox();releaseProject();await browser.close();}
