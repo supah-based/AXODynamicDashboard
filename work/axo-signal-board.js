@@ -19,8 +19,8 @@ function axoSignalBoard({rowFor,money,pct,tone,share,stamp,asOf,chainMark,watchL
  }
  function tabs(page){
   return '<div class="sb-tabs" role="group" aria-label="Trading Desk view">'+
-   [['setups','Setups'],['pools','All pools'],['hatchery','Hatchery'],['results','Results']].map(([key,title])=>
-    '<button type="button" data-desk-page="'+key+'" aria-pressed="'+(page===key)+'">'+title+'</button>').join('')+'</div>';
+   [...(window.AxoMarkets?[['markets','Markets'],['positions','Positions']]:[]),['setups','Setups'],['pools','All pools'],['hatchery','Hatchery'],['results','Results']].map(([key,title])=>
+    '<button type="button" data-desk-page="'+key+'" aria-pressed="'+(page===key)+'">'+title+(key==='positions'?window.AxoPositions?.badge()||'':'')+'</button>').join('')+'</div>';
  }
  function pager(ranked,current){
   if(ranked.length<2)return '';
@@ -122,7 +122,7 @@ function axoSignalBoard({rowFor,money,pct,tone,share,stamp,asOf,chainMark,watchL
     '<button type="button" class="btn" data-watch="'+esc(projectId)+'">'+watchLabel(p)+'</button>'+
     '<button type="button" class="btn" data-pc-alert="'+esc(projectId)+'">Set alert</button>'+compareButton(s.key)+'</div>'+
    '<div class="sx-inline"><button type="button" data-sx-watch="'+esc(s.key)+'">Monitor setup</button><button type="button" data-sx-plan="'+esc(s.key)+'">Build paper plan ↗</button></div>'+
-   evidence(book,s,hours)+'</section>';
+   (window.AxoMarkets?.tools(p)||'')+evidence(book,s,hours)+'</section>';
  }
  function option(book,s,hours,active){
   const row=rowFor(s.key),p=row.project,stats=s.stats[hours];

@@ -24,6 +24,10 @@
  const livePatch=window.axoPatchLiveCard,projectPatch=window.axoPatchProjectCard;
  function patch(target,fresh,apply){
   sync();if(!locks.has(target))return apply(target,fresh);
+  // A reused project slot must never retain controls for the previous contract.
+  if(target.matches('.pc-card')&&target.querySelector(':scope > [data-mq-id]')?.dataset.mqId!==fresh.querySelector(':scope > [data-mq-id]')?.dataset.mqId){
+   remove(target);return apply(target,fresh);
+  }
   pending=true;
   if(!selectionCards.has(target)&&sameShape(target,fresh)){livePatch(target,fresh);target.dataset.axoReading='true';return true;}
   // Requested async findings may arrive inside their existing status region without

@@ -332,7 +332,12 @@ export function createSignalBook({file=null,now=Date.now,getContract,getSetup=()
   }
   return {groups,minimum:MATCH_MINIMUM,costBps:COST_BPS,storage};
  }
- return {load,observe,view,assessEntry,lab};
+ function trend(project){
+  const series=history.get(Desk.poolKey(project)),at=now();
+  if(!series||series.provider!==project.provider)return [];
+  return series.points.filter(([t])=>t<=project.seenAt&&fresh(t,at,HOUR)).slice(-30);
+ }
+ return {load,observe,view,assessEntry,lab,trend};
 }
 
 export function entryEvidence(row,at,rpc=null,setup=null){

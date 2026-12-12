@@ -71,6 +71,8 @@
   return (unread().length?alerts(unread().filter(a=>match(a.identity)).slice(0,3),true):'')+
    box('Top setups',leads.length?'<div class="sx-leads">'+leads.map(s=>{
     const p=resolve(s.key);
+    if(window.AxoMarkets)return '<article>'+AxoMarkets.card(p,{context:'Conviction '+s.conviction+'/100'})+
+     actions(btn('Monitor','watch',s.key)+btn('Plan ↗','plan',s.key))+'</article>';
     return '<article>'+line(project(p),'<strong class="sx-score">'+s.conviction+'<small>/100</small></strong>')+
      '<b>'+esc(({strength:'Steady climb',reclaim:'Dip recovery',momentum:'Momentum',early:'Opening activity'})[s.pattern]||s.pattern)+' · '+(s.stage==='review'?'Review':'Watch')+'</b>'+
      line('<b>'+price(p.price)+'</b>','<b class="'+tone(p.change1)+'">'+pct(p.change1)+' · 1h</b>')+trend(s)+
@@ -92,6 +94,7 @@
    brief?btn('View inbox','page','watches'):btn('Mark all read','read'));
  }
  const ruleInfo={
+  move:'A 10% rise or fall since the last checkpoint, a 20% drop in USD liquidity or a new risk flag. The price resets on a trigger.',
   return:'Positive 1h move, at least +1% in 5m, 1.5× volume pace and 8 trades.',
   growth:'Pool under 24h with rising holder count and growing USD liquidity.',
   conviction:'A setup clears the review checks and reaches your conviction threshold. Scores measure evidence strength.',
@@ -501,6 +504,7 @@
   return signal?.aborted?{cancelled:true}:run(cmd,request);
  };
  window.AxoSentinel={go,page:()=>tab,marketChanged:()=>paint(),watchCurrent:()=>open('watch',{project:current()}),
+  watchPosition:project=>open('watch',{project,kind:'move',scope:'pool'}),
   planCurrent:()=>open('plan',{project:current()}),watchList};
  const extra=axoExtraCards,visible=axoStreamCardVisible,order=axoOrderCards,title=axoStreamTitle;
  axoStreamTitle=function(s=axoStream){return s.type==='inbox'?'AXO Sentinel':title(s);};

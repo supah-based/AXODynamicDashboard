@@ -8,6 +8,7 @@
  let flowWindow='h1',signalsExpanded=false,rotationWindow='m5',rotationChain=null;
  let manualPoll=false;
  let deskPage='setups',outcomeHours=1,selectedSignal=null;
+ window.axoDeskShowPage=page=>{deskPage=page;paint();};
  const rotationStates={
   broadening:['Broadening','Volume pace is rising across the sample and most comparable pools are advancing.'],
   cooling:['Cooling','Volume pace has slowed and few comparable pools are advancing.'],
@@ -101,7 +102,8 @@
   };
  }
  function overview(){
-  if(!sample)return '';
+  if(!sample)return window.AxoMarkets&&error?'<div class="axo-desk-marketline">'+signalBoard.tabs(deskPage)+
+   '<small>Market data unavailable</small><button type="button" class="btn" data-desk-refresh>Retry</button></div>':'';
   const bar=breadth(Date.now());
   const t=sample.bitcoin;
   const bitcoin=t&&Desk.fresh(t.at,Date.now(),900000)
@@ -267,11 +269,16 @@
   const key=focus&&node.contains(focus)&&['data-desk-chain','data-desk-chain-picker','data-desk-flow-window','data-desk-inspect',
    'data-chain-project','data-desk-rotation-link','data-rotation-window','data-rotation-chain','data-desk-page',
    'data-select-signal','data-outcome-window','data-signal-refresh','data-signal-history','data-desk-project','data-pc-alert','data-watch',
-   'data-ax-pick','data-ax-copy','data-ax-remove','data-ax-compare','data-cycle-signal'].find(name=>focus.hasAttribute(name));
+   'data-ax-pick','data-ax-copy','data-ax-remove','data-ax-compare','data-cycle-signal','data-mq-search','data-mq-fav',
+   'data-mq-mode','data-mq-project','data-mq-trade','data-mq-copy','data-pos-sell','data-pos-threshold'].find(name=>focus.hasAttribute(name));
   const value=key&&focus.getAttribute(key);
+  const caret=key==='data-mq-search'?focus.selectionStart:null;
+  const opened=new Set([...node.querySelectorAll('.mq-more[open]')].map(e=>e.closest('[data-mq-id]')?.dataset.mqId));
   node.innerHTML=markup;
   painted.set(node,markup);
+  if(opened.size)for(const e of node.querySelectorAll('.mq-more'))if(opened.has(e.closest('[data-mq-id]')?.dataset.mqId))e.open=true;
   if(key)node.querySelector('['+key+'="'+CSS.escape(value)+'"]')?.focus({preventScroll:true});
+  if(caret!==null)node.querySelector('[data-mq-search]')?.setSelectionRange(caret,caret);
   return true;
  }
  function rotationMethod(){
@@ -344,7 +351,7 @@
  }
  function paintBoard(view,now){
   const board=view.querySelector('[data-signal-board]'),browser=view.querySelector('[data-pool-browser]');
-  const visible=!!sample?.signals&&deskPage!=='pools';
+  const visible=!!sample?.signals&&deskPage!=='pools'||deskPage==='positions'&&!!window.AxoPositions;
   view.dataset.activeDesk=visible?deskPage:'pools';
   browser.hidden=visible;board.hidden=!visible;
   if(!visible){if(board.childElementCount)patchContent(board,'');return;}
@@ -352,7 +359,9 @@
   const oldLead=board.querySelector('[data-signal-lead]')?.dataset.signalLead;
   const openDetails=board.querySelector('[data-signal-detail]')?.open;
   const openHeat=new Set([...board.querySelectorAll('[data-crew-heat][open]')].map(n=>n.dataset.crewHeat));
-  const material=signalBoard.render(sample,deskPage,filters.chain,outcomeHours,selectedSignal,now,
+  const material=deskPage==='markets'&&window.AxoMarkets?AxoMarkets.view(sample,filters.chain):
+   deskPage==='positions'&&window.AxoPositions?AxoPositions.view(sample,filters.chain):
+   signalBoard.render(sample,deskPage,filters.chain,outcomeHours,selectedSignal,now,
    rows=>signalCards(Desk.signals(rows,now,flowWindow)));
   if(patchContent(board,material)){
    const detail=board.querySelector('[data-signal-detail]');
@@ -361,7 +370,8 @@
    if(openRules&&rules)rules.open=true;
    for(const node of board.querySelectorAll('[data-crew-heat]'))if(openHeat.has(node.dataset.crewHeat))node.open=true;
   }
-  board.querySelector('[data-signal-refresh]').disabled=loading;
+  const refresh=board.querySelector('[data-signal-refresh]');
+  if(refresh)refresh.disabled=loading;
  }
  function paintCompare(view){
   const tray=view.querySelector('[data-ax-tray]');
@@ -710,7 +720,10 @@
    axoResetBoardGeometry();
    deskPage=button.dataset.deskPage;paint();
    if(deskPage==='hatchery')void window.AxoHatcheryHeat?.refresh?.();
-   root()?.querySelector('.axo-desk-marketline [data-desk-page="'+deskPage+'"]')?.focus({preventScroll:true});
+   const active=root()?.querySelector('.axo-desk-marketline [data-desk-page="'+deskPage+'"]');
+   active?.focus({preventScroll:true});
+   if(active)active.parentNode.scrollLeft+=active.getBoundingClientRect().left-active.parentNode.getBoundingClientRect().left-
+    (active.parentNode.clientWidth-active.offsetWidth)/2;
   }else if(button.hasAttribute('data-outcome-window')){
    outcomeHours=Number(button.dataset.outcomeWindow);selectedSignal=null;paint();
   }else if(button.matches('[data-select-signal],[data-cycle-signal]')){
@@ -827,6 +840,8 @@
    const value=await response.json();
    if(!Array.isArray(value.rows)||value.chains?.length!==5)throw Error();
    next=value;
+   // Alerts don't wait for an idle reading window. The visible board still does.
+   window.AxoPositions?.observe(value);
   }catch{}
   loading=false;
   const immediate=force||manualPoll;

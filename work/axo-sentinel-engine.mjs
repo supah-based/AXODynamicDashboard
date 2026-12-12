@@ -105,12 +105,22 @@ export function evaluateRule(rule,rows,signals,now){
   if(!current(r,now))continue;
   const p=r.project,k=Desk.poolKey(p);
   if(!matchesScope(rule,p))continue;
-  const risk=rule.kind==='risk',prior=rule.baseline[k];
+  const move=rule.kind==='move',risk=rule.kind==='risk'||move,prior=rule.baseline[k];
+  const comparable=prior&&prior.provider===p.provider&&p.seenAt-prior.at<=900000;
   if(!risk&&(!eligible(r,now)||p.liquidity<25000||!tradeable(p)))continue;
   const s=signals.get(k),score=s?.conviction,pace=r.activity?.pace,liq=r.activity?.liquidityChange;
   const h=r.activity?.holderDelta,m=p.changes?.m5;
   let hit=false,why='',timing='Building';
-  if(rule.kind==='return'){
+  const anchor=comparable&&positive(prior.anchor)?prior.anchor:p.price;
+  if(move){
+   const change=100*(p.price/anchor-1),depth=prior?.depth;
+   const dropped=positive(depth)&&finite(p.liquidity)&&p.liquidity>=0&&p.liquidity<=depth*.8;
+   const flag=flagged(r)&&!prior?.flag;
+   hit=!!(comparable&&(flag||dropped||Math.abs(change)+1e-8>=10));
+   why=flag?'New risk flag':dropped?'USD liquidity down '+Math.round(100*(1-p.liquidity/depth))+'%':
+    (change>0?'+':'')+change.toFixed(1)+'% from the price checkpoint';
+   timing=flag||dropped?'Check risk':change<0?'Falling':'Rising';
+  }else if(rule.kind==='return'){
    if(!finite(m)||!finite(pace)||!finite(p.change1)||!finite(r.activity.trades5))continue;
    hit=m>=1&&pace>=1.5&&p.change1>0&&r.activity.trades5>=8;
    why=m.toFixed(1)+'% in 5m · '+pace.toFixed(1)+'× volume pace';
@@ -129,9 +139,9 @@ export function evaluateRule(rule,rows,signals,now){
   covered++;
   if(hit&&rule.matches.length<3)rule.matches.push({identity:identity(p),symbol:title(p),why,at:p.seenAt});
   if(prior&&prior.at>=p.seenAt)continue;
-  const comparable=prior&&prior.provider===p.provider&&p.seenAt-prior.at<=900000;
-  const fire=comparable&&!prior.hit&&hit&&(!prior.sent||now-prior.sent>=hour);
+  const fire=comparable&&(move||!prior.hit)&&hit&&(!prior.sent||now-prior.sent>=hour);
   rule.baseline[k]={provider:p.provider,at:p.seenAt,hit,sent:fire?now:prior?.sent};
+  if(move)Object.assign(rule.baseline[k],{anchor:hit?p.price:anchor,depth:p.liquidity,flag:!!flagged(r)});
   if(!fire)continue;
   events.push({id:randomUUID(),rule:rule.id,kind:rule.kind,title:modes[rule.kind],timing:!risk&&p.change1>=50?'Extended':timing,
    symbol:title(p),identity:identity(p),at:p.seenAt,provider:p.provider,why,price:p.price,conviction:score??null,

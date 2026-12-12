@@ -24,7 +24,7 @@ function projectRow(p){
   :'https://dexscreener.com/'+chain+'/'+pool;
  return {
   id:chain+':'+pool,chain,address,pair:pool,name:text(p.name,100)||'Unknown token',symbol:text(p.symbol,40)||'',
-  imageUrl:mediaUrl(p.imageUrl),provider,url,dex:text(p.dex,45),quote:text(p.quote,24),
+  imageUrl:mediaUrl(p.imageUrl),bannerUrl:mediaUrl(p.bannerUrl),provider,url,dex:text(p.dex,45),quote:text(p.quote,24),
   seenAt:finite(p.seenAt),createdAt:finite(p.createdAt),observationStatus:p.observationStatus==='stale'?'stale':'available',
   price:finite(p.price),liquidity:finite(p.liquidity),marketCap:finite(p.marketCap),fdv:finite(p.fdv),
   volume5:finite(p.volume5),volume1:finite(p.volume1),volume6:finite(p.volume6),volume24:finite(p.volume24),
@@ -136,13 +136,20 @@ function coverage(chain,rows,getChain,getHead,at){
 
 export function createTradingDesk({
  getPools,getChain=()=>null,getRisk=()=>null,getSimulation=()=>null,getProgression=()=>null,
- getMarkets=()=>null,getChanges=()=>[],getHead=()=>null,getContract=null,signalBook=null,traderLab=null,getHatchery=null,now=Date.now
+ getMarkets=()=>null,getChanges=()=>[],getHead=()=>null,getContract=null,signalBook=null,traderLab=null,getHatchery=null,getArt=()=>({}),now=Date.now
 }){
  let cached,scored;
  function marketSample(){
   const at=now();
   if(cached&&Desk.fresh(cached.asOf,at,15000))return cached;
-  const rows=representative(getPools(),at).map(({raw,project})=>evidenceRow(raw,project,{getRisk,getSimulation,getProgression},at));
+  const rows=representative(getPools(),at).map(({raw,project})=>{
+   const art=getArt(project);
+   project.imageUrl||=mediaUrl(art.imageUrl);
+   project.bannerUrl||=mediaUrl(art.bannerUrl);
+   const row=evidenceRow(raw,project,{getRisk,getSimulation,getProgression},at);
+   row.points=signalBook?.trend?.(project)||[];
+   return row;
+  });
   const networkRows=Desk.CHAIN_IDS.map(chain=>rows.filter(row=>row.project.chain===chain));
   const market=getMarkets(),btc=market?.data?.find(p=>p.id==='bitcoin'||p.symbol==='btc');
   const btcAt=Date.parse(btc?.sourceTime);

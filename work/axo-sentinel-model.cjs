@@ -5,7 +5,7 @@
  else root.AxoSentinelModel=api;
 })(globalThis,function(){
  const chains=['solana','base','bsc','robinhood','arc'];
- const modes={return:'Momentum returns',growth:'Early holder growth',conviction:'High conviction',risk:'Portfolio weakness'};
+ const modes={move:'Position moves',return:'Momentum returns',growth:'Early holder growth',conviction:'High conviction',risk:'Portfolio weakness'};
  const presets={
   scalp:{amount:50,low:-2,high:1,stop:3,trail:2,targets:[4,8,12],hours:1},
   flip:{amount:50,low:-5,high:1,stop:6,trail:5,targets:[10,20,50],hours:6},

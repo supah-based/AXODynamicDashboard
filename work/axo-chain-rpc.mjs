@@ -150,5 +150,17 @@ export function createChainRpc({apiKey=null,source=publicSources,now=Date.now}={
    return {verified:t.side==='buy'?net>0n:net<0n};
   });
  }
- return {head,token,metadata,checkTrade,localHead:chain=>heads.get(chain)||null,configured:Boolean(key)};
+ async function settlement(chain,hash){
+  return onNetwork(chain,async rpc=>{
+   if(chain==='solana'){
+    const tx=await rpc('getTransaction',[hash,{encoding:'base64',commitment:'finalized',maxSupportedTransactionVersion:0}],5000);
+    return {tx:tx.data};
+   }
+   const receipt=await rpc('eth_getTransactionReceipt',[hash],5000);
+   if(!receipt.data)return {receipt:null};
+   const [tx,head]=await Promise.all([rpc('eth_getTransactionByHash',[hash],5000),rpc('eth_blockNumber',[],3000)]);
+   return {tx:tx.data,receipt:receipt.data,tip:head.data};
+  });
+ }
+ return {head,token,metadata,checkTrade,settlement,localHead:chain=>heads.get(chain)||null,configured:Boolean(key)};
 }

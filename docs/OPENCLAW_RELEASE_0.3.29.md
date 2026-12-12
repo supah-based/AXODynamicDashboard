@@ -1,0 +1,32 @@
+# AXO Streams 0.3.29 • Markets and Positions
+
+## What users see
+
+Home opens on **Markets**. The all-chain Active view starts with a recent representative from each available chain. The remaining places prioritize current setups, then recent five-minute trading volume. Other views show pools under 24 hours old, one-hour gainers and followed projects. The sample is bounded and source dependent. A refresh can change rank. During a live reading session the existing projects keep their relative order. **All pools** retains the comparison table and advanced filters.
+
+The shared project card puts the token, chain, pool age and USD price first. The next rows show 5m, 1h, 6h and 24h changes, market cap, liquidity, 24h volume, holder addresses, buy and sell counts and risk coverage. Expand the source line for holder changes, hourly activity and the contract. Missing values use a dash. Asterisked holder counts are dated. The chart uses observed prices for the same pool or dated hourly closes. A project can have multiple pools.
+
+The icon row links to DEX Screener, DEXTools, GMGN and Matcha, copies the token address and opens Quick Trade. A disabled icon explains why a direct route is unavailable. GMGN supports all five chain links, including [Arc and Robinhood](https://gmgn.ai/blog/buy-memecoins-on-arc-vs-robinhood/). The release enables DEXTools and Matcha links for Base, BNB Chain and Solana. DEXTools requires a standard pair address. External platforms can have different coverage and trades there do not enter the AXO ledger.
+
+The layout takes cues from [GMGN’s pool discovery workflow](https://docs.gmgn.ai/index/new-pair). The artwork collector batches public addresses through [DEX Screener](https://docs.dexscreener.com/api/reference), validates chain and token, accepts trusted media hosts and uses initials for missing artwork. It never submits a user's Watchlist or trade ledger for image lookup.
+
+## Quick Trade
+
+- A click opens a same-chain review. The wallet owner chooses the side, amount, limits and assets. Existing router, allowance, Solana instruction and wallet checks remain in place. A qualifying route is required for every pair. No unattended orders are submitted.
+- LI.FI remains the provider because AXO already validates its EVM routes and Solana Jupiter path. The current [chain directory](https://li.quest/v1/chains?chainTypes=EVM%2CSVM) includes all five networks. [LI.FI describes a default 25 basis point transaction fee](https://help.li.fi/hc/en-us/articles/13304987014299-Can-you-share-some-insight-on-the-fees-structure-of-using-LI-FI-for-a-DApp) and no upfront integration cost. AXO takes no commission. Gas, venue fees, slippage and token taxes can affect execution.
+- [Relay](https://docs.relay.link/references/api/api_core_concepts/fees) also covers the networks and is worth comparing on final received amount after platform and route costs. A separate route validator would be necessary. The [standard 0x Swap API network list](https://docs.0x.org/docs/introduction/supported-chains) has narrower overlap. [0x pricing](https://0x.org/pricing) includes pair-specific fees. The dashboard makes no lowest-cost claim.
+- The [public LI.FI quota](https://docs.li.fi/api-reference/rate-limits) is shared by the server IP. Review and final re-quote can each use a request. The local ceiling is 70 quote requests per two hours without a key. For higher traffic, set the optional server-only `AXO_LIFI_API_KEY` in the private service environment. The local keyed ceiling is 2,400 per two hours, subject to provider limits. This release adds no secrets or dependencies.
+
+## Positions and alerts
+
+- Each browser records up to 400 wallet-specific submissions. Storage includes the public transaction ID, asset identifiers, terms, a transaction fingerprint and observed fills. No signing material is stored. This is local browser history, visible to someone with access to that browser. Clearing site data removes it.
+- `POST /api/trade/receipt` reads from the chain-checked RPC adapter. EVM requires a later block, the reviewed transaction bytes, wallet, router, successful receipt, [LI.FI swap event](https://raw.githubusercontent.com/lifinance/contracts/main/src/Interfaces/ILiFi.sol) and matching wallet transfers for ERC-20 legs. Solana requires a finalized transaction, signature, message, wallet and balance evidence. Unrecognized or missing evidence stays outside totals. **Check receipt** repeats only the read.
+- Open units, average-cost basis, partial exits and realized amounts are based on observed swaps for the tracked asset. Amounts use integer token units. Gas is shown separately where available. Positions describe the recorded trades, so outside transfers, missing basis or other currencies can make them incomplete. Pool price change is a reference, separate from execution P&L. Paper trades remain in AXO Trader.
+- While the dashboard is visible, the app checks comparable fresh observations. Price checkpoints and five-minute moves default to ±10%, adjustable to 5% or 20%. A 20% liquidity decline and new contract or sell warnings are also monitored. Similar alerts have a 15-minute cooldown. `POST /api/trade/marks` checks up to 24 exact pools per request in the cached public pool universe, including projects outside the shortlist. Missing coverage remains explicit.
+- For optional background alerts, choose **Monitor for 7 days** from a position. Sentinel keeps its existing signed access rules and notification opt-in. The server rule uses a fixed 10% price checkpoint, 20% liquidity decline or new risk flag, with one alert per pool per rule per hour. Alerts depend on continuing coverage. Neither alert path submits orders.
+
+## Release checks
+
+Deploy the synchronized Git revision using the existing AXO Streams service procedure. Restart only the Streams service, preserve the private runtime directory and database, and confirm `/api/release` reports 0.3.29. The frontend and server should be updated together. No schema migration is required.
+
+Run `npm run test:markets` with the isolated local dashboard on port 43187. Browser fixtures cover desktop and mobile layouts, action targets, pending versus confirmed transactions, wallet changes and reloads. Additional trade fixtures exercise a changed quote, refusal, a separate allowance review, simulated wallet acceptance, receipt polling and a Solana rejection. Use read-only quotes for provider smoke tests. No live swap was made during development.

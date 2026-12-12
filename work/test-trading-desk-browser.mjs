@@ -170,6 +170,7 @@ try{
  const view=page.locator('[data-trading-desk]'),rows=view.locator('[data-desk-row]');
  const plan=view.locator('[data-signal-lead]'),tab=key=>view.locator('.sb-tabs [data-desk-page="'+key+'"]');
  page.setDefaultTimeout(7500);
+ await tab('setups').click();
  await plan.waitFor();
  assert.equal(await view.locator('[data-select-signal]').count(),4);
  assert.match(await plan.innerText(),/Gathering data/);
