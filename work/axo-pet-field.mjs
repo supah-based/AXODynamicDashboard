@@ -21,7 +21,7 @@ const layout={
  reef:[['crate',2.08,2.27],['deck',2.15,-2.25],['bumper',4.5,0]]
 };
 const specs={
- crate:[.63,.98],jet:[.87,0],deck:[1.14,1.08],bumper:[.66,.94]
+ crate:[.63,.98],jet:[.87,0],deck:[1.35,1.08],bumper:[.66,.94]
 };
 const cycle=['gas','cover','pump','heal','moon','whale','refund'];
 const range=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -41,13 +41,17 @@ function position(g){
   if(o.kind==='rail'){
    const side=i%2?-1:1,high=i>7;
    const phase=Math.max(0,g.frame)*.022;
-   const x=side*g.stretch*(high?1.57+.56*Math.sin(phase):3.88+.53*Math.cos(phase))*g.radius/6;
-   const z=(high?-3.96+.34*Math.cos(phase):2.78+.49*Math.sin(phase))*g.radius/6;
-   const h=high?2.36+.31*Math.cos(phase):1.24+.19*Math.sin(phase);
+   // The two high terraces always leave a central gap, even in a
+   // shrinking duel. Low platforms clear the towers while staying
+   // within a single jump (1.488).
+   const r=(high?1.61:1.43)*size,span=g.stretch*g.radius/6;
+   const x=side*(high?r+.22*size+span*.54*(1+Math.sin(phase)):span*(4.08+.31*Math.cos(phase)));
+   const z=(high?-3.96+.34*Math.cos(phase):3.02+.36*Math.sin(phase))*g.radius/6;
+   const h=high?2.36+.31*Math.cos(phase):1.432+.042*Math.sin(phase);
    for(const p of g.players)if(p.lives&&p.deck===i&&o.x!=null){
     p.x+=x-o.x;p.z+=z-o.z;p.h+=h-o.h;
    }
-   Object.assign(o,{x,h,z,r:(high?1.34:1.19)*size});continue;
+   Object.assign(o,{x,h,z,r});continue;
   }
   const [,x,z]=layout[f.venue][i>>1],side=i%2?-1:1;
   const phase=Math.max(g.frame,0)*.023;

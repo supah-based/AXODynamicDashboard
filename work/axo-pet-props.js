@@ -117,7 +117,8 @@ function terrace(root){
  const pad=mesh(foot,torus,lit('#53a2a3'));pad.rotation.x=Math.PI/2;pad.scale.setScalar(.79);pad.position.y=.068;
  return (o,frame,t,still,players)=>{
   foot.position.set(o.x,0,o.z);raft.position.set(o.x,o.h,o.z);
-  foot.scale.setScalar(o.r);raft.scale.set(o.r,1,o.r);
+  // A low platform can pass over a tower as the ring contracts.
+  foot.scale.setScalar(o.r);raft.scale.set(o.r,o.h<1.5?.6:1,o.r);
   const behind=players.some(p=>p.lives&&p.h<o.h-.31&&Math.abs(p.x-o.x)<o.r+.62&&
    Math.abs(o.z-p.z+.99*(o.h-p.h-.99))<o.r+1);
   parts[0].material=behind?dim[0]:metal;parts[1].material=behind?dim[1]:enamel;

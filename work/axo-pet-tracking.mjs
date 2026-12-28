@@ -28,7 +28,11 @@ export function framing(state,g,aspect,dt,fixed=false){
    const dir=ball.wait?ball.side:Math.abs(ball.vx)>.13?Math.sign(ball.vx):0;
    for(const side of [-1,1])if(!dir||dir===side)add(side*8.74,2,0,1.63);
   }
-  if(beacon){const a=pads[beacon.pad];add(a.x,a.h+1,0,1.01);}
+  if(beacon){
+   const a=pads[beacon.pad];
+   add(a.x-a.w,a.h,0,.21);add(a.x+a.w,a.h,0,.21);
+   add(a.x,a.h+1,0,1.01);
+  }
   if(g.event)add(g.event.x,.65,g.event.z,g.event.radius||.76);
   // Keep the bottom warning strip visible without chasing every pickup.
   if(g.sky?.storm)add(0,.1,0,.48);

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {advance,capacity,cpu,fighter,modes,reef,ticks} from './axo-pet-reef.mjs';
 import {kits,stunt} from './axo-pet-combat.mjs';
 import {collect,fieldTick} from './axo-pet-field.mjs';
-import {goalX,goalY,beaconGoal,skyTick,skyModes} from './axo-pet-sky.mjs';
+import {goalX,goalY,beaconGoal,skyTick,skyModes,skyWidth,land} from './axo-pet-sky.mjs';
 import {framing} from './axo-pet-tracking.mjs';
 
 function room(mode='climb',arcade=false,form=0){
@@ -14,6 +14,26 @@ const run=(g,n,u={})=>{for(let j=0;j<n;j++)advance(g,[u]);};
 function perch(g,i,j,x=0){
  const pad=g.sky.pads[j];
  Object.assign(g.players[i],{x:pad.x+x,h:pad.h,deck:j,vx:0,vy:0});
+}
+// Landing width, clearance and camera framing use the same moving surfaces.
+for(const mode of Object.keys(skyModes)){
+ const g=room(mode,true),{pads}=g.sky;
+ const surface=Math.min(...pads.map(p=>p.w));
+ assert(surface>=1.9,'Room for two fighters on each platform');
+ for(const [i,pad] of pads.entries())for(const sign of [-1,1]){
+  const p={x:pad.x+sign*(pad.w-.01),h:pad.h-.08,vy:-.3};
+  land(g,p,pad.h+.1);assert.equal(p.deck,i);
+  p.x+=sign*.15;land(g,p,p.h);assert.equal(p.deck,-1);
+ }
+ for(g.frame=0;g.frame<=90*ticks;g.frame++){
+  skyTick(g);
+  for(const [i,a] of pads.entries()){
+   assert(Math.abs(a.x)+a.w<skyWidth);
+   for(const b of pads.slice(i+1)){
+    if(Math.abs(a.h-b.h)<.68)assert(Math.abs(a.x-b.x)>a.w+b.w+.3,mode+' joined moving platforms');
+   }
+  }
+ }
 }
 for(const mode of Object.keys(skyModes)){
  const g=room(mode),initial=structuredClone(g.sky.pads);
@@ -120,6 +140,11 @@ for(const mode of Object.keys(modes)){
   for(const [i,aspect] of [.93,2.1].entries()){
    const c=framing(tracking[i],g,aspect,33);
    if(g.over)continue;
+   if(g.sky?.beacon&&g.frame>=0){
+    const target=g.sky.pads[g.sky.beacon.pad];
+    const radius=(c.distance-(target.h-c.y)*Math.sin(c.pitch))*Math.tan(33*Math.PI/360);
+    assert(Math.abs(target.x-c.x)+target.w<radius*aspect,'Capture platform cropped');
+   }
    for(const p of g.players)if(p.lives)for(const y of [p.h,p.h+1.9]){
     const h=y-c.y,z=p.z-c.z,cp=Math.cos(c.pitch),sp=Math.sin(c.pitch);
     const radius=(c.distance-h*sp-z*cp)*Math.tan(33*Math.PI/360);

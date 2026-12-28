@@ -289,11 +289,13 @@ function slam(root){
 export function skyline(parent,game){
  const root=group(parent),stage=game.sky?pads(root,game):null;
  const objective=game.sky?({climb,wallet,ball:goals})[game.mode](root):null;
- const shots=[],rings=game.players.map(()=>slam(root));
+ const effects=group(root);
+ const shots=[],rings=game.players.map(()=>slam(effects));
  return (g,t,still)=>{
   stage?.(g.sky,t,still);objective?.(g.sky,t,still,g);
   while(shots.length<(g.shots?.length||0))shots.push(payload(root,!!game.sky));
   shots.forEach((draw,i)=>draw(g.cut?null:g.shots[i],t));
-  if(!still)rings.forEach((draw,i)=>draw(g.players[i]));
+  effects.visible=!still;
+  if(effects.visible)rings.forEach((draw,i)=>draw(g.players[i]));
  };
 }

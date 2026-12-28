@@ -2,6 +2,8 @@
 
 Updated 2026-12-28
 
+[AXO 0.3.43 · Wider platforms](docs/OPENCLAW_RELEASE_0.3.43.md) increases landing space across the eight arcade games and adjusts platform travel and camera framing. Deploy the room server and Pet web assets together after active matches finish, restart Streams and refresh cached scripts.
+
 [AXO 0.3.42 · The platform arcade](docs/OPENCLAW_RELEASE_0.3.42.md) adds Candle Climb, Hot Wallet and Launchball, moving platforms, a following camera, new drops, throws and slams. Let active matches finish, deploy the Pet client and room server together, restart Streams and refresh cached scripts and styles.
 
 [AXO 0.3.41 · Pet finishers](docs/OPENCLAW_RELEASE_0.3.41.md) gives all five fighters a signature special and cinematic ultimate. Deploy the server and Pet client together, including `work/axo-pet-ultimate.js` and `outputs/axo-pet/ultimate-fx.wav`. Refresh the Pet script and style caches after restart.
