@@ -1,6 +1,6 @@
 import * as T from './three.module.js';
 import {pets} from './battle.js';
-import {puppet,studio,disposeRig} from './model.js';
+import {puppet,studio,disposeRig,loadRunner,motion,standby,holdTool} from './model.js';
 import {temple} from './temple.js';
 import {playTurn,attachFX,clearFX} from './fx.js';
 
@@ -17,16 +17,16 @@ function boot(){
  renderer.outputColorSpace=T.SRGBColorSpace;
  const canvas=renderer.domElement,scene=new T.Scene(),camera=new T.PerspectiveCamera(33,1,.1,140);
  studio(renderer,scene);
- const hemi=new T.HemisphereLight('#cfebff','#ec9469',.75);scene.add(hemi);
- const sun=new T.DirectionalLight('#ffe3b5',2.24);sun.position.set(-2.2,5.9,3.8);scene.add(sun);
+ const hemi=new T.HemisphereLight('#ffebda','#ffc38d',.87);scene.add(hemi);
+ const sun=new T.DirectionalLight('#ffe0c0',2.33);sun.position.set(-2.2,5.9,3.8);scene.add(sun);
  sun.castShadow=true;
  Object.assign(sun.shadow.camera,{top:5,bottom:-5,left:-5,right:5,near:.1,far:16});
  sun.shadow.camera.updateProjectionMatrix();sun.shadow.mapSize.set(1024,1024);
- sun.shadow.normalBias=.023;sun.shadow.bias=-.00034;sun.shadow.radius=2;
+ sun.shadow.normalBias=.012;sun.shadow.bias=-.00034;sun.shadow.radius=2;
  renderer.shadowMap.type=T.PCFShadowMap;
  const moon=new T.DirectionalLight('#ffb761',5.38);moon.position.set(0,2.4,-5.7);scene.add(moon);
- const rim=new T.DirectionalLight('#48e5ff',4.125);rim.position.set(-4.1,1.34,-3.3);scene.add(rim);
- const fill=new T.DirectionalLight('#76beff',1.22);fill.position.set(4,1.45,3.1);scene.add(fill);
+ const rim=new T.DirectionalLight('#6ed9ff',4.04);rim.position.set(-4.1,1.34,-3.3);scene.add(rim);
+ const fill=new T.DirectionalLight('#cbdfff',1.04);fill.position.set(4,1.45,3.1);scene.add(fill);
  const flash=new T.PointLight('#8cffff',0,7);flash.position.set(0,1.3,1.1);scene.add(flash);
  const field=new T.Group();scene.add(field);
  const stage=temple(scene);
@@ -48,9 +48,9 @@ function boot(){
   setResolution();
   const free=mode==='reef',duel=mode==='duel';
   camera.aspect=width/height;
-  camera.position.set(0,free?16:duel?3.09:2.5,free?16:duel?9.73:6.95);
-  camera.lookAt(0,free?0:duel?1.52:1.54,0);
-  zoom=free?Math.min(1.164,camera.aspect*.984):duel?Math.min(1.168,camera.aspect*.676):Math.min(1.054,camera.aspect*.94);
+  camera.position.set(0,free?16:duel?3.09:2.36,free?16:duel?9.73:7.09);
+  camera.lookAt(0,free?0:duel?1.52:1.614,0);
+  zoom=free?Math.min(1.164,camera.aspect*.984):duel?Math.min(1.213,camera.aspect*.682):Math.min(1.054,camera.aspect*.94);
   camera.zoom=zoom;camera.updateProjectionMatrix();
  }
  const obs=new ResizeObserver(size);
@@ -79,24 +79,10 @@ function boot(){
   const attack=progress>=0&&progress<1?Math.sin(progress*Math.PI):0;
   figures.forEach((f,i)=>{
    const k=t+i*3;
-   f.tail.rotation.y=Math.sin(k*2)*.23;
-   f.cloth.rotation.x=.114*Math.sin(k*2.7);
-   f.body.position.y=.02+Math.sin(k*2.6)*.024;
-   f.head.rotation.z=Math.sin(k*1.56)*.055;
-   f.head.rotation.y=Math.sin(k*.8)*.115;
-   f.hands.forEach((arm,j)=>{
-    arm.rotation.x=-(.28+.087*Math.sin(k*2+j)+attack*.99+(j===0 ? .12:0));
-    arm.rotation.z=(j?1:-1)*(.217+Math.sin(k*2.15+j)*.11+attack*.39);
-   });
-   f.eyes.forEach(eye=>eye.scale.y=(k+2)%5<.114&&!reduced.matches ? .12:1);
-   f.fins.forEach((fin,j)=>fin.rotation.z=(j?1:-1)*Math.sin(k*3.16)*.064);
-   f.buddy.rotation.y=Math.sin(k*2)*.42;
+   motion(f,k,reduced.matches);
    if(mode==='solo'){
-    f.model.rotation.y=spin+Math.sin(t*.64)*.27;
-    f.head.rotation.x=Math.sin(k*1.1)*.067;
-    const wave=Math.pow(Math.max(0,Math.cos(k*.76)),10);
-    f.hands[1].rotation.z+=wave*(1.67+.26*Math.sin(k*16));
-    f.body.position.y+=attack*.32;f.fx(0,1.34,.9,progress);
+    standby(f,t,spin,reduced.matches,attack);
+    f.fx(0,1.34,.9,progress);
    }else if(live){
     const x=targets.players[i],m=f.model;
     m.visible=x.lives>0;
@@ -109,10 +95,12 @@ function boot(){
     const stride=k*13;
     f.legs.forEach((leg,j)=>{
      const phase=stride+Math.PI*j;
-     leg.rotation.x=Math.cos(phase)*.72*running+x.h*.27;
-     leg.position.y=.356+Math.max(0,Math.sin(phase))*.157*running;
+     const lift=Math.max(0,Math.sin(phase))*running;
+     leg.rotation.set(Math.cos(phase)*.65*running-.35-.5*lift-x.h*.3,0,(j?1:-1)*.177);
+     f.knees[j].rotation.x=.53+.72*lift;
+     f.feet[j].rotation.x=-.28-.31*lift;
     });
-    f.body.position.y+=Math.abs(Math.sin(stride))*.068*running;
+    f.hips.position.y+=Math.abs(Math.sin(stride))*.068*running;
     f.head.rotation.x=-.24+x.stun*.035;
     f.hands.forEach((arm,j)=>arm.rotation.x+=(j?1:-1)*Math.sin(t*13)*.6*running-(x.pulse>15 ? .78:0));
     f.fx(m.position.x,m.position.y+1,m.position.z+.45,m.visible&&!reduced.matches?(targets.frame-x.hitAt)/11:0);
@@ -132,8 +120,8 @@ function boot(){
    // A gentle push-in on entering Moon Gate. A move takes priority immediately.
    const intro=reduced.matches?0:Math.pow(Math.max(0,1-(time-arrival)/1570),2.6);
    camera.position.set(.211*Math.sin(t*.279)+.59*swing-1.42*intro,
-    3.015+.092*Math.sin(t*.411)+hit*.087+1.23*intro,9.73-.46*swing+1.33*intro);
-   camera.lookAt(.033*Math.sin(t*.44),1.547-hit*.056,0);
+    3.015+.092*Math.sin(t*.411)+hit*.087+1.23*intro,9.73-.17*swing+1.33*intro);
+   camera.lookAt(.033*Math.sin(t*.44),1.636+.124*swing-hit*.056,0);
   }else{
    flash.intensity=0;
    if(live){
@@ -142,6 +130,7 @@ function boot(){
     if(camera.zoom!==zoom*magnification){camera.zoom=zoom*magnification;camera.updateProjectionMatrix();}
    }
   }
+  figures.forEach(f=>holdTool(f,duel?f.strike:attack));
   stage.frame(renderer,camera,mode,targets?.radius||6,t,quality===2);
   renderer.render(scene,camera);
  }
@@ -159,7 +148,7 @@ function boot(){
    roster=hash;disposeRig(field);clearFX(field);
    field.clear();figures=[];marks=[];pulses=[];
    models.forEach(({species,gear,level},i)=>{
-    const f=puppet(field,species,gear,level,mode==='reef',mode!=='solo');
+    const f=puppet(field,species,gear,level,mode==='reef');
     f.tint=pets[species].color;
     attachFX(field,f,f.tint,mode==='duel',i,mode==='reef'?player===i:undefined);figures.push(f);
     if(mode==='reef'){
@@ -173,8 +162,26 @@ function boot(){
  }
  return {show,animateMove:()=>{action=performance.now();arrival=-Infinity;}};
 }
+const pending=new WeakMap();
 export function display(el,kind,models,game,player){
  if(!el||el.dataset.fallback)return;
+ const asset=loadRunner(kind==='reef');
+ if(asset.error){el.dataset.fallback='true';return;}
+ if(!asset.rig){
+  // Live snapshots may advance during download. Only mount the latest frame.
+  const ticket={kind,models,game,player};
+  const loading=pending.has(el);
+  pending.set(el,ticket);
+  if(loading)return;
+  el.dataset.loading='true';
+  asset.loading.then(()=>{
+   const latest=pending.get(el);
+   pending.delete(el);
+   delete el.dataset.loading;
+   if(el.isConnected&&latest)display(el,latest.kind,latest.models,latest.game,latest.player);
+  });
+  return;
+ }
  try{engine??=boot();engine.show(el,kind,models,game,player);}
  catch(e){if(!el.dataset.fallback)console.warn('3D presentation unavailable.',e.message);el.dataset.fallback='true';}
 }

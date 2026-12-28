@@ -54,6 +54,7 @@ Thumbs.db
 !/outputs/axo-pet/
 !/outputs/axo-pet/*.png
 !/outputs/axo-pet/*.webp
+!/outputs/axo-pet/*.glb
 !/outputs/axo-live-dashboard.html
 !/outputs/assets/
 !/outputs/axo-brand-set/

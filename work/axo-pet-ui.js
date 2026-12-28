@@ -58,7 +58,7 @@ function habitat(gear=false){
  const pet=pets[p.species],rank=gear?tryLevel:lvl();
  const xp=previewXP(p);
  return '<article class="card den" style="--glow:'+pet.color+'"><div class="between"><div><span class="kicker">'+pet.affinity+'</span><h2>'+esc(p.nickname||pet.name)+(gear?'':btn('name','Edit'))+'</h2></div><span class="tag">'+(gear?'Try on · Lv '+rank:'Play · Lv '+rank)+'</span></div>'+
- '<div class="stage solo" id="habitat">'+portrait(p.species,rank>=10?3:rank>=6?2:rank>=3?1:0)+'</div>'+
+ '<div class="stage solo" id="habitat">'+portrait(p.species)+'</div>'+
  '<div class="team">'+pets.map((x,i)=>pick('species','<img src="/pet/art/'+lineageKeys[i]+'.webp" width="72" alt="">'+x.name,i,p.species)).join('')+'</div>'+
  (gear?'<div class="growth"><div class="between"><b>Preview level</b><span>'+tier(rank)+' · Lv '+rank+'</span></div><input type="range" min="1" max="10" value="'+rank+'" id="level" aria-label="Growth preview level"><p class="small">Try any look here. Level 10 is required for NFT gear.</p></div>':
  careState()+'<div class="growth">'+xpBar(xp)+'<p class="small">'+(levels[rank]?levels[rank]-xp+' play XP to your next level':'Fully grown')+' · '+p.feeds+' feeds · '+p.wins+' duel wins</p></div><div class="care">'+
@@ -98,7 +98,7 @@ function mount(){
  else if(tab==='battle'){
   const b=p.battle||begin(p,s.now);
   display($('duel'),'duel',[{species:b.species,gear:p.gear,level:b.stage},{species:b.foe,level:6}],b);
-  if($('duel').dataset.fallback)$('duel').innerHTML=portrait(b.species,0,'hero')+portrait(b.foe,2,'rival');
+  if(!$('duel').firstChild)$('duel').innerHTML=portrait(b.species)+portrait(b.foe);
  }
 }
 const active=()=>s.candidates.find(c=>c.key===key);

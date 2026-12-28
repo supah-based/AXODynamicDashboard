@@ -47,7 +47,7 @@ function render(data){
  }
  const all=game.players;
  display($('map'),'reef',all,game,you);
- if($('map').dataset.fallback){
+ if($('map').dataset.fallback||$('map').dataset.loading){
   $('map').innerHTML='<div class="flat" style="width:'+game.radius/6*100+'%">'+all.map((p,i)=>!p.lives?'':'<i style="left:'+(50+50*p.x/game.radius)+'%;top:'+(50+50*p.z/game.radius)+'%;background:'+(i===you?'#baff47':colors[i])+'">'+(i===you?'You':i+1)+'</i>').join('')+'</div>';
  }
  const hud=all.map((p,i)=>'<span style="color:'+(i===you?'#baff47':colors[i])+'">'+'<img alt="" src="/pet/art/'+lineageKeys[p.species]+'.webp">'+(i===you?'You':pets[p.species].name)+' <em>'+'♥'.repeat(p.lives)+'</em><b>'+(p.lives?p.damage+'%':'Out')+'</b></span>').join('');

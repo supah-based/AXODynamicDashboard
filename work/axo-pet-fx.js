@@ -1,3 +1,4 @@
+import {foot} from './model.js';
 // Animation is a view of the settled turn. It never advances the rules.
 import * as T from './three.module.js';
 import {glow,halo} from './temple.js';
@@ -116,7 +117,7 @@ function burst(parent,color){
 // Draw charged filaments around the wrist in its local frame. Both the
 // attack and the idle light remain attached through windup and recoil.
 function charge(hand,tint){
- const g=group(hand);g.position.set(.03,-.728,.166);
+ const g=group(hand);g.position.set(0,-.157,.022);
  const dust=new T.BufferGeometry(),dots=[];
  for(let i=0;i<34;i++){
   const t=i*.519;
@@ -142,15 +143,6 @@ function charge(hand,tint){
   curls[1].rotation.x=Math.sin(time)*.76;
   arc.opacity=.45*intensity;aura.material.opacity=.52*intensity;
  };
-}
-const sole=new T.Vector3(),worldUp=new T.Vector3();
-function plant(f,leg,hop){
- // Solve the vertical offset of the sole after body lean and foot roll.
- // The boot lifts with the root when the character jumps.
- if(hop>.04)return;
- leg.updateWorldMatrix(true,false);sole.set(0,-.334,.13).applyMatrix4(leg.matrixWorld);
- worldUp.setFromMatrixColumn(f.body.matrixWorld,1);
- leg.position.y+=(.025+hop-sole.y)/worldUp.y;
 }
 // Tidefall uses the authoritative pulse, dash and protection timers. Cosmetic
 // geometry is anchored to the interpolated feet, never a new collision body.
@@ -186,7 +178,7 @@ export function attachFX(parent,f,tint,duel,index,local){
  if(local!==undefined)f.wake=wake(parent,tint,local);
  f.fx=burst(parent,tint);
  if(!duel)return;
- f.charge=charge(f.hands[index],tint);
+ f.charge=charge(f.paws[index],tint);
  f.bolt=emitter(parent,tint);
  f.barrier=group(parent);
  make(f.barrier,cap,shield);
@@ -219,40 +211,33 @@ export function playTurn(list,flash,battle,t,beat,reduced){
   const hero=finisher&&me,charged=me?special:slam,hop=thrust*(hero ? .43:charged ? .221:.108);
   const lunge=thrust*(hero ? .67:charged ? .788:.556);
   const idle=Math.sin(k*2.9);
+  f.strike=thrust;
+  f.acting.x+=14*wind+17*block+9*fallen-8*thrust;
+  f.acting.y-=11*recoil+6*fallen;
+  f.streamer.rotation.y+=a*(.4+.49*wind);
+  f.streamer.rotation.x+=.23*thrust;
   f.charge(k,fallen?0:.65+.12*idle+(me?(battle?.power||0)*.11:.24)+.84*wind);
-  f.model.position.set(-a*(2.138+recoil*.35+wind*.18-lunge),hop,.162+i*-.374+thrust*.22);
-  f.model.rotation.y=a*(.997+.096*i+.046*idle+wind*.36-thrust*.203);
-  f.body.rotation.x=.127+.079*i+.023*idle+.087*thrust-.164*recoil+.087*block;
-  f.body.rotation.z=-a*(.04-.08*wind+.111*thrust-.109*recoil);
-  f.body.position.y=.011+.027*idle-.047*i-.127*wind-.104*block-.202*fallen;
-  f.head.rotation.y=-a*(.29+.056*Math.cos(k*1.41)+wind*.154-.065*thrust);
-  f.head.rotation.x=-.078+.027*Math.sin(k*1.7)+.143*thrust-.193*recoil+fallen*.389;
+  f.model.position.set(-a*(2.06+recoil*.35+wind*.18-lunge),hop,.14-i*.274+thrust*.22);
+  f.model.rotation.y=a*(.90+.04*i+.034*idle+wind*.27-thrust*.174);
+  f.hips.position.y=1.046+.019*idle-.027*i-.092*wind-.076*block-.257*fallen;
+  f.body.rotation.set(.138+.079*i+.028*idle+.1*thrust-.164*recoil+.087*block,
+   a*(-.225+.067*idle+.39*wind-.31*thrust),-a*(.04-.08*wind+.111*thrust-.109*recoil));
+  f.head.rotation.y=a*(-.081+.053*Math.cos(k*1.41)-wind*.354+.267*thrust);
+  f.head.rotation.x=-.102+.027*Math.sin(k*1.7)+.143*thrust-.193*recoil+fallen*.389;
   f.head.rotation.z=.061*a*Math.sin(k*1.35)+.06*i+a*(fallen*.09+.042*wind);
-  // Contrapposto. Raise the forward hand and keep the rear foot planted.
-  f.legs.forEach((leg,j)=>{
-   const lead=i===j?-1:1;
-   leg.position.z=.373*lead;leg.position.x=(j?1:-1)*.317;
-   leg.rotation.x=-.115+lead*(.05+thrust*.44)-.16*block;
-   leg.position.y=.35+.038*lead;
-   leg.rotation.z=(j?1:-1)*(.093+.217*wind);
-   plant(f,leg,hop);
-  });
   f.hands.forEach((arm,j)=>{
-   const front=j!==i;
-   arm.rotation.x=-(front?1.141+.061*i+.419*thrust:.699+.269*i+.63*wind)-.091*Math.sin(k*2.9+j)-.47*block+.442*recoil+.41*fallen;
-   arm.rotation.y=a*(front?-.207:.08);
-   arm.rotation.z=(j?1:-1)*(.377+.07*Math.sin(k*2.18)-.19*block+.153*thrust);
+   const front=j!==i,side=j?1:-1;
+   foot(f,j,side*.174,front ? .351:-.332,side*(front ? .107:.515));
+   arm.rotation.set((front?-.73-.25*i-.72*thrust:.206-.26*i-.26*wind)-.091*Math.sin(k*2.9+j)-.49*block+.442*recoil+.41*fallen,
+    a*(front?-.247:.215),side*(.35+.062*idle-.14*block+.114*thrust),'YXZ');
+   f.elbows[j].rotation.x=front?-.959-.09*idle+.831*thrust-.37*block:-1.38-.12*idle-.35*wind;
+   f.paws[j].rotation.z=side*.209;
+   f.fins[j].rotation.z+=side*(.13*wind-.22*thrust-.15*recoil);
   });
-  f.cloth.rotation.y=a*(.703+.076*Math.sin(k*3.1)+.143*wind);
-  f.cloth.scale.x=a;
-  f.tail.scale.x=-a;f.tail.rotation.y=a*(.282+.157*Math.sin(k*2.34));
-  f.eyes.forEach((eye,j)=>{
-   const iris=eye.userData.iris;
-   iris.position.x=(j?-.028:.028)+a*.044;
-   iris.position.y=-.011+.012*Math.sin(t*.58);
-   if(fallen||recoil>.55)eye.scale.y=.12;
-   else if(eye.scale.y>.5)eye.scale.y=(me ? .944:.867)-.124*wind;
-  });
+  f.tail.rotation.y=a*(.545+.157*Math.sin(k*2.34));
+  f.tip.rotation.y+=a*.29;
+  f.glance.set(a*(10+.71*idle),.87+.96*Math.sin(t*.58));
+  if(fallen||recoil>.55)f.eyes.forEach(eye=>eye.scale.y=.075);
   const travel=ease((beat-start-.104)/(hit-start-.104));
   const size=active?peak(beat,start,start+.125,hit+.09)*(.202+(hero ? .406:charged ? .223:.122)):0;
   const u=hero?peak(beat,.028,.208,hit):0;

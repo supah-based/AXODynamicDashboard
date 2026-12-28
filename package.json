@@ -1,6 +1,6 @@
 {
   "name": "axo-local-research-dashboard",
-  "version": "0.3.36",
+  "version": "0.3.37",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.34.7",
@@ -10,6 +10,7 @@
   "scripts": {
     "test:community-rooms": "node work/test-raid-room.mjs && node work/test-pet.mjs",
     "test:pet-live-browser": "node work/test-pet-live-browser.mjs",
+    "test:pet-rig": "node work/test-pet-rig.mjs",
     "test:community-rooms-browser": "node work/test-pet-browser.mjs",
     "raids:check": "node work/axo-raid-telegram.mjs",
     "start": "node --use-system-ca work/axo-server.mjs",

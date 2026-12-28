@@ -1,4 +1,6 @@
 import fs from 'node:fs/promises';
+import {gzip} from 'node:zlib';
+import {promisify} from 'node:util';
 import path from 'node:path';
 import {randomBytes} from 'node:crypto';
 import {isAxoOrigin} from './axo-request-origin.mjs';
@@ -59,13 +61,29 @@ export function store(file,initial){
  return {read,update};
 }
 
+// Both model sizes are immutable for this release. Share the compression
+// work across concurrent loads, and permit retry after a transient disk error.
+const compress=promisify(gzip), packed=new Map();
+async function modelPayload(filename){
+ if(!packed.has(filename)){
+  packed.set(filename,fs.readFile(filename).then(bytes=>compress(bytes,{level:5})).catch(error=>{
+   packed.delete(filename);throw error;
+  }));
+ }
+ return packed.get(filename);
+}
 const assets={
+ ...Object.fromEntries(Array.from({length:6},(_,i)=>['/pet/runner-'+i+'.webp','outputs/axo-pet/runner-'+i+'.webp'])),
  '/pet/gate.webp':'outputs/axo-pet/gate.webp','/pet/floor.webp':'outputs/axo-pet/floor.webp',
  '/pet/skills.webp':'outputs/axo-pet/skills.webp','/pet/temple.js':'work/axo-pet-temple.js',
  '/pet/fx.js':'work/axo-pet-fx.js','/pet/combat.css':'work/axo-pet-combat.css',
  '/pet/tidefall.png':'outputs/axo-pet/tidefall.png','/pet/model.js':'work/axo-pet-model.js',
  ...Object.fromEntries(["sapphire_tide","solar_peach","emerald_sprout","amethyst_dream","rose_bloom","midnight_mint"].map(k=>['/pet/art/'+k+'.webp','outputs/axo-pet/'+k+'.webp'])),
  '/pet/three.module.js':'node_modules/three/build/three.module.js','/pet/three.core.js':'node_modules/three/build/three.core.js',
+ '/pet/runner.glb':'outputs/axo-pet/runner.glb','/pet/runner-lite.glb':'outputs/axo-pet/runner-lite.glb',
+ '/pet/addons/loaders/GLTFLoader.js':'node_modules/three/examples/jsm/loaders/GLTFLoader.js',
+ '/pet/addons/utils/BufferGeometryUtils.js':'node_modules/three/examples/jsm/utils/BufferGeometryUtils.js',
+ '/pet/addons/utils/SkeletonUtils.js':'node_modules/three/examples/jsm/utils/SkeletonUtils.js',
  '/pet/scene.js':'work/axo-pet-three.js','/pet/reef.js':'work/axo-pet-reef.mjs','/pet/arena.js':'work/axo-pet-arena.js',
  '/raid-room.js':'work/axo-raid-room.js','/raid-room.css':'work/axo-raid-room.css',
  '/pet/':'work/axo-pet.html','/pet/pet.js':'work/axo-pet-ui.js','/pet/pet.css':'work/axo-pet.css',
@@ -80,9 +98,20 @@ export async function communityAsset(root,req,res,u){
  }
  if(!Object.hasOwn(assets,u.pathname))return false;
  const file=assets[u.pathname],ext=path.extname(file);
- const headers={'content-type':{'.mjs':'text/javascript','.js':'text/javascript','.html':'text/html; charset=utf-8','.css':'text/css','.jpg':'image/jpeg','.png':'image/png','.webp':'image/webp'}[ext],
+ const headers={'content-type':{'.glb':'model/gltf-binary','.mjs':'text/javascript','.js':'text/javascript','.html':'text/html; charset=utf-8','.css':'text/css','.jpg':'image/jpeg','.png':'image/png','.webp':'image/webp'}[ext],
  'x-content-type-options':'nosniff','cache-control':file.startsWith('outputs/')?'public, max-age=86400':'no-store'};
  if(ext==='.html')headers['content-security-policy']="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'";
- const content=await fs.readFile(path.join(root,file));
+ const filename=path.join(root,file);
+ let content;
+ if(ext==='.glb')headers.vary='Accept-Encoding';
+ if(ext==='.glb'&&/(?:^|,)\s*gzip\s*(?:,|$)/i.test(req.headers['accept-encoding']||'')){
+  content=await modelPayload(filename);
+  headers['content-encoding']='gzip';
+ }else content=await fs.readFile(filename);
+ // Resolve the three allowlisted ES modules locally under the pet page's self-only CSP.
+ if(file.startsWith('node_modules/three/examples/jsm/')){
+  content=content.toString('utf8').replaceAll("from 'three';","from '/pet/three.module.js';");
+ }
+ headers['content-length']=Buffer.byteLength(content);
  res.writeHead(200,headers);res.end(content);return true;
 }

@@ -2,7 +2,23 @@
 
 The six original AXO.pet level-10 showcase images are included in [the Pet art directory](../outputs/axo-pet/) as collection previews. They are the original files supplied through AXO.pet. The [Emerald showcase](https://axo.pet/hatchery-nft-v5/showcase_emerald_sprout_l10.webp) and the existing [AXO relay illustration](../outputs/axo-telegram/relay.jpg) served as visual references.
 
-The playable characters use a separate [Three.js rig](../work/axo-pet-model.js). Each has cream skin, a raised hood with a lamp and insignia, jointed arms and legs, articulated pink gill fans and emerald irises. The free-play wardrobe uses original cosmetic meshes. Outfits in free play remain separate from onchain inventory.
+The playable characters use an original [Blender model](../art/axo/build.py) and [Three.js animation rig](../work/axo-pet-model.js). Each has a pale cream face, raised hood, lamp, embroidered insignia, jointed limbs, feathered gills and a webbed tail. Six sets of crests, clothing, iris colors and poses identify the lineages. Free-play outfits remain separate from onchain inventory.
+
+## Rebuilding the characters
+
+The application serves the committed assets. Artists can reproduce them with Blender 4.5 in factory startup mode. Run both exports from the repository root. Start a local Streams server before the last command, which renders six transparent fallback portraits in Chrome using the actual game materials.
+
+```sh
+blender -b --factory-startup --python-exit-code 1 --python art/axo/build.py --
+blender -b --factory-startup --python-exit-code 1 --python art/axo/build.py -- --low
+node art/axo/render.mjs
+```
+
+Append `--source /absolute/path/Runner.blend` after the double dash to save the model, weights and editable armature. Use a fresh path. `--draft` skips the contact shading bake and overwrites the corresponding output, so rerun the production export before publishing. The in-game shaders add the irises, lineage tint and expressions. Increment the model and portrait cache keys after replacing released assets.
+
+The imagegen skill produced a turnaround reference from the two AXO sources above. It guided the geometry and proportions. The game renders skinned geometry with vertex paint, an animated gaze and a shader that moves the jaw, lips, tongue and teeth together. The original reference prompt follows.
+
+> Create a professional premium feature-animation 3D character model reference sheet for our own AXO axolotl game hero using the supplied images. Very wide landscape 3:2 full-bleed muted neutral cool grey studio background. Show the SAME character in two standing views side by side, one nearly straight front (VERY slight three-quarter), the other in profile facing the left character. Full figures head to feet, same height, relaxed but athletic ready pose. Premium high-end offline path-traced render with physically textured materials at incredible detail. Make it feel like the character came alive from the FIRST reference (AXO holding a baton). Our axolotl spirit hero is a charming agile, mischievous young adventurer, not human. Triangular raised BLACK technical cloth hood with rounded pointed crown, heavy bound opening lined with antique yellow stitching, little hand-painted lime axolotl insignia and one small glowing head torch, soft folds, three beautiful long fluffy tapered salmon pink gill fronds extending from EITHER side of the hood. Broad and slightly flattened pale cream axolotl face, fine peach freckles, adorable round cheeks, raised sculpted angry eye ridges made from the skin itself like in the first reference, expressive glossy luminous emerald irises with visible creamy whites around, tiny nostrils, softly projecting broad muzzle and a delighted open confident grin. NO dark eyebrows, NO human nose. 2.45 heads tall, long springy strong legs, small black technical jacket with proper sleeves, hood up. Tiny black gloves with cute fingers. Cargo joggers with weighty folds, designer black sneaker boots, sporty stance. Yellow-green nylon webbing straps, zipper, small industrial aged brass buckles, glowing emerald amulet at belt like in second reference, tiny pouches. Visible curving pale axolotl tail with translucent pink webbed ridge. Predominantly black, lime, pale cream, pink. Keep it stylish, readable. NO bulky armor, no extraneous equipment, no weapon, NO text, no panel divisions, no environment, no platform, no borders. Keep both pairs of feet visible.
 
 ## Environment
 
@@ -16,7 +32,7 @@ The new assets are original environmental and UI artwork generated with the buil
 
 The art direction combines the AXO hood, emerald eyes and coral gills with distinct fittings for each lineage. The material and light treatment follows the approach in the [PlayCanvas Seemore rendering breakdown](https://blog.playcanvas.com/the-making-of-seemore-webgl/) and the [Three.js standard material guide](https://threejs.org/docs/pages/MeshStandardMaterial.html). The grazing light that helps separate each fighter from the backdrop draws on [Riot's shader breakdown](https://www.riotgames.com/en/news/valorant-shaders-and-gameplay-clarity). All battle assets were made for AXO.
 
-- [Rig](../work/axo-pet-model.js) bakes rigid attachments into animated bones and varies mesh density with the camera. The muzzle, gills, eyes and equipment are procedural.
+- [Rig](../work/axo-pet-model.js) shares immutable geometry across fighters. Each character has a 26-joint skeleton and independent pose. Phones with a coarse pointer, data saver and four-player matches use the lighter GLB. A failed full download also retries this mesh. Without WebGL or either model, the den and duel use static portraits and Tidefall uses position markers.
 - [Environment](../work/axo-pet-temple.js) uses a second camera for the fighter reflections in the desktop duel. Touch layouts and slower renderers skip this pass. The live arena uses a wide view, simplified meshes and projected contact shadows.
 - [Combat effects](../work/axo-pet-fx.js) consume the settled duel log and the live room state. They leave damage, levels and the server tick rate unchanged. Reduced motion skips the introductory camera move, shake and duel animation.
 
