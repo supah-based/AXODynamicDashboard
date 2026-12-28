@@ -9,7 +9,7 @@ export const pets=[
  {name:'Rose',affinity:'Signal Riot',color:'#ff91b7',talent:'Blossom',skill:'Heal 20 and deal 8'},
  {name:'Midnight',affinity:'White-Hat Unit',color:'#89b6ff',talent:'Echo',skill:'Deal 19 and shield 12'}
 ];
-// The form picks the combo. The six lineages still choose the ultimate.
+// The form picks the combo and finisher. Lineage sets its elemental effect.
 export const forms=['AXO','Runner','Cat','Shiba','Frog'];
 export const sheetPath=(gear,portrait=false)=>'/pet/arena-'+['axo','runner','cat','pup','frog'][formOf(gear)]+(portrait?'-idle':'')+'.webp';
 export const portraitPath=(species,gear,look='hd')=>{
@@ -30,8 +30,8 @@ export const styles=[
 // consume these same marks, regardless of rendering speed.
 export function timing(move){
  const burst=move==='burst',special=move==='skill'||move==='vault';
- return {ms:burst?2180:special?1830:move==='guard'?1110:1290,
-  impact:burst ? .475:special ? .436:.355,counter:move==='guard' ? .58:.775};
+ return {ms:burst?2880:move==='pet'?1610:special?1830:move==='guard'?1110:1290,
+  impact:burst ? .46:move==='pet' ? .414:special ? .436:.355,counter:move==='guard' ? .58:.775};
 }
 const rivals=['Current','Cinder','Thistle','Nebula','Petal','Eclipse'];
 export const day=t=>new Date(t).toISOString().slice(0,10);
@@ -52,7 +52,7 @@ export function moves(b){
   ['pulse',next.name,(b.reply?'Counter ':b.flight?'Air ':'')+next.hit+' hit · +1 energy',true],
   ['guard','Guard','Block 25 · +2 energy',!b.guarded],
   ['skill',pet.talent,pet.skill+' · −2',b.power>=2],
-  ['burst','Starfall','43 hit · −4',b.power>=4],
+  ['burst',kit.ultimate.name,'43 hit · −4',b.power>=4],
   ['pet',kit.super.name,special.description,b.power>=special.cost&&!b.spent],
   ['vault','Air dodge','Evade + 10 hit · −1',!b.guarded&&b.power>=1]
  ];

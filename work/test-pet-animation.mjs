@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import {animation,liveGesture,exposure} from './axo-pet-animation.mjs';
-import {defense} from './axo-pet-combat.mjs';
+import {defense,kits} from './axo-pet-combat.mjs';
 import {fighter,reef,advance,techniques} from './axo-pet-reef.mjs';
 
 const tolerance=(a,b)=>assert(Math.abs(a-b)<1e-6,`${a} vs ${b}`);
-const liveFrame=(m,kind=0)=>exposure(liveGesture(m,kind,0,m.clock+.52,m.reduced),kind,true,true);
+const liveFrame=(m,kind=0,form=0)=>exposure(liveGesture(m,kind,form,m.clock+.52,m.reduced),kind,true,true);
 const timing=[];
 for(const hz of [30,60,120]){
  for(const stream of [15,30]){
@@ -65,9 +65,9 @@ assert.equal(exposure({upper:true},0,false,true),15);
 assert.equal(exposure({win:1},0,false,false),2);
 assert.equal(exposure({run:1},0,false,true),0);
 
-// Battle simulation reaches charge, contact, recovery and a new stance on all styles.
-for(const [kind,tech] of techniques.entries()){
- const g=reef([fighter(kind),fighter(0)],'duel',false),track={};
+// The pet determines the contact silhouette on all six lineage clocks.
+for(const [kind,tech] of techniques.entries())for(const [form,kit] of kits.entries()){
+ const g=reef([fighter(kind,{form}),fighter(0)],'duel',false),track={};
  g.frame=0;g.players[0].inv=g.players[1].inv=0;
  const frames=[];
  for(let n=0;n<40;n++){
@@ -75,10 +75,25 @@ for(const [kind,tech] of techniques.entries()){
   const p=g.players[0];
   const pose=animation(track,p,g.frame,g.frame/30,tech.windup);
   for(const key of ['yaw','step','run','x','z','h','wind','strike','recover'])assert(Number.isFinite(pose[key]));
-  if(p.pulse===21)assert.equal(pose.strike,1);
-  frames.push(liveFrame(pose,kind));
+  if(p.pulse===21){
+   assert.equal(pose.strike,1);
+   assert.equal(pose.feature.ult,true);assert.equal(pose.feature.q,1);
+   assert.equal(liveFrame(pose,kind,form),[15,3,3,10,2][form],kit.name);
+  }
+  frames.push(liveFrame(pose,kind,form));
  }
- assert(frames.includes(1)&&frames.includes(kind===1||kind===5?3:2)&&frames.includes(10));
+ assert(frames.includes(1)&&frames.includes(10));
  assert.equal(frames.at(-1),0);
+ const actor=g.players[0],strike={move:5};
+ for(const [ms,q] of [[190,.5],[380,1],[900,1.25]]){
+  const r=animation({},actor,1,1,tech.windup,false,false,false,{ms},strike);
+  assert.equal(r.feature.q,q);
+ }
+ for(const [reduce,over,hit] of [[true,false,strike],[false,true,strike],[false,false,null]]){
+  assert.equal(animation({},actor,1,1,tech.windup,reduce,over,false,{ms:380},hit).feature,null);
+ }
+ const special=animation({},{...actor,cast:kit.super.windup},1,1,tech.windup);
+ assert.deepEqual(special.feature,{q:0,ult:false});
+ assert.equal(animation(special,{...actor,cast:0,stun:4,pulse:0},2,1.04,tech.windup).feature,null);
 }
-console.log('Animation checks passed • 15/30 Hz samples on 30/60/120 Hz displays, four strides, impacts, jumps, reduced motion and respawns.');
+console.log('Animation checks passed • 15/30 Hz samples on 30/60/120 Hz displays, 30 ultimate pairings, cancelled casts, KO replay, four strides, impacts, jumps, reduced motion and respawns.');

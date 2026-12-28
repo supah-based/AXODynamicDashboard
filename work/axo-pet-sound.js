@@ -1,8 +1,12 @@
 // Local original effects atlas. Decode once after a user gesture. The game
 // remains playable if a browser has no audio device or denies playback.
+import {ticks} from './reef.js';
 import {formOf} from './axo-pet-combat.mjs';
 const cuts={air:[0,.307],tap:[.357,.235],hit:[.642,.549],water:[1.241,.514],
  spring:[1.805,.94],coin:[2.795,.455],zip:[3.3,.877],boom:[4.227,1.324],cut:[5.601,.42]};
+// Each original is 2.4 s. Sync the actual impact in each take, not its start.
+const strikes=[.918,1.048,.48,.622,.527];
+let arsenal,decoding;
 const voices=['water','zip','cut','coin','spring'];
 let context,buffer,master,loading,resuming,muted=false,session=0;
 const sources=new Set();
@@ -23,6 +27,10 @@ export function arm(){
    master.connect(limiter).connect(context.destination);
   }
   if(context.state==='suspended')resuming=context.resume().catch(()=>{});
+  if(!decoding)decoding=fetch('/pet/ultimate-fx.wav').then(r=>{
+   if(!r.ok)throw Error('Missing finishing effects');
+   return r.arrayBuffer();
+  }).then(data=>context.decodeAudioData(data)).then(b=>{arsenal=b;}).catch(()=>{decoding=null;});
   if(!loading)loading=fetch('/pet/arena-fx.wav').then(r=>{
    if(!r.ok)throw Error('Missing arena effects');
    return r.arrayBuffer();
@@ -46,22 +54,29 @@ for(const type of ['pointerdown','keydown','click'])document.addEventListener(ty
  }else if(document.body.classList.contains('inArena'))arm();
 },true);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)silence();});
-function play(key,when,volume,rate,pan){
+function take(key){return typeof key==='number'?arsenal:buffer;}
+function play(key,when,volume,rate,pan,skip=0){
  if(!context||muted||document.hidden)return;
- if(buffer&&context.state==='running')return schedule(key,when,volume,rate,pan);
+ if(take(key)&&context.state==='running')return schedule(key,when,volume,rate,pan,skip);
  // The first input after unmute can arrive before decode or audio resume.
  // Preserve the intended impact time and discard late or cancelled sounds.
  const ticket=session,at=performance.now()+when*1000;
- Promise.all([loading,resuming]).then(()=>{
+ Promise.all([typeof key==='number'?decoding:loading,resuming]).then(()=>{
   const ahead=(at-performance.now())/1000;
-  if(ticket===session&&ahead>-.12)schedule(key,Math.max(0,ahead),volume,rate,pan);
+  if(ticket===session&&ahead>-.12)schedule(key,Math.max(0,ahead),volume,rate,pan,skip);
  });
 }
-function schedule(key,when,volume,rate,pan){
- if(!buffer||context.state!=='running'||muted||document.hidden||sources.size>=28)return;
- const [offset,length]=cuts[key];
+function schedule(key,when,volume,rate,pan,skip){
+ const clip=take(key);
+ if(!clip||context.state!=='running'||muted||document.hidden||sources.size>=28)return;
+ const [offset,length]=typeof key==='number'?[2.4*key+skip,2.4-skip]:cuts[key];
  const s=context.createBufferSource(),gain=context.createGain();
- s.buffer=buffer;s.playbackRate.value=rate;gain.gain.value=volume;
+ s.buffer=clip;s.playbackRate.value=rate;gain.gain.value=volume;
+ if(skip>0){
+  // Live cues can start mid-wave. Ramp in to avoid a click.
+  gain.gain.setValueAtTime(0,context.currentTime+when);
+  gain.gain.linearRampToValueAtTime(volume,context.currentTime+when+.006);
+ }
  s.connect(gain);
  if(context.createStereoPanner){
   const pos=context.createStereoPanner();pos.pan.value=Math.max(-.72,Math.min(.72,pan));gain.connect(pos).connect(master);
@@ -87,11 +102,39 @@ export function accent(kind,move,form,style,pan=0,volume=1,delay=0){
   if(move===3||move===5||move===9||move===10)add('boom',.34,1.32);
  }
 }
+// A single layered cue per attack even if one strike catches three players.
+// Jump into the transient for confirmed live hits. Never predict a landing.
+export function spotlight(form,hit,ult,pan=0,gain=1){
+ const add=(name,after,level,speed,side)=>play(name,Math.max(0,hit+after),gain*level,speed,side);
+ if(!ult){
+  const cue=voices[form];
+  add(cue,-.29,.49,[1.33,1.51,1.42,.84,1.49][form],-.27);
+  add(['boom','air','cut','coin','water'][form],.058,.42,[1.37,.68,1.4,1.64,.92][form],.51);
+  return;
+ }
+ const skip=Math.max(0,strikes[form]-hit);
+ play(form,Math.max(0,hit-strikes[form]),gain*.89,1,pan,skip);
+ if(hit>.52)add('air',-.68,.41,.62,-.51);
+ if(form===0){
+  add('water',.017,.72,.72,pan);add('water',.267,.45,1.23,-pan);
+ }else if(form===1){
+  add('zip',-.012,.61,1.37,pan);add('air',.084,.58,.68,.67);
+ }else if(form===2){
+  if(hit>.26)add('cut',-.284,.65,1.43,-.46);
+  add('cut',.041,.74,.96,.48);
+ }else if(form===3){
+  for(const [i,pitch] of [1.32,.93,1.58].entries())add('coin',.074+i*.104,.49-i*.06,pitch,i===1?-.55:.53);
+ }else{
+  add('spring',.01,.57,.84,-.54);add('water',.116,.62,1.49,.4);
+ }
+ add('boom',.029,.54,[.8,1.17,1.41,.7,1.08][form],pan*.5);
+}
 export function turnSound(b,timing){
  const log=b.log[0];if(!log||muted)return;
  const duration=timing.ms/1000,hit=duration*timing.impact;
  if(log.move!=='guard'){
   const move=log.move==='pet'?4:log.move==='burst'?5:log.move==='skill'?2:log.strike||log.stage||1;
+  if((move===5||move===4)&&log.dealt)spotlight(formOf(b),hit,move===5,.11,duration<1?.52:1);
   play('air',Math.max(0,hit-.164),.29,1.12,-.22);
   if(move===4&&formOf(b)===2)accent('hit',1,2,b.species,.24,.63,Math.max(0,hit-.139));
   accent(log.dealt?'hit':'block',move,formOf(b),b.species,.29,1,hit);
@@ -100,16 +143,49 @@ export function turnSound(b,timing){
  else accent('out',0,0,0,.4,.75,hit+.17);
 }
 let last=0;
+const charging=new Map();
+// Use only the leading sound while a cast can still be interrupted.
+// Misses, blocks and cancellations never play the impact layer.
+function windup(p,local){
+ if(!context||context.state!=='running'||!arsenal||muted||document.hidden||sources.size>=28)return;
+ const form=formOf(p.gear);
+ const part=Math.min(.38,p.charge/ticks);
+ if(part<.065)return;
+ const start=[.194,.434,.062,0,.18][form];
+ const rate=Math.min(1.65,(strikes[form]-start)/part);
+ const gain=context.createGain(),source=context.createBufferSource(),time=context.currentTime;
+ source.buffer=arsenal;source.playbackRate.value=rate;
+ gain.gain.setValueAtTime(0,time);
+ gain.gain.linearRampToValueAtTime(local?.69:.36,time+.009);
+ gain.gain.setValueAtTime(local?.69:.36,time+part-.025);
+ gain.gain.linearRampToValueAtTime(0,time+part);
+ source.connect(gain).connect(master);sources.add(source);source.onended=()=>sources.delete(source);
+ source.start(time,2.4*form+start,part*rate);
+ return source;
+}
 export function beginAudio(game){
- last=game?.serial||0;silence();
+ last=game?.serial||0;charging.clear();silence();
 }
 export function matchSound(game,you){
- if(game.frame<0||game.serial<last)last=0;
+ if(game.frame<0||game.serial<last){last=0;charging.clear();}
+ game.players.forEach((p,i)=>{
+  if(game.over||!p.lives||!p.charge){
+   const source=charging.get(i);
+   if(source&&!p.burst&&sources.has(source))source.stop();
+   charging.delete(i);
+  }else if(!charging.has(i))charging.set(i,windup(p,i===you));
+ });
+ const played=new Set();
  for(const e of game.impacts||[]){
   if(e.id<=last||game.frame-e.at>5)continue;
   const p=game.players[e.i];
   const local=e.i===you||e.j===you;
   if(e.kind==='miss'&&!local)continue;
+  if(e.kind==='hit'&&(e.move===5||e.move===4)){
+   const key=e.at*4+e.i;
+   if(!played.has(key))spotlight(formOf(p.gear),0,e.move===5,e.x/11,local?.85:.41);
+   played.add(key);
+  }
   accent(e.kind,e.move,formOf(p.gear),p.species,e.x/11,local?1:.49);
  }
  last=game.serial;

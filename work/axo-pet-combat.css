@@ -288,10 +288,6 @@
 #controls #special:active{border-color:white}
 .live .small strong{color:#ffd86f}
 
-.recap .pow{position:absolute;top:23%;right:5%;pointer-events:none;color:#fff4ac;text-shadow:-.06em .06em #250b26,0 .11em #cf3054;paint-order:stroke fill;-webkit-text-stroke:.13em #241126;font:italic 1000 clamp(20px,3.8cqw,65px)/1 Arial,sans-serif;letter-spacing:-.05em;transform-origin:20% 75%;animation:stamp .48s var(--first) both}
-.recap .pow.reply{right:auto;left:4%;animation-delay:var(--reply)}
-@keyframes stamp{0%{opacity:0;transform:rotate(-30deg) scale(.38)}16%{opacity:1;transform:rotate(-8deg) scale(1.12)}31%,75%{opacity:1;transform:rotate(-12deg)}100%{opacity:0;transform:rotate(-17deg) translateY(-45%)}}
-@media(max-width:500px){.recap .pow{top:26%}}
 
 #goal:not(:empty){font-size:12px;color:#ffdfa8;padding:0 6px 9px;text-align:right}
 @media(max-width:760px){#goal:not(:empty){text-align:left}}
@@ -575,3 +571,23 @@
 
 .moves .ability svg{display:block;width:94%;height:94%;filter:drop-shadow(0 1px 3px #c08bff)}
 @media(max-width:600px){.recap .finalWord{font-size:clamp(38px,9cqw,58px);top:12%}}
+
+/* Signature moves inherit the fighter's colour, independent of lineage. */
+.casting .demo{
+ background:linear-gradient(112deg,color-mix(in srgb,var(--fighter) 18%,#091625),#101729 89%);
+ border-color:color-mix(in srgb,var(--fighter) 57%,#152638);
+ box-shadow:inset 0 -3px color-mix(in srgb,var(--fighter) 28%,#142235);
+}
+.casting .demo small{color:var(--fighter)}
+.ultSlate{padding:1px 9px 2px 14px;text-shadow:0 2px 6px #050912,0 1px 16px #041422;position:relative;text-transform:uppercase;animation:ultSlide .29s cubic-bezier(.16,.88,.25,1.05) both}
+.ultSlate:before{content:'';position:absolute;inset:1px auto 2px 0;width:5px;background:var(--fighter);transform:skewX(-11deg);box-shadow:0 0 16px var(--fighter)}
+.ultSlate i{display:block;color:var(--fighter);font:800 clamp(10px,1cqw,14px)/1.12 Geist,system-ui;letter-spacing:1.75px}
+.battleInfo .ultSlate strong{display:block;font:italic 900 clamp(18px,3.04cqw,47px)/1.13 Space,system-ui;letter-spacing:-.043em;color:white}
+.inMotion .fieldHUD.ready .start{visibility:hidden}
+@keyframes ultSlide{from{transform:translateX(-22px);opacity:0}to{transform:none;opacity:1}}
+@media(max-width:600px){
+ .ultSlate i{font-size:9px;letter-spacing:.72px}
+ .ultSlate{padding-left:9px;padding-right:0}
+ .inMotion .fieldHUD.ready .start{display:none}
+}
+@media(prefers-reduced-motion:reduce){.ultSlate{animation:none}}

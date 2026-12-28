@@ -1,7 +1,7 @@
 // Pose curves are sampled from the settled match clock. A missed render
 // frame cannot change a hit, a cooldown, or the progression of a round.
 import {foot,standby} from './model.js';
-import {liveGesture} from './animation.js';
+import {liveGesture,exposureForForm} from './animation.js';
 import {formMove,dailyKit} from './axo-pet-combat.mjs';
 import {timing} from './battle.js';
 const tau=2*Math.PI;
@@ -93,6 +93,61 @@ function style(kind,q,r,power){
  return pose;
 }
 
+// The same exposure landmarks drive the illustrated frames and the joint rig.
+// q = 1 is confirmed contact. No frame count or pose feeds back into the sim.
+function flourish(form,q,ult){
+ const load=peak(q,.04,.34,.69);
+ const travel=rise(q,.47,.984),snap=rise(q,.78,1);
+ const hold=1-rise(q,1.04,1.46),hit=snap*hold;
+ const sweep=travel*hold,arc=flight(q,.35,1.15);
+ const roll=rise(q,.4,.98),cut=peak(q,.47,.73,.92);
+ const p={advance:0,lift:0,turn:0,lean:0,tilt:0,reach:0,offhand:0,kick:0,sink:0,scale:1,twirl:0,spin:0};
+ if(form===0){ // Cup both fins, breach, then surf down the crest.
+  p.advance=1.16*sweep+.27*arc;
+  p.lift=1.22*arc+.2*hit;
+  p.tilt=.38*arc-.18*hit;p.lean=.26*load-.41*arc+.4*hit;
+  p.turn=.75*load-.6*sweep;p.kick=.8*arc;
+  p.reach=1.62*arc+.57*hit;p.offhand=1.73*arc+.45*hit;
+  p.spin=.22*arc-.26*hit;
+ }else if(form===1){ // Hold the brakes, then fire a heel-first rocket pass.
+  const rush=rise(q,.63,.985)*hold;
+  p.advance=-.38*load+2.68*rush;p.lift=.44*arc+.43*hit;
+  p.lean=.51*load-.36*rush;p.turn=.29*load-.66*hit;
+  p.kick=1.89*rush;p.reach=-.81*rush;p.offhand=1.4*load;
+  p.twirl=tau*roll;p.spin=-.21*load+.28*rush;
+ }else if(form===2){ // Diagonal claw feint, reverse twist and pounce.
+  p.advance=1.06*cut+1.97*hit;p.lift=.96*cut+.49*hit;
+  p.turn=.57*load-1.11*cut+.93*hit;
+  p.lean=.45*load+.15*hit;p.tilt=-.31*cut+.39*hit;
+  p.reach=1.64*cut-.72*hit;p.offhand=-.6*cut+1.39*hit;
+  p.kick=1.39*hit;p.spin=.23*cut-.36*hit;p.twirl=-tau*roll;
+ }else if(form===3){ // Heave the coin overhead and hammer it down.
+  const heave=peak(q,.173,.63,.98);
+  p.advance=1.46*sweep;p.lift=1.35*flight(q,.305,.977);
+  p.sink=.21*peak(q,.88,1.026,1.23);
+  p.lean=-.51*heave+.63*hit;p.turn=.44*load-.27*hit;
+  p.reach=2.64*heave+.47*hit;p.offhand=2.48*heave+.68*hit;
+  p.spin=.18*heave-.34*hit;
+ }else{ // Lunge for the runner, plant both feet and jerk backwards.
+  p.advance=1.26*cut-.28*hit;p.lift=.51*arc+.38*hit;
+  p.lean=.65*cut-.57*hit;p.turn=-.54*cut+.66*hit;
+  p.reach=1.58*cut-.53*hit;p.offhand=1.29*cut-.33*hit;
+  p.kick=.51*hit;p.tilt=.27*hit;p.spin=-.29*cut+.36*hit;
+ }
+ if(!ult){
+  // The quick signatures commit the body earlier, with a shorter recovery.
+  const strike=rise(q,.53,.974)*(1-rise(q,1.016,1.32));
+  const lunge=peak(q,.206,.694,1.11);
+  p.twirl=0;p.tilt*=.48;p.spin*=.52;p.turn*=.56;p.sink*=.42;
+  p.advance=[.94*strike,2.29*strike,1.49*strike+.54*lunge,1.49*strike,1.02*lunge][form];
+  p.lift=[.81*strike,.19*lunge,.32*strike,.53*lunge,.18*lunge][form];
+  if(form===0){p.reach=2.21*strike;p.lean=-.48*strike;p.offhand=.79*strike;}
+  if(form===1){p.lean=.57*strike;p.reach=1.21*strike;p.kick=.48*strike;}
+  if(form===2){p.reach=1.62*lunge;p.offhand=1.51*strike;p.kick=0;p.spin=.18*lunge-.24*strike;}
+  if(form===4){p.lean=.69*lunge-.23*strike;p.kick=0;}
+ }
+ return p;
+}
 export function timeline(log,battle,beat,i){
  const {impact,counter}=timing(log?.move);
  const guard=log?.move==='guard';
@@ -117,7 +172,7 @@ export function timeline(log,battle,beat,i){
  const wind=active?peak(q,.015,.345,.76):0;
  const strike=active?rise(q,.46,.969)*(1-rise(after,.034,.186)):0;
  const land=active?peak(after,.051,.157,.234):0;
- return {i,formAction,finisher,airMove:log?.strike>=7&&log.strike<=9?log.strike:0,a:i?-1:1,beat,active,blocked,heavy,special,time,other,q,after,power,recoil,block,fallen,win,wind,strike,land};
+ return {i,showpiece:!i&&(log?.move==='burst'||log?.move==='pet'),formAction,finisher,airMove:log?.strike>=7&&log.strike<=9?log.strike:0,a:i?-1:1,beat,active,blocked,heavy,special,time,other,q,after,power,recoil,block,fallen,win,wind,strike,land};
 }
 
 function inkPose(f,b,p,t,still){
@@ -128,7 +183,7 @@ function inkPose(f,b,p,t,still){
  const jump=.74*p.lift+.13*recoil+(still?0:.46*win*Math.pow(Math.max(0,Math.sin(t*5)),3));
  // Turn around the centre of mass so a flip clears the floor.
  const kick=f.kind===1?1.39:f.kind===5 ? .78:.08;
- const spin=f.kind===4||f.kind===1?p.twirl:p.tilt;
+ const spin=p.spin??(f.kind===4||f.kind===1?p.twirl:p.tilt);
  const squint=!!recoil||fallen>.25;
  const hop=jump+.022*ready+.544*(1-Math.cos(spin));
  // Match the upward and descending silhouettes to the actual trajectory.
@@ -141,6 +196,7 @@ function inkPose(f,b,p,t,still){
   wind,strike,kick,hurt:recoil>.24?1:0,down:fallen,win,block,land,
   tuck:clamp(jump*1.52),lift:clamp(p.offhand*.698),
   scared:!!(b.blocked===false&&recoil>.75),twist:p.turn*.36};
+ if(b.showpiece&&!still&&q<1.53)exposureForForm(pose,f.form,q,b.heavy);
  const advance=p.advance+.21*strike;
  f.model.position.set(-a*(2.088+.38*wind+.604*recoil-advance),.887+hop-.057*wind-.043*land-(f.painted?0:.16)*fallen,
     .153-.307*i+.216*shuffle);
@@ -192,8 +248,8 @@ export function greet(f,t,spin,still,progress){
 }
 export function poseDuel(f,b,t,still){
  const {a,i,q,after,power,recoil,block,fallen,win,wind,strike,land}=b;
- const p=style(f.kind,q,after,power);
- if(b.formAction){
+ const p=b.showpiece&&!still?flourish(f.form,q,b.heavy):style(f.kind,q,after,power);
+ if(b.formAction&&!b.showpiece){
   const gesture=b.formAction;
   p.advance=(gesture==='dash'?2.27:b.finisher?1.65:1.04)*strike;
   p.kick=gesture==='kick'?1.58*strike:0;
@@ -270,9 +326,10 @@ export function poseLive(f,x,k,m,still){
  const charge=live&&(x.charge||x.cast);
  const attack=live&&x.pulse&&x.pulse>9;
  const q=charge?.37*wind:attack?.965+(21-x.pulse)*.065:-1;
- const p=style(f.kind,q,attack?(21-x.pulse)*.025:0,x.burst?1.12:.76);
+ const feature=m.feature;
+ const p=feature?flourish(f.form,feature.q,feature.ult):style(f.kind,q,attack?(21-x.pulse)*.025:0,x.burst?1.12:.76);
  const strike=m.strike*(1-stagger);
- if(m.pose){
+ if(m.pose&&!feature){
   p.turn=(m.pose==='jab'?.4:-.32)*strike;
   p.lean=(m.pose==='dash'?.57:m.pose==='rise'?-.32:.18)*strike;
   p.kick=m.pose==='kick'?1.54*strike:0;
@@ -292,15 +349,17 @@ export function poseLive(f,x,k,m,still){
  const lean=run*.085+.135*dash+.145*strike-.119*wind-brace;
  if(f.decal){
   const n=still?0:Math.floor(k*(f.painted?60:22));
-  f.paint(n,liveGesture(m,f.kind,f.form,k,still),face);
+  const frame=liveGesture(m,f.kind,f.form,k,still);
+  f.paint(n,frame,face);
   const height=f.painted?.91*f.model.scale.x:.514;
-  f.model.position.y+=height+.056*stepUp+.243*cheer-.046*coiled+.04*stagger-.14*dash-.065*guard;
+  f.model.position.y+=height+.056*stepUp+.243*cheer-.046*coiled+.04*stagger+.24*p.lift-.14*dash-.065*guard;
   f.model.position.x+=face*(.19*riposte-.16*dash+.12*turn);
-  f.model.rotation.z=still?0:face*(.013*bob-lean+p.tilt*.53+.08*air+.053*cheer);
+  f.model.rotation.z=still?0:face*(.013*bob-lean+(p.spin??p.tilt*.53)+.08*air+.053*cheer);
   return;
  }
  // Weight moves over the planted paw. The other knee bends on the
  // return stroke. Delay head, tail, gills and wrists behind the hips.
+ if(feature){f.model.position.y+=p.lift*.24;f.model.rotation.y+=p.twirl;}
  const sink=.103*coiled+.086*dash+.166*down;
  f.hips.position.y+=.063*stepUp-sink+.24*cheer;
  f.hips.rotation.set(.029*run,-.124*step,.063*swing);
@@ -346,4 +405,50 @@ export function directCamera(camera,t,beat,beatInfo,hit,intro){
   9.73+.17*swing+1.33*intro-1.24*focus+.22*lift);
  camera.lookAt(.033*Math.sin(t*.44)-.91*focus+.298*b.wind,1.6+.1*swing+.31*lift-.052*hit,0);
  camera.rotateZ(-.038*focus+.045*lift-.022*b.wind);
+}
+
+// Shot list in arena space. Follow the actual contact point and restore the
+// normal two-shot before the opponent replies. Live steering never uses this.
+export function featureCamera(camera,form,m,hit){
+ const q=m.q;
+ if(q<=0||q>=1.56)return;
+ const ult=m.heavy;
+ const blend=rise(q,0,.285)*(1-rise(q,1.044,1.56))*(ult?1:.42);
+ const push=peak(q,.02,.338,.77),send=rise(q,.39,1.03),whip=rise(q,.68,1.023);
+ const end=rise(q,.985,1.33),target=m.blocked?.78:1.43;
+ let cx=0,cy=1.65,dx=0,y=2.5,d=9,roll=0;
+ if(form===0){ // A waterline crane rises with the breach.
+  const crest=peak(q,.31,.758,1.22);
+  cx=-1.38*push+.47*whip;cy=1.38+.96*crest;
+  dx=-2+3.46*send;y=1.11+3.01*crest;d=9.62-1.87*push;
+  roll=.076*crest-.061*whip;
+ }else if(form===1){ // Low tracking camera overtaken by the boost.
+  cx=-1.84*push+target*.44*whip;cy=1.35+.33*send;
+  dx=2.58-4.31*whip;y=1.09+.77*whip;d=9-2.27*push+.83*end;
+  roll=-.107+.168*whip;
+ }else if(form===2){ // Cross-cut from one paw to the other.
+  const reverse=rise(q,.662,.855);
+  cx=-1.59*push+.75*whip;cy=1.51+.7*peak(q,.32,.71,1.12);
+  dx=-1.93+4.4*reverse;y=3.31-1.94*reverse;d=8.91-1.95*push+.66*end;
+  roll=.161-.31*reverse+.13*end;
+ }else if(form===3){ // Look up at the toss, then track the falling coin.
+  const toss=peak(q,.12,.622,1.023);
+  cx=-1.38*push+.59*whip;cy=1.45+1.21*toss;
+  dx=2.3-2.88*send;y=2.13-1.7*toss+2.17*whip;d=9.72-1.14*push;
+  roll=.086*push-.084*whip;
+ }else{ // See the rug from above, snap down as the frog yanks it away.
+  const high=peak(q,.04,.61,1.14);
+  cx=-1.24*push+.36*whip;cy=1.32+.61*whip;
+  dx=-2.73+4.69*send;y=2.23+5.05*high;d=9.54-2.71*high;
+  roll=-.14*high+.123*whip;
+ }
+ // Ease from the base framing even across the frozen frames of a KO.
+ const a=blend,s=hit*a;
+ const aim=camera.getWorldDirection(camera.userData.sight??=camera.position.clone());
+ aim.multiplyScalar(-camera.position.z/aim.z).add(camera.position);
+ camera.position.x+=(cx+dx-camera.position.x)*a+.089*s*Math.cos(q*91);
+ camera.position.y+=(y-camera.position.y)*a+.082*s*Math.sin(q*73);
+ camera.position.z+=(d-camera.position.z)*a-.54*s;
+ camera.lookAt(aim.x+(cx-aim.x)*a,aim.y+(cy-aim.y)*a,0);
+ camera.rotateZ(roll*a);
 }

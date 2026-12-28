@@ -2,7 +2,7 @@
 // used by the socket and the practice simulator.
 import assert from 'node:assert/strict';
 import {advance,reef,fighter,techniques,cpu} from './axo-pet-reef.mjs';
-import {kits,formOf} from './axo-pet-combat.mjs';
+import {kits,formOf,formMove} from './axo-pet-combat.mjs';
 import {finishFrame,contactMs,outMs,cutMs,duelClock} from './axo-pet-finish.mjs';
 import {begin,createPet,play,step,moves,timing} from './axo-pet-battle.mjs';
 const setup=(form,species=0,distance=1.89)=>{
@@ -13,7 +13,7 @@ const setup=(form,species=0,distance=1.89)=>{
 const tick=(g,n,u={},v={})=>{for(let i=0;i<n;++i)advance(g,[u,v]);};
 const punches=g=>g.impacts.filter(e=>e.kind==='hit');
 const attack={pulse:true};
-assert.equal(new Set(kits.map(k=>k.super.name)).size,5);
+assert.equal(new Set(kits.flatMap(k=>[k.super.name,k.ultimate.name])).size,10);
 assert.equal(new Set(kits.flatMap(k=>k.combo.map(h=>h.name))).size,15);
 assert.equal(formOf({form:-1}),0);
 assert.equal(formOf({form:'2'}),0);
@@ -37,6 +37,14 @@ for(const [form,k] of kits.entries()){
   tick(f.g,1,{special:true});tick(f.g,techniques[species].windup);
   assert.equal(f.b.damage,techniques[species].hit);assert.equal(f.a.petCool,0);
   assert.equal(punches(f.g).at(-1).move,5);
+  assert.equal(formMove(k,5).name,k.ultimate.name);
+  const finisher=begin({...createPet(),gear:{form},species},0);
+  finisher.power=4;finisher.enemy=42;
+  assert.equal(moves(finisher)[3][1],k.ultimate.name);
+  step(finisher,'burst');assert.equal(finisher.enemy,0);assert.equal(finisher.power,0);
+  const spot=timing('burst'),ko=duelClock(spot,finisher.log[0],finisher);
+  assert.equal(ko.impact*ko.ms,spot.impact*spot.ms);
+  assert(ko.ms>spot.ms);
   const turn=begin({...createPet(),gear:{form},species},0);
   for(let i=0;i<3;i++){
    assert.equal(moves(turn)[0][1],k.combo[i].name);step(turn,'pulse');

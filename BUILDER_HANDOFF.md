@@ -2,6 +2,8 @@
 
 Updated 2026-12-28
 
+[AXO 0.3.41 · Pet finishers](docs/OPENCLAW_RELEASE_0.3.41.md) gives all five fighters a signature special and cinematic ultimate. Deploy the server and Pet client together, including `work/axo-pet-ultimate.js` and `outputs/axo-pet/ultimate-fx.wav`. Refresh the Pet script and style caches after restart.
+
 [AXO 0.3.40 · Aerial combat and final knockout](docs/OPENCLAW_RELEASE_0.3.40.md) adds air combos, guard, dodges, counters and a slow-motion finish. Let active rooms finish, then update the server and Pet client together. Include `work/axo-pet-finish.mjs`, restart Streams and refresh cached scripts.
 
 [AXO 0.3.39 · Fighter combos](docs/OPENCLAW_RELEASE_0.3.39.md) gives each Pet fighter a three-hit combo and special alongside six lineage ultimates. Let rooms finish, then ship the server and Pet client together with the four new combat modules and `outputs/axo-pet/arena-fx.wav`. Restart Streams and refresh cached scripts.

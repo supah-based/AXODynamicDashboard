@@ -7,7 +7,8 @@ import {playTurn,attachFX,clearFX} from './fx.js';
 
 import {sheet,paintedFighter} from './sprites.js';
 import {createDecal,disposeDecals} from './decals.js';
-import {poseLive,greet,directCamera} from './choreography.js';
+import {lens,replayAngle,liveLens,cameraAccent} from './ultimate.js';
+import {poseLive,greet,directCamera,featureCamera} from './choreography.js';
 import {impactPool} from './impacts.js';
 import {formMove,kitFor} from './axo-pet-combat.mjs';
 import {animation} from './animation.js';
@@ -49,10 +50,11 @@ function boot(){
  const fill=new T.DirectionalLight('#cbdfff',1.04);fill.position.set(4,1.45,3.1);scene.add(fill);
  const flash=new T.PointLight('#8cffff',0,7);flash.position.set(0,1.3,1.1);scene.add(flash);
  const field=new T.Group();scene.add(field);
- const stage=temple(scene);
+ const stage=temple(scene),film=lens(scene);
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  const mobile=matchMedia('(pointer:coarse)');
  let width,height,host,figures=[],mode,action=-Infinity,spin=0,drag,targets,pulses=[],marks=[];
+ let seat=0,localPush=0;
  let impacts,markers,objects,roster='',zoom=1,lastFrame=-100,quality=2,slow=0,samples=0,arrival=-Infinity;
  function setResolution(){
   const density=quality===2?Math.min(1.7,Math.max(1.16,devicePixelRatio)):quality===1?Math.min(1.36,devicePixelRatio):.94;
@@ -96,7 +98,7 @@ function boot(){
  function animate(time){
   if(!host?.isConnected||!width||!height||document.hidden)return;
   const duel=mode==='duel',live=mode==='reef',since=time-action;
-  const moving=live||since<2220||drag!==undefined,dt=time-lastFrame;
+  const moving=live||since<3560||drag!==undefined,dt=time-lastFrame;
   if(dt<(moving?12:reduced.matches?180:29))return;
   const rect=host.getBoundingClientRect();
   if(rect.bottom<0||rect.top>innerHeight)return;
@@ -114,7 +116,7 @@ function boot(){
   const t=reduced.matches?0:cut?cut.time:time/1000;
   // Give the ring a short reveal. In play, screen axes stay aligned with
   // controls. Free orbit and elevation changes belong to the separate tour.
-  let pitch=.714,yaw=0;
+  let pitch=.714,yaw=0,shot=2,body=0;
   if(live){
    const tour=targets.tour;
    const reveal=reduced.matches?0:Math.pow(Math.max(0,-targets.frame/90),2);
@@ -124,6 +126,15 @@ function boot(){
    }else{yaw=-.296*reveal;pitch-=.252*reveal;}
    let distance=22.62*(tour?1.18+.32*Math.abs(Math.sin(yaw)):1+.15*reveal);
    let cx=0,cy=tour?.58:0,cz=0;
+   if(!tour&&!cut&&!targets.over&&!reduced.matches&&targets.players[seat]){
+    const actor=targets.players[seat];
+    const goal=liveLens(actor,techniques[actor.species].windup);
+    localPush+=(goal-localPush)*(1-Math.exp(-Math.min(dt,70)/58));
+    if(localPush>.002){
+     const n=cameraAccent(formOf(actor.gear),localPush,actor);
+     pitch+=n.pitch;distance-=n.push;cx=n.x;cz=n.z;
+    }
+   }else localPush=0;
    if(cut){
     // Use the axis of the blow to keep the fighters side by side. Only
     // steer after the result, never rotate movement controls during play.
@@ -136,6 +147,10 @@ function boot(){
     cy=(.85+a.h*(1-f)+b.h*f)*s;
     pitch+=(.225+.148*cut.t-pitch)*s;
     yaw=(axis-.27+.6*cut.t)*s;
+    if(hit?.move===5||hit?.move===4||hit?.move===6){
+     const [orbit,lift]=replayAngle(formOf(a.gear),cut.t);
+     yaw+=orbit*s;pitch+=lift*s;
+    }
     const gap=Math.hypot(b.x-a.x,b.z-a.z);
     const wide=Math.max(0,gap-2.7)*1.12*(1-cut.t);
     distance+=(7.42+wide+cut.t*1.35-.89*punch-distance)*s;
@@ -155,27 +170,41 @@ function boot(){
     f.fx(0,1.34,.9,progress);
    }else if(live){
     const x=targets.players[i],m=f.model,tech=techniques[f.kind];
+    const finalBlow=cut&&cut.a===i?targets.finish.hit:null;
     const pose=animation(f.track,x,targets.frame,cut?t:time*.001,tech.windup,reduced.matches,
-     targets.over,targets.over&&targets.winner===i);
+     targets.over,targets.over&&targets.winner===i,cut,finalBlow);
     if(cut){pose.x=x.x;pose.h=x.h;pose.z=x.z;}
     m.visible=x.lives>0;
     m.position.set(pose.x,pose.h,pose.z);
     if(!f.decal)m.rotation.y=pose.yaw;
+    const active=m.visible&&!reduced.matches&&!targets.over;
+    const feature=pose.feature;
     poseLive(f,x,k,pose,reduced.matches);
     if(f.decal)m.rotation.set(-pitch,yaw,m.rotation.z,'YXZ');
     else m.rotation.y+=yaw;
     const power=x.burst>0,kit=kitFor(x),charged=x.charge||x.cast;
     const range=x.cast?kit.super.range:power||x.charge?tech.range:formMove(kit,x.swing)?.range||2.7;
     const q=power?(16-x.burst)/16:(21-x.pulse)/9;
-    if(x.pulse&&[3,4,6,9,10].includes(x.swing)&&pose.swingAt!==x.struckAt){
-     const result=targets.impacts?.find(e=>e.i===i&&e.at===x.struckAt&&e.kind==='hit');
-     pose.origin={x:pose.x,y:pose.h,z:pose.z,dx:result?.dx??x.aimX,dz:result?.dz??x.aimZ,
+    if(x.pulse&&[3,4,5,6,9,10].includes(x.swing)&&pose.swingAt!==x.struckAt){
+     const result=finalBlow||targets.impacts?.find(e=>e.i===i&&e.at===x.struckAt&&e.kind==='hit');
+     pose.origin={contact:!!result,x:pose.x,y:pose.h,z:pose.z,dx:result?.dx??x.aimX,dz:result?.dz??x.aimZ,
       reach:result?Math.hypot(result.x-pose.x,result.z-pose.z):range*.78};
      pose.swingAt=x.struckAt;
     }
-    const o=pose.origin,active=m.visible&&!reduced.matches&&!targets.over;
+    const o=pose.origin;
+    if(feature){
+     const stricken=feature.q>=1&&pose.swingAt===x.struckAt&&o;
+     const dest=cut?targets.players[cut.v]:null;
+     const angle=dest?Math.atan2(dest.z-pose.z,dest.x-pose.x):Math.atan2(x.aimZ,x.aimX);
+     const fallback={x:pose.x,y:pose.h,z:pose.z,dx:Math.cos(angle),dz:Math.sin(angle),
+      reach:dest?Math.hypot(dest.x-pose.x,dest.z-pose.z):range*.78};
+     const anchor=stricken||fallback;
+     f.perform(feature.q,feature.ult,anchor.x,anchor.y,anchor.z,anchor.dx,anchor.dz,
+      Math.max(1.47,anchor.reach),!!cut,!!(finalBlow||anchor.contact));
+     if(cut&&feature.ult){body=f.form;shot=feature.q;}
+    }else f.perform(2);
     f.signature(o?.x,o?.y,o?.z,o?.dx,o?.dz,o?.reach,
-     o&&active&&pose.swingAt===x.struckAt?(21-x.pulse)/12:2);
+     o&&x.swing!==5&&!(f.form===4&&x.swing===4)&&active&&pose.swingAt===x.struckAt?(21-x.pulse)/12:2);
     f.element({a:1,range,after:0,special:power,heavy:power,q:active?q:2,
      y:pose.h,wind:0,strike:0,blocked:false},m.position.x,m.position.z,t);
     f.fx(m.position.x,m.position.y+1,m.position.z+.45,active?(targets.frame-x.hitAt)/11:0);
@@ -196,6 +225,11 @@ function boot(){
    const {hit,marks:phases}=playTurn(figures,flash,targets,t,beat,reduced.matches);
    const intro=reduced.matches?0:Math.pow(Math.max(0,1-(time-arrival)/1570),2.6);
    directCamera(camera,t,beat,phases,hit,intro);
+   if(phases[0].showpiece&&!reduced.matches){
+    body=figures[0].form;
+    featureCamera(camera,body,phases[0],hit);
+    if(phases[0].heavy)shot=phases[0].q;
+   }
    if(clock.beat&&!reduced.matches&&beat<1){
     const moment=targets.enemy?phases[1].time:phases[0].time;
     const close=Math.exp(-Math.abs(beat-moment-.025)*10);
@@ -217,13 +251,16 @@ function boot(){
   }
   figures.forEach(f=>{if(!f.decal)holdTool(f,duel?f.strike:attack);});
   stage.frame(renderer,camera,mode,targets?.radius||6,t,quality===2,live?targets.stretch:1,live?modes[targets.mode]?.venue:null);
+  film(body,shot);
   renderer.render(scene,camera);
+  film(0,2);
  }
  renderer.setAnimationLoop(animate);
  function show(el,kind,models,game,player=0){
   if(el===host&&kind==='reef'&&game&&models.length===figures.length){targets=game;return;}
   const hash=JSON.stringify([look,kind,kind==='reef'?game.mode:null,!!game?.field,player,models.map(m=>[m.species,m.gear,m.level])]);
   if(el===host&&hash===roster){targets=game;return;}
+  seat=player;localPush=0;
   obs.disconnect();lastFrame=-100;host=el;mode=kind;spin=0;action=-Infinity;targets=game;drag=undefined;
   const hue=models[0].gear?.habitat===2?'#ff965a':pets[models[0].species].color;
   el.style.setProperty('--glow',hue);el.replaceChildren(canvas);

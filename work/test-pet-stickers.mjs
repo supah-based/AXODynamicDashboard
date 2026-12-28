@@ -7,7 +7,7 @@ const audioStarts=()=>{
  window.clips=[];
  const start=AudioBufferSourceNode.prototype.start;
  AudioBufferSourceNode.prototype.start=function(t,at,len){
-  if(this.context.state==='running')window.clips.push({t,at,len});
+  if(this.context.state==='running')window.clips.push({t,at,len,atlas:this.buffer.duration});
   return start.apply(this,arguments);
  };
 };
@@ -40,10 +40,24 @@ try{
  for(let i=0;i<6;i++){
   await click('form',i%5);await click('species',i);
   await page.waitForFunction(()=>!document.querySelector('#duel')?.dataset.loading);
+  const ultimate=['Whale Wake','Gas Wars','Short Squeeze','Much Moon','Rug Pull'][i%5];
+  const special=['Whale Bid','Gas Boost','Bear Trap','Diamond Paws','Liquidity Grab'][i%5];
+  assert((await button('action','demo').textContent()).includes(ultimate));
+  assert((await button('action','demoPet').textContent()).includes(special));
+  const index=await page.evaluate(()=>window.clips.length);
   const old=await page.evaluate(()=>localStorage.getItem('axo-pet-preview-1'));
   await click('action','demo');
+  assert.equal(await page.locator('.ultSlate strong').textContent(),ultimate);
   await page.waitForFunction(()=>!!document.querySelector('.demo:enabled'));
   assert.equal(await page.evaluate(()=>localStorage.getItem('axo-pet-preview-1')),old);
+  const fx=await page.evaluate(index=>window.clips.slice(index).filter(c=>c.atlas===12),index);
+  assert.equal(fx.length,1,ultimate+' should have one signature sound');
+  assert.equal(fx[0].at,(i%5)*2.4);
+  if(i<5){
+   await click('action','demoPet');
+   await page.locator('.demo:enabled').waitFor();
+   assert.equal(await page.evaluate(()=>localStorage.getItem('axo-pet-preview-1')),old);
+  }
   assert.match(await page.locator('.fighter.hero img').getAttribute('src'),/arena-\w+-idle\.webp/);
  }
  const saved=await page.evaluate(()=>localStorage.getItem('axo-pet-preview-1'));
@@ -60,7 +74,7 @@ try{
  assert.equal(await button('form',4).getAttribute('aria-pressed'),'true');
  assert.equal(await speakers.getAttribute('aria-pressed'),'false');
  await speakers.click();
- await page.locator('.fightKit').getByText(/Tongue snap/).waitFor();
+ await page.locator('.fightKit').getByText(/Liquidity Grab/).waitFor();
  await click('action','demoPet');await page.locator('.demo:enabled').waitFor();
  assert(await page.evaluate(()=>window.clips.some(c=>c.at===1.805)),'Frog has its own sound');
  await page.setViewportSize({width:320,height:780});
@@ -119,6 +133,8 @@ try{
   if(['bags','diamond'].includes(challenge))assert.equal(await page.locator('#roster .balance').count(),4);
   else if(challenge==='rug')await page.locator('#verdict.danger').waitFor();
   await page.waitForFunction(()=>document.querySelector('#clock')?.textContent.endsWith('s'));
+  assert.match(await page.locator('#special').getAttribute('aria-label'),/Rug Pull/);
+  assert.match(await page.locator('#petStrike').getAttribute('aria-label'),/Liquidity Grab/);
   await page.keyboard.down('f');
   await page.waitForFunction(()=>document.querySelector('#special')?.textContent.endsWith('s'));
   await page.keyboard.up('f');await fit();
@@ -146,7 +162,11 @@ try{
  }
  assert.match(await page.locator('.fighter.hero img').getAttribute('src'),/ink\/frog-5\.webp/);
  await page.emulateMedia({reducedMotion:'reduce'});
- await click('action','begin');await click('move','pulse');
+ await click('action','demo');await page.locator('.demo:enabled').waitFor();
+ assert.equal(await page.locator('.ultSlate').count(),0);
+ await click('action','begin');
+ assert((await button('move','burst').textContent()).includes('Rug Pull'));
+ await click('move','pulse');
  await page.getByText('Turn 2 / 12').waitFor();
  assert.equal(await page.locator('.pow').count(),0);
  await button('move','vault').waitFor();
@@ -159,5 +179,5 @@ try{
  await click('move','pulse');assert.equal((await recent()).strike,9);
  assert.equal(await page.locator('.finalWord').count(),0);
  assert.deepEqual(errors,[]);
- console.log('Chrome passed • 90 poses, pet specials, sound, mute persistence, three arena tours, six previews, responsive challenges, ultimates and all three renderers.');
+ console.log('Chrome passed • 90 poses, pet specials, sound, mute persistence, three arena tours, all ten signature moves, responsive challenges, ultimates and all three renderers.');
 }finally{await browser.close();}

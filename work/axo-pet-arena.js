@@ -1,5 +1,5 @@
 import {kitFor,formMove,canLink,readyToStrike,defense,airborne} from './axo-pet-combat.mjs';
-import {soundButton,beginAudio,matchSound,silence,finishSound} from './sound.js';
+import {soundButton,beginAudio,matchSound,silence,finishSound,spotlight} from './sound.js';
 import {fighter,reef,cpu,advance,ticks,modes,modeOf,cheers,capacity,powers,terrain,venues,holdGoal,bagGoal,recovery,techniques} from './reef.js';
 import {display,getLook} from './scene.js';
 import {pets,styles,formOf,portraitPath} from './battle.js';
@@ -34,7 +34,7 @@ for(const type of ['keydown','keyup'])window.addEventListener(type,e=>{
 window.addEventListener('blur',()=>{keys.clear();tapped.clear();});
 window.addEventListener('pagehide',()=>stopArena(false));
 function controls(me){
- const tech=techniques[me.species],title=styles[me.species].ultimate,kit=kitFor(me);
+ const tech=techniques[me.species],kit=kitFor(me),title=kit.ultimate.name;
  $('map').scrollIntoView({block:'center',behavior:'instant'});
  const pad=$('controls');
  pad.innerHTML='<div class="dpad">'+[['left','←'],['up','↑'],['down','↓'],['right','→']].map(([k,t])=>'<button aria-label="'+k+'" data-pad="'+k+'">'+t+'</button>').join('')+'</div><div class="buttons"><button data-pad="jump" aria-keyshortcuts="J" title="J · Jump and attack for an air combo">Jump</button><button id="evade" data-pad="dash" aria-keyshortcuts="Shift" title="Shift · Dodge in place or move to dash">Dodge</button><button data-pad="pulse" id="strike" aria-keyshortcuts="Space" title="Space · Chain three strikes or counter after a timed defense">Attack</button><button id="block" data-pad="block" aria-keyshortcuts="Q K" title="Hold Q to block. Tap just before impact to parry.">Block</button><button data-pad="pet" id="petStrike" aria-keyshortcuts="E" title="'+kit.super.name+' · '+kit.super.text+'">E · Pet</button><button data-pad="special" id="special" aria-keyshortcuts="F" title="'+title+' · F · '+tech.text+'">F · Ult</button></div>';
@@ -84,10 +84,11 @@ function replay(game,you){
  const box=document.querySelector('#reef .finalCut'),map=$('map');
  const {hit,a}=game.finish;
  const winner=kitFor(game.players[a]);
- const name=hit?(formMove(winner,hit.move)?.name||styles[game.players[a].species].ultimate):'Ring out';
+ const name=hit?(formMove(winner,hit.move)?.name||winner.ultimate.name):'Ring out';
  const start=performance.now();
  let struck=false,ended=false;
  beginAudio(game);keys.clear();tapped.clear();
+ if(hit&&(hit.move===4||hit.move===5))spotlight(formOf(game.players[a].gear),contactMs/1000,hit.move===5,.22);
  box.hidden=false;box.classList.remove('out');
  box.querySelector('strong').textContent=(hit?winner.name+'  /  '+name+'  +'+hit.damage+'%':name);
  box.style.setProperty('--tone',winner.color);
@@ -128,7 +129,7 @@ function render(data){
  const kit=kitFor(game.players[you]);
  if(!$('map')){
   beginAudio(game);
-  root.innerHTML='<article class="card live"><div class="liveTop"><strong><small>'+(local?'Practice':'Live match')+'<span> · '+place+'</span></small>'+challenge.name+'</strong><span id="clock"></span><div>'+soundButton()+'<button data-nav="battle">Exit</button><button class="expandFight" aria-label="Toggle fullscreen" data-action="expand">⛶</button></div></div><div id="roster" class="roster"></div><div class="arenaView"><div id="map" class="stage" data-venue="'+challenge.venue+'"><div class="flat"></div></div><div class="chainMeter" id="chainMeter" style="--fighter:'+kit.color+'" hidden><b></b><span></span><i></i></div><div class="finalCut" hidden><div class="reelTitle"><span>FINAL REPLAY</span><strong></strong></div><b>K.O.</b><button type="button" class="skipCut">Skip ›</button><i></i></div><div id="cheers" role="status"></div><div id="perk" role="status"></div></div><div id="verdict"></div><div id="controls"></div><div id="reactions" aria-label="Room reactions"></div><p class="small">Move with WASD or arrows · J + Attack juggles · Hold Q to block · Shift dodges<br>Block or dodge just before impact, then press Attack to counter.<br><strong>Hold Space</strong> · '+kit.combo.map(a=>a.name).join(' → ')+'<br><strong>E · '+kit.super.name+'</strong> · '+kit.super.text+' <strong>F · '+styles[game.players[you].species].ultimate+'</strong> · '+techniques[game.players[you].species].text+'<br>'+challenge.goal+' More damage means bigger knockback.'+(game.field?'<br>'+terrain[challenge.venue]:'')+'</p></article>';
+  root.innerHTML='<article class="card live"><div class="liveTop"><strong><small>'+(local?'Practice':'Live match')+'<span> · '+place+'</span></small>'+challenge.name+'</strong><span id="clock"></span><div>'+soundButton()+'<button data-nav="battle">Exit</button><button class="expandFight" aria-label="Toggle fullscreen" data-action="expand">⛶</button></div></div><div id="roster" class="roster"></div><div class="arenaView"><div id="map" class="stage" data-venue="'+challenge.venue+'"><div class="flat"></div></div><div class="chainMeter" id="chainMeter" style="--fighter:'+kit.color+'" hidden><b></b><span></span><i></i></div><div class="finalCut" hidden><div class="reelTitle"><span>FINAL REPLAY</span><strong></strong></div><b>K.O.</b><button type="button" class="skipCut">Skip ›</button><i></i></div><div id="cheers" role="status"></div><div id="perk" role="status"></div></div><div id="verdict"></div><div id="controls"></div><div id="reactions" aria-label="Room reactions"></div><p class="small">Move with WASD or arrows · J + Attack juggles · Hold Q to block · Shift dodges<br>Block or dodge just before impact, then press Attack to counter.<br><strong>Hold Space</strong> · '+kit.combo.map(a=>a.name).join(' → ')+'<br><strong>E · '+kit.super.name+'</strong> · '+kit.super.text+' <strong>F · '+kit.ultimate.name+' · '+styles[game.players[you].species].ultimate+'</strong> · '+techniques[game.players[you].species].text+'<br>'+challenge.goal+' More damage means bigger knockback.'+(game.field?'<br>'+terrain[challenge.venue]:'')+'</p></article>';
   controls(game.players[you]);reactions();
  }
  const all=game.players,me=all[you];
@@ -140,8 +141,18 @@ function render(data){
  matchSound(game,you);
  const meter=$('chainMeter'),chaining=canLink(me);
  const finisher=(me.swing===3||me.swing===9)&&game.impacts.some(e=>e.i===you&&e.move===me.swing&&e.at===me.struckAt&&e.kind==='hit');
- meter.hidden=game.over||!me.lives||!(chaining||finisher||me.counter);
- if(!meter.hidden){
+ const focus=me.charge||me.cast||me.pulse>10&&[4,5,6].includes(me.swing);
+ meter.hidden=game.over||!me.lives||!(chaining||finisher||me.counter||focus);
+ if(!meter.hidden&&focus&&!me.counter&&!chaining){
+  const ult=me.charge||!me.cast&&me.swing===5;
+  const title=ult?'F':'E',label=ult?kit.ultimate.name:kit.super.name;
+  meter.classList.remove('counter');
+  if(meter.firstChild.textContent!==title||meter.children[1].textContent!==label){
+   meter.firstChild.textContent=title;meter.children[1].textContent=label;
+  }
+  const load=me.charge?1-me.charge/techniques[me.species].windup:me.cast?1-me.cast/kit.super.windup:(me.pulse-10)/11;
+  meter.lastChild.style.transform='scaleX('+load+')';
+ }else if(!meter.hidden){
   const n=finisher?3:me.chain,air=me.airChain||me.swing===9,sequence=air?kit.air:kit.combo;
   const title=me.counter?'↩':(air?'AIR ':'')+n+'×';
   const label=me.counter?'Attack now · '+kit.counter.name:sequence[n-1].name+(finisher?'!':' › '+sequence[n].name);
@@ -197,12 +208,12 @@ function render(data){
   const label=me.cool&&!me.charge?Math.ceil(me.cool/ticks)+'s':'F · Ult';
   if(power.textContent!==label)power.textContent=label;
   power.style.setProperty('--ready',Math.round((1-me.cool/recovery)*100)+'%');
-  power.setAttribute('aria-label',styles[me.species].ultimate+' · '+(me.cool?label:'Ready'));
+  power.setAttribute('aria-label',kit.ultimate.name+' · '+(me.cool?label:'Ready'));
   const hold=game.event?.contested?'Contested · Time paused':game.event?.owner===you?'You hold the diamond':game.event?.owner!=null?'Rival holding · Push them out':'Hold the diamond for '+holdGoal/ticks+'s';
   const tide=game.field?.wave;
   const alert=tide?.age<0?'Purple tide from '+(tide.direction===1?'above':'below')+' in '+(-tide.age/ticks).toFixed(1)+'s':'Purple tide · Jump or take high ground';
   const challengeText=game.frame<0?challenge.goal:tide?alert:diamond?hold:game.mode==='bags'?'Collect '+bagGoal+' coins':game.mode==='rug'&&game.event?'Rug pull in '+((game.event.at-game.frame)/ticks).toFixed(1)+'s · Jump or dash':'';
-  const status=me.stun&&!me.guardHP?'Guard broken':me.counter?'Counter · Press Attack':me.blocking?'Blocking · '+me.guardHP+'%':me.guardHP<18?'Release block to recharge':me.evade?'Dodge':me.cast?kit.super.name+'…':me.charge||me.burst?styles[me.species].ultimate+'!':
+  const status=me.stun&&!me.guardHP?'Guard broken':me.counter?'Counter · Press Attack':me.blocking?'Blocking · '+me.guardHP+'%':me.guardHP<18?'Release block to recharge':me.evade?'Dodge':me.cast?kit.super.name+'…':me.charge||me.burst?kit.ultimate.name+'!':
    me.hooked&&readyToStrike(me)?'Reeled in · Attack now!':me.pulse>10?formMove(kit,me.swing)?.name:me.inv?'Shield active':chaining?'Keep attacking':'Hold Space to combo';
   const message=!all[you].lives?'You’re out · Spectating':game.frame<0?challengeText:[challengeText,status].filter(Boolean).join(' · ');
   if($('verdict').textContent!==message)$('verdict').textContent=message;

@@ -5,21 +5,31 @@ const blow=(name,pose,hit,range,power,launch=0)=>({name,pose,hit,range,power,lau
 export const kits=[
  {name:'AXO',color:'#55f8ff',gap:8,combo:[
    blow('Bubble jab','jab',18,2.7,.12),blow('Fin sweep','kick',12,2.88,.113),blow('Rip current','rise',22,3.07,.395,.245)],
-  super:{...blow('Geyser','rise',21,3.63,.4,.37),windup:7,cool:135,text:'Pop nearby rivals high into the air.'}},
+  super:{...blow('Whale Bid','rise',21,3.63,.4,.37),windup:7,cool:135,text:'Pop nearby rivals high into the air.'}},
  {name:'Runner',color:'#b8ff47',gap:9,combo:[
    blow('Quick byte','dash',13,2.79,.105),blow('Crosswire','jab',14,2.82,.095),blow('Flash kick','kick',22,3.19,.44,.162)],
-  super:{...blow('Overclock','dash',19,2.68,.431,.14),windup:5,cool:129,text:'Dash through danger and kick. Aim with movement.'}},
+  super:{...blow('Gas Boost','dash',19,2.68,.431,.14),windup:5,cool:129,text:'Dash through danger and kick. Aim with movement.'}},
  {name:'Cat',color:'#ff6997',gap:8,combo:[
    blow('Paw tap','jab',11,2.55,.09),blow('High claw','rise',12,2.8,.103,.119),blow('Nine lives','kick',22,2.95,.405,.206)],
-  super:{...blow('Double cut','jab',9,2.93,.074),windup:4,cool:123,text:'Rake twice. The second cut launches.'},
+  super:{...blow('Bear Trap','jab',9,2.93,.074),windup:4,cool:123,text:'Rake twice. The second cut launches.'},
   echo:blow('Return cut','rise',15,3.18,.368,.236)},
  {name:'Shiba',color:'#ffc04a',gap:11,combo:[
    blow('Paw hook','jab',18,2.66,.136),blow('Coin toss','rise',16,2.97,.11,.128),blow('Bull run','dash',24,3.14,.472,.171)],
-  super:{...blow('Vault crush','slam',27,2.68,.548,.19),windup:12,cool:156,text:'Brace for a hit, then slam at close range.'}},
+  super:{...blow('Diamond Paws','slam',27,2.68,.548,.19),windup:12,cool:156,text:'Brace for a hit, then slam at close range.'}},
  {name:'Frog',color:'#abff7a',gap:7,combo:[
    blow('Bog slap','kick',15,2.92,.109),blow('Heel pop','jab',14,2.94,.085),blow('Lily drop','slam',22,3.03,.5,.281)],
-  super:{...blow('Tongue snap','pull',14,4.86,-.26,.104),windup:8,cool:120,stun:8,text:'Reel in the nearest rival for a follow-up.'}}
+  super:{...blow('Liquidity Grab','pull',14,4.86,-.26,.104),windup:8,cool:120,stun:8,text:'Reel in the nearest rival for a follow-up.'}}
 ];
+// Every body has one finisher. Lineage still determines its live range,
+// timing and combat effect, even when two players pick the same body.
+const ultimates=[
+ ['Whale Wake','Whale alert','rise'],
+ ['Gas Wars','Max priority','dash'],
+ ['Short Squeeze','Bears liquidated','kick'],
+ ['Much Moon','Such gains','slam'],
+ ['Rug Pull','Liquidity removed','pull']
+];
+for(const [i,[name,tag,pose]] of ultimates.entries())kits[i].ultimate={name,tag,pose};
 // The opener lifts, the follow-up sustains flight, the finisher spikes down.
 const airSets=[
  ['Bubble lift','Tide kick','Riptide drop','Reversal',.42,.455],
@@ -41,6 +51,7 @@ for(const [i,k] of kits.entries()){
 export const kitFor=p=>kits[formOf(p.gear)];
 export function formMove(kit,move){
  if(move===10)return kit.counter;
+ if(move===5)return kit.ultimate;
  if(move>=7)return kit.air[move-7];
  return move===4?kit.super:move===6?kit.echo:kit.combo[move-1];
 }

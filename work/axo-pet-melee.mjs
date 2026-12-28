@@ -89,6 +89,7 @@ export function actions(g,p,i,u,x,z,strikes,skill,recovery){
  const available=readyToStrike(p);
  if(p.buffer>0&&available){
   clearChain(p);p.charge=skill.windup;p.cool=recovery;p.queued=p.buffer=0;
+  aim(g,p,x,z);
   if(skill.shield)p.inv=Math.max(p.inv,skill.shield);
   if(p.species===1){p.vx=.44*x/mag;p.vz=.44*z/mag;}
  }else if(p.buffer<0&&available){

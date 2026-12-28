@@ -87,7 +87,7 @@ function cast(){
  const st=styles[p.species],kit=kitFor(p);
  return '<section class="casting"><div class="selection"><div class="between"><strong>Pick a fighter</strong>'+renderSetting()+'</div>'+lineup()+
   '</div><div class="selection"><div class="between"><strong>'+st.name+'</strong><span>'+st.motion+'</span></div>'+styleButtons()+
-  '</div><button title="'+techniques[p.species].text+'" data-action="demo" class="demo"><small>▶ Preview ultimate</small>'+st.ultimate+'</button></section>'+
+  '</div><button style="--fighter:'+kit.color+'" title="'+st.ultimate+' · '+techniques[p.species].text+'" data-action="demo" class="demo"><small>▶ Preview ultimate</small>'+kit.ultimate.name+'</button></section>'+
  '<div class="fightKit" style="--fighter:'+kit.color+'">'+
  '<button data-action="demoChain" title="Preview the three-hit combo"><b>▶ Hold Space</b><span>'+kit.combo.map(a=>a.name).join(' <i>›</i> ')+'</span></button>'+
  '<button data-action="demoPet" title="Preview the pet special"><b>▶ E · '+kit.super.name+'</b><span>'+kit.super.text+'</span></button></div>';
@@ -233,7 +233,7 @@ function fighter(kind,name,hp,tag){
  '<div class="rail"><div><h3>'+esc(name)+'</h3><span>'+(you?'You':'Rival')+'</span><b>'+hp+' HP</b></div>'+
  '<div class="life" role="meter" aria-label="'+esc(name)+' health" aria-valuenow="'+hp+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+hp+'%"></i></div></div></div>';
 }
-const report=m=>'Turn '+m.turn+' · '+esc(m.strike?formMove(dailyKit(p.battle),m.strike)?.name||m.move:m.stage?dailyKit(p.battle).combo[m.stage-1]?.name||m.move:m.move==='pet'?dailyKit(p.battle).super.name:m.move)+' dealt '+m.dealt+' · '+esc(m.enemy)+' · '+(m.delta>0?'+':'')+m.delta+' HP';
+const report=m=>'Turn '+m.turn+' · '+esc(m.strike?formMove(dailyKit(p.battle),m.strike)?.name||m.move:m.stage?dailyKit(p.battle).combo[m.stage-1]?.name||m.move:m.move==='pet'?dailyKit(p.battle).super.name:m.move==='burst'?dailyKit(p.battle).ultimate.name:m.move)+' dealt '+m.dealt+' · '+esc(m.enemy)+' · '+(m.delta>0?'+':'')+m.delta+' HP';
 const airEmblem='<svg aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="#f9edff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path fill="#996cff" d="M7 38Q21 23 19 13L38 7 32 26Q25 23 7 38Z"/><path d="M13 32 29 16M5 31 12 23M18 38 25 31M26 40 31 34"/><path d="M7 9 10 5 11 9 15 11 11 12 9 16 8 12 4 11Z" fill="#fff" stroke="none"/></svg>';
 function arena(){
  const b=shownBattle(),op=intent(b),ready=!activeDuel();
@@ -244,7 +244,7 @@ function arena(){
   const desc=move==='skill'?pets[b.species].skill:move==='pet'?txt:txt.split(' · ')[0];
   const cost=(move==='guard'||move==='vault')&&b.guarded||move==='pet'&&b.spent?'On cooldown':['+1 energy','+2 energy','−2 energy','−4 energy',dailySpecial(b).cost?'−1 energy':'Free','−1 energy'][i];
   return '<button data-move="'+move+'" '+(on?'':'disabled')+' aria-keyshortcuts="'+(i+1)+'"><i class="ability">'+(move==='pet'?'<img src="'+portraitPath(b.species,{form:b.form},'hd')+'" alt="">':move==='vault'?airEmblem:'')+'</i>'+
-   '<span><strong>'+(move==='burst'?styles[b.species].ultimate:name)+'</strong><span>'+desc+'</span><small>'+cost+'</small></span><kbd>'+(i+1)+'</kbd></button>';
+   '<span><strong>'+name+'</strong><span>'+desc+'</span><small>'+cost+'</small></span><kbd>'+(i+1)+'</kbd></button>';
  }).join('');
  const hp=ready?'':'<div class="charge"><span>Energy <b>'+b.power+'/4</b></span><div>'+[1,2,3,4].map(i=>'<i class="'+(b.power>=i?'lit':'')+'"></i>').join('')+'</div></div>';
  return '<article class="card arena"><div class="pit">'+
@@ -263,7 +263,7 @@ function preview(which){
  const b=begin(p,s.now);b.power=4;
  const move=which==='demoPet'?'pet':which==='demoChain'?'pulse':'burst';
  function demo(){
-  const label=move==='pet'?dailyKit(b).super.name:move==='pulse'?dailyPulse(b).name:styles[b.species].ultimate;
+  const label=move==='pet'?dailyKit(b).super.name:move==='pulse'?dailyPulse(b).name:dailyKit(b).ultimate.name;
   step(b,move);
   display($('duel'),'duel',[{...look(),species:b.species},{species:b.foe,gear:rivalGear(b.foe),level:6}],b);
   bounce();
@@ -287,17 +287,18 @@ function feedback(move,previous,demo,again){
  if(move==='guard')card.querySelector('.rival').remove();
  if(!reduce&&(!battle.enemy||!battle.hp)){
   card.insertAdjacentHTML('beforeend','<b class="finalWord'+(!battle.hp?' reply':'')+'">K.O.</b>');
- }else if(!reduce&&getLook()==='ink'&&move==='burst'){
-  const word=['SPLASH!','SEND IT!','HODL!','POOF!','WAGMI!','GM!'][battle.species];
-  card.insertAdjacentHTML('beforeend','<b class="pow'+(!battle.hp?' reply':'')+'">'+word+'</b>');
  }
+
  if(!battle.enemy&&!log.delta)card.querySelector('.hero').remove();
  const buttons=[...arena.querySelectorAll('button:enabled')];
  buttons.forEach(el=>{el.disabled=true;el.classList.add('resolving');});
  arena.classList.add('inMotion');
  if(!reduce){
   const cue=arena.querySelector('.battleInfo'),next=cue.innerHTML;
-  cue.innerHTML='<h2>'+esc(previous.label)+'</h2><p>'+(demo?'Preview · '+styles[battle.species].name:battle.enemy?'Counter · '+esc(log.enemy):'Final hit')+'</p>';
+  if(move==='burst'){
+   const kit=dailyKit(battle);
+   cue.innerHTML='<div class="ultSlate" style="--fighter:'+kit.color+'"><i>'+kit.name+' / '+kit.ultimate.tag+'</i><strong>'+kit.ultimate.name+'</strong></div>';
+  }else cue.innerHTML='<h2>'+esc(previous.label)+'</h2><p>'+(demo?'Preview · '+styles[battle.species].name:battle.enemy?'Counter · '+esc(log.enemy):'Final hit')+'</p>';
   const pause=(tag,from,to,ms)=>{
    const bar=arena.querySelector('.'+tag+' .life i'),label=arena.querySelector('.'+tag+' b');
    if(from===to)return;
@@ -454,7 +455,7 @@ async function click(d){
  }
  if(d.action==='begin')return update({action:'begin'});
  if(d.move){
-  const previous={hp:p.battle.hp,enemy:p.battle.enemy,label:d.move==='burst'?styles[p.battle.species].ultimate:moves(p.battle).find(([key])=>key===d.move)[1]};
+  const previous={hp:p.battle.hp,enemy:p.battle.enemy,label:moves(p.battle).find(([key])=>key===d.move)[1]};
   await update({action:'move',move:d.move,number:p.battle.number,turn:p.battle.turn});
   bounce();feedback(d.move,previous);return;
  }

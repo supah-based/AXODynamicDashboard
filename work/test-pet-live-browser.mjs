@@ -53,6 +53,10 @@ try{
   assert.equal(await p.locator('#roster span').count(),2);
   assert.match(await p.locator('.liveTop').innerText(),/Rug Pull/);
   assert.match(await p.locator('#roster img').first().getAttribute('src'),/cat-/);
+  if(p===host){
+   assert.match(await p.locator('#special').getAttribute('aria-label'),/Short Squeeze/);
+   assert.match(await p.locator('#petStrike').getAttribute('aria-label'),/Bear Trap/);
+  }
  }
  await host.keyboard.down('q');
  await host.locator('#block[aria-pressed=true]').waitFor();

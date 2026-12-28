@@ -1,4 +1,6 @@
 import {timeline,poseDuel,ease,peak,rise} from './choreography.js';
+import {kits} from './axo-pet-combat.mjs';
+import {ultimate} from './ultimate.js';
 import {signature} from './impacts.js';
 import {element} from './elements.js';
 // Animation is a view of the settled turn. It never advances the rules.
@@ -217,6 +219,7 @@ export function attachFX(parent,f,tint,duel,index,local){
  if(duel||local!==undefined){
   f.element=element(parent,f.kind,!duel);
   f.signature=signature(parent,f.form);
+  f.perform=ultimate(parent,f.form,!duel);
  }
  f.fx=burst(parent,tint);
  if(!duel)return;
@@ -243,18 +246,21 @@ export function playTurn(list,flash,battle,t,beat,reduced){
   const m=marks[i],{a,active,after,blocked,q,heavy,special,strike,wind,fallen,block}=m;
   const hop=poseDuel(f,m,t,reduced);
   f.charge(t+i*2,fallen?0:.43+.13*Math.cos(t*2.7)+(i ? .12:(battle?.power||0)*.087)+1.08*wind);
-  f.element(m,-a*2.096,0,t);
+  const show=m.showpiece&&!reduced;
+  // Let the elemental style frame the pet instead of masking the prop.
+  f.element(show?{...m,special:false,heavy:false,q:q*.68,after:after+.042}:m,-a*2.096,0,t);
+  f.perform(show?q:2,heavy,-a*2.088,.04,0,a,0,blocked?2.91:3.58,false,!!last?.dealt);
   const finisher=!i&&(last?.stage===3||last?.move==='pet');
-  f.signature(-a*1.52,.092,.68,a,0,3.04,!reduced&&finisher?(after+.068)/.291:2);
+  f.signature(-a*1.52,.092,.68,a,0,3.04,!reduced&&finisher&&!(f.form===4&&show)?(after+.068)/.291:2);
   const flashFrame=active?peak(after,-.017,0,.115):0;
   if(flashFrame>hit){
    hit=flashFrame;
    flash.intensity=flashFrame*(heavy?7:4);
    flash.position.set(a*(blocked ? .861:1.55),1.39,1.1);
-   flash.color.set(blocked?'#7bddff':f.tint);
+   flash.color.set(blocked?'#7bddff':show?kits[f.form].color:f.tint);
   }
   const travel=ease((q-.47)/.53);
-  const size=active&&!special?rise(q,.31,.63)*(1-rise(after,.005,.066))*.249:0;
+  const size=active&&!special&&!show?rise(q,.31,.63)*(1-rise(after,.005,.066))*.249:0;
   f.bolt.set(a*(-1.16+(blocked?2.07:2.79)*travel),1.14+.38*Math.sin(Math.PI*travel),.87,t,
    size*(.78+travel),a*travel,f.tint);
   f.barrier.visible=block>.047;

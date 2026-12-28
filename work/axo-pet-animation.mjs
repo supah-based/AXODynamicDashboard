@@ -1,4 +1,5 @@
-import {kitFor,formMove} from './axo-pet-combat.mjs';
+import {contactMs} from './axo-pet-finish.mjs';
+import {kitFor,formMove,kits} from './axo-pet-combat.mjs';
 // Presentation only. The room broadcasts at 15 Hz and practice advances at
 // 30 Hz. Sample both on the render clock without pushing a character past
 // its latest authoritative position. Never retain a mutable game snapshot.
@@ -13,7 +14,7 @@ function sample(track,time){
  track.z=mix(track.z0,track.tz,f);
  track.h=mix(track.h0,track.th,f);
 }
-export function animation(track,p,frame,time,windup,reduced=false,over=false,won=false){
+export function animation(track,p,frame,time,windup,reduced=false,over=false,won=false,cut=null,blow=null){
  const elapsed=time-track.clock;
  const airborne=p.h>.015&&p.deck<0;
  const reset=track.frame==null||elapsed>.25||elapsed<0||frame<track.frame||
@@ -50,7 +51,7 @@ export function animation(track,p,frame,time,windup,reduced=false,over=false,won
  let next=track.face;
  if(live){
   // Ignore tiny lateral oscillations and keep facing the hit during recoil.
-  if((p.cast||p.pulse>13)&&!p.stun&&Math.abs(p.aimX)>.18)next=Math.sign(p.aimX);
+  if((p.charge||p.cast||p.pulse>13)&&!p.stun&&Math.abs(p.aimX)>.18)next=Math.sign(p.aimX);
   else if(Math.abs(p.vx)>.059&&!p.stun&&!p.charge)next=Math.sign(p.vx);
   else if(!airborne&&!p.stun&&time-track.idleSince>.46&&Math.abs(p.x)>1.25)next=inward;
   if(next!==track.face&&time-track.turn>.115){
@@ -81,6 +82,7 @@ export function animation(track,p,frame,time,windup,reduced=false,over=false,won
  track.dash=live?soft((p.evade||0)/5):0;
  track.guard=live&&(p.blocking||p.guard||p.inv>9&&!p.charge&&!p.cast&&!(p.pulse>9))?1:0;
  const kit=kitFor(p);
+ track.feature=live&&p.lives?liveFeature(p,track,windup,kit,cut,blow):null;
  track.pose=live&&p.pulse&&!p.blocking&&!p.evade?formMove(kit,p.swing)?.pose:null;
  const charge=p.charge||p.cast,duration=p.cast?kit.super.windup:windup;
  track.wind=live&&charge?soft((duration-charge+1)/(.66*duration)):0;
@@ -101,7 +103,7 @@ export function liveGesture(m,kind,body,k,still){
  const live=!still&&m.ended==null;
  const launch=live&&!m.pose&&m.airborne&&!m.falling&&m.launchAge<.126;
  const strike=m.strike*(1-stagger);
- return {
+ const gesture={
   idle:still?0:Math.sin(k*3.47)*.42,step,phase,run,skid,land,recover,
   upper:launch||strike>.3&&m.pose==='rise'||wind>.84&&(kind===2||kind===4),
   blink:live&&(k+body*.61)%4.59<.105,
@@ -111,6 +113,46 @@ export function liveGesture(m,kind,body,k,still){
   hurt:stagger,block:m.guard,win,down,twist:.32*dash-.12*wind+.12*swing,
   lift:Math.max(.79*air,wind)
  };
+ return live&&m.feature?exposureForForm(gesture,body,m.feature.q,m.feature.ult):gesture;
+}
+
+// The finish tape contains at most five frames of windup. Reframe the same
+// recorded strike on the longer replay clock without synthesizing inputs.
+function liveFeature(p,pose,windup,kit,cut,blow){
+ if(cut){
+  if(!blow||![4,5,6].includes(blow.move))return null;
+  const q=cut.ms<=contactMs?cut.ms/contactMs:1+(cut.ms-contactMs)/2080;
+  return q<1.53?{q,ult:blow.move===5}:null;
+ }
+ const wind=p.charge||p.cast;
+ const span=p.charge?windup:kit.super.windup;
+ const age=Math.min(1.8,Math.max(0,(pose.clock-pose.start)*30));
+ if(wind)return {q:Math.min(.978,1-(wind-age)/span),ult:!!p.charge};
+ if(p.pulse&&[4,5,6].includes(p.swing)){
+  const q=1+(21-p.pulse+age)/(p.swing===5?29:19);
+  if(q<1.53)return {q,ult:p.swing===5};
+ }
+ return null;
+}
+const rise=(x,a,b)=>soft((x-a)/(b-a));
+const peak=(x,a,b,c)=>rise(x,a,b)*(1-rise(x,b,c));
+export function exposureForForm(state,form,q,ult){
+ const wind=peak(q,.03,.29,.55),attack=rise(q,.54,.88)*(1-rise(q,1.09,1.31));
+ const active=q>.41&&q<1.38;
+ const claw=form===2&&q>.48&&q<.77;
+ const riseUp=(form===0&&q>.49&&q<1.07||form===3&&q>.37&&q<.81);
+ const kick=(form===1||form===2)&&ult&&q>.81;
+ state.wind=wind;
+ state.strike=Math.max(attack,claw?1:0);
+ state.rush=active&&(form===1&&q<.81||form===2&&q>.77&&q<.85);
+ state.upper=riseUp;
+ const move=ult?kits[form].ultimate:kits[form].super;
+ state.action=state.rush?'dash':kick?'kick':move.pose;
+ state.air=active&&q<.91&&form!==4;
+ state.fall=q>.81;state.lift=riseUp?1:0;
+ state.land=peak(q,1.15,1.29,1.47);
+ state.kick=kick?1.66:0;
+ return state;
 }
 
 // Slots 0–5 are combat, 6–11 movement, 12–17 transitional actions.
