@@ -2,7 +2,7 @@ import {attachPetArena} from './axo-pet-socket.mjs';
 import Stream from './axo-stream-schema.cjs';
 import Networks from './axo-hatchery-networks.cjs';
 import {body,check,fail,send,store} from './axo-community-store.mjs';
-import {createPet,feed,play} from './axo-pet-battle.mjs';
+import {createPet,feed,play,day} from './axo-pet-battle.mjs';
 
 const hour=3600000,chains=['robinhood','base','bsc','arc','solana'];
 const valid=v=>Number.isFinite(v)&&v>0?v:null;
@@ -47,7 +47,7 @@ export function publicCalls(db,t){
  }
  return [...groups.values()].sort((a,b)=>b.hour-a.hour||(b.higher+b.lower)-(a.higher+a.lower)).slice(0,24);
 }
-export function createPetService({file,auth,snapshot,now=Date.now}){
+export function createPetService({file,auth,snapshot,communityQuest,now=Date.now}){
  const db=store(file,()=>({version:1,players:{}})),rates=new Map();
  let timer;
  function identity(req){
@@ -76,7 +76,7 @@ export function createPetService({file,auth,snapshot,now=Date.now}){
  async function view(owner){
   const time=now(),data=await db.read();
   const candidates=[...petPools(snapshot(),time).values()].filter(p=>!p.excluded);
-  return {now:time,owner,pet:owner?data.players[owner]||createPet():null,candidates,calls:publicCalls(data,time)};
+  return {now:time,owner,questsEnabled:!!communityQuest,pet:owner?data.players[owner]||createPet():null,candidates,calls:publicCalls(data,time)};
  }
  async function handle(req,res,u){
   if(!u.pathname.startsWith('/api/pet/'))return false;
@@ -91,10 +91,25 @@ export function createPetService({file,auth,snapshot,now=Date.now}){
    for(const [k,v] of rates)if(v.until<=time)rates.delete(k);
    const a=rates.get(owner)||{count:0,until:time+60000};rates.set(owner,a);
    check(++a.count<=48,'Take a short break and try again.',429);
+   let receipt;
+   if(d.action==='quest'){
+    check(communityQuest,'Community quests are offline.',503);
+    check(d.kind==='hunt'||d.kind==='raid','Unknown quest.');
+    receipt=await communityQuest(req,d.kind,day(time));
+    check(typeof receipt==='string'&&/^[a-f0-9]{64}$/.test(receipt),'No verified contribution.',409);
+   }
    await db.update(data=>{
     check(identity(req)===owner,'Wallet session expired.',401);
     const p=data.players[owner]??=createPet();
-    if(d.action==='feed'){
+    if(d.action==='quest'){
+     const date=day(time);
+     check(day(now())===date,'A new day just started. Refresh first.',409);
+     if(data.redemptions?.date!==date)data.redemptions={date,used:{}};
+     p.quests??={};
+     check(!data.redemptions.used[receipt]&&p.quests[d.kind]!==date,'Already claimed today.',409);
+     data.redemptions.used[receipt]=true;
+     p.quests[d.kind]=date;p.playXP=(p.playXP||0)+5;
+    }else if(d.action==='feed'){
      const s=petPools(snapshot(),now()).get(d.key);
      check(s&&!s.excluded&&s.seenAt===d.seenAt,'This pool has changed. Refresh and check the new reading.',409);
      try{feed(p,s,d,now());}catch(e){check(false,e.message,409);}

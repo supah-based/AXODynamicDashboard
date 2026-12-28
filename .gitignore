@@ -1,6 +1,8 @@
 
 /axo-build.json
 !/work/build-release.mjs
+
+/art/axo/__pycache__/
 # Local credentials: never commit or publish
 .env
 .env.*

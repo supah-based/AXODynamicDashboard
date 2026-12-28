@@ -7,7 +7,7 @@ import WebSocket from 'ws';
 import {createPetService} from './axo-pet-service.mjs';
 import {publicOrigin} from './axo-request-origin.mjs';
 import {createPet,level,play,begin,previewXP,moves,step,exercise} from './axo-pet-battle.mjs';
-import {fighter,reef,advance} from './axo-pet-reef.mjs';
+import {fighter,reef,advance,techniques,recovery,bagGoal,modeOf,cpu,holdGoal,capacity} from './axo-pet-reef.mjs';
 const dir=await fs.mkdtemp(path.join(os.tmpdir(),'axo-pet-'));
 const addr=n=>'0x'+String(n).padStart(40,'0');
 let time=Date.now();
@@ -17,7 +17,7 @@ const file=path.join(dir,'state.json'),auth={verifiedSession(req){
  if(![1,2,3,4,5].includes(n))throw Object.assign(Error(),{status:401});
  return {address:addr(n)};
 }};
-const config={auth,file,now:()=>time,snapshot:()=>sample};
+const config={auth,file,now:()=>time,snapshot:()=>sample,communityQuest:async(req,type)=>req.headers.cookie==='4'?null:(type==='raid'?'a':'b').repeat(64)};
 const app=createPetService(config);
 const server=http.createServer((req,res)=>app.handle(req,res,new URL(req.url,'http://localhost')));
 const stop=app.attach(server);
@@ -32,12 +32,58 @@ async function wait(fn,max=250){
  for(let i=0;i<max;i++){if(fn())return;await pause(30);}assert.fail('Timeout waiting for Arena update');
 }
 const sockets=[];
-function connect(n,code='',origin=publicOrigin()){
- const socket=new WebSocket('ws://'+base+'arena'+(code?'?invite='+code:''),{origin,headers:{cookie:String(n),host:new URL(publicOrigin()).host}});
+function connect(n,code='',origin=publicOrigin(),mode='classic',plain=false){
+ const socket=new WebSocket('ws://'+base+'arena'+'?mode='+mode+(plain?'&stage=plain':'')+(code?'&invite='+code:''),{origin,headers:{cookie:String(n),host:new URL(publicOrigin()).host}});
  sockets.push(socket);const p={socket};socket.on('error',()=>{p.refused=true;});socket.on('close',code=>p.closed=code);
- socket.on('message',buf=>p.state=JSON.parse(buf));p.send=d=>socket.send(JSON.stringify(d));return p;
+ socket.on('message',buf=>{const d=JSON.parse(buf);if(d.action==='cheer')(p.cheers??=[]).push(d);else p.state=d;});p.send=d=>socket.send(JSON.stringify(d));return p;
 }
 try{
+ assert.equal(modeOf('__proto__'),'classic');
+ for(let i=0;i<6;i++){
+  const h=reef([fighter(i),fighter(0)]);
+  const [a,b]=h.players;
+  h.frame=0;a.inv=b.inv=0;a.x=0;b.x=2;a.damage=25;
+  advance(h,[{special:true}]);
+  assert.equal(a.cool,recovery);
+  assert.equal(a.charge,techniques[i].windup);
+  for(let f=0;f<techniques[i].windup;f++)advance(h,[{special:true}]);
+  assert.equal(b.damage,techniques[i].hit);
+  assert.equal(a.damage,25-(techniques[i].heal||0));
+  assert.equal(a.charge,0);assert(a.burst>0);
+  assert.equal(a.cool,recovery-techniques[i].windup);
+  if(i===2)assert(b.h>0);
+  if(i===5)assert.equal(b.stun,13);
+ }
+ for(const dodge of ['none','jump','dash']){
+  const h=reef([fighter(3),fighter(5)],'rug');
+  h.frame=29;advance(h,[]);
+  assert.equal(h.event.at,78);
+  while(h.frame<78)advance(h,[h.frame===74?{[dodge]:true,x:1}:{}]);
+  assert(!h.event);assert.equal(h.players[0].damage,dodge==='none'?16:0);
+ }
+ const hunt=reef([fighter(0),fighter(1)],'bags');hunt.frame=-1;
+ hunt.players[0].x=0;hunt.players[0].bags=bagGoal-1;
+ advance(hunt,[]);assert(hunt.over);assert.equal(hunt.winner,0);
+ const tie=reef([fighter(0),fighter(1)],'bags');tie.frame=2699;
+ advance(tie,[]);assert(tie.over);assert.equal(tie.winner,null);
+ assert.throws(()=>reef([fighter(0),fighter(1),fighter(2)],'duel'),/capacity/);
+ const hill=reef([fighter(0),fighter(1)],'diamond');hill.frame=-1;
+ hill.players[0].x=0;advance(hill,[]);
+ assert.equal(hill.event.owner,0);assert.equal(hill.players[0].held,1);
+ hill.players[1].x=1.65;advance(hill,[]);
+ assert(hill.event.contested);assert.equal(hill.players[0].held,1);
+ hill.players[1].x=4;hill.players[0].held=holdGoal-1;
+ advance(hill,[]);assert(hill.over);assert.equal(hill.winner,0);
+ const bell=reef([fighter(0),fighter(1)],'diamond');bell.frame=2699;
+ bell.players[1].held=30;advance(bell,[]);assert.equal(bell.winner,1);
+ for(const mode of ['classic','rug','bags','diamond','duel']){
+  const simulation=reef([0,2,4,5].slice(0,capacity(mode)).map(i=>fighter(i)),mode);
+  const replay=structuredClone(simulation);
+  for(let i=0;i<2800&&!simulation.over;i++){
+   for(const g of [simulation,replay])advance(g,g.players.map((_,n)=>cpu(g,n)));
+  }
+  assert(simulation.over);assert.deepEqual(simulation,replay);
+ }
  assert.equal(level(1199),9);assert.equal(level(1200),10);
  const pet=createPet();
  play(pet,{action:'train',answer:exercise(time).answer},time);assert.equal(previewXP(pet),5);
@@ -59,6 +105,8 @@ try{
  await api(2,{...d,share:false,call:'lower'});
  assert.equal((await api(0)).calls[0].higher,1);assert.equal((await api(0)).calls[0].lower,0);
  assert(!(JSON.stringify((await api(0)).calls)).includes(addr(1)+'"'));assert.equal((await api(0)).pet,null);
+ await api(1,{action:'gear',slot:'form',choice:4});
+ for(const choice of [5,-1,'3',null])await api(1,{action:'gear',slot:'form',choice},409);
  await api(1,{action:'gear',slot:'face',choice:1});
  await api(1,{action:'gear',slot:'__proto__',choice:1},409);
  await api(1,{action:'begin'});await api(1,{action:'move',move:'burst',turn:1,number:1},409);
@@ -71,8 +119,16 @@ try{
  assert.equal((await api(1)).pet.history[0].result,'matched');assert.equal((await api(2)).pet.history[0].result,'missed');
  await api(1,{action:'unshare',at:h.at,key:candidate.key});assert.equal((await api(0)).calls.length,0);
  await api(3,{...d,seenAt:time});time+=4500000;await app.review();assert.equal((await api(3)).pet.history[0].result,'missing');
+ const one=connect(1,'',publicOrigin(),'duel');await wait(()=>one.state);
+ const two=connect(2,one.state.id,publicOrigin(),'classic',true);await wait(()=>two.state);
+ assert.equal(two.state.mode,'duel');assert.equal(two.state.arcade,true);
+ const third=connect(3,one.state.id);await wait(()=>third.closed);assert.equal(third.closed,4003);
+ one.send({action:'leave'});await wait(()=>one.closed&&two.closed);
+ const clean=connect(5,'',publicOrigin(),'diamond',true);await wait(()=>clean.state);
+ assert.equal(clean.state.arcade,false);clean.send({action:'leave'});await wait(()=>clean.closed);
  const bad=connect(0),alien=connect(4,'','https://example.org');await wait(()=>bad.refused&&alien.refused);
- const host=connect(1);await wait(()=>host.state);
+ const host=connect(1,'',publicOrigin(),'bags');await wait(()=>host.state);
+ assert.equal(host.state.mode,'bags');
  const code=host.state.id;
  const dup=connect(1,code);await wait(()=>dup.closed);assert.equal(dup.closed,4003);
  const others=[2,3,4].map(n=>connect(n,code));await wait(()=>host.state.players?.length===4&&others.every(p=>p.state));
@@ -82,11 +138,36 @@ try{
  assert(!JSON.stringify(host.state).includes('0x'));assert.equal(host.state.game.players[0].gear.face,1);
  others[0].socket.terminate();await wait(()=>host.state.online.includes(false));
  others[0]=connect(2,code);await wait(()=>others[0].state?.game&&host.state.online.every(Boolean));
+ assert(others.every(p=>p.state.game.mode==='bags'));
+ assert.equal(host.state.game.players[0].gear.form,4);
  const all=[host,...others];await wait(()=>host.state.game.frame>0);
- const inputs=setInterval(()=>all.forEach((s,i)=>s.send({action:'input',x:i?1e20:0,pulse:true,lives:999,damage:0})),100);
- try{await wait(()=>host.state.game.over,400);}finally{clearInterval(inputs);}
+ assert(host.state.game.players.every(p=>p.lives===4));assert.equal(host.state.game.field.props.length,6);
+ host.send({action:'cheer',index:'GM!'});host.send({action:'cheer',index:-1});
+ host.send({action:'cheer',index:0,seat:3,message:'ignored'});host.send({action:'cheer',index:2});
+ await wait(()=>all.every(p=>p.cheers?.length));
+ assert.deepEqual(others[0].cheers,[{action:'cheer',seat:0,index:0}]);
+ // Advance the mock clock with the 10 Hz input stream so rate limits reset, too.
+ const inputs=setInterval(()=>{
+  time+=100;
+  all.forEach((s,i)=>s.send({action:'input',x:i?1e20:0,pulse:true,jump:i!==0,lives:999,damage:0,buff:'pump',field:{props:[]}}));
+ },100);
+ try{await wait(()=>host.state.game.over,560);}finally{clearInterval(inputs);}
  await wait(()=>host.state.xp===10);
  assert(others.every(p=>p.state.game.winner===host.state.game.winner));assert.equal((await api(1)).pet.playXP,10);
  assert.equal((await api(5)).pet.playXP,undefined);
+ host.send({action:'rematch'});host.send({action:'rematch'});
+ await wait(()=>host.state.votes?.[0]);assert(host.state.game.over);
+ assert.equal(host.state.votes.filter(Boolean).length,1);
+ for(const who of others)who.send({action:'rematch'});
+ await wait(()=>all.every(s=>!s.state.game.over));assert(host.state.game.frame<0);
+ assert(host.state.game.players.every(p=>p.damage===0&&p.lives===4&&p.active===0));
+ assert.equal(host.state.xp,0);assert.equal((await api(1)).pet.playXP,10);
+ const quest={action:'quest',kind:'raid'};
+ await api(0,quest,401);await api(4,quest,409);await api(1,{...quest,kind:'fake'},400);
+ const claims=await Promise.all([api(1,quest),api(1,{...quest,kind:'hunt'})]);
+ assert(!JSON.stringify(claims).includes('a'.repeat(64)));
+ assert.equal((await api(1)).pet.playXP,20);
+ await api(1,quest,409);await api(3,quest,409);
+ time+=86400000;assert.equal((await api(1,quest)).pet.playXP,25);
  console.log('Pet • growth, exact pool feeds, private calls, one-hour reviews and a full four-client WebSocket match with reconnect and play XP passed.');
 }finally{for(const socket of sockets)socket.terminate();stop();server.close();await fs.rm(dir,{recursive:true,force:true});}

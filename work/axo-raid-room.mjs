@@ -1,4 +1,5 @@
 import {body,check,fail,id,line,send,store} from './axo-community-store.mjs';
+import {createHash} from 'node:crypto';
 import {raidBot} from './axo-raid-telegram.mjs';
 
 function xlink(raw){
@@ -16,6 +17,11 @@ function join(r,key){
  if(r.joined.includes(key))return;
  check(r.joined.length<150,'The pilot room is full.',409);
  r.joined.push(key);
+}
+// Keep the time of a qualifying contribution private. An assignment alone earns nothing.
+function contributed(r,key,time){
+ r.contributions??={};
+ r.contributions[key]=time;
 }
 function close(r,time){r.done=true;r.closedAt=time;r.dirty=true;}
 export function createRaidRoom({file,auth,now=Date.now,env=process.env,fetchImpl}){
@@ -124,7 +130,7 @@ export function createRaidRoom({file,auth,now=Date.now,env=process.env,fetchImpl
     const link=xlink(d.link);
     check(!r.items.some(g=>g.link.split('/').pop()===link.split('/').pop()),'This thread is already in the hunt.',409);
     check(r.items.filter(g=>g.scout===key).length<4,'Four threads per scout. Help with an existing thread.');
-    r.items.push({...item(line(d.question,150),link),scout:key});r.dirty=true;return;
+    r.items.push({...item(line(d.question,150),link),scout:key});contributed(r,key,time);r.dirty=true;return;
    }
    const g=Number.isInteger(d.index)&&r.items[d.index];
    check(g,'Select a role or thread.');
@@ -136,10 +142,10 @@ export function createRaidRoom({file,auth,now=Date.now,env=process.env,fetchImpl
     check(g.owner&&g.owner!==key&&!g.out&&g.owner===d.owner,'The assignment changed. Refresh first.',409);
     g.help=g.help.filter(x=>x.user!==key);
     check(g.help.length<12,'This assignment already has enough notes.');
-    g.help.push({user:key,text:line(d.work,400)});
+    g.help.push({user:key,text:line(d.work,400)});contributed(r,key,time);
    }else{
     check(g.owner===key&&!g.out,'Claim this assignment first.',403);
-    if(a==='submit'){g.out=line(d.work,400);r.dirty=true;}
+    if(a==='submit'){g.out=line(d.work,400);contributed(r,key,time);r.dirty=true;}
     else if(a==='release')g.owner=null;
     else check(false,'Unknown action.');
    }
@@ -196,5 +202,20 @@ export function createRaidRoom({file,auth,now=Date.now,env=process.env,fetchImpl
    return send(res,await view(req,person));
   }catch(e){return fail(res,e);}
  }
- return {handle,start,stop,flush};
+ async function petQuest(req,type,day){
+  check(bot.enabled,'Community quests are offline.',503);
+  check(type==='raid'||type==='hunt','Unknown community quest.');
+  const person=await bot.member(req,true);
+  check(person,'Link Telegram in the Raid Room first.',401);
+  const data=await db.read();validate(data);
+  check(!data.paused,'An administrator paused the room.',409);
+  const qualified=data.rooms.some(r=>{
+   const at=r.contributions?.[person.key];
+   return r.type===type&&Number.isFinite(at)&&new Date(at).toISOString().slice(0,10)===day;
+  });
+  check(qualified,type==='hunt'?'Add a thread or contribute to a Fox Hunt today.':'Submit a draft or help a teammate in a raid today.',409);
+  // A one-day redemption code. The pet store never needs a Telegram ID or room content.
+  return createHash('sha256').update([bot.scope,day,type,person.key].join('|')).digest('hex');
+ }
+ return {handle,start,stop,flush,petQuest,questsEnabled:bot.enabled};
 }

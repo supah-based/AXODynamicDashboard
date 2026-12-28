@@ -1,7 +1,6 @@
-// Lightweight render of the same fighter for first paint or unavailable WebGL.
-export function portrait(kind=0){
- const index=Number.isInteger(kind)&&kind>=0&&kind<6?kind:0;
- return '<img class="runnerStill" src="/pet/runner-'+index+'.webp" width="520" height="600" alt="">';
+import {portraitPath} from './battle.js';
+export function portrait(kind,gear,look){
+ return '<img class="runnerStill" src="'+portraitPath(kind,gear,look)+'" width="520" height="600" alt="">';
 }
 export function crystal(i){
  const tint=['#8af9cf','#ffb691','#b8a1ff'][i];

@@ -1,0 +1,312 @@
+// Pose curves are sampled from the settled match clock. A missed render
+// frame cannot change a hit, a cooldown, or the progression of a round.
+import {foot,standby} from './model.js';
+import {liveGesture} from './animation.js';
+import {timing} from './battle.js';
+const tau=2*Math.PI;
+export const clamp=x=>Math.max(0,Math.min(1,x));
+export function ease(x){x=clamp(x);return x*x*(3-2*x);}
+export const rise=(t,a,b)=>ease((t-a)/(b-a));
+export const peak=(t,a,b,c)=>rise(t,a,b)*(1-rise(t,b,c));
+const flight=(t,lo,hi)=>{const u=clamp((t-lo)/(hi-lo));return 4*u*(1-u);};
+
+// Each profile covers a turn from anticipation through recovery. Positive
+// advance points at the other player. Angles are in the fighter's local frame.
+function style(kind,q,r,power){
+ const load=peak(q,.04,.32,.72), swing=rise(q,.35,.98), release=1-rise(r,.041,.219);
+ const arc=flight(q,.36,1.05)*release, hit=swing*release;
+ const rush=rise(q,.47,.925)*(1-rise(r,.059,.237));
+ const spin=rise(q,.38,.992),roll=Math.sin(spin*Math.PI), big=power>1;
+ const pose={advance:0,lift:0,turn:0,lean:0,tilt:0,reach:0,offhand:0,kick:0,sink:0,scale:1,twirl:0};
+ switch(kind){
+ case 0: // Tide dancer. Scoop, vault, then sweep both paws through the crest.
+  pose.advance=1.36*rush;
+  pose.lift=.71*arc+.23*hit;
+  pose.lean=-.27*arc+.26*hit;
+  pose.turn=-.59*hit+.47*load;
+  pose.tilt=.4*arc-.18*hit;
+  pose.reach=1.18*hit+.58*arc;
+  pose.offhand=.88*hit;
+  pose.kick=.67*arc;
+  pose.twirl=big?tau*spin:0;
+  break;
+ case 1: // Sun striker. Cock the knee, pivot, then snap into a flying kick.
+  pose.advance=2.15*rush;
+  pose.lift=(big?1.27:.88)*arc+.37*hit;
+  pose.kick=1.62*hit+.8*arc;
+  pose.turn=-.66*hit+.5*load;
+  pose.tilt=.19*roll-.23*hit;
+  pose.lean=-.42*hit+.25*load;
+  pose.reach=-.65*hit;
+  pose.offhand=.4*roll;
+  pose.twirl=tau*spin;
+  break;
+ case 2: // Grove guardian. Feet apart, lift both fists and drive them down.
+  pose.advance=.82*rush;
+  pose.sink=.21*peak(q,.827,.986,1.24);
+  pose.lift=(big?1.07:.54)*flight(q,.26,.958);
+  pose.reach=1.48*roll-.34*hit;
+  pose.offhand=1.98*roll+.13*hit;
+  pose.lean=-.47*roll+.45*hit;
+  pose.turn=.15*roll;
+  break;
+ case 3: // Rift walker. Close the aperture before crossing the gap.
+  pose.scale=1-.872*peak(q,.32,.571,.772);
+  pose.advance=2.04*rise(q,.51,.671)*(1-rise(r,.024,.195));
+  pose.lift=.29*arc+.19*hit;
+  pose.turn=.96*load-.74*hit;
+  pose.tilt=-.33*hit;
+  pose.lean=.29*hit;
+  pose.reach=1.15*hit;
+  pose.offhand=big ? .73*hit:-.42*hit;
+  pose.twirl=big?-tau*rise(q,.44,.908):0;
+  break;
+ case 4: // Petal dancer. A rising pirouette followed by a two-paw release.
+  pose.advance=.61*rush;
+  pose.lift=.64*arc+.32*hit;
+  pose.reach=1.31*roll+.85*hit;
+  pose.offhand=1.66*roll+1.12*hit;
+  pose.turn=-.26*hit;
+  pose.tilt=.28*arc;
+  pose.kick=.79*roll;
+  pose.lean=-.23*arc;
+  pose.twirl=-tau*spin;
+  break;
+ case 5: // Moon hunter. Reverse sweep and a second crescent from the off hand.
+  pose.advance=1.72*rush;
+  pose.lift=.35*arc+.185*hit;
+  pose.turn=.94*roll-.61*hit;
+  pose.tilt=.24*hit-.26*roll;
+  pose.lean=.18*hit;
+  pose.reach=1.27*hit;
+  pose.offhand=1.49*roll-.44*hit;
+  pose.kick=.68*hit;
+  pose.twirl=big?tau*spin:0;
+  break;
+ }
+ if(power<1){
+  for(const key of ['advance','lift','reach','offhand','kick','lean','tilt','turn','sink'])pose[key]*=power;
+  pose.twirl=0;
+  pose.scale=1;
+ }
+ return pose;
+}
+
+export function timeline(log,battle,beat,i){
+ const {impact,counter}=timing(log?.move);
+ const guard=log?.move==='guard';
+ const active=!!log&&(i?battle.enemy>0:!guard);
+ const blocked=!!log&&(i?guard:log.enemy==='Shell');
+ const heavy=!!log&&(i?log.enemy==='Surge':log.move==='burst');
+ const special=!!log&&(heavy||(!i&&log.move==='skill'));
+ const time=i?counter:impact, other=i?impact:counter;
+ const start=i?(guard ? .045:impact+.038):0;
+ const q=active?(beat-start)/(time-start):-1;
+ const after=beat-time;
+ const power=heavy?1.28:special?1:.64;
+ const danger=i?!guard:!!battle?.enemy;
+ const hurt=danger&&log&&(i?log.dealt:log.delta<0);
+ const recoil=hurt?peak(beat,other-.018,other+.047,other+.208)*(i&&log.move==='burst'?1.26:1):0;
+ const cover=!!log&&(i?log.enemy==='Shell':guard);
+ const block=cover?rise(beat,i ? .01:.012,i?impact-.086:.26)*(1-rise(beat,other+.035,other+.199)):0;
+ const fallen=!!log&&(i?!battle?.enemy:!battle?.hp)?rise(beat,other+.035,other+.215):0;
+ const win=!!battle?.result&&(i?battle.result==='lost':battle.result==='won')?rise(beat,.82,1):0;
+ const wind=active?peak(q,.015,.345,.76):0;
+ const strike=active?rise(q,.46,.969)*(1-rise(after,.034,.186)):0;
+ const land=active?peak(after,.051,.157,.234):0;
+ return {i,a:i?-1:1,beat,active,blocked,heavy,special,time,other,q,after,power,recoil,block,fallen,win,wind,strike,land};
+}
+
+function inkPose(f,b,p,t,still){
+ const {a,i,q,after,wind,strike,block,fallen,win,recoil,land}=b;
+ const frame=still?1+fallen*2+win:Math.floor(t*(f.painted?60:24));
+ const ready=still?0:Math.sin(t*(2.5+.24*f.kind)+i*2);
+ const shuffle=rise(q,.3,.78)*(1-rise(after,.027,.194));
+ const jump=.74*p.lift+.13*recoil+(still?0:.46*win*Math.pow(Math.max(0,Math.sin(t*5)),3));
+ // Turn around the centre of mass so a flip clears the floor.
+ const kick=f.kind===1?1.39:f.kind===5 ? .78:.08;
+ const spin=f.kind===4||f.kind===1?p.twirl:p.tilt;
+ const squint=!!recoil||fallen>.25;
+ const hop=jump+.022*ready+.544*(1-Math.cos(spin));
+ // Match the upward and descending silhouettes to the actual trajectory.
+ const rising=q>.44&&q<.733&&p.lift>.12;
+ const diving=q>=.733&&q<.947&&f.kind===2;
+ const pose={idle:ready*.51,step:still?0:Math.sin(t*12.3)*shuffle,
+  upper:rising&&f.kind!==1,fall:diving||after>.055&&jump>.059,
+  air:diving,rush:f.kind===3&&q>.5&&q<.75,
+  flap:ready*.33-.7*strike+.34*wind,blink:!still&&(t+.67*f.kind+.39*i)%4.8<.104,
+  wind,strike,kick,hurt:recoil>.24?1:0,down:fallen,win,block,land,
+  tuck:clamp(jump*1.52),lift:clamp(p.offhand*.698),
+  scared:!!(b.blocked===false&&recoil>.75),twist:p.turn*.36};
+ const advance=p.advance+.21*strike;
+ f.model.position.set(-a*(2.088+.38*wind+.51*recoil-advance),.887+hop-.057*wind-.043*land-(f.painted?0:.16)*fallen,
+    .153-.307*i+.216*shuffle);
+ f.model.rotation.set(-.101,a*(.074+.15*wind),a*(spin-.117*strike+.223*recoil+.095*wind+(f.painted?.078:.77)*fallen+.014*ready),'YXZ');
+ f.model.scale.setScalar(p.scale*.877);
+ f.card.material.color.setHex(squint&&recoil>.68?0xffbaac:0xffffff);
+ f.paint(frame,pose,a);
+ f.anchor.position.set(a*(-.77+.53*block),.5+win*.54,f.painted?.416:.19);
+ return jump;
+}
+// A tap or a completed care action triggers a greeting. Both illustrated
+// and skinned pets share its launch, apex and settling beats.
+export function greet(f,t,spin,still,progress){
+ const u=still?2:progress;
+ const wind=peak(u,.004,.098,.225),land=peak(u,.707,.811,.982);
+ const leap=flight(u,.148,.774);
+ const apex=peak(u,.214,.43,.715),reach=peak(u,.279,.44,.652);
+ const idle=still?0:Math.sin(t*3+f.kind*.85);
+ const axo=f.form===0,runner=f.form===1,cat=f.form===2,pup=f.form===3,frog=f.form===4;
+ const lift=[.252,.18,.24,.21,.376][f.form]*leap;
+ const lean=runner?-.175*apex:cat?.143*reach:pup?.111*apex:frog?.075*leap:0;
+ if(f.decal){
+  const frame=still?0:Math.floor(t*(f.painted?60:20));
+  f.paint(frame,{idle:idle*.61,flap:idle*.31+apex,wind,land,
+   win:axo?apex:0,rush:runner&&apex>.31,air:leap>.16,fall:u>.568,
+   lift:apex,tuck:.5*leap,upper:cat&&apex>.46,
+   strike:pup?reach:cat&&!f.painted?reach:0,kick:pup?1.32:0,
+   blink:!still&&!leap&&t%5.1<.101},1);
+  f.model.position.set(runner?.17*apex:0,1.12+.024*idle+lift-.061*(wind+land),0);
+  f.model.rotation.set(-.085,Math.tanh(spin)*.617+.081*Math.sin(t*.6),.022*idle+lean);
+ }else{
+  standby(f,t,spin,still,0);
+  f.model.position.y=lift;
+  f.hips.position.y-=.088*(wind+land);
+  f.body.rotation.z+=lean;
+  f.body.rotation.x+=.29*runner*apex+.13*(wind+land);
+  f.head.rotation.x+=.16*wind-.21*apex+.163*land;
+  f.hands.forEach((arm,j)=>{
+   const side=j?1:-1;
+   arm.rotation.z+=side*apex*(axo?1.65:frog?.97:.49);
+   arm.rotation.x+=runner?.78*apex:cat&&j?-1.98*reach:-.41*leap;
+   f.legs[j].rotation.x-=pup&&j?1.48*reach:.51*leap;
+   f.knees[j].rotation.x+=pup&&j?-.613*reach:.56*leap;
+  });
+  f.tail.rotation.x=.21*leap-.26*land;
+ }
+ f.shadow.position.set(0,.034,0);
+ f.shadow.scale.set(2.45-.67*lift,1.32-.46*lift,1);
+}
+export function poseDuel(f,b,t,still){
+ const {a,i,q,after,power,recoil,block,fallen,win,wind,strike,land}=b;
+ const p=style(f.kind,q,after,power);
+ if(f.decal)return inkPose(f,b,p,t,still);
+ const k=t+i*2.7;
+ const idle=still?0:Math.sin(k*(2.45+.19*f.kind)),live=1-fallen;
+ const skip=still?0:win*Math.pow(Math.max(0,Math.sin(k*5)),3);
+ const hop=p.lift+.28*skip+.084*recoil;
+ const spread=[.04,.02,.14,-.02,.08,.063][f.kind];
+ const ready=[.06,.12,.19,.09,-.032,.13][f.kind];
+ const settle=.108*wind+.093*land+.068*block+.208*fallen+p.sink;
+ f.strike=strike;
+ f.model.position.set(-a*(2.096+.26*wind+.424*recoil-p.advance),hop,
+     .143-.31*i+.32*strike+.19*p.lift);
+ f.model.rotation.y=a*(.908+.046*i+.034*idle+wind*.264+p.twirl);
+ f.model.scale.setScalar(p.scale);
+ f.hips.position.y=(f.pal ? .804:1.04)+.021*idle-settle;
+ f.hips.rotation.set(.076*p.kick,0,-a*.096*wind);
+ f.body.rotation.set(ready+.033*idle+p.lean-.31*recoil+.085*block+.35*fallen,
+   a*(-.214+.07*idle+.32*wind+p.turn),a*(p.tilt-.083*strike+.127*recoil));
+ f.head.rotation.y=a*(-.09+.05*Math.cos(k*1.41)-wind*.30-p.turn*.53-win*.34);
+ f.head.rotation.x=-ready*.81+.032*Math.sin(k*1.82)-.143*recoil+.316*fallen-.17*p.lean-.082*skip;
+ f.head.rotation.z=.049*a*Math.sin(k*1.35)+.056*i-a*p.tilt*.46+a*(.09*fallen+.039*wind);
+ f.acting.x+=14*wind+16*block+9*fallen-8*strike-5*win;
+ f.acting.y-=11*recoil+6*fallen;
+ f.streamer.rotation.y+=a*(.4+.49*wind);
+ f.streamer.rotation.x+=.23*strike;
+ f.hands.forEach((arm,j)=>{
+  const front=i!==j,side=j?1:-1;
+  const reach=front?p.reach:p.offhand;
+  const distance=f.pal ? .24:.334;
+  foot(f,j,side*(f.pal ? .118:.163),front?distance:-distance,side*(front ? .107:.515));
+  if(hop>.005||p.kick>.01){
+   const tuck=clamp(hop*2.4);
+   f.legs[j].rotation.x+=(front?-p.kick:.56*tuck);
+   f.knees[j].rotation.x+=front?-.61*p.kick:.66*tuck;
+   if(front)f.feet[j].rotation.x+=.68*p.kick;
+  }
+  const flex=front?-.687-ready:.188-.197*i-.24*wind;
+  arm.rotation.set(flex-.77*reach-.071*Math.sin(k*2.9+j)-.58*block+.41*recoil+.42*fallen,
+    a*(front?-.18-.08*reach:.23),side*(.35+spread+.047*idle-.14*block+.13*strike+win*(1.59+.14*idle)),'YXZ');
+  f.elbows[j].rotation.x=Math.min(0,(front?-.961-.07*idle-.37*block:-1.38-.12*idle-.38*wind)+.79*reach);
+  f.paws[j].rotation.z=side*(.208+.35*wind);
+  f.fins[j].rotation.z+=side*(.18*wind-.26*strike-.21*recoil-.29*fallen);
+ });
+ f.tail.rotation.y=a*(.58+.16*Math.sin(k*2.34)+.18*wind-.31*strike);
+ f.tail.rotation.x=.143*Math.sin(2.12*k)+.21*strike;
+ f.tip.rotation.y+=a*.29;
+ f.glance.set(a*((f.pal?13:9)+.76*idle)*live*(1-win),1+1.1*Math.sin(t*.58)-6*fallen);
+ if(fallen||recoil>.55)f.eyes.forEach(eye=>eye.scale.y=.065);
+ return hop;
+}
+
+// The platform, the stride and the visual recovery each have a separate
+// clock. A short jump can interrupt a running cycle without resetting it.
+export function poseLive(f,x,k,m,still){
+ const {run,step,swing,stepUp,face,air,skid,wind,dash,land,stagger,win,down,cheer,recover,guard}=m;
+ const live=!still&&m.ended==null;
+ const charge=live&&x.charge;
+ const attack=live&&x.pulse&&x.pulse>9;
+ const q=charge?.37*wind:attack?.965+(21-x.pulse)*.065:-1;
+ const p=style(f.kind,q,attack?(21-x.pulse)*.025:0,x.burst?1.12:.76);
+ const strike=m.strike*(1-stagger);
+ const coiled=Math.max(land,skid*.67,recover*.52,wind*.72);
+ const bob=still?0:Math.sin(k*3.47);
+ const brace=stagger*.29+.112*skid;
+ const lean=run*.085+.135*dash+.145*strike-.119*wind-brace;
+ if(f.decal){
+  const n=still?0:Math.floor(k*(f.painted?60:22));
+  f.paint(n,liveGesture(m,f.kind,f.form,k,still),face);
+  const height=f.painted?.91*f.model.scale.x:.514;
+  f.model.position.y+=height+.056*stepUp+.243*cheer-.046*coiled+.04*stagger;
+  f.model.rotation.z=still?0:face*(.013*bob-lean+p.tilt*.53+.08*air+.053*cheer);
+  return;
+ }
+ // Weight moves over the planted paw. The other knee bends on the
+ // return stroke. Delay head, tail, gills and wrists behind the hips.
+ const sink=.103*coiled+.086*dash+.166*down;
+ f.hips.position.y+=.063*stepUp-sink+.24*cheer;
+ f.hips.rotation.set(.029*run,-.124*step,.063*swing);
+ f.body.rotation.set(.205*run+dash*.58-brace+.28*coiled+.45*down+p.lean,
+   p.turn+.218*step-.18*wind,p.tilt+.116*stagger-.064*swing);
+ f.head.rotation.x+=-.14-.142*run+.19*stagger+.15*down+.142*land-.24*cheer;
+ f.head.rotation.y+=-.173*step+.11*wind;
+ f.head.rotation.z+=.14*dash-.086*swing+.198*down;
+ f.acting.x+=stagger*14-6*strike+9*wind-5*win;
+ f.acting.y-=8*stagger+7*down;
+ f.hands.forEach((arm,j)=>{
+  const side=j?1:-1;
+  const gait=step*side,fold=Math.max(0,swing*side);
+  const tuck=air*(j?.69:.36);
+  const kick=j?p.kick:0;
+  foot(f,j,side*(f.pal?.102:.158),-.265*gait+side*.111*(1-run),side*.255);
+  f.legs[j].rotation.x-=.4*fold+tuck+kick+.13*skid;
+  f.knees[j].rotation.x+=.805*fold+.66*tuck-.48*kick;
+  f.feet[j].rotation.x+=-.44*fold+.54*kick+.061*stepUp;
+  const power=j?p.reach:p.offhand;
+  arm.rotation.x+=-.39-.78*gait-power-.69*strike+.72*dash+.45*wind-.47*guard+.42*stagger-.58*win;
+  arm.rotation.z+=side*(.14+.52*strike+.74*air+.35*stagger-.29*guard+1.86*win);
+  f.elbows[j].rotation.x+=-.59-.29*run+.72*power+.31*dash+.14*air-.62*guard;
+  f.paws[j].rotation.z=side*(.18+.18*step+.21*wind);
+  f.fins[j].rotation.z+=side*(.15*wind-.28*strike-.19*stagger-.13*land);
+ });
+ f.streamer.rotation.x+=.76*dash+.31*run;
+ f.tail.rotation.x=.22*air+.15*swing-.28*land;
+ f.tail.rotation.y+=.24*step-.18*wind;
+ f.tip.rotation.y+=.19*swing;
+ if(stagger>.64||down>.31)f.eyes.forEach(eye=>eye.scale.y=.09);
+}
+
+export function directCamera(camera,t,beat,beatInfo,hit,intro){
+ const a=beatInfo[0],b=beatInfo[1];
+ const swing=beat>0&&beat<1?Math.sin(beat*Math.PI):0;
+ const hold=a.special?1:0;
+ const focus=hold*a.wind;
+ const lift=peak(beat,.12,.43,.69)*hold;
+ const shake=hit*(1+hold*.6);
+ camera.position.set(.19*Math.sin(t*.279)+.47*swing-1.42*intro-1.31*focus+.61*b.wind+shake*.107*Math.cos(beat*167),
+  2.92+.094*Math.sin(t*.41)+1.23*intro-.85*lift+.094*shake*Math.sin(beat*142),
+  9.73+.17*swing+1.33*intro-1.24*focus+.22*lift);
+ camera.lookAt(.033*Math.sin(t*.44)-.91*focus+.298*b.wind,1.6+.1*swing+.31*lift-.052*hit,0);
+ camera.rotateZ(-.038*focus+.045*lift-.022*b.wind);
+}

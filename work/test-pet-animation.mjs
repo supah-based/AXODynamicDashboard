@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import {animation,liveGesture,exposure} from './axo-pet-animation.mjs';
+import {fighter,reef,advance,techniques} from './axo-pet-reef.mjs';
+
+const tolerance=(a,b)=>assert(Math.abs(a-b)<1e-6,`${a} vs ${b}`);
+const liveFrame=(m,kind=0)=>exposure(liveGesture(m,kind,0,m.clock+.52,m.reduced),kind,true,true);
+const timing=[];
+for(const hz of [30,60,120]){
+ for(const stream of [15,30]){
+  const state={},p={...fighter(0),deck:-1,vx:.14};
+  let prev=0,maxStep=0;
+  const seen=new Set();
+  for(let n=0;n<=hz;n++){
+   const tick=Math.floor(n*stream/hz)*30/stream;
+   p.x=tick*.14;
+   const before=JSON.stringify(p);
+   const v=animation(state,p,tick,n/hz,10);
+   assert.equal(JSON.stringify(p),before);
+   assert(v.x>=prev-1e-8&&v.x<=p.x+1e-8);
+   assert(v.face===1);
+   maxStep=Math.max(v.x-prev,maxStep);prev=v.x;
+   seen.add(liveFrame(v));
+  }
+  assert(maxStep<4.2/hz+.001);
+  assert.deepEqual([...seen].sort((a,b)=>a-b),[0,7,8,12,13]);
+  tolerance(state.phase,(state.x/1.76)%1);
+  timing.push([hz,stream,state.x]);
+  const prior=state.face;
+  animation(state,{...p,vx:-.012},31,1.016,10);
+  assert.equal(state.face,prior);
+  // A new life and a fresh match must never fly back across the arena.
+  const spawn={...p,x:-4.41,z:.84,h:0,vx:0,lives:1};
+  const reset=animation(state,spawn,32,1.033,10);
+  assert.equal(reset.x,spawn.x);assert.equal(reset.run,0);assert.equal(reset.land,0);
+  assert.equal(animation(state,{...p,x:-2},-90,1.05,10).x,-2);
+ }
+}
+for(const stream of [15,30])for(const x of timing.filter(x=>x[1]===stream))tolerance(x[2],timing.find(y=>y[1]===stream)[2]);
+
+const a={},p={...fighter(0),deck:-1};
+const get=(frame,delta={},end=false,won=false,still=false)=>animation(a,{...p,...delta},frame,frame/30,10,still,end,won);
+get(0);
+assert.equal(liveFrame(get(1,{h:.32,vy:.306})),15);
+get(2,{h:.63,vy:.2});
+const middle=animation(a,{...p,h:.63,vy:.2},2,2.5/30,10);
+assert(middle.h>.32&&middle.h<.63);
+assert.equal(liveFrame(get(3,{h:.16,vy:-.26})),16);
+assert.equal(liveFrame(get(4)),10);
+assert.equal(liveFrame(get(10)),0);
+assert.equal(liveFrame(get(11,{pulse:21})),2);
+assert.equal(liveFrame(get(17,{pulse:15})),10);
+assert.equal(liveFrame(get(18,{stun:7})),4);
+get(19);get(20);get(21);
+assert.equal(liveFrame(get(22,{dash:60})),14);
+assert.equal(liveFrame(get(23,{x:2.4},false,false,true)),0);
+assert.equal(a.x,2.4);
+get(24,{},true,true);
+for(let f=25;f<=34;f++)get(f,{},true,true);
+assert.equal(liveFrame(a),11);
+assert.equal(liveFrame(get(35,{},true,false,true)),17);
+assert.equal(exposure({down:1},0,true,false),4);
+assert.equal(exposure({upper:true},0,false,true),15);
+assert.equal(exposure({win:1},0,false,false),2);
+assert.equal(exposure({run:1},0,false,true),0);
+
+// Battle simulation reaches charge, contact, recovery and a new stance on all styles.
+for(const [kind,tech] of techniques.entries()){
+ const g=reef([fighter(kind),fighter(0)],'duel',false),track={};
+ g.frame=0;g.players[0].inv=g.players[1].inv=0;
+ const frames=[];
+ for(let n=0;n<40;n++){
+  advance(g,[{special:n===2},{}]);
+  const p=g.players[0];
+  const pose=animation(track,p,g.frame,g.frame/30,tech.windup);
+  for(const key of ['yaw','step','run','x','z','h','wind','strike','recover'])assert(Number.isFinite(pose[key]));
+  if(p.pulse===21)assert.equal(pose.strike,1);
+  frames.push(liveFrame(pose,kind));
+ }
+ assert(frames.includes(1)&&frames.includes(kind===1||kind===5?3:2)&&frames.includes(10));
+ assert.equal(frames.at(-1),0);
+}
+console.log('Animation checks passed • 15/30 Hz samples on 30/60/120 Hz displays, four strides, impacts, jumps, reduced motion and respawns.');

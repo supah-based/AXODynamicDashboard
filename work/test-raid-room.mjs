@@ -83,10 +83,16 @@ try{
  assert.equal((await request(1,'state')).rooms[0].joined.length,1);
  await relay({callback_query:cb});
  assert.equal((await request(1,'state')).rooms[0].joined.length,2);
- await act(2,'claim');await act(3,'claim',{},409);
+ const verifyQuest=(n,type,at=time)=>app.petQuest({headers:{cookie:cookies[n]}},type,new Date(at).toISOString().slice(0,10));
+ await assert.rejects(verifyQuest(0,'raid'),{status:401});
+ await act(2,'claim');await assert.rejects(verifyQuest(2,'raid'),{status:409});await act(3,'claim',{},409);
  await act(3,'submit',{work:'wrong owner'},403);
  await act(3,'help',{owner:member,work:'Use the new receipt.'});
  await act(2,'submit',{work:'Check source dates.'});
+ const receipt=await verifyQuest(2,'raid');assert.match(receipt,/^[a-f0-9]{64}$/);
+ assert.notEqual(await verifyQuest(3,'raid'),receipt);
+ await assert.rejects(verifyQuest(3,'raid',time+86400000),{status:409});
+ assert.equal((await request(1,'state')).rooms[0].contributions,undefined);
  await act(3,'thanks');await act(3,'thanks',{},400);
  await act(3,'close',{},403);await act(1,'close');
  time+=6000;await app.flush();assert.equal(calls.at(-1).name,'editMessageText');
@@ -94,7 +100,8 @@ try{
  const hunt=(await request(1,'action',{...raid,type:'hunt'})).rooms[0];
  const thread={round:hunt.id,link:'https://x.com/Example/status/12345?s=2',question:'How does it work?'};
  await act(2,'thread',thread);await act(3,'thread',{...thread,link:'https://twitter.com/other/status/12345'},409);
- removed.add(2);await act(2,'claim',{round:hunt.id},403);
+ assert.notEqual(await verifyQuest(2,'hunt'),receipt);
+ removed.add(2);await assert.rejects(verifyQuest(2,'hunt'),{status:403});await act(2,'claim',{round:hunt.id},401);
  await request(3,'action',{action:'pause'},403);
  time+=610000;await app.flush();await act(3,'claim',{round:hunt.id},409);
  assert((await request(1,'state')).rooms.every(r=>r.done));

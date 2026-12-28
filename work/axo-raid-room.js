@@ -13,7 +13,7 @@ const btn=(a,t,c='',i='',id='')=>'<button type="button" class="'+c+'" data-a="'+
 const block=(h,c='')=>'<section class="box '+c+'">'+h+'</section>';
 
 const name=i=>'Scout '+i.slice(0,5).toUpperCase(),avatar=i=>'<span class="person" title="'+name(i)+'" style="--color:'+['#bff86a','#ffa5b7','#78d7ff','#e5b7ff','#ffc884'][parseInt(i[0],16)%5]+'">'+i.slice(0,2).toUpperCase()+'</span>',fmt=n=>String(n).padStart(2,'0');
-let me,mode='raid',rooms=[],current={},timer,offset=0,state={},previous='',loading=false,working=false,detached=false;
+let me,mode=params.get('quest')==='hunt'?'hunt':'raid',rooms=[],current={},timer,offset=0,state={},previous='',loading=false,working=false,detached=false;
 let target=params.get('round'),intent=params.get('create');
 const now=()=>Date.now()+offset;
 const active=()=>rooms.find(r=>r.id===current[mode]),isLive=r=>!r.done&&r.end>now();

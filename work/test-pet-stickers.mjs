@@ -1,0 +1,124 @@
+import assert from 'node:assert/strict';
+import {chromium} from 'playwright';
+const home=process.env.AXO_TEST_URL||'http://127.0.0.1:43187';
+const browser=await chromium.launch({channel:process.env.AXO_CHROME_CHANNEL||'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
+const errors=[];
+const page=await browser.newPage({viewport:{width:1340,height:940}});
+page.on('pageerror',err=>errors.push(err.message));
+page.on('console',message=>{
+ if(/Shader Error|INVALID_OPERATION|WebGL context lost|3D presentation unavailable/.test(message.text()))errors.push(message.text().slice(0,320));
+});
+page.on('response',r=>{
+ if(r.status()>=400&&new URL(r.url()).pathname.startsWith('/pet/'))errors.push(r.status()+' '+r.url());
+});
+page.setDefaultTimeout(30000);
+const button=(key,value)=>page.locator('button[data-'+key+'="'+value+'"]').first();
+const click=(k,v)=>button(k,v).click();
+const nav=t=>click('nav',t);
+const models=[];
+page.on('request',req=>{if(/\.glb(?:$|\?)/.test(req.url()))models.push(req.url());});
+const fit=async()=>{
+ const problems=await page.evaluate(()=>[...document.querySelectorAll('.lineup button,.schools button,#special,.casting,.liveTop,#roster,#controls,.tide,.games,.games button,.playbar,.stageToggle,.fieldGuide,.fieldOptions,.orbit,.visitWorld')].filter(n=>n.scrollWidth>n.clientWidth+2||n.getBoundingClientRect().right>innerWidth+2).map(n=>n.outerHTML.slice(0,130)));
+ assert.deepEqual(problems,[]);
+};
+try{
+ await page.route('**/api/pet/state',r=>r.fulfill({json:{now:Date.now(),owner:null,pet:null,calls:[],candidates:[]}}));
+ await page.goto(home+'/pet/#battle');
+ await page.locator('#duel canvas').waitFor();
+ assert.equal(await button('render','hd').getAttribute('aria-pressed'),'true');
+ assert.equal(await page.locator('[data-form]').count(),5);
+ assert.equal(await page.locator('[data-species]').count(),6);
+ for(let i=0;i<6;i++){
+  await click('form',i%5);await click('species',i);
+  await page.waitForFunction(()=>!document.querySelector('#duel')?.dataset.loading);
+  const old=await page.evaluate(()=>localStorage.getItem('axo-pet-preview-1'));
+  await click('action','demo');
+  await page.waitForFunction(()=>!!document.querySelector('.demo:enabled'));
+  assert.equal(await page.evaluate(()=>localStorage.getItem('axo-pet-preview-1')),old);
+  assert.match(await page.locator('.fighter.hero img').getAttribute('src'),/arena-\w+-idle\.webp/);
+ }
+ await click('form',4);
+ await page.reload();await page.locator('#duel canvas').waitFor();
+ assert.equal(await button('form',4).getAttribute('aria-pressed'),'true');
+ for(const [width,height] of [[320,690],[390,844],[768,980],[920,410],[1340,940]]){
+  await page.setViewportSize({width,height});await fit();
+ }
+ assert.equal(await page.locator('[data-mode]').count(),5);
+ assert.equal(await page.locator('.fieldGuide>div').count(),4);
+ for(const [mode,venue,width] of [['classic','reef',320],['duel','launch',1280],['diamond','tank',390]]){
+  await page.setViewportSize({width,height:830});
+  await click('mode',mode);
+  assert.equal(await page.locator('#challenge').inputValue(),mode);
+  await click('action','tour');
+  await page.locator('.tour #map canvas').waitFor();
+  assert.equal(await page.locator('#map').getAttribute('data-venue'),venue);
+  await page.locator('#rotate').click();
+  assert.equal(await page.locator('#rotate').textContent(),'Spin');
+  const box=await page.locator('#map canvas').boundingBox();
+  await page.mouse.move(box.x+box.width*.34,box.y+box.height*.52);
+  await page.mouse.down();await page.mouse.move(box.x+box.width*.62,box.y+box.height*.32);await page.mouse.up();
+  await page.locator('#turnRight').click();
+  await fit();
+  if(mode==='diamond'){
+   await click('action','practice');
+   await page.locator('#roster span').first().waitFor();
+   assert.equal(await page.locator('#map').getAttribute('data-venue'),venue);
+  }
+  await page.locator('.liveTop [data-nav=battle]').click();
+  await page.locator('#duel canvas').waitFor();
+ }
+ await click('stage','plain');assert(await page.locator('.fieldGuide').isHidden());
+ await click('mode','duel');await click('launch','practice');await page.locator('#map canvas').waitFor();
+ assert.equal(await page.locator('.live .small').getByText(/gold crates/).count(),0);
+ await page.locator('.liveTop [data-nav=battle]').click();
+ await page.locator('#duel canvas').waitFor();
+ await click('stage','arcade');assert(await page.locator('.fieldGuide').isVisible());
+ assert(await page.evaluate(async()=>{
+  const {sheet}=await import('./sprites.js');
+  const all=await Promise.all([0,1,2,3,4].map(async form=>{
+   const atlas=sheet({form});await atlas.loading;await atlas.motionReady;
+   return [atlas.rig,atlas.motion,atlas.action].every(x=>x?.image.width===1536&&x?.image.height===1024);
+  }));
+  return all.every(Boolean);
+ }));
+ for(const challenge of ['bags','rug','duel','diamond','classic']){
+  await page.setViewportSize({width:375,height:812});
+  if(challenge==='diamond'||challenge==='duel')await click('mode',challenge);
+  else await page.locator('#challenge').selectOption(challenge);
+  assert.equal(await button('mode',challenge).getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('#challenge').inputValue(),challenge);
+  assert.equal(await button('action','practice').textContent(),challenge==='duel'?'Practice vs 1 bot':'Practice vs 3 bots');
+  await click('action','practice');await page.locator('#map canvas').waitFor();
+  await fit();
+  assert.equal(await page.locator('#roster span').count(),challenge==='duel'?2:4);
+  assert.equal(await page.locator('#map').getAttribute('data-venue'),challenge==='classic'?'reef':['duel','rug'].includes(challenge)?'launch':'tank');
+  if(['bags','diamond'].includes(challenge))assert.equal(await page.locator('#roster .balance').count(),4);
+  else if(challenge==='rug')await page.locator('#verdict.danger').waitFor();
+  await page.waitForFunction(()=>document.querySelector('#clock')?.textContent.endsWith('s'));
+  await page.keyboard.down('f');
+  await page.waitForFunction(()=>document.querySelector('#special')?.textContent.endsWith('s'));
+  await page.keyboard.up('f');await fit();
+  if(challenge==='classic')await page.locator('#verdict.tideAlert').waitFor();
+  await page.locator('.liveTop [data-nav=battle]').click();
+  await page.locator('#duel canvas').waitFor();
+ }
+ assert.deepEqual(models,[],'HD mode should skip all 3D fighter downloads');
+ await click('render','model');
+ await page.waitForFunction(()=>!document.querySelector('#duel')?.dataset.loading);
+ assert(models.length>0);
+ for(const render of ['model','ink']){
+  await click('render',render);await page.locator('#duel canvas').waitFor();
+  await click('mode','duel');await click('action','practice');await page.locator('#map canvas').waitFor();
+  await page.waitForFunction(()=>document.querySelector('#clock')?.textContent.endsWith('s'));
+  await page.keyboard.down('d');await page.keyboard.down('j');await page.waitForTimeout(240);
+  await page.keyboard.up('j');await page.keyboard.up('d');
+  await page.locator('.liveTop [data-nav=battle]').click();await page.locator('#duel canvas').waitFor();
+ }
+ assert.match(await page.locator('.fighter.hero img').getAttribute('src'),/ink\/frog-5\.webp/);
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await click('action','begin');await click('move','pulse');
+ await page.getByText('Turn 2 / 12').waitFor();
+ assert.equal(await page.locator('.pow').count(),0);
+ assert.deepEqual(errors,[]);
+ console.log('Chrome passed • 90 poses, three arena tours, six previews, responsive challenges, ultimates and all three renderers.');
+}finally{await browser.close();}

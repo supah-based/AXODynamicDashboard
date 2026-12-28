@@ -15,7 +15,9 @@ page.setDefaultTimeout(30000);
 const button=(key,value)=>page.locator('button[data-'+key+'="'+value+'"]').first();
 const click=(k,v)=>button(k,v).click();
 const nav=t=>click('nav',t);
-const wallet='0x'+'1'.repeat(40);
+const wallet='0x'+'1'.repeat(40),multi='0x'+'c'.repeat(40);
+const copies=['base','arc'].map(chain=>({chain,address:multi,pool:wallet,key:chain+':'+multi+':'+wallet,symbol:'Same address',provider:'Fixture',
+ liquidity:11800,price:2,volume1:110,seenAt:Date.now(),explorer:'https://example.org'}));
 const screen=async tag=>{if(process.env.AXO_CAPTURE_DIR)await page.screenshot({path:process.env.AXO_CAPTURE_DIR+'/Pet-'+tag+'.png'});};
 const noOverflow=async()=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),await page.title());
 try{
@@ -24,14 +26,37 @@ try{
   if(u.origin!==home&&/^https?:/.test(u.protocol))return route.abort();
   if(u.pathname==='/api/pet/state')return route.fulfill({json:{now:Date.now(),owner:null,pet:null,calls:[],candidates:[{
    symbol:'Test pool',provider:'Fixture',chain:'base',address:wallet,pool:wallet,key:'base:'+wallet+':'+wallet,seenAt:Date.now(),
-   liquidity:120000,price:.32,volume1:52000,explorer:'https://basescan.org/address/'+wallet}]}});
+   liquidity:120000,price:.32,volume1:52000,explorer:'https://basescan.org/address/'+wallet},...copies]}});
   return route.continue();
  });
  await page.goto(home+'/pet/');
  await page.locator('#habitat canvas').waitFor();
+ const idle=await page.evaluate(()=>localStorage.getItem('axo-pet-preview-1'));
+ await page.locator('#habitat canvas').click();
+ await page.locator('#habitat').press('Enter');
+ assert.equal(await page.evaluate(()=>localStorage.getItem('axo-pet-preview-1')),idle,'Greeting should never change XP or spend a care action');
+ assert.equal(await page.locator('[data-quest]:disabled').count(),2);
+ assert.match(await page.locator('.questboard a').first().getAttribute('href'),/room=raid&quest=hunt/);
+ await click('chain','bsc');
+ await page.locator('#feedSearch input').fill('0x'+'2'.repeat(40));await page.locator('#feedSearch button').click();
+ await page.locator('#feedMatches').getByText(/No fresh/).waitFor();
+ assert.equal(await page.locator('#pool').count(),0);
+ await page.locator('#feedSearch input').fill(multi.toUpperCase());await page.locator('#feedSearch button').click();
+ assert.equal(await page.locator('#feedMatches button').count(),2);
+ await page.locator('#feedMatches button').last().click();
+ assert.equal(await page.locator('#pool').inputValue(),copies[1].key);
+ await click('call','higher');
+ await page.locator('#feedSearch input').fill(wallet);
+ assert(await button('action','feed').isDisabled());await page.locator('#feedSearch input').press('Enter');
+ await button('chain','base').waitFor();
+ assert.equal(await button('chain','base').getAttribute('aria-pressed'),'true');
+ assert.equal(await page.locator('#pool').inputValue(),'base:'+wallet+':'+wallet);
  await click('species','3');await click('action','care');
  await click('action','train');await button('answer','guard').waitFor();
  await click('action','train');await click('call','higher');await click('action','feed');
+ // With other candidates the den advances to the next unfed token.
+ assert.equal(await page.locator('#pool').inputValue(),copies[0].key);
+ await page.locator('#pool').selectOption('base:'+wallet+':'+wallet);
  await page.getByText('Already fed this token',{exact:false}).waitFor();
  await nav('log');await page.getByText('Practice',{exact:true}).waitFor();
  await page.reload();await page.locator('#habitat canvas').waitFor();

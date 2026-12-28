@@ -1,6 +1,7 @@
 // AXO • Blender-skinned runner. Share immutable buffers between fighters, never their poses.
 import * as T from './three.module.js';
 import {GLTFLoader} from './addons/loaders/GLTFLoader.js';
+import {formOf} from './battle.js';
 import {clone} from './addons/utils/SkeletonUtils.js';
 function texture(size,paint){
  const canvas=document.createElement('canvas');canvas.width=canvas.height=size;
@@ -15,9 +16,9 @@ const softShade=texture(256,(ctx,n)=>{
 const plate=new T.PlaneGeometry(1,1);
 const shade=new T.MeshBasicMaterial({map:softShade,transparent:true,depthWrite:false});
 const loader=new GLTFLoader(), sources=new Map();
-export function loadRunner(low){
+export function loadRunner(low,form=1){
  const light=low||matchMedia('(pointer:coarse)').matches||navigator.connection?.saveData;
- const key=light?'runner-lite':'runner';
+ const key=(form===1?'runner':'pals')+(light?'-lite':'');
  if(!sources.has(key)){
   const entry={};
   entry.loading=loader.loadAsync('/pet/'+key+'.glb?v=1').then(g=>{
@@ -25,7 +26,7 @@ export function loadRunner(low){
   }).catch(async e=>{
    // A reduced model still supports all cosmetics and all combat animations.
    if(!light){
-    const spare=loadRunner(true);
+    const spare=loadRunner(true,form);
     await spare.loading;
     if(spare.rig){entry.rig=spare.rig;return;}
    }
@@ -94,9 +95,66 @@ const colors={
  back1:0x84e7ff,back2:0xf89749,tool1:0x9feaff,tool2:0xffcf61,
  companion1:0x54d3ff,companion2:0xe3ff58,charm1:0xdd95ff,charm2:0xfbc657
 };
-function surface(name,kind,glance,acting){
+// Coordinates are taken before skinning. The mask and freckles stay attached
+// as the animal blinks, tumbles or looks up. No portrait textures are used.
+const coat=`
+ uniform float animal;
+ float spot(vec2 p,vec2 c,vec2 w){
+  vec2 d=(p-c)/w;
+  return exp(-dot(d,d));
+ }
+`;
+const petColor=`
+ vec2 face=vec2(abs(rest.x),rest.y);
+ float front=smoothstep(42.,135.,rest.z);
+ float cheek=spot(face,vec2(134.,627.),vec2(61.,33.));
+ float belly=spot(face,vec2(0.,331.),vec2(113.,153.))*front;
+ float nose=spot(face,vec2(0.,642.),vec2(127.,68.))*front;
+ vec3 honey=vec3(1.,.817,.558);
+ vec3 c=honey;
+ if(animal==2.){
+  c=mix(vec3(.026,.019,.053),vec3(.118,.118,.185),smoothstep(448.,943.,rest.y));
+  float stripe=spot(face,vec2(0.,664.),vec2(27.,101.));
+  c=mix(c,vec3(1.,.905,.82),smoothstep(.275,.35,max(belly,nose+stripe*.68*front)));
+ }else if(animal==3.){
+  c=vec3(.93,.324,.049);
+  c=mix(c,honey,smoothstep(.22,.37,max(belly,nose+front*spot(face,vec2(160.,612.),vec2(123.,52.)))));
+ }else if(animal==4.){
+  c=mix(vec3(.166,.505,.042),vec3(.49,.85,.132),smoothstep(605.,812.,rest.y));
+  c=mix(c,vec3(.982,.920,.505),smoothstep(.17,.48,max(belly,front*spot(face,vec2(0.,574.),vec2(273.,102.)))));
+ }else{
+  c=mix(c,vec3(1.,.91,.73),belly+.82*nose);
+  float mask=spot(face,vec2(0.,875.),vec2(186.,84.));
+  float motes=speckle(floor(rest*.189));
+  c=mix(c,gem,.29*mask*smoothstep(.83,.997,motes)*front);
+ }
+ c=mix(c,vec3(1.,.216,.185),front*cheek*(animal==2. ? .76:.69));
+ c*=.976+.046*speckle(floor(rest*.85));
+ diffuseColor.rgb*=c;
+`;
+const palIris=iris
+ .replace('65.,rest.y-731.','101.,rest.y-(animal==4.?798.:705.)')
+ .replace('25.,28.','51.,56.')
+ .replace('.55,.608','.671,.702')
+ .replace('.16*sin(angle*29.', '.053*sin(angle*29.')
+ .replace('.1*cos(angle*44.', '.045*cos(angle*44.')
+ .replace('.16+smoothstep', '.072+smoothstep')
+ .replace('-.37,.43','-.31,.42')
+ .replace('.125,.194','.147,.178')
+ .replace('.045,.109','.056,.084')
+ .replace('totalEmissiveRadiance+=','sparkle+=.61*(1.-smoothstep(.018,.04,length(q-vec2(-.52,.13)))); totalEmissiveRadiance+=');
+const palJaw=expression
+ .replace('41.,78.','51.,88.')
+ .replace('624.,655.','554.,605.')
+ .replace('655.,687.','605.,644.')
+ .replace('24.,41.','27.,53.')
+ .replace('687.','644.');
+const anatomy={Axo:[0],Cat:[2],Pup:[3],Frog:[4],KitEyes:[0,2,3],PondEyes:[4],Membrane:[0],Fronds:[0]};
+function surface(name,kind,glance,acting,form){
+ const pal=form!==1;
+ const animalEyes=name==='KitEyes'||name==='PondEyes';
  const accent=new T.Color(accents[kind]);
- const suit=name==='Fabric', eyes=name==='Eyes', wet=name==='Skin', pink=name==='Fronds';
+ const suit=name==='Fabric', eyes=name==='Eyes'||animalEyes, wet=name==='Skin'||name==='Toes'||name==='Frog'||name==='Axo'||name==='Cat'||name==='Pup', pink=name==='Fronds';
  const hard=name==='Metal'||name==='Jewel'||name.startsWith('sig');
  const mat=new T.MeshStandardMaterial({vertexColors:true,
   roughness:eyes ? .19:wet ? .54:pink ? .41:hard ? .27:suit ? .83:.55,
@@ -106,6 +164,7 @@ function surface(name,kind,glance,acting){
  if(colors[name]){mat.color.set(colors[name]);mat.metalness=.22;}
  if(name.startsWith('kit')){mat.metalness=kind===0 ? .37:.12;mat.side=T.DoubleSide;}
  if(suit)mat.color.set(coats[kind]).multiplyScalar(1.34);
+ if(pal&&['Pads','Toes'].includes(name)&&form===4)mat.color.set('#ccfd74');
  if(wet)mat.emissive.set(0x371904).multiplyScalar(.52);
  if(name==='Membrane'){
   mat.transparent=true;mat.opacity=.81;mat.depthWrite=false;mat.side=T.DoubleSide;
@@ -125,22 +184,24 @@ function surface(name,kind,glance,acting){
   mat.emissive.set(0x9d183b);mat.emissiveIntensity=.2;
  }
  if(name==='Glow'){mat.emissive.copy(accent).multiplyScalar(3.6);mat.color.set(0xfffddc);}
- const face=wet||name==='Smile';
+ const face=name==='Skin'||name==='Smile';
  if(eyes||suit||face||pink||name==='Leather'){
   mat.onBeforeCompile=shader=>{
+   shader.uniforms.animal={value:form};
    shader.uniforms.glance={value:glance};
    shader.uniforms.acting={value:acting};
    shader.uniforms.gem={value:new T.Color(irises[kind])};
    shader.vertexShader='varying vec3 rest; uniform vec2 acting;\n'+shader.vertexShader.replace(
-    '#include <begin_vertex>','#include <begin_vertex>\nrest=position*300.;'+(face?expression:''));
-   shader.fragmentShader=pigment+shader.fragmentShader
-    .replace('#include <color_fragment>','#include <color_fragment>\n'+(eyes?iris:suit?fabric:wet?skin:''))
+    '#include <begin_vertex>','#include <begin_vertex>\nrest=position*300.;'+(face?(pal?palJaw:expression):''));
+   const detail=eyes?(pal?palIris:iris):suit?fabric:wet?(!pal?skin:name==='Skin'?petColor:''):'';
+   shader.fragmentShader=pigment+coat+shader.fragmentShader
+    .replace('#include <color_fragment>','#include <color_fragment>\n'+detail)
     .replace('#include <opaque_fragment>',`
      float rim=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
      outgoingLight+=rim*${pink?'vec3(1.,.26,.31)':wet?'vec3(.46,.20,.10)':eyes?'vec3(.028)':'vec3(.054,.048,.077)'};
      #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey=()=>name;
+  mat.customProgramCacheKey=()=>name+(pal?'-pet':'-runner');
  }
  return mat;
 }
@@ -155,10 +216,11 @@ export function disposeRig(root){
 }
 
 export function puppet(parent,kind,gear={},level=1,low=false){
- const model=new T.Group(),rig=clone(loadRunner(low).rig);
+ const form=formOf(gear),pal=form!==1;
+ const model=new T.Group(),rig=clone(loadRunner(low,form).rig);
  parent.add(model);model.add(rig);
  const glance=new T.Vector2(),acting=new T.Vector2(),bones={};
- // Blender exports one shared skin for all 42 material groups. SkeletonUtils
+ // Blender exports one shared skin for all material groups. SkeletonUtils
  // clones that binding per mesh. Keep one GPU bone texture per character.
  let skeleton;
  rig.traverse(o=>{
@@ -167,23 +229,40 @@ export function puppet(parent,kind,gear={},level=1,low=false){
   skeleton??=o.skeleton;
   o.skeleton=skeleton;
   const name=o.material.name;
-  o.visible=name.startsWith('sig')?name==='sig'+kind:
+  o.visible=anatomy[name]?anatomy[name].includes(form):
+   name.startsWith('sig')?name==='sig'+kind:
    name.startsWith('kit')?!gear.body&&name==='kit'+kind:
    name.startsWith('lens')?gear.face===Number(name.at(-1)):
    name.startsWith('tier')?level>=Number(name.slice(4)):
    /[12]$/.test(name)?gear[name.slice(0,-1)]===Number(name.at(-1)):true;
-  o.material=surface(name,kind,glance,acting);
+  o.material=surface(name,kind,glance,acting,form);
+  if(form===4&&(/^face|^lens/).test(name)){
+   // The frog's eyes sit higher than the axolotl's.
+   o.material.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',
+     '#include <begin_vertex>\ntransformed.y+=.302;transformed.z+=.038;');
+   };
+   o.material.customProgramCacheKey=()=>name+'-frog';
+  }
   o.frustumCulled=false;
-  o.castShadow=['Fabric','Skin','Leather'].includes(name);
-  o.receiveShadow=!['Eyes','Smile','Glow'].includes(name);
+  o.castShadow=['Fabric','Skin','Leather','Toes','Cat','Pup','Frog'].includes(name);
+  o.receiveShadow=!['Eyes','KitEyes','PondEyes','Smile','Glow'].includes(name);
  });
  const shadow=new T.Mesh(plate,shade);
  parent.add(shadow);shadow.rotation.x=-Math.PI/2;shadow.position.y=.035;shadow.scale.set(2.1,1.46,1);
  const headWidth=[1.,.945,1.04,.966,1.03,1.012][kind];
- bones.Skull.scale.set(headWidth,1,1).multiplyScalar(low?1.175:1.074);
+ if(form===4){
+  for(const name of ['EyesL','EyesR'])bones[name].position.y+=98/300;
+  // Move the pivot of the raised eyes without translating the mesh.
+  rig.updateMatrixWorld(true);
+  skeleton.boneInverses=skeleton.boneInverses.map(m=>m.clone());
+  skeleton.calculateInverses();
+ }
+ bones.Skull.scale.set(headWidth,1,1).multiplyScalar(pal?(low?1.155:1.102):(low?1.175:1.074));
+ if(pal)bones.Skull.position.y-=.107;
  bones.Spine.scale.x=[1,.98,1.045,.95,.93,1.048][kind];
  const pair=name=>[bones[name+'L'],bones[name+'R']];
- return {model,kind,shadow,glance,acting,streamer:bones.Streamer,grip:bones.Grip,tool:gear.tool,hips:bones.Pelvis,body:bones.Spine,head:bones.Skull,
+ return {model,kind,form,pal,shadow,glance,acting,streamer:bones.Streamer,grip:bones.Grip,tool:gear.tool,hips:bones.Pelvis,body:bones.Spine,head:bones.Skull,
   eyes:pair('Eyes'),fins:pair('Frill'),hands:pair('Arm'),elbows:pair('Elbow'),paws:pair('Paw'),
   legs:pair('Hip'),knees:pair('Knee'),feet:pair('Ankle'),pendant:bones.Pendant,
   tail:bones.Tail,tip:bones.TailEnd,buddy:bones.Buddy};
@@ -194,7 +273,7 @@ export function puppet(parent,kind,gear={},level=1,low=false){
 export function foot(f,j,out,forward,yaw){
  const hip=f.legs[j],knee=f.knees[j],ankle=f.feet[j];
  const a=-knee.position.y,b=-ankle.position.y;
- const h=f.hips.position.y+hip.position.y-.373;
+ const h=f.hips.position.y+hip.position.y-(f.pal ? .283:.373);
  const dist=Math.min(a+b,Math.hypot(out,forward,h));
  const clamp=x=>Math.max(-1,Math.min(1,x));
  const pitch=-Math.atan2(forward,Math.hypot(out,h))-Math.acos(clamp((a*a+dist*dist-b*b)/(2*a*dist)));
@@ -218,7 +297,7 @@ export function motion(f,k,still){
  const blink=Math.abs((k+2+f.kind*.22)%5-.115);
  f.eyes.forEach(eye=>eye.scale.y=still?1:Math.max(.064,Math.min(1,blink*13-.31)));
  f.fins.forEach((fin,j)=>{
-  fin.rotation.z=(j?1:-1)*(Math.sin(k*3.16)*.064+[.06,.17,0,-.19,.13,-.11][f.kind]);
+  fin.rotation.z=(j?1:-1)*(f.form>=2 ? .29:1)*(Math.sin(k*3.16)*.064+[.06,.17,0,-.19,.13,-.11][f.kind]);
  });
  f.hands.forEach((arm,j)=>{
   const side=j?1:-1;
@@ -226,7 +305,7 @@ export function motion(f,k,still){
   f.elbows[j].rotation.set(-.37-.056*beat,0,-side*.046);
   f.paws[j].rotation.y=-side*.47;
  });
- f.hips.position.y=1.161+.014*beat;
+ f.hips.position.y=(f.pal ? .907:1.161)+.014*beat;
 }
 // A characteristic stance for each lineage. The player's wardrobe takes
 // priority over these gestures, especially when the left hand holds a staff.
@@ -257,6 +336,11 @@ export function standby(f,t,spin,still,attack){
   if(free&&f.kind===3&&j)arm.rotation.x=-.393;
   if(free&&f.kind===1)arm.rotation.y=-side*.44;
  });
+ if(f.pal){
+  f.hands.forEach((arm,j)=>arm.rotation.z-=.155*(j?1:-1));
+  f.head.rotation.y+=.045*Math.sin(t*1.78);
+  f.tail.rotation.y=1.07+.19*Math.sin(t*2.6);
+ }
  f.hands[1].rotation.z+=wave*1.38;
  f.elbows[1].rotation.z+=wave*(.71+.28*Math.sin(t*15));
  f.hips.position.y+=attack*.32;

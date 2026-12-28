@@ -1,7 +1,7 @@
 import {WebSocketServer} from 'ws';
 import {isAxoOrigin,isAxoHost} from './axo-request-origin.mjs';
 import {id} from './axo-community-store.mjs';
-import {fighter,reef,advance,clamp,ticks} from './axo-pet-reef.mjs';
+import {fighter,reef,advance,clamp,ticks,modeOf,capacity,cheers} from './axo-pet-reef.mjs';
 import {createPet,day} from './axo-pet-battle.mjs';
 
 export function attachPetArena(server,{db,identity,now=Date.now}){
@@ -10,11 +10,11 @@ export function attachPetArena(server,{db,identity,now=Date.now}){
  function broadcast(r){
   for(const [i,p] of r.seats.entries()){
    if(p.socket?.readyState!==1||p.socket.bufferedAmount>32000)continue;
-   p.socket.send(JSON.stringify({id:r.id,you:i,game:r.game,players:r.game?undefined:r.seats.map(s=>s.fighter.species),
-    online:r.seats.map(s=>!!s.socket),xp:p.xp}));
+   p.socket.send(JSON.stringify({id:r.id,mode:r.mode,arcade:r.arcade,you:i,game:r.game,players:r.game?undefined:r.seats.map(s=>s.fighter.species),
+    votes:r.game?.over?r.seats.map(s=>!!s.vote):undefined,online:r.seats.map(s=>!!s.socket),xp:p.xp}));
   }
  }
- async function reward(r){
+ async function reward(r,game){
   const eligible=r.seats.filter(s=>s.fighter.active>=30);
   if(eligible.length<2)return;
   const awards=await db.update(data=>{
@@ -28,6 +28,7 @@ export function attachPetArena(server,{db,identity,now=Date.now}){
    if(!awards.length)return false;
    return awards;
   });
+  if(r.game!==game)return;
   for(const seat of eligible)if(awards?.includes(seat.owner))seat.xp=10;
   broadcast(r);
  }
@@ -44,7 +45,7 @@ export function attachPetArena(server,{db,identity,now=Date.now}){
   let r,seat;
   ws.on('close',()=>{
    if(connected.get(owner)===ws)connected.delete(owner);
-   if(seat?.socket===ws){seat.socket=null;seat.input={};seat.left=now();broadcast(r);}
+   if(seat?.socket===ws){seat.socket=null;seat.vote=false;seat.input={};seat.left=now();broadcast(r);}
   });
   const pet=(await db.read()).players[owner]||createPet();
   if(ws.readyState!==1)return;
@@ -54,11 +55,11 @@ export function attachPetArena(server,{db,identity,now=Date.now}){
    if(!r)return reject('Invite expired. Ask the host for another.');
   }else{
    if(rooms.size>=80)return reject('All reefs are full.');
-   r={id:id(),seats:[],created:now(),game:null};rooms.set(r.id,r);
+   r={id:id(),arcade:u.searchParams.get('stage')!=='plain',mode:modeOf(u.searchParams.get('mode')),seats:[],created:now(),game:null};rooms.set(r.id,r);
   }
   seat=r.seats.find(s=>s.owner===owner);
   if(!seat){
-   if(r.game||r.seats.length>=4)return reject('This match is underway or full.');
+   if(r.game||r.seats.length>=capacity(r.mode))return reject('This match is underway or full.');
    if([...rooms.values()].some(room=>room!==r&&!room.game?.over&&room.seats.some(s=>s.owner===owner))){
     if(!r.seats.length)rooms.delete(r.id);return reject('Rejoin your existing room or wait for it to close.');
    }
@@ -79,10 +80,28 @@ export function attachPetArena(server,{db,identity,now=Date.now}){
     ws.close();return;
    }
    if(d?.action==='start'&&seat===r.seats[0]&&!r.game&&r.seats.length>=2&&r.seats.every(s=>s.socket)){
-    r.game=reef(r.seats.map(s=>s.fighter));broadcast(r);
+    r.game=reef(r.seats.map(s=>s.fighter),r.mode,r.arcade);broadcast(r);
+   }
+   if(d?.action==='cheer'&&r.game){
+    if(!Number.isInteger(d.index)||!cheers[d.index]||now()-(seat.cheered??-Infinity)<2500)return;
+    seat.cheered=now();
+    const message=JSON.stringify({action:'cheer',seat:r.seats.indexOf(seat),index:d.index});
+    for(const s of r.seats)if(s.socket?.readyState===1&&s.socket.bufferedAmount<32000)s.socket.send(message);
+    return;
+   }
+   if(d?.action==='rematch'&&r.game?.over&&!seat.vote){
+    seat.vote=true;
+    if(r.seats.every(s=>s.vote&&s.socket?.readyState===1&&verify(s.req)===s.owner)){
+     for(const s of r.seats){
+      s.vote=false;s.input={};s.xp=0;
+      s.fighter=fighter(s.fighter.species,s.fighter.gear);
+     }
+     r.game=reef(r.seats.map(s=>s.fighter),r.mode,r.arcade);r.ended=null;r.created=now();
+    }
+    broadcast(r);
    }
    if(d?.action==='input'&&r.game&&!r.game.over){
-    seat.last=now();seat.input={x:clamp(d.x),z:clamp(d.z),jump:d.jump===true,dash:d.dash===true,pulse:d.pulse===true};
+    seat.last=now();seat.input={x:clamp(d.x),z:clamp(d.z),jump:d.jump===true,dash:d.dash===true,pulse:d.pulse===true,special:d.special===true};
    }
   });
  }
@@ -108,7 +127,7 @@ export function attachPetArena(server,{db,identity,now=Date.now}){
    if(!r.game||r.game.over)continue;
    for(const s of r.seats)if(!s.socket&&now()-s.left>15000)s.fighter.lives=0;
    advance(r.game,r.seats.map(s=>now()-s.last>320?{}:s.input));
-   if(r.game.over){r.ended=now();void reward(r).catch(()=>console.warn('Arena participation could not be saved.'));}
+   if(r.game.over){r.ended=now();void reward(r,r.game).catch(()=>console.warn('Arena participation could not be saved.'));}
    if(tick%2===0||r.game.over)broadcast(r);
   }
  },1000/ticks);

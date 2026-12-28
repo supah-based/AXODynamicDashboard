@@ -9,10 +9,10 @@ try{
  const page=await browser.newPage();
  await page.route('**/pet/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><title>AXO</title>'}));
  await page.goto((process.env.AXO_TEST_URL||'http://127.0.0.1:43187')+'/pet/');
- const stills=await page.evaluate(async()=>{
+ const stills=await page.evaluate(async runner=>{
   const T=await import('./three.module.js');
   const {studio,loadRunner,puppet,motion,standby,disposeRig}=await import('./model.js');
-  const asset=loadRunner(false);
+  const asset=loadRunner(false,runner?1:0);
   await asset.loading;
   if(asset.error)throw asset.error;
   const renderer=new T.WebGLRenderer({antialias:true,alpha:true});
@@ -29,10 +29,12 @@ try{
   camera.position.set(0,2.45,6.51);
   camera.lookAt(0,1.64,0);
   const images=[];
-  for(let i=0;i<6;i++){
+  const plans=[0,1,2,3,4,5].map(i=>[i,runner?1:0,(runner?'runner-':'axo-')+i]);
+  if(!runner)plans.push([3,2,'cat'],[1,3,'pup'],[2,4,'frog']);
+  for(const [i,form,key] of plans){
    const group=new T.Group();
    scene.add(group);
-   const f=puppet(group,i);
+   const f=puppet(group,i,{form});
    motion(f,0,true);
    standby(f,0,0,true,0);
    f.model.rotation.y=.51;
@@ -42,15 +44,15 @@ try{
    f.elbows[1].rotation.x=-1.24;
    f.hands[1].rotation.x=-.31;
    renderer.render(scene,camera);
-   images.push(renderer.domElement.toDataURL('image/webp',.89));
+   images.push([key,renderer.domElement.toDataURL('image/webp',.89)]);
    disposeRig(group);
    scene.remove(group);
   }
   renderer.dispose();
   return images;
- });
- for(const [i,image] of stills.entries()){
+ },process.argv.includes('--runner'));
+ for(const [key,image] of stills){
   if(!image.startsWith('data:image/webp;base64,'))throw Error('WebP export failed');
-  await writeFile('outputs/axo-pet/runner-'+i+'.webp',Buffer.from(image.split(',')[1],'base64'));
+  await writeFile('outputs/axo-pet/'+key+'.webp',Buffer.from(image.split(',')[1],'base64'));
  }
 }finally{await browser.close();}

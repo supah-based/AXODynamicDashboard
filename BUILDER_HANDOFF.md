@@ -2,6 +2,8 @@
 
 Updated 2026-12-28
 
+[AXO 0.3.38 · Community arcade](docs/OPENCLAW_RELEASE_0.3.38.md) adds five HD fighters with 90 poses, free 1v1, four group games, three 3D arenas, terrain, power-ups, private rematches and community quests. Deploy server, client and the complete Pet asset directory together. Let live matches finish before restarting.
+
 [AXO 0.3.37 · AXO Pet characters](docs/OPENCLAW_RELEASE_0.3.37.md) adds six skinned fighters. Include both GLBs, the six fallback portraits and the existing Three.js examples directory. Restart the server for the new model routes.
 
 [AXO 0.3.36 · Moon Gate](docs/OPENCLAW_RELEASE_0.3.36.md) updates the Three.js duel and Tidefall arena. Ship the new Pet scripts, stylesheet and WebP assets. Keep the community pilot prerequisites below if upgrading from an earlier version.

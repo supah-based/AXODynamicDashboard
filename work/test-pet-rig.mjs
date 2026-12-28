@@ -12,6 +12,7 @@ try{
   if(/Shader Error|INVALID_OPERATION|WebGL context lost|3D presentation unavailable/.test(m.text()))errors.push(m.text());
  });
  await page.route('**/api/pet/state',r=>r.fulfill({json:{now:Date.now(),owner:null,pet:null,calls:[],candidates:[]}}));
+ await page.addInitScript(()=>localStorage.setItem('axo-pet-render','model'));
  await page.goto(origin+'/pet/#battle');
  await page.locator('#duel canvas').waitFor();
  const sizes=await page.evaluate(async()=>{
@@ -20,12 +21,12 @@ try{
   const {slots,pets}=await import('./battle.js');
   const result=[];
   function check(condition,message){if(!condition)throw Error(message);}
-  for(const light of [false,true]){
-   const asset=loadRunner(light);
+  for(const form of [1,0,2,3,4])for(const light of [false,true]){
+   const asset=loadRunner(light,form);
    await asset.loading;
    if(asset.error)throw asset.error;
    const field=new T.Group();
-   const first=puppet(field,0,{},1,light),second=puppet(field,0,{},1,light);
+   const first=puppet(field,0,{form},1,light),second=puppet(field,0,{form},1,light);
    check(first.head!==second.head,'Shared pose');
    first.head.rotation.x=.21;
    check(second.head.rotation.x===0,'State leaked across fighters');
@@ -38,12 +39,14 @@ try{
     for(let choice=0;choice<=2;choice++){
      const parent=new T.Group();
      const gear=Object.fromEntries(slots.map(([key])=>[key,choice]));
+     gear.form=form;
      const f=puppet(parent,kind,gear,6,light);
      const visible=[];
      f.model.traverse(o=>{if(o.isSkinnedMesh&&o.visible){
       visible.push(o.material.name);
       check(o.skeleton===skin(f).skeleton,'Detached clothing');
      }});
+     if(form!==1)check(visible.filter(n=>['Axo','Cat','Pup','Frog'].includes(n)).join()===['Axo','','Cat','Pup','Frog'][form],'Mixed forms');
      check(visible.filter(n=>n.startsWith('sig')).join()==='sig'+kind,'Incorrect lineage');
      check(visible.filter(n=>n.startsWith('kit')).join()===(choice?'':'kit'+kind),'Incorrect jacket');
      for(const [key] of slots){
@@ -56,7 +59,7 @@ try{
      parent.updateMatrixWorld(true);
      for(const foot of f.feet){
       const ankle=foot.getWorldPosition(new T.Vector3());
-      check(Math.abs(ankle.y-.373)<.001,'Planted ankle missed the floor');
+      check(Math.abs(ankle.y-(form===1?.373:.283))<.001,'Planted ankle missed the floor');
      }
      disposeRig(parent);
     }
@@ -64,12 +67,12 @@ try{
   }
   return result;
  });
- assert(sizes[0]>sizes[1],'Lightweight rig should have fewer vertices');
+ for(let i=0;i<sizes.length;i+=2)assert(sizes[i]>sizes[i+1],'Lightweight rig should have fewer vertices');
  // The normal asset can fail while the lightweight version remains usable.
- await page.route('**/pet/runner.glb*',r=>r.abort());
+ await page.route('**/pet/pals.glb*',r=>r.abort());
  await page.reload();
  await page.locator('#duel canvas').waitFor();
- await page.route('**/pet/runner-lite.glb*',r=>r.abort());
+ await page.route('**/pet/pals-lite.glb*',r=>r.abort());
  await page.reload();
  await page.locator('#duel[data-fallback] img').first().waitFor();
  await page.waitForFunction(()=>[...document.querySelectorAll('#duel img')].every(i=>i.naturalWidth>0));
@@ -80,5 +83,5 @@ try{
  await page.locator('[data-action=practice]').click();
  await page.locator('#map[data-fallback] .flat i').first().waitFor();
  assert.deepEqual(errors,[]);
- console.log('Both rigs passed for six lineages, gear, planted stances, independent poses and playable fallbacks.');
+ console.log('All five 3D forms at both resolutions passed for six lineages, gear, planted stances, independent poses and playable fallbacks.');
 }finally{await browser.close();}

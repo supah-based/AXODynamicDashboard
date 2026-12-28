@@ -7,6 +7,31 @@ export const pets=[
  {name:'Rose',affinity:'Signal Riot',color:'#ff91b7',talent:'Blossom',skill:'Heal 20 and deal 8'},
  {name:'Midnight',affinity:'White-Hat Unit',color:'#89b6ff',talent:'Echo',skill:'Deal 19 and shield 12'}
 ];
+// The play form is purely cosmetic. Existing saves without a form use AXO.
+export const forms=['AXO','Runner','Cat','Shiba','Frog'];
+export const formOf=gear=>Number.isInteger(gear?.form)&&forms[gear.form]?gear.form:0;
+export const sheetPath=(gear,portrait=false)=>'/pet/arena-'+['axo','runner','cat','pup','frog'][formOf(gear)]+(portrait?'-idle':'')+'.webp';
+export const portraitPath=(species,gear,look='hd')=>{
+ const i=Number.isInteger(species)&&pets[species]?species:0;
+ if(look==='hd')return sheetPath(gear,true);
+ if(look==='ink')return '/pet/ink/'+['axo','runner','cat','pup','frog'][formOf(gear)]+'-'+i+'.webp';
+ return '/pet/'+['axo-'+i,'runner-'+i,'cat','pup','frog'][formOf(gear)]+'.webp';
+};
+export const styles=[
+ {name:'Tide dancer',motion:'Water wheel',ultimate:'Tidal spiral',mark:'≋'},
+ {name:'Sun striker',motion:'Blazing kick',ultimate:'Solar dive',mark:'☀'},
+ {name:'Grove guardian',motion:'Root slam',ultimate:'Thorn crown',mark:'❧'},
+ {name:'Rift walker',motion:'Blink slash',ultimate:'Rift storm',mark:'◇'},
+ {name:'Petal dancer',motion:'Bloom spin',ultimate:'Petal nova',mark:'✿'},
+ {name:'Moon hunter',motion:'Twin crescents',ultimate:'Lunar eclipse',mark:'☾'}
+];
+// Visual timing belongs to the confirmed turn. Both the HUD and 3D view
+// consume these same marks, regardless of rendering speed.
+export function timing(move){
+ const burst=move==='burst',special=move==='skill';
+ return {ms:burst?2180:special?1830:move==='guard'?1110:1290,
+  impact:burst ? .475:special ? .436:.355,counter:move==='guard' ? .58:.775};
+}
 const rivals=['Current','Cinder','Thistle','Nebula','Petal','Eclipse'];
 export const day=t=>new Date(t).toISOString().slice(0,10);
 export const createPet=()=>({species:0,feeds:0,history:[],wins:0,played:0,battle:null,best:null});
@@ -100,6 +125,10 @@ export function previewXP(p){return (p.playXP||0)+p.feeds*20+Object.values(p.rou
 export const level=x=>levels.filter(n=>n<=x).length;
 export function routine(p,d,t){
  if(d.action==='gear'){
+  if(d.slot==='form'){
+   if(!Number.isInteger(d.choice)||!forms[d.choice])throw Error('Choose a play form.');
+   p.gear??={};p.gear.form=d.choice;return;
+  }
   if(!slots.some(([k])=>k===d.slot)||![0,1,2].includes(d.choice))throw Error('Choose a fitting.');
   p.gear??={};p.gear[d.slot]=d.choice;return;
  }

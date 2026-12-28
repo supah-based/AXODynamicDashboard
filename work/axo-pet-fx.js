@@ -1,11 +1,9 @@
-import {foot} from './model.js';
+import {timeline,poseDuel,ease,peak,rise} from './choreography.js';
+import {element} from './elements.js';
 // Animation is a view of the settled turn. It never advances the rules.
 import * as T from './three.module.js';
 import {glow,halo} from './temple.js';
 
-const clamp=x=>Math.max(0,Math.min(x,1));
-const ease=x=>{x=clamp(x);return x*x*(3-2*x);};
-const peak=(t,start,hit,end)=>ease((t-start)/(hit-start))*(1-ease((t-hit)/(end-hit)));
 const sphere=new T.SphereGeometry(1,24,16);
 const wave=new T.TorusGeometry(1,.017,6,56);
 const glint=new T.OctahedronGeometry(1);
@@ -33,7 +31,7 @@ const shield=new T.ShaderMaterial({
    vec2 a=mod(p,s)-.5*s,b=mod(p-.5*s,s)-.5*s;
    vec2 h=abs(dot(a,a)<dot(b,b)?a:b);
    float grid=smoothstep(.436,.49,max(dot(h,s*.5),h.x));
-   gl_FragColor=vec4(.16,.67,1.,.106+.8*pow(f,2.)+.35*grid);
+   gl_FragColor=vec4(.16,.67,1.,.035+.59*pow(f,2.4)+.13*grid);
   }
  `
 });
@@ -156,16 +154,37 @@ function wake(root,color,you){
  if(pointer){pointer.rotation.z=Math.PI;pointer.position.y=2.12;}
  const surge=make(children,swell,luminous(color));surge.rotation.x=-Math.PI*.5;surge.position.y=.158;
  const streak=glow(children,color,1.8,0,.225,0);
- return (p,model,t,reduced)=>{
+ // A small fan of sparks stays at the landing point, even when the
+ // fighter immediately dashes away. Reuse its buffers between jumps.
+ const grit=luminous(color),dust=new T.InstancedMesh(shard,grit,10);
+ const dummy=new T.Object3D();
+ dust.frustumCulled=false;root.add(dust);
+ let landed;
+ return (p,model,t,reduced,pose)=>{
+  dust.visible=model.visible&&!reduced&&pose.landAge<.235;
+  if(dust.visible){
+   if(landed!==pose.landed){
+    landed=pose.landed;dust.position.set(model.position.x,p.h+.025,model.position.z);
+   }
+   const q=pose.landAge/.235;
+   for(let j=0;j<dust.count;j++){
+    const a=2.4*j,r=.51+.64*(2*q-q*q);
+    dummy.position.set(r*Math.cos(a),q*(1-q)*(.55+.55*(j%3)),r*Math.sin(a));
+    dummy.rotation.set(0,-a,.1+.8*q);
+    dummy.scale.set(4.5-3*q,1.37,.96);
+    dummy.updateMatrix();dust.setMatrixAt(j,dummy.matrix);
+   }
+   dust.instanceMatrix.needsUpdate=true;grit.opacity=.86*(1-q);
+  }
   children.visible=model.visible;
   if(!children.visible)return;
-  children.position.copy(model.position);
-  shell.visible=p.inv>0;
+  children.position.set(model.position.x,pose.h,model.position.z);
+  shell.visible=p.inv>0||p.buff==='cover';
   if(pointer){pointer.position.y=2.131+.061*Math.cos(t*4.12);pointer.rotation.y=t*1.35;}
-  streak.visible=p.dash>53&&!reduced;
+  streak.visible=(p.dash>53||p.buff==='gas')&&!reduced;
   if(streak.visible){
    streak.position.x=-p.vx;streak.position.z=-p.vz;
-   streak.material.opacity=(p.dash-53)/7;
+   streak.material.opacity=p.dash>53?(p.dash-53)/7:.56;
   }
   surge.visible=p.pulse>13&&!reduced;
   if(surge.visible){
@@ -176,9 +195,10 @@ function wake(root,color,you){
 }
 export function attachFX(parent,f,tint,duel,index,local){
  if(local!==undefined)f.wake=wake(parent,tint,local);
+ if(duel||local!==undefined)f.element=element(parent,f.kind,!duel);
  f.fx=burst(parent,tint);
  if(!duel)return;
- f.charge=charge(f.paws[index],tint);
+ f.charge=charge(f.decal?f.anchor:f.paws[index],tint);
  f.bolt=emitter(parent,tint);
  f.barrier=group(parent);
  make(f.barrier,cap,shield);
@@ -187,68 +207,37 @@ export function attachFX(parent,f,tint,duel,index,local){
 export function clearFX(root){
  root.traverse(o=>{
   if(o.isInstancedMesh)o.dispose();
-  if(o.isSprite||o.isPoints||o.material?.uniforms?.age||o.material?.blending===T.AdditiveBlending&&o.material!==shield)o.material.dispose();
+  if(o.geometry?.userData.temporary)o.geometry.dispose();
+  if(o.material?.userData.element||o.isSprite||o.isPoints||o.material?.uniforms?.age||o.material?.blending===T.AdditiveBlending&&o.material!==shield)o.material.dispose();
  });
 }
 export function playTurn(list,flash,battle,t,beat,reduced){
- const last=battle?.log?.[0],guard=last?.move==='guard',finisher=last?.move==='burst';
- const special=last?.move==='skill',slam=last?.enemy==='Surge',survived=battle?.enemy>0;
- const heroHit=finisher ? .451:.36,returnHit=.766;
- const shock=guard?0:peak(beat,heroHit-.043,heroHit,heroHit+.168)*(finisher?1.5:1);
- const retaliation=survived?peak(beat,.731,returnHit,.924):0;
- flash.intensity=guard?retaliation*7:Math.max(shock*6.4,retaliation*6);
- flash.position.set(retaliation?-1.38:1.38,1.43,1.06);
- flash.color.set(retaliation?(guard?'#73dbff':'#ff793f'):(finisher?'#ff8b23':list[0].tint));
+ const last=battle?.log?.[0];
+ const marks=list.map((_,i)=>timeline(last,battle,beat,i));
+ let hit=0;
+ flash.intensity=0;
  list.forEach((f,i)=>{
-  const a=i?-1:1,me=!i,k=t+2.7*i;
-  const start=me?0:.47,hit=me?heroHit:returnHit;
-  const active=me?!guard:survived;
-  const wind=active?peak(beat,start,start+.13,start+.25):0;
-  const thrust=active?peak(beat,start+.13,hit,hit+.204):0;
-  const recoil=me?retaliation*(last?.delta<0?1:.24):shock*(last?.dealt?1:.19);
-  const block=me&&guard?peak(beat,.035,.765,1.015):i&&last?.enemy==='Shell'?peak(beat,.013,heroHit,.61):0;
-  const fallen=(i?!battle?.enemy:!battle?.hp)?ease((beat-(me ? .78:heroHit))/.21):0;
-  const hero=finisher&&me,charged=me?special:slam,hop=thrust*(hero ? .43:charged ? .221:.108);
-  const lunge=thrust*(hero ? .67:charged ? .788:.556);
-  const idle=Math.sin(k*2.9);
-  f.strike=thrust;
-  f.acting.x+=14*wind+17*block+9*fallen-8*thrust;
-  f.acting.y-=11*recoil+6*fallen;
-  f.streamer.rotation.y+=a*(.4+.49*wind);
-  f.streamer.rotation.x+=.23*thrust;
-  f.charge(k,fallen?0:.65+.12*idle+(me?(battle?.power||0)*.11:.24)+.84*wind);
-  f.model.position.set(-a*(2.06+recoil*.35+wind*.18-lunge),hop,.14-i*.274+thrust*.22);
-  f.model.rotation.y=a*(.90+.04*i+.034*idle+wind*.27-thrust*.174);
-  f.hips.position.y=1.046+.019*idle-.027*i-.092*wind-.076*block-.257*fallen;
-  f.body.rotation.set(.138+.079*i+.028*idle+.1*thrust-.164*recoil+.087*block,
-   a*(-.225+.067*idle+.39*wind-.31*thrust),-a*(.04-.08*wind+.111*thrust-.109*recoil));
-  f.head.rotation.y=a*(-.081+.053*Math.cos(k*1.41)-wind*.354+.267*thrust);
-  f.head.rotation.x=-.102+.027*Math.sin(k*1.7)+.143*thrust-.193*recoil+fallen*.389;
-  f.head.rotation.z=.061*a*Math.sin(k*1.35)+.06*i+a*(fallen*.09+.042*wind);
-  f.hands.forEach((arm,j)=>{
-   const front=j!==i,side=j?1:-1;
-   foot(f,j,side*.174,front ? .351:-.332,side*(front ? .107:.515));
-   arm.rotation.set((front?-.73-.25*i-.72*thrust:.206-.26*i-.26*wind)-.091*Math.sin(k*2.9+j)-.49*block+.442*recoil+.41*fallen,
-    a*(front?-.247:.215),side*(.35+.062*idle-.14*block+.114*thrust),'YXZ');
-   f.elbows[j].rotation.x=front?-.959-.09*idle+.831*thrust-.37*block:-1.38-.12*idle-.35*wind;
-   f.paws[j].rotation.z=side*.209;
-   f.fins[j].rotation.z+=side*(.13*wind-.22*thrust-.15*recoil);
-  });
-  f.tail.rotation.y=a*(.545+.157*Math.sin(k*2.34));
-  f.tip.rotation.y+=a*.29;
-  f.glance.set(a*(10+.71*idle),.87+.96*Math.sin(t*.58));
-  if(fallen||recoil>.55)f.eyes.forEach(eye=>eye.scale.y=.075);
-  const travel=ease((beat-start-.104)/(hit-start-.104));
-  const size=active?peak(beat,start,start+.125,hit+.09)*(.202+(hero ? .406:charged ? .223:.122)):0;
-  const u=hero?peak(beat,.028,.208,hit):0;
-  const guarded=me?last?.enemy==='Shell':guard;
-  f.bolt.set(a*(-1.26+(guarded?1.98:2.66)*travel),1.122+u*1.65+.37*Math.sin(Math.PI*travel),.87,t,
-   size*(.86+travel*1.75),a*travel,hero?'#ff8018':charged?'#d967ff':f.tint);
+  const m=marks[i],{a,active,after,blocked,q,heavy,special,strike,wind,fallen,block}=m;
+  const hop=poseDuel(f,m,t,reduced);
+  f.charge(t+i*2,fallen?0:.43+.13*Math.cos(t*2.7)+(i ? .12:(battle?.power||0)*.087)+1.08*wind);
+  f.element(m,-a*2.096,0,t);
+  const flashFrame=active?peak(after,-.017,0,.115):0;
+  if(flashFrame>hit){
+   hit=flashFrame;
+   flash.intensity=flashFrame*(heavy?7:4);
+   flash.position.set(a*(blocked ? .861:1.55),1.39,1.1);
+   flash.color.set(blocked?'#7bddff':f.tint);
+  }
+  const travel=ease((q-.47)/.53);
+  const size=active&&!special?rise(q,.31,.63)*(1-rise(after,.005,.066))*.249:0;
+  f.bolt.set(a*(-1.16+(blocked?2.07:2.79)*travel),1.14+.38*Math.sin(Math.PI*travel),.87,t,
+   size*(.78+travel),a*travel,f.tint);
   f.barrier.visible=block>.047;
-  f.barrier.position.set(-a*1.262,1.213,.323);f.barrier.scale.set(a*.696*block,1.235*block,1.14*block);
-  f.fx(a*(guarded ? .698:1.381),1.316,1.091,active?(beat-hit)*3.94:0,hero?1.52:1);
-  f.shadow.position.set(f.model.position.x,.03,f.model.position.z);
-  f.shadow.scale.set(2.81+hop,1.953+hop,1);
+  f.barrier.position.set(-a*1.243,1.27,.34);
+  f.barrier.scale.set(a*.696*block,1.284*block,1.14*block);
+  f.fx(a*(blocked ? .75:1.514),1.31,1.091,active?after*4.9:0,heavy?1.39:special?1.12:.9);
+  f.shadow.position.set(f.model.position.x,.034,f.model.position.z);
+  f.shadow.scale.set(2.46+hop,1.59+hop,1);
  });
- return reduced?0:Math.max(shock,retaliation);
+ return {hit,marks};
 }

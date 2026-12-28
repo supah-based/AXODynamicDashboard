@@ -1,5 +1,6 @@
 // Moon Gate • an engraved 3D stage, moving reflections and wind over the reef.
 import * as T from './three.module.js';
+import {surroundings} from './world.js';
 
 const tau=2*Math.PI;
 const mesh=(parent,geometry,material,x,y,z,w=1,h=w,d=w)=>{
@@ -37,20 +38,46 @@ function wetStone(root){
  texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=8;
  texture.repeat.set(.977,.977);texture.offset.set(.0115,.0115);
  const rt=new T.WebGLRenderTarget(1,1),vp=new T.Matrix4(),reflect=new T.PerspectiveCamera();
- const mirror={value:0},water={value:0};
+ const mirror={value:0},water={value:0},deck={value:0};
  const mat=new T.MeshStandardMaterial({map:texture,metalness:.32,roughness:.48,
   bumpMap:texture,bumpScale:.0045,roughnessMap:texture});
  mat.onBeforeCompile=shader=>{
-  Object.assign(shader.uniforms,{moonVP:{value:vp},floorMirror:{value:rt.texture},wet:mirror,flow:water});
+  Object.assign(shader.uniforms,{moonVP:{value:vp},floorMirror:{value:rt.texture},wet:mirror,flow:water,venue:deck});
   shader.vertexShader='varying vec3 stone;\n'+shader.vertexShader.replace('#include <project_vertex>',
    '#include <project_vertex>\n stone = (modelMatrix * vec4(transformed, 1.)).xyz;');
-  shader.fragmentShader='varying vec3 stone; uniform mat4 moonVP; uniform sampler2D floorMirror; uniform float wet,flow;\n'+shader.fragmentShader
+  shader.fragmentShader='varying vec3 stone; uniform mat4 moonVP; uniform sampler2D floorMirror; uniform float wet,flow,venue;\n'+shader.fragmentShader
    .replace('#include <roughnessmap_fragment>','float roughnessFactor = 0.32 + min(0.37, diffuseColor.g * 0.8);')
    .replace('#include <opaque_fragment>',`
     // Compress the specular hotspot without dimming the gilded motif.
     outgoingLight=totalDiffuse+totalSpecular/(1.+totalSpecular*8.);
     float jade = smoothstep(.05,.29,diffuseColor.g - diffuseColor.r);
     outgoingLight += vec3(.04,1.1,.85) * jade * (1.0+.12*sin(flow*2.0+stone.x));
+    // Dim the centre, leaving moving light around the rim. Use the same
+    // surface coordinates as the shrinking collider, even in wide rooms.
+    if(venue>.5){
+     vec2 local=(vMapUv-.5)*2.047;
+     float d=length(local);
+     float phase=atan(local.y,local.x+.00001);
+     if(venue>1.5){
+      vec2 p=stone.xz;
+      float w=sin(.81*flow+p.x*1.25+p.y);
+      vec2 bend=vec2(sin(p.y*1.83+w+flow*.51),cos(p.x*1.4+w-flow*.47));
+      vec2 tide=sin(3.35*p+bend*1.52+flow*.47);
+      float ray=1.-smoothstep(.0,.32,abs(tide.x+tide.y));
+      outgoingLight*=vec3(.27,.75,1.08);
+      outgoingLight+=vec3(.018,.28,.39)*(.09+(.09+.26*smoothstep(.15,.83,d))*ray);
+      float fleck=pow(.5+.5*cos(phase*6.-flow*.94),7.);
+      outgoingLight+=vec3(.12,.58,.98)*fleck*smoothstep(.76,.97,d);
+     }else{
+      outgoingLight*=vec3(.73,.65,.69);
+      float sweep=.5+.5*sin(phase*3.+flow*1.45);
+      float band=smoothstep(.812,.819,d)*(1.-smoothstep(.875,.879,d));
+      float caution=smoothstep(-.1,.12,sin(phase*64.+d*35.));
+      vec3 stripes=mix(vec3(.006,.011,.021),vec3(.65,.24,.028),caution);
+      outgoingLight=mix(outgoingLight,stripes,band*.84);
+      outgoingLight+=vec3(.68,.16,.012)*pow(sweep,6.)*smoothstep(.88,.975,d);
+     }
+    }
     if(wet>0.) {
      vec4 coord=moonVP*vec4(stone,1.);
      vec2 uv=coord.xy/coord.w*.5+.5;
@@ -73,7 +100,8 @@ function wetStone(root){
  const look=new T.Vector3();
  return {
   resize(w,h){rt.setSize(Math.min(720,Math.ceil(w*.62)),Math.min(460,Math.ceil(h*.62)));},
-  update(renderer,scene,camera,world,t,enabled){
+  update(renderer,scene,camera,world,t,enabled,venue){
+   deck.value=venue==='tank'?2:venue==='launch'?1:0;
    water.value=t;mirror.value=enabled?1:0;
    if(!enabled)return;
    reflect.projectionMatrix.copy(camera.projectionMatrix);
@@ -173,8 +201,11 @@ function anchors(world){
   d.position.set(x,y,z);d.rotation.set(0,angle,tilt,'YXZ');d.scale.set(w,h,w);
   d.updateMatrix();items.setMatrixAt(i,d.matrix);
  };
- return (t,r,reef)=>{
+ return (t,r,reef,stretch,venue)=>{
   groupRoot.visible=reef;if(!reef)return;
+  groupRoot.scale.x=stretch;
+  facets.color.setHex(venue==='tank'?0x128feb:venue==='launch'?0xfe6022:0x1dbf91);
+  facets.emissive.setHex(venue==='tank'?0x0ae7ff:venue==='launch'?0xff8e15:0x0cf08b);
   for(let i=0;i<12;i++){
    const k=i*Math.PI/6+.2618,a=k+t*.012,x=Math.sin(a),z=Math.cos(a),e=r+.281;
    const y=-.334+.09*Math.sin(t*1.7+i*.917);
@@ -188,6 +219,33 @@ function anchors(world){
   for(const a of [gems,sockets,lamp])a.instanceMatrix.needsUpdate=true;
  };
 }
+// Wind-driven confetti in the stands or a trail of bubbles below the reef.
+// Two instanced draws. Keep effects outside the collision area.
+function atmosphere(parent){
+ const groupRoot=group(parent),dummy=new T.Object3D();
+ const flakes=new T.InstancedMesh(cube,new T.MeshBasicMaterial({toneMapped:false}),108);
+ const pearls=new T.InstancedMesh(new T.SphereGeometry(1,10,8),
+  new T.MeshPhongMaterial({color:0x77edff,specular:0xffffff,shininess:62,reflectivity:.7,
+    transparent:true,opacity:.36,depthWrite:false}),108);
+ for(let i=0;i<flakes.count;i++)flakes.setColorAt(i,new T.Color([0xffdb55,0xff7843,0xfb3c9c,0x86ff9e][i%4]));
+ for(const part of [pearls,flakes]){part.frustumCulled=false;groupRoot.add(part);}
+ return (t,venue)=>{
+  const sea=venue==='tank';
+  groupRoot.visible=sea||venue==='launch';
+  if(!groupRoot.visible)return;
+  pearls.visible=sea;flakes.visible=!sea;
+  const particles=sea?pearls:flakes;
+  for(let i=0;i<particles.count;i++){
+   const k=i*47.4318,x=(i%2?1:-1)*(10.5+Math.cos(k)*2.1),f=(i*.417+t*(.07+.02*Math.sin(k)))%1;
+   const size=(.07+.05*Math.sin(k*4))*Math.sin(f*Math.PI);
+   dummy.position.set(x+Math.sin(k+f*10)*.47,sea?f*13-6:8-f*13,Math.sin(k*5)*5-1.6);
+   dummy.rotation.set(t*3+k,t+k*2,k+t*4);
+   dummy.scale.set(size,sea?size:size*.44,sea?size:.009);
+   dummy.updateMatrix();particles.setMatrixAt(i,dummy.matrix);
+  }
+  particles.instanceMatrix.needsUpdate=true;
+ };
+}
 export function temple(scene){
  const world=group(scene),stage=group(world),stone=wetStone(stage);
  mesh(stage,cylinder,iron,0,-.098,0,1,.215,1);
@@ -195,14 +253,15 @@ export function temple(scene){
  mesh(stage,cylinder,brass,0,-.115,0,1.004,.012,1.004);
  mesh(stage,cylinder,mint,0,-.068,0,1.003,.009,1.003);
  const rim=mesh(stage,new T.TorusGeometry(1,.0065,6,144),light(0x99ffe0),0,.017,0);rim.rotation.x=Math.PI/2;
- const {lamps,parts}=lanterns(world),gust=wind(world),drift=anchors(world);
- return {world,resize:stone.resize,frame(renderer,camera,mode,radius,t,reflections){
+ const {lamps,parts}=lanterns(world),gust=wind(world),drift=anchors(world),ambient=atmosphere(world),horizon=surroundings(world);
+ return {world,resize:stone.resize,frame(renderer,camera,mode,radius,t,reflections,stretch=1,venue){
   const duel=mode==='duel',reef=mode==='reef';
   const r=reef?radius:duel?4.7:1.75;
-  stage.scale.set(r,1,r);
-  rim.visible=reef;rim.material.color.setHex(radius<4.2?0xff7954:0x73ffe0);
+  horizon(mode,venue,r,stretch,camera,t);
+  stage.scale.set(r*stretch,1,r);
+  rim.visible=reef;rim.material.color.setHex(radius<4.2?0xff6253:venue==='launch'?0xffc763:venue==='tank'?0x75edff:0x73ffe0);
   lamps.visible=duel;parts.forEach((s,i)=>s.material.opacity=.86+.094*Math.sin(t*3+i*8));
-  gust(t,mode);drift(t,r,reef);
-  stone.update(renderer,scene,camera,world,t,duel&&reflections);
+  gust(t,mode);drift(t,r,reef,stretch,venue);ambient(t,reef?venue:null);
+  stone.update(renderer,scene,camera,world,t,duel&&reflections,venue);
  }};
 }

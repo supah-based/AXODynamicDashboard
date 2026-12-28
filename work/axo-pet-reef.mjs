@@ -1,65 +1,177 @@
-// Tidefall • continuous authoritative physics at 30 Hz, with two lives and a shrinking reef.
-export const ticks=30;
+// Community arcade • the server and practice share a 30 Hz clock and a shrinking ring.
+import {ticks,buildField,resetExtras,fieldTick,blocked,contacts,collect,sweep,hasShield,launchPower,crack,routeBot} from './axo-pet-field.mjs';
+export {ticks,powers,terrain} from './axo-pet-field.mjs';
+export const bagGoal=7;
+// All six techniques are available to every fighter. Timing is in ticks.
+export const recovery=8*ticks;
+export const techniques=[
+ {windup:10,range:3.92,power:.34,hit:18,text:'Push a wide wave across the reef.'},
+ {windup:6,range:2.52,power:.47,hit:24,text:'Rush in your movement direction and kick.'},
+ {windup:12,range:3.14,power:.32,hit:20,launch:.25,text:'Launch nearby foes into the air.'},
+ {windup:8,range:2.86,power:.37,hit:22,shield:13,text:'Phase through incoming hits and slash.'},
+ {windup:9,range:3.04,power:.32,hit:16,heal:22,text:'Clear 22% damage and push foes back.'},
+ {windup:9,range:3.18,power:.29,hit:25,stun:13,text:'Stun enemies with a crescent sweep.'}
+];
+export const cheers=['GM!','HODL!','WAGMI!','GG!'];
+export const holdGoal=12*ticks;
+export const modes={
+ duel:{name:'1v1 Duel',goal:'Face one rival. Win by knockouts or lead on lives at the bell.',venue:'launch',capacity:2},
+ diamond:{name:'Diamond Hands',lives:4,goal:'Hold the moving diamond alone for 12 seconds total. Contested time is frozen.',venue:'tank'},
+ classic:{name:'Free for all',venue:'reef',goal:'Two lives. Knock everyone else off the shrinking reef.'},
+ rug:{name:'Rug Pull',venue:'launch',goal:'Jump or dash out of the red circle before it blows. Last one standing wins.'},
+ bags:{name:'Bag Rush',lives:4,venue:'tank',goal:'First to 7 coins or last standing wins. Most coins wins at the bell.'}
+};
+export const modeOf=value=>typeof value==='string'&&Object.hasOwn(modes,value)?value:'classic';
+export const capacity=mode=>modes[modeOf(mode)].capacity||4;
+export const venues={reef:'Tidefall',launch:'Launchpad 404',tank:'Whale Tank'};
+const distance=(g,p)=>Math.hypot(p.x/g.stretch,p.z);
 export const clamp=(n,max=1)=>Number.isFinite(n)?Math.min(max,Math.max(-max,n)):0;
 export function fighter(species,gear={}){
- return {species,gear,x:0,z:0,vx:0,vz:0,h:0,vy:0,damage:0,lives:2,ko:0,guard:0,pulse:0,dash:0,inv:0,stun:0,last:-1,hitAt:-1000,active:0};
+ return {species,gear,x:0,z:0,vx:0,vz:0,h:0,vy:0,damage:0,lives:2,held:0,bags:0,ko:0,guard:0,pulse:0,charge:0,cool:0,burst:0,dash:0,inv:0,stun:0,last:-1,hitAt:-1000,active:0};
 }
-function spawn(p,i,n){
+function spawn(p,i,n,stretch){
+ resetExtras(p);
  const angle=Math.PI*2*i/n+Math.PI;
- Object.assign(p,{x:Math.cos(angle)*2.8,z:Math.sin(angle)*2.8,vx:0,vz:0,h:0,vy:0,damage:0,inv:30,last:-1,stun:0,guard:0,dash:0,pulse:0});
+ Object.assign(p,{x:Math.cos(angle)*2.8*stretch,z:Math.sin(angle)*2.8,vx:0,vz:0,h:0,vy:0,damage:0,inv:30,last:-1,stun:0,guard:0,dash:0,pulse:0,charge:0,burst:0});
 }
-export function reef(players){
- players.forEach((p,i)=>spawn(p,i,players.length));
- return {players,frame:-90,radius:6,over:false,winner:null};
+export function reef(players,mode='classic',arcade=true){
+ mode=modeOf(mode);
+ if(players.length>capacity(mode))throw Error('Room capacity exceeded.');
+ const stretch=mode==='duel'?1.18:1.55;
+ players.forEach((p,i)=>{p.lives=modes[mode].lives||2;spawn(p,i,players.length,stretch);});
+ const g={players,mode,stretch,event:null,next:0,frame:-90,radius:6,over:false,winner:null};
+ if(arcade)buildField(g,modes[mode].venue);
+ return g;
 }
 export function cpu(game,i){
  const p=game.players[i],targets=game.players.filter(x=>x!==p&&x.lives);
  targets.sort((a,b)=>Math.hypot(a.x-p.x,a.z-p.z)-Math.hypot(b.x-p.x,b.z-p.z));
  const q=targets[0];if(!q)return {};
- const x=q.x-p.x,z=q.z-p.z,d=Math.hypot(x,z)||1,theta=game.frame*.06+i;
- const close=d<2.1,danger=Math.hypot(p.x,p.z)>game.radius*.70;
+ const e=game.event,collect=(game.mode==='bags'||game.mode==='diamond')&&e;
+ const leap=game.mode==='rug'&&e&&e.at-game.frame<6+i&&Math.hypot(p.x-e.x,p.z-e.z)<e.radius;
+ const route=routeBot(game,p,collect||q,i),target=route.goal;
+ const x=target.x-p.x,z=target.z-p.z,d=Math.hypot(x,z)||1,theta=game.frame*.06+i;
+ const close=Math.hypot(q.x-p.x,q.z-p.z)<2.1,danger=distance(game,p)>game.radius*.75;
  return {x:danger?-p.x:x/d*.8+Math.cos(theta)*.4,z:danger?-p.z:z/d*.8+Math.sin(theta)*.4,
-  pulse:close&&Math.sin(theta)>.1,dash:danger&&p.damage>0,jump:close&&Math.sin(theta*1.6)>.92};
+  special:close&&!p.cool&&game.frame>66+i*13&&Math.cos(theta)>.74,pulse:route.open||close&&Math.sin(theta)>.1,dash:danger&&p.damage>0,jump:route.jump||!!leap||!collect&&close&&Math.sin(theta*1.6)>.92};
+}
+// Events use simulation frames only. The room host selects a rule set,
+// never a target, a position, a pickup or a result.
+function telegraph(g){
+ if(g.mode==='diamond'){
+  const angle=g.frame*.017;
+  g.event={x:Math.sin(angle)*g.radius*g.stretch*.46,z:Math.sin(angle*.78)*g.radius*.48,radius:2.08,owner:null};
+  return;
+ }
+ if(g.event||g.frame<g.next)return;
+ if(g.mode==='bags'){
+  const angle=g.frame*2.39996,rad=g.frame?g.radius*(.32+.25*(1+Math.sin(g.frame))):0;
+  for(let n=0;n<16;n++){
+   const k=angle+n*2.39996;
+   const candidate={x:g.stretch*rad*Math.cos(k),z:rad*Math.sin(k)};
+   if(g.field?.props.some(o=>o.hp!==0&&Math.hypot(candidate.x-o.x,candidate.z-o.z)<o.r+.71))continue;
+   g.event=candidate;break;
+  }
+  g.event??={x:0,z:0};
+ }else if(g.mode==='rug'&&g.frame>=30){
+  const live=g.players.filter(p=>p.lives);
+  if(!live.length)return;
+  const {x,z}=live[Math.floor(g.frame/120)%live.length];
+  g.event={x,z,radius:2.45,at:g.frame+48};
+ }
+}
+function resolveEvent(g){
+ const e=g.event;
+ if(!e)return;
+ if(g.mode==='diamond'){
+  const inside=g.players.flatMap((p,i)=>p.lives&&p.h<.58&&Math.hypot(p.x-e.x,p.z-e.z)<e.radius?[i]:[]);
+  if(inside.length===1){e.owner=inside[0];g.players[e.owner].held++;}
+  else e.contested=inside.length>1;
+ }else if(g.mode==='bags'){
+  let closest,range=.86;
+  for(const p of g.players){
+   if(!p.lives||p.h>.68||p.stun)continue;
+   const d=Math.hypot(p.x-e.x,p.z-e.z);
+   if(d<range){closest=p;range=d;}
+   else if(d===range)closest=null; // A contested coin stays in play.
+  }
+  if(!closest)return;
+  closest.bags++;g.event=null;g.next=g.frame+21;
+ }else if(g.mode==='rug'&&g.frame>=e.at){
+  for(const p of g.players){
+   if(!p.lives||p.h>.52||p.inv)continue;
+   const dx=p.x-e.x,dz=p.z-e.z,r=Math.hypot(dx,dz);
+   if(r>e.radius||hasShield(p))continue;
+   const angle=Math.atan2(r?dz:p.z,r?dx:p.x);
+   const shove=.31+.0035*p.damage;
+   p.vx+=Math.cos(angle)*shove;p.vz+=Math.sin(angle)*shove;
+   p.vy=.204;p.damage+=16;p.hitAt=g.frame;p.inv=10;p.stun=6;p.last=-1;
+  }
+  g.event=null;g.next=g.frame+72;
+ }
 }
 export function advance(g,inputs){
  if(g.over||++g.frame<0)return;
  const ps=g.players;
  g.radius=6-Math.max(0,g.frame-45*ticks)/(45*ticks)*2.6;
- const attacks=[];
+ telegraph(g);fieldTick(g);
+ const strikes=[];
  for(const [i,p] of ps.entries()){
   if(!p.lives)continue;
   const u=inputs[i]||{},x=clamp(u.x),z=clamp(u.z),mag=Math.max(1,Math.hypot(x,z));
-  for(const k of ['dash','pulse','stun','inv'])if(p[k]>0)p[k]--;
-  if(!p.stun){
-   if(x||z||u.pulse||u.jump||u.dash)p.active++;
-   if(u.jump&&p.h===0)p.vy=.30;
-   if(u.dash&&!p.dash&&(x||z)){
+  for(const k of ['dash','pulse','stun','inv','cool','burst'])if(p[k]>0)p[k]--;
+  const skill=techniques[p.species];
+  if(p.charge>0&&--p.charge===0){
+   p.burst=16;p.pulse=21;p.damage=Math.max(0,p.damage-(skill.heal||0));
+   strikes.push({i,skill});
+  }
+  if(!p.stun&&!p.charge){
+   if(x||z||u.pulse||u.jump||u.dash||u.special&&!p.cool)p.active++;
+   if(u.jump&&(p.h===0||p.deck>=0))p.vy=.34;
+   if(u.special&&!p.cool&&!p.pulse){
+    p.charge=skill.windup;p.cool=recovery;
+    if(skill.shield)p.inv=Math.max(p.inv,skill.shield);
+    if(p.species===1){p.vx=.44*x/mag;p.vz=.44*z/mag;}
+   }else if(u.dash&&!p.dash&&(x||z)){
     p.vx=.52*x/mag;p.vz=.52*z/mag;p.dash=60;p.inv=Math.max(p.inv,7);
    }
-   if(u.pulse&&!p.pulse){
-    p.pulse=21;
-    for(const [j,q] of ps.entries()){
-     if(i===j||!q.lives||q.inv||q.h>p.h+1)continue;
-     const dx=q.x-p.x,dz=q.z-p.z,d=Math.hypot(dx,dz);
-     if(d<2.7)attacks.push({i,j,dx:d?dx/d:1,dz:d?dz/d:0});
-    }
-   }
-   p.vx+=x/mag*.038;p.vz+=z/mag*.038;
+   if(u.pulse&&!p.pulse&&!p.charge){p.pulse=21;strikes.push({i});}
+   const speed=p.buff==='gas'?.0532:.038;
+   p.vx+=x/mag*speed;p.vz+=z/mag*speed;
   }
  }
- for(const {i,j,dx,dz} of attacks){
-  const q=ps[j],force=.34+q.damage*.0065;
-  q.vx=q.vx*.3+dx*force;q.vz=q.vz*.3+dz*force;
-  q.stun=7;q.last=i;q.hitAt=g.frame;q.damage+=18;q.inv=9;
+ // Sample every hit after all shields and dashes have had their turn.
+ const attacks=[];
+ for(const {i,skill} of strikes){
+  const p=ps[i],power=launchPower(p);
+  for(const [j,q] of ps.entries()){
+   if(i===j||!q.lives||q.inv||q.h>p.h+1)continue;
+   const dx=q.x-p.x,dz=q.z-p.z,d=Math.hypot(dx,dz);
+   if(d<(skill?.range??2.7)&&!blocked(g,p,q))attacks.push({i,j,power,dx:d?dx/d:1,dz:d?dz/d:0,skill});
+  }
+ }
+ crack(g,strikes);
+ for(const {i,j,dx,dz,skill,power} of attacks){
+  const q=ps[j],force=power*((skill?.power??.34)+q.damage*.0065);
+  if(hasShield(q))continue;
+  // Give objective modes enough time to contest a pickup or the moving zone.
+  const shove=force*(g.mode==='diamond'?.78:g.mode==='bags'?.9:1);
+  q.vx=q.vx*.3+dx*shove;q.vz=q.vz*.3+dz*shove;
+  if(skill?.launch)q.vy=skill.launch;
+  if(q.charge){q.charge=0;q.cool=2*ticks;}
+  q.stun=Math.max(q.stun,skill?.stun??7);q.last=i;q.hitAt=g.frame;
+  q.damage+=skill?.hit??18;q.inv=9;
  }
  for(const [i,p] of ps.entries()){
   if(!p.lives)continue;
+  const before=p.h;
   p.h=Math.max(0,p.h+p.vy);p.vy=p.h?p.vy-.044:0;
   p.x+=p.vx;p.z+=p.vz;
   const drag=p.stun ? .94 : .80;p.vx*=drag;p.vz*=drag;
-  if(Math.hypot(p.x,p.z)>g.radius+.18&&p.h===0){
+  contacts(g,p,before);
+  if(distance(g,p)>g.radius+.18&&p.h===0){
    if(p.last>=0&&g.frame-p.hitAt<65)ps[p.last].ko++;
-   p.lives--;if(p.lives)spawn(p,i,ps.length);
+   p.lives--;if(p.lives)spawn(p,i,ps.length,g.stretch);
   }
  }
  // Keep rivals distinct at ground level. Jumping clears a close cluster.
@@ -71,10 +183,14 @@ export function advance(g,inputs){
   const x=dist?dx/dist*shift:shift,z=dist?dz/dist*shift:0;
   p.x-=x;p.z-=z;q.x+=x;q.z+=z;
  }
- const live=ps.map((p,i)=>({...p,i})).filter(p=>p.lives).sort((a,b)=>b.lives-a.lives||b.ko-a.ko||a.damage-b.damage);
- if(live.length<=1||g.frame>=90*ticks){
-  g.over=true;
+ // Body separation can press a player into cover. Keep the final point legal.
+ if(g.field)for(const p of ps)if(p.lives)contacts(g,p,p.h);
+ collect(g);sweep(g);resolveEvent(g);
+ const compare=(a,b)=>(g.mode==='bags'?b.bags-a.bags:g.mode==='diamond'?b.held-a.held:0)||b.lives-a.lives||b.ko-a.ko||a.damage-b.damage;
+ const live=ps.map((p,i)=>({...p,i})).filter(p=>p.lives).sort(compare);
+ if(live.length<=1||g.frame>=90*ticks||g.mode==='bags'&&live[0].bags>=bagGoal||g.mode==='diamond'&&live[0].held>=holdGoal){
+  g.over=true;g.event=null;if(g.field)g.field.wave=null;
   const [a,b]=live;
-  if(a&&(!b||a.lives!==b.lives||a.ko!==b.ko||a.damage!==b.damage))g.winner=a.i;
+  if(a&&(!b||compare(a,b)))g.winner=a.i;
  }
 }

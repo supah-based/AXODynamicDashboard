@@ -38,6 +38,9 @@ try{
  };
  const host=await signed(),rival=await signed();
  await host.goto(home+'/pet/#battle');
+ await host.locator('[data-form="2"]').click();
+ await host.locator('[data-form="2"][aria-pressed=true]').waitFor();
+ await host.locator('#challenge').selectOption('rug');
  await host.locator('[data-action=host]').click();
  const url=await host.locator('.invite input').inputValue();
  assert(url.startsWith(home+'/pet/#invite='));
@@ -48,11 +51,28 @@ try{
   await p.locator('#map canvas').waitFor();
   await p.waitForFunction(()=>document.getElementById('clock')?.textContent.endsWith('s'));
   assert.equal(await p.locator('#roster span').count(),2);
+  assert.match(await p.locator('.liveTop').innerText(),/Rug Pull/);
+  assert.match(await p.locator('#roster img').first().getAttribute('src'),/cat-/);
  }
+ await host.locator('[data-cheer="0"]').click();
+ await rival.locator('#cheers').getByText(/GM!/).waitFor();
+ await host.keyboard.down('f');
+ await host.waitForFunction(()=>document.querySelector('#special')?.textContent.endsWith('s'));
+ await host.keyboard.up('f');
+ await rival.waitForFunction(()=>document.querySelector('#verdict.danger'));
+ await host.keyboard.down('j');
  await host.keyboard.down('ArrowLeft');
  await host.waitForFunction(()=>document.querySelector('#roster span')?.innerText.includes('Out'));
- await host.keyboard.up('ArrowLeft');
+ await host.keyboard.up('ArrowLeft');await host.keyboard.up('j');
  await rival.getByText('You won!').waitFor();
+ await rival.locator('#rematch').click();
+ await host.getByText('Vote for rematch · 1/2').waitFor();
+ await host.locator('#rematch').click();
+ for(const p of [host,rival]){
+  await p.locator('#controls').waitFor();
+  await p.waitForFunction(()=>document.querySelector('#clock')?.textContent.startsWith('Ready'));
+  assert.equal(await p.locator('#roster span').count(),2);
+ }
  assert.deepEqual(errors,[]);
  console.log('Chrome passed • two independent signed wallets created and accepted a private invitation, shared 3D combat, and agreed on the ring-out result.');
 }finally{

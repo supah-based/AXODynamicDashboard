@@ -1,0 +1,218 @@
+// Small hardware is batched per prop. Geometry and materials are shared by
+// repeated instances and across rematches. The physics module owns all contact.
+import * as T from './three.module.js';
+import {powers} from './reef.js';
+import {glow} from './temple.js';
+
+const tau=2*Math.PI,box=new T.BoxGeometry(),disc=new T.CylinderGeometry(1,1,1,40);
+const metal=new T.MeshStandardMaterial({vertexColors:true,metalness:.52,roughness:.36});
+const enamel=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false});
+const palette={iron:0x1e2839,edge:0x657785,brass:0xfa932c,light:0xffe98a};
+const {iron,edge,brass}=palette;
+const group=parent=>{const g=new T.Group();parent.add(g);return g;};
+const lit=c=>new T.MeshBasicMaterial({color:c,toneMapped:false});
+function mesh(parent,geo,mat){
+ const o=new T.Mesh(geo,mat);parent.add(o);return o;
+}
+function batch(draw){
+ const vertices=[],colors=[],normals=[];
+ function add(shape,c,x,y,z,w,h,d,turn=0,tilt=0,roll=0){
+  const piece=(shape.index?shape.toNonIndexed():shape.clone());
+  piece.scale(w,h,d);piece.rotateX(tilt);piece.rotateZ(roll);piece.rotateY(turn);piece.translate(x,y,z);
+  const a=piece.attributes,color=new T.Color(c);
+  vertices.push(...a.position.array);normals.push(...a.normal.array);
+  for(let i=0;i<a.position.count;i++)colors.push(color.r,color.g,color.b);
+  piece.dispose();
+ }
+ const ring=(r,y,h,c)=>add(disc,c,0,y,0,r,h,r);
+ const band=(n,r,y,w,h,d,c,lean=0)=>{
+  for(let j=0;j<n;j++){
+   const k=tau*j/n;
+   add(box,Array.isArray(c)?c[j%c.length]:c,r*Math.sin(k),y,r*Math.cos(k),w,h,d,k,lean);
+  }
+ };
+ draw(add,ring,band);
+ const geo=new T.BufferGeometry();
+ for(const [name,arr] of [['position',vertices],['normal',normals],['color',colors]])geo.setAttribute(name,new T.Float32BufferAttribute(arr,3));
+ return geo;
+}
+const chest=batch((add,ring)=>{
+ ring(1.19,.023,.04,iron);
+ add(box,0xb05e22,0,.49,0,1.56,.84,1.56);
+ add(box,0xffbb33,0,.9,0,1.68,.16,1.68);
+ for(const side of [-1,1]){
+  add(box,iron,side*.54,.5,0,.16,1.025,1.71);
+  for(const z of [-1,1])add(box,edge,side*.65,.55,z*.72,.35,.25,.29);
+  add(box,iron,0,.51,side*.81,1.65,.115,.1);
+ }
+ add(box,0x522746,0,.82,.863,.51,.38,.096);
+ add(box,iron,0,1.006,0,.67,.035,.67,Math.PI/4);
+});
+const latch=batch(add=>{
+ add(box,0xfff090,0,.79,.92,.212,.21,.03);
+ add(box,0xfff79b,0,1.039,0,.39,.04,.39,Math.PI/4);
+});
+const lift=batch((add,ring,band)=>{
+ ring(.73,.38,.75,iron);ring(.96,.105,.15,brass);band(12,.75,.47,.23,.7,.13,edge);
+ ring(.96,.78,.13,iron);ring(1,.944,.2,brass);ring(.94,1.037,.074,iron);
+ band(20,.84,1.08,.16,.022,.18,[brass,edge]);
+ ring(.61,1.079,.024,0x455975);
+});
+const top=batch((add,ring,band)=>{
+ band(12,.889,.884,.3,.06,.12,0xffd376);
+ for(const s of [-1,1])add(box,0xffdf8f,0,1.105,s*.182,.284,.026,.284,.785);
+});
+const thruster=batch((add,ring,band)=>{
+ ring(1,.05,.1,iron);ring(.94,.126,.06,edge);ring(.84,.16,.04,0x132732);
+ band(12,.91,.16,.228,.07,.165,[iron,brass]);
+});
+const arrow=batch((add,ring,band)=>{
+ band(16,.736,.19,.235,.034,.07,0x7dffb4);
+ for(const dz of [-.21,.163])for(const side of [-1,1])add(box,0x9bff54,side*.183,.21,dz,.493,.033,.131,side*.567);
+});
+const buoy=batch((add,ring,band)=>{
+ ring(.78,.16,.32,iron);ring(.965,.36,.15,brass);ring(.99,.53,.2,0xe93153);
+ ring(.95,.754,.21,iron);ring(.71,.84,.16,0xdb2052);ring(.53,.92,.064,0x501033);
+ band(10,.94,.7,.21,.2,.13,edge);
+});
+const danger=batch((add,ring,band)=>{
+ band(16,.969,.49,.3,.092,.08,0xff5d64);
+ for(const s of [-1,1])add(box,0xffded8,0,.977,0,.85,.025,.146,s*.7854);
+});
+const props={jet:[thruster,arrow],bumper:[buoy,danger],deck:[lift,top],crate:[chest,latch]};
+const torus=new T.TorusGeometry(1,.052,8,36),burstMat=lit('#ffffbd');
+const shadowTex=(()=>{
+ const c=document.createElement('canvas');c.width=c.height=64;
+ const ctx=c.getContext('2d'),g=ctx.createRadialGradient(32,32,1,32,32,32);
+ g.addColorStop(0,'#000816cd');g.addColorStop(.51,'#0205148c');g.addColorStop(1,'#01051300');
+ ctx.fillStyle=g;ctx.fillRect(0,0,64,64);return new T.CanvasTexture(c);
+})();
+const shadowPlane=new T.PlaneGeometry(1,1);
+const shade=new T.MeshBasicMaterial({map:shadowTex,transparent:true,opacity:.9,depthWrite:false});
+function shadow(parent,size){
+ const o=mesh(parent,shadowPlane,shade);
+ o.rotation.x=-Math.PI*.5;o.scale.setScalar(size);o.position.y=.044;return o;
+}
+function prop(parent,kind){
+ const root=group(parent),body=group(root),[a,b]=props[kind];
+ const ground=shadow(root,3.54);mesh(body,a,metal);const light=mesh(body,b,enamel);
+ const tint={crate:0xff990c,jet:0x5bfc97,deck:0xffb03d,bumper:0xef1647}[kind];
+ const beam=glow(body,tint,2.38,0,kind==='jet'?.23:.8,.02,.4);
+ const burst=mesh(root,torus,burstMat);burst.rotation.x=-Math.PI*.5;
+ return (o,frame,t,still)=>{
+  const since=frame-o.hit,act=!still&&since>=0&&since<13;
+  const u=since/13,impact=act?Math.sin(u*Math.PI):0;
+  burst.visible=act;
+  if(act){burst.position.y=.13+u*(kind==='jet'?2:.65);burst.scale.setScalar(1+u);}
+  body.visible=o.hp!==0;ground.visible=body.visible;
+  root.position.set(o.x,.019,o.z);root.scale.set(o.r,1,o.r);
+  body.rotation.z=impact*(kind==='crate'?.174:.064);
+  body.rotation.y=kind==='bumper'?.27*Math.sin(t*2):kind==='crate'?-.17:0;
+  body.scale.y=1+.184*impact-(o.hp===1?.26:0);
+  light.visible=o.hp!==1;
+  beam.material.opacity=o.hp===1?.1:.32+.09*Math.sin(t*4.2)+impact*.58;
+  if(kind==='jet')light.position.y=.084+.086*Math.sin(t*4.6)+impact*.52;
+ };
+}
+function stamp(kind){
+ const points={
+  gas:[[-.02,.52],[-.37,-.065],[-.072,-.065],[-.2,-.54],[.38,.13],[.081,.13],[.27,.52]],
+  pump:[[-.45,.04],[0,.49],[.45,.04],[.18,.04],[.18,-.44],[-.18,-.44],[-.18,.04]],
+  heal:[[-.15,.42],[.15,.42],[.15,.15],[.42,.15],[.42,-.15],[.15,-.15],[.15,-.42],[-.15,-.42],[-.15,-.15],[-.42,-.15],[-.42,.15],[-.15,.15]],
+  cover:[[0,.47],[-.406,.24],[-.34,-.16],[0,-.47],[.34,-.16],[.406,.24]]
+ }[kind];
+ const path=new T.Shape(points.map(p=>new T.Vector2(...p)));path.closePath();
+ return new T.ExtrudeGeometry(path,{depth:.07,bevelSegments:2,bevelSize:.022,bevelThickness:.022});
+}
+const badges=Object.fromEntries(Object.entries(powers).map(([k,p])=>[k,{icon:stamp(k),mat:lit(p.color)}]));
+const core=new T.CylinderGeometry(.565,.565,.135,32);
+const dark=new T.MeshStandardMaterial({color:'#16203c',metalness:.6,roughness:.36});
+const cut=new T.TorusGeometry(.44,.015,8,36),inner=lit('#667093');
+const spark=new T.OctahedronGeometry(.065);
+const rim=new T.TorusGeometry(.566,.042,8,36);
+function drop(parent){
+ const root=group(parent),body=group(root);
+ shadow(root,1.65);
+ const ring=mesh(root,torus,burstMat);ring.rotation.x=-Math.PI*.5;ring.position.y=.12;
+ const face=mesh(body,core,dark);face.rotation.x=Math.PI*.5;
+ const edge=mesh(body,rim,burstMat);edge.position.z=.06;
+ const bevel=mesh(body,cut,inner);bevel.position.z=.073;
+ const motes=[mesh(root,spark,burstMat),mesh(root,spark,burstMat)];
+ const badge=mesh(body,badges.gas.icon,burstMat);badge.position.z=.092;badge.scale.setScalar(.81);
+ const glowFX=glow(root,0xffd370,2.6,0,.51,0,.52);
+ return (d,frame,t,still)=>{
+  root.visible=!!d;if(!d)return;
+  const {mat,icon}=badges[d.kind];
+  glowFX.material.color.copy(mat.color);
+  badge.geometry=icon;ring.material=edge.material=badge.material=mat;
+  const pulse=still?0:Math.sin(t*4.1+d.x);
+  root.position.set(d.x,0,d.z);
+  body.position.y=.82+pulse*.12;
+  body.scale.setScalar(frame<d.ready?.58:d.until-frame<38&&!still?.83+.15*Math.sin(t*14):1);
+  body.rotation.set(-.65,.44*pulse,0);
+  motes.forEach((s,i)=>{
+   const a=t*3+i*Math.PI;
+   s.position.set(Math.sin(a)*.69,.75+Math.cos(a)*.44,Math.cos(a)*.47);
+   s.scale.y=1.84;s.material=mat;
+  });
+  ring.scale.setScalar(.66+.055*pulse);
+ };
+}
+// Each ribbon's centre follows the authoritative crossing plane, while
+// only its crest moves visually. No effect can reach outside the circular rim.
+function tide(parent){
+ const root=group(parent),n=85;
+ const pos=new T.BufferAttribute(new Float32Array(6*n),3);
+ pos.setUsage(T.DynamicDrawUsage);
+ const geo=new T.BufferGeometry(),indices=[];
+ for(let i=0;i<n-1;i++){
+  const a=i*2;indices.push(a,a+1,a+2,a+1,a+3,a+2);
+ }
+ geo.setAttribute('position',pos);geo.setIndex(indices);geo.userData.temporary=true;
+ const foam=new T.MeshBasicMaterial({color:'#d664ff',transparent:true,opacity:.73,side:T.DoubleSide,depthWrite:false,toneMapped:false});
+ foam.userData.element=true;
+ const ribbon=mesh(root,geo,foam);ribbon.frustumCulled=false;
+ const bar=mesh(root,box,burstMat);
+ const spray=new T.InstancedMesh(spark,enamelSpray,32);
+ root.add(spray);spray.frustumCulled=false;
+ const dummy=new T.Object3D();
+ return (g,t,still)=>{
+  const w=g.field.wave;
+  root.visible=!!w;if(!w)return;
+  const warning=w.age<0;
+  const z=warning?w.z*.815:w.z;
+  const width=Math.sqrt(Math.max(0,g.radius*g.radius-z*z))*g.stretch;
+  const energy=warning?.34:1;
+  root.position.set(0,.098,z);
+  bar.scale.set(width*2,.031,.053);bar.position.y=.026;
+  for(let i=0;i<n;i++){
+   const k=i/(n-1),x=(k*2-1)*width;
+   const crest=(.415+.16*Math.cos(k*48+t*5)+.095*Math.sin(k*114-t*3))*energy;
+   const taper=Math.min(1,Math.min(k,1-k)*14);
+   pos.setXYZ(2*i,x,.025,-.36*w.direction*taper);
+   pos.setXYZ(2*i+1,x,crest*taper,.114*w.direction*taper);
+  }
+  pos.needsUpdate=true;
+  spray.visible=!still;
+  if(still)return;
+  for(let i=0;i<32;i++){
+   const k=(i+.5)/32,life=(i*.417+t*1.72)%1;
+   dummy.position.set((k*2-1)*width,(.29+.57*4*life*(1-life))*energy,(.24-life*.42)*w.direction);
+   dummy.rotation.x=life*6;dummy.scale.set(.74,1.52,1).multiplyScalar(Math.sin(life*Math.PI));
+   dummy.updateMatrix();spray.setMatrixAt(i,dummy.matrix);
+  }
+  spray.instanceMatrix.needsUpdate=true;
+ };
+}
+const enamelSpray=lit('#ffd4ff');
+export function installations(parent,game){
+ const sweep=game.field?.venue==='reef'?tide(parent):null;
+ const obstacles=game.field?.props.map(o=>prop(parent,o.kind))||[];
+ const drops=game.field?Array.from({length:3},()=>drop(parent)):[];
+ return (g,t,still)=>{
+  if(!g.field)return;
+  sweep?.(g,t,still);
+  obstacles.forEach((f,i)=>f(g.field.props[i],g.frame,t,still));
+  drops.forEach((f,i)=>f(g.field.drops[i],g.frame,t,still));
+ };
+}

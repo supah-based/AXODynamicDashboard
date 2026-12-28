@@ -2,15 +2,32 @@
 
 The six original AXO.pet level-10 showcase images are included in [the Pet art directory](../outputs/axo-pet/) as collection previews. They are the original files supplied through AXO.pet. The [Emerald showcase](https://axo.pet/hatchery-nft-v5/showcase_emerald_sprout_l10.webp) and the existing [AXO relay illustration](../outputs/axo-telegram/relay.jpg) served as visual references.
 
-The playable characters use an original [Blender model](../art/axo/build.py) and [Three.js animation rig](../work/axo-pet-model.js). Each has a pale cream face, raised hood, lamp, embroidered insignia, jointed limbs, feathered gills and a webbed tail. Six sets of crests, clothing, iris colors and poses identify the lineages. Free-play outfits remain separate from onchain inventory.
+The [arena builder](../work/axo-pet-world.js) puts modeled districts around the ring and keeps the original paintings on the sky dome. [Interactive terrain](../work/axo-pet-props.js) draws the same obstacles and rewards that the server simulates. Use **Tour 3D arena** from the arcade to inspect each layout.
+
+## HD fighters
+
+The default [sprite renderer](../work/axo-pet-sprites.js) lights five sets of eighteen illustrated poses in the 3D world. The attack sheet loads first. A movement sheet provides the blink, run, jump, landing and victory poses. The action sheet adds passing strides, a low dash, an uppercut, the descent and defeat. [The sampler](../work/axo-pet-animation.mjs) tracks foot placement and separates the display clock from simulation ticks. See the [art sources and production prompts](AXO_PET_SPRITES.md) for all fifteen sheets, portraits and two new venues.
+
+## Ink fighters
+
+The optional [decal renderer](../work/axo-pet-decals.js) draws five original fighters in 640-unit pen space. Each frame redraws the eyes, mouth, paws, legs, gills, tail and fittings from the pose. A second broken stroke, print grain and a cut-paper silhouette keep the linework readable. The animated texture runs at up to 24 drawings per second, independent of the renderer and authoritative 30 Hz match clock. Three.js positions the cutouts, contact shadows, camera, attack ribbons, arena and event markers in 3D.
+
+With the local server running, use `node art/axo/ink.mjs` to rebuild the 30 small WebP portraits used by the roster and fallback. Form and lineage are independent. Changing a free-play form has no effect on NFT inventory or combat balance.
+
+## Optional 3D characters
+
+The [companion rig](../art/axo/pals.py) includes the cream axolotl, cat, Shiba and frog. The hooded [Runner rig](../art/axo/build.py) remains available. Both share [modeling primitives](../art/axo/axo_geometry.py) and the [Three.js pose system](../work/axo-pet-model.js). The camera and attack timing are shared with sticker mode.
 
 ## Rebuilding the characters
 
-The application serves the committed assets. Artists can reproduce them with Blender 4.5 in factory startup mode. Run both exports from the repository root. Start a local Streams server before the last command, which renders six transparent fallback portraits in Chrome using the actual game materials.
+The application serves the committed assets. Artists can reproduce them with Blender 4.5 in factory startup mode. Run the exports from the repository root. Start a local Streams server before the two Chrome rendering commands.
 
 ```sh
 blender -b --factory-startup --python-exit-code 1 --python art/axo/build.py --
 blender -b --factory-startup --python-exit-code 1 --python art/axo/build.py -- --low
+blender -b --factory-startup --python-exit-code 1 --python art/axo/pals.py --
+blender -b --factory-startup --python-exit-code 1 --python art/axo/pals.py -- --low
+node art/axo/render.mjs --runner
 node art/axo/render.mjs
 ```
 
