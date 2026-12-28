@@ -36,6 +36,27 @@ try{
   const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
   page.setDefaultTimeout(15000);return page;
  };
+ const left=await signed(),right=await signed();
+ await left.goto(home+'/pet/#battle');
+ await left.locator('#challenge').selectOption('climb');
+ await left.locator('[data-action=host]').click();
+ await right.goto(await left.locator('.invite input').inputValue());
+ await right.locator('[data-action=invite]').click();
+ await left.locator('#start').click();
+ for(const p of [left,right]){
+  await p.locator('#map canvas').waitFor();
+  await p.locator('#objective:not([hidden])').waitFor();
+  assert.match(await p.locator('.liveTop').innerText(),/Candle Climb/);
+  assert.equal(await p.locator('#roster .balance').count(),2);
+ }
+ await left.waitForFunction(()=>parseInt(document.querySelector('#clock').textContent)<90);
+ await left.keyboard.press('r');
+ await left.waitForFunction(()=>document.querySelector('#toss')?.textContent.includes('.'));
+ await right.waitForFunction(()=>parseInt(document.querySelector('#roster span:last-child b').textContent)>0);
+ await right.keyboard.down('c');
+ await right.waitForFunction(()=>document.querySelector('#smash')?.textContent.includes('.'));
+ await right.keyboard.up('c');
+ await left.context().close();await right.context().close();
  const host=await signed(),rival=await signed();
  await host.goto(home+'/pet/#battle');
  await host.locator('[data-form="2"]').click();
@@ -88,7 +109,7 @@ try{
   assert.equal(await p.locator('#roster span').count(),2);
  }
  assert.deepEqual(errors,[]);
- console.log('Chrome passed • two independent signed wallets created and accepted a private invitation, tested guard and dodge, shared the same knockout, skipped or watched the replay and started a rematch.');
+ console.log('Chrome passed • signed Candle Climb with shared projectile damage and a launcher, then two independent signed wallets created and accepted a private invitation, tested guard and dodge, shared the same knockout, skipped or watched the replay and started a rematch.');
 }finally{
  await browser.close();stop();server.close();await fs.rm(dir,{recursive:true,force:true});
 }

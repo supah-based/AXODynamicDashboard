@@ -94,6 +94,9 @@ export function accent(kind,move,form,style,pan=0,volume=1,delay=0){
  if(kind==='out'){add('spring',.37,1.15);add('boom',.7,.74,.19);return;}
  if(move>=7&&move<=9)add('air',.47,move===9?.85:1.26);
  if(move===10)add('coin',.59,1.64);
+ if(move===11)add(voices[form],.55,1.57,.026);
+ if(move===12)add('spring',.56,1.27);
+ if(move===13){add('boom',.71,.89);add('cut',.4,.74,.052);}
  const light=move===1||move===2||move===7||move===8;
  add('tap',light?.74:.49,[1,1.29,.94,.71,.82,.68,1.12][move]||1);
  add('hit',light?.48:.93,move===1?1.32:move===2?1.05:.86,.007);
@@ -142,7 +145,36 @@ export function turnSound(b,timing){
  if(b.enemy)accent(log.move==='vault'?'dodge':log.delta<0?'hit':'block',log.enemy==='Surge'?3:1,0,b.foe,-.32,.82,duration*timing.counter);
  else accent('out',0,0,0,.4,.75,hit+.17);
 }
-let last=0;
+let last=0,previousFrame=-1;
+// The client can receive multiple snapshots of one tick, or skip a tick.
+// Play each cue once at the first snapshot that crosses it.
+function fieldAudio(g,you){
+ const since=previousFrame<g.frame?previousFrame:g.frame===previousFrame?g.frame:-1;
+ previousFrame=g.frame;
+ if(g.frame<0||since===g.frame)return;
+ const crossed=at=>at>=0&&since<at&&at<=g.frame&&g.frame-at<5;
+ const {wallet,beacon,ball,storm}=g.sky||{};
+ if(wallet){
+  if(crossed(wallet.passed))play('tap',0,.53,.76,0);
+  for(const n of [3,2,1])if(crossed(wallet.at-n*ticks))play('coin',0,wallet.owner===you?.54:.21,1.7-n*.24,0);
+ }
+ if(ball){
+  if(crossed(ball.hit))play('spring',0,.45,1.68,ball.x/12);
+  if(crossed(ball.goal)){
+   play('boom',0,.53,1.22,ball.side*.46);
+   play('coin',.04,.67,1.04,0);play('coin',.16,.52,1.58,0);
+  }
+ }
+ if(beacon&&crossed(beacon.next-8*ticks))play('coin',0,.29,1.28,0);
+ if(storm){
+  if(crossed(g.frame-storm.age))play('zip',0,.41,storm.bull?1.31:.68,0);
+  if(crossed(g.frame-storm.age+60))play(storm.bull?'spring':'boom',0,.61,.92,0);
+ }
+ for(const d of g.field?.drops||[])if(crossed(d.ready))play('coin',0,.32,1.77,d.x/11);
+ for(const s of g.shots||[])if(crossed(s.born))play(voices[s.form],0,s.i===you?.5:.23,1.5,s.x/13);
+ if(g.players[you]?.flash===42)play('coin',0,.56,1.19,0);
+}
+
 const charging=new Map();
 // Use only the leading sound while a cast can still be interrupted.
 // Misses, blocks and cancellations never play the impact layer.
@@ -164,9 +196,10 @@ function windup(p,local){
  return source;
 }
 export function beginAudio(game){
- last=game?.serial||0;charging.clear();silence();
+ previousFrame=game?.frame??-1;last=game?.serial||0;charging.clear();silence();
 }
 export function matchSound(game,you){
+ fieldAudio(game,you);
  if(game.frame<0||game.serial<last){last=0;charging.clear();}
  game.players.forEach((p,i)=>{
   if(game.over||!p.lives||!p.charge){

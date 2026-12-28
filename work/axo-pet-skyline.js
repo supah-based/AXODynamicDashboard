@@ -1,0 +1,299 @@
+// The skyline stages are built in world space. Platforms, pickup landings,
+// the danger strip and the ball use the exact positions from the room.
+import * as T from './three.module.js';
+import {batch} from './props.js';
+import {glow} from './temple.js';
+import {skyWidth,goalX,goalY,goalRadius} from './axo-pet-sky.mjs';
+import {kits} from './axo-pet-combat.mjs';
+const pi=Math.PI,tau=2*pi;
+const box=new T.BoxGeometry(),disc=new T.CylinderGeometry(1,1,1,24);
+const hoop=new T.TorusGeometry(1,.055,8,48),glass=new T.SphereGeometry(1,20,14);
+const gem=new T.OctahedronGeometry(1),spark=new T.IcosahedronGeometry(1,0);
+const core=new T.MeshStandardMaterial({vertexColors:true,metalness:.45,roughness:.48});
+const paint=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false});
+const palette=new Map();
+function bright(c){
+ if(!palette.has(c))palette.set(c,new T.MeshBasicMaterial({color:c,toneMapped:false}));
+ return palette.get(c);
+}
+const group=p=>{const g=new T.Group();p.add(g);return g;};
+function part(p,geo,m,x=0,y=0,z=0,sx=1,sy=sx,sz=sx){
+ const a=new T.Mesh(geo,m);p.add(a);a.position.set(x,y,z);a.scale.set(sx,sy,sz);return a;
+}
+const skins={
+ climb:[0x153950,0x35687c,0x31ffe7,0xfbc874],
+ wallet:[0x21274e,0x505491,0x8be4ff,0xff75b5],
+ ball:[0x322137,0x8b4937,0xffbc41,0x79f6fc]
+};
+const cache=new Map();
+function platform(mode,width,floor){
+ const key=mode+':'+width;
+ if(cache.has(key))return cache.get(key);
+ const [base,ridge,hue,aux]=skins[mode],w=width,d=floor?2.36:1.04;
+ const plates=batch((a)=>{
+  const plate=(c,x,y,z,dx,dy,dz,angle=0)=>a(box,c,x,y,z,dx,dy,dz,0,0,angle);
+  plate(base,0,-.181,0,2*w-.1,.327,2*d);
+  plate(ridge,0,-.043,0,2*w,.08,2*d);
+  plate(0x111828,0,-.198,d,2*w-.34,.17,.078);
+  plate(0x192331,0,-.39,0,2*w-.6,.145,d*1.78);
+  const stripes=floor?24:6;
+  for(let i=0;i<stripes;i++){
+   const x=(i+.5-stripes/2)*((w-.16)*2/stripes);
+   plate(i%2?ridge:base,x,-.021,0,(w-.16)*2/stripes-.024,.04,1.66*d);
+   plate(0x151d2b,x,-.315,d-.03,.078,.147,.175);
+   if(floor)plate(i%2?base:ridge,x,-.69,0,.68,.65,d*1.701);
+  }
+  for(const side of [-1,1]){
+   plate(ridge,side*(w-.144),-.176,0,.24,.31,2*d+.082);
+   plate(0x1d152c,side*(w-.31),-.39,0,.35,.29,d*1.65,-side*.67);
+   if(mode==='wallet'){
+    a(disc,base,side*(w-.413),-.376,0,.277,.323,.277);
+    a(disc,hue,side*(w-.413),-.564,0,.192,.087,.192);
+   }else if(mode==='climb'){
+    plate(0xbd682b,side*(w-.162),-.177,.012,.122,.42,d*2.15);
+    plate(0xd48a48,side*(w-.129),-.34,0,.181,.172,2*d+.08,.45*side);
+   }else{
+    for(let i=0;i<4;i++)plate(0xfe9d34,side*(w-.194-i*.157),-.198,d+.054,.073,.207,.046,.53);
+   }
+   if(floor){
+    for(let j=0;j<4;j++){
+     const x=side*(2.93+1.6*j);
+     plate(ridge,x,-1.13,0,1.16,.62,d*1.37);
+     a(disc,base,x,-1.52,0,.54,.67,.54);
+     a(disc,hue,x,-1.872,0,.46,.075,.46);
+     plate(0x101324,x,-.711,d-.27,1.452,.34,.197);
+    }
+   }
+  }
+ });
+ const lights=batch(a=>{
+  a(box,hue,0,-.063,d+.035,2*w-.09,.054,.047);
+  a(box,hue,0,-.059,-d,2*w-.16,.053,.041);
+  const count=floor?19:5;
+  for(let i=0;i<count;i++){
+   const x=(i+.5-count/2)*(w-.46)*2/count;
+   a(box,i%2?hue:aux,x,-.203,d+.047,floor?.514:.19,.048,.045);
+  }
+  for(const sign of [-1,1]){
+   a(box,aux,sign*(w-.068),-.014,0,.063,.06,2*d+.07);
+   const count=floor?9:2;
+   for(let j=0;j<count;j++){
+    const x=sign*(w-.293-j*(floor?.872:.157));
+    a(box,aux,x,.009,.52*d,.074,.019,.316,.38*sign);
+    if(floor)a(box,j%2?hue:aux,x,-.712,d-.156,.48,.081,.017);
+   }
+  }
+ });
+ const result={plates,lights};cache.set(key,result);return result;
+}
+const labelPlane=new T.PlaneGeometry(1,1),lettering=new Map();
+function sign(p,label,c,w,x,y,z){
+ const key=label+c;
+ if(!lettering.has(key)){
+  const sheet=document.createElement('canvas');sheet.width=768;sheet.height=128;
+  const ctx=sheet.getContext('2d');
+  ctx.fillStyle='#061322';ctx.fillRect(0,0,768,128);
+  ctx.strokeStyle=c;ctx.lineWidth=7;ctx.strokeRect(4,4,760,120);
+  ctx.fillStyle=c;ctx.font='italic 1000 81px Arial';ctx.textAlign='center';ctx.fillText(label,380,94,695);
+  const tex=new T.CanvasTexture(sheet);tex.colorSpace=T.SRGBColorSpace;
+  lettering.set(key,new T.MeshBasicMaterial({map:tex,toneMapped:false}));
+ }
+ return part(p,labelPlane,lettering.get(key),x,y,z,w,w/6,1);
+}
+function pads(parent,g){
+ const floor=group(parent),hue=skins[g.mode][2];
+ const construct=(root,w,base)=>{
+  const {plates,lights}=platform(g.mode,w,base);
+  part(root,plates,core);part(root,lights,paint);
+ };
+ construct(floor,skyWidth,true);
+ sign(floor,{climb:'▲ PUMP IT',wallet:'HOT WALLET',ball:'LAUNCHBALL'}[g.mode],
+  '#'+hue.toString(16).padStart(6,'0'),4.18,0,-.553,2.447);
+ const tiles=g.sky.pads.map(p=>{
+  const root=group(parent);construct(root,p.w,false);
+  const halo=glow(root,hue,1.66,0,-.39,0,.63);
+  halo.scale.set(p.w*2,.81,1);
+  const engines=[-1,1].map(side=>glow(root,hue,.76,side*(p.w-.47),-.389,0,.79));
+  const arrow=[-1,1].map(side=>part(root,gem,bright(0xffdf36),side*(p.w-.179),.316,.952,.12,.33,.13));
+  const cap=part(root,box,bright(0xffdb53),0,-.051,0,p.w*2,.17,2.23);
+  return (a,i,t,b)=>{
+   root.position.set(a.x,a.h,-1.34);cap.visible=b?.pad===i;
+   arrow.forEach(v=>{v.visible=cap.visible;v.position.y=.38+.1*Math.sin(t*5.2);});
+   cap.material=bright(b?.contested?0xff773f:0xffdd41);
+   engines.forEach((v,j)=>v.scale.y=1+.22*Math.sin(t*7.4+i+j));
+  };
+ });
+ const wall=group(parent);
+ const amber=bright(0xff395c),up=bright(0x75ff77);
+ const strip=part(wall,box,amber,0,.049,0,skyWidth*2,.068,2.92);
+ const beams=Array.from({length:16},(_,i)=>part(wall,gem,amber,(i-7.5)*1.13,0,.64,.187,.47,.12));
+ const warn=sign(wall,'SELL-OFF','#ff9477',3.24,0,-.524,2.48);
+ const rally=sign(wall,'BULL RUN','#b9ff66',3.24,0,-.524,2.48);
+ return (s,t,still)=>{
+  tiles.forEach((f,i)=>f(s.pads[i],i,t,s.beacon));
+  wall.visible=!!s.storm;
+  if(!s.storm)return;
+  const {bull,age}=s.storm,u=Math.max(0,age-59)/18;
+  warn.visible=!bull;rally.visible=bull;
+  strip.material=bull?up:amber;
+  for(const [i,v] of beams.entries()){
+   v.material=strip.material;v.position.y=u?(bull?2.7:1.35)*u:.134;
+   v.scale.y=u?.83*Math.sin(u*pi):still?.12:.144+.083*Math.sin(t*9+i);
+  }
+ };
+}
+function climb(parent){
+ const root=group(parent),jewel=part(root,gem,bright(0xffd048),0,1.06,0,.276,.492,.276);
+ glow(root,0xffad39,2.4,0,.963,0,.81);
+ const banner=sign(root,'▲ HOLD','#fff18e',1.73,0,.428,0);
+ const border=part(root,hoop,bright(0xffcd46),0,1.074,0,.552);
+ return (s,t)=>{
+  const b=s.beacon,p=s.pads[b.pad];
+  root.position.set(p.x,p.h,-.73);
+  jewel.rotation.y=t*3.67;jewel.position.y=1.09+.071*Math.sin(t*4.79);
+  border.rotation.y=.56*Math.sin(t*2.61);
+  border.material=bright(b.contested?0xff634e:b.owner!=null?0xbdff3a:0xffe26b);
+  banner.visible=b.owner===null&&!b.contested;
+ };
+}
+function wallet(parent){
+ const bag=group(parent);
+ part(bag,box,bright(0x2d0b32),0,0,0,.97,.72,.24);
+ part(bag,box,bright(0xf7495e),0,0,.148,.87,.57,.091);
+ part(bag,box,bright(0x641d2f),.267,.034,.22,.46,.276,.091);
+ part(bag,glass,bright(0xffdd76),.173,.021,.291,.071);
+ part(bag,box,bright(0xf8c34c),.061,.407,0,.69,.21,.08).rotation.z=.24;
+ const ring=part(bag,hoop,bright(0xff6952),0,0,0,.689);
+ const flare=glow(bag,0xff3232,3.8,0,0,-.08,.88);
+ const pop=group(parent),wave=part(pop,hoop,bright(0xff6935));
+ const receipts=Array.from({length:14},(_,j)=>part(pop,box,bright([0xffcf3c,0xff3d51,0xfff9cd][j%3])));
+ const target=part(parent,hoop,bright(0xff5773));target.rotation.x=-pi*.5;
+ return (s,t,still,g)=>{
+  const w=s.wallet,p=g.players[w.owner];
+  const age=(g.frame-w.burnAt)/19;
+  pop.visible=!still&&age>=0&&age<1&&!g.over;
+  if(pop.visible){
+   pop.position.set(w.burnX,w.burnH,.2);wave.visible=age<.48;
+   wave.scale.setScalar(.76+age*3.4);
+   receipts.forEach((v,j)=>{
+    const a=j*2.39,r=(1.34+.236*(j%7))*(1-(1-age)**3);
+    v.position.set(r*Math.cos(a),r*Math.sin(a)+age*(2.45-3.68*age),.182);
+    v.scale.set(.343,.153,.029).multiplyScalar(1-age);v.rotation.set(a+age*9,j,age*5+j);
+   });
+  }
+  bag.visible=target.visible=!!p&&!g.over;
+  if(!bag.visible)return;
+  const urgent=w.at-g.frame<75;
+  bag.position.set(p.x,p.h+2.35,.45);bag.rotation.z=.137*Math.sin(t*5.2);
+  target.position.set(p.x,p.h+.1,0);target.scale.setScalar(.91+.03*Math.sin(t*8));
+  ring.scale.setScalar(.683+.047*Math.sin(t*8));
+  flare.material.opacity=urgent?.91:.64;
+  bag.scale.setScalar(urgent?1.18:.91);
+ };
+}
+function goals(parent){
+ const ball=group(parent);
+ const skin=new T.MeshPhongMaterial({color:0xffcb25,emissive:0x9d5106,shininess:48});
+ skin.userData.element=true;
+ part(ball,glass,skin,0,0,0,.49);
+ part(ball,hoop,bright(0xfff8a6),0,0,0,.495);
+ for(const side of [-1,1])part(ball,hoop,bright(0x592c11),0,0,0,.49).rotation.y=side*.82;
+ const tail=glow(ball,0xffba24,2.59,0,0,0,.61);
+ const burst=group(parent),shards=Array.from({length:28},(_,i)=>part(burst,i%3?spark:box,bright([0xf8ff81,0x68ffda,0xffac2a][i%3])));
+ const nets=[-1,1].map(side=>{
+  const socket=group(parent);socket.position.set(side*goalX,goalY,0);
+  const h=part(socket,hoop,bright(0x6fffc8),0,0,0,goalRadius);
+  h.rotation.y=side*1.11;
+  for(let j=1;j<5;j++){
+   const x=part(socket,hoop,bright(0x2a97bc),side*j*.318,0,0,goalRadius*(1-j*.081));
+   x.rotation.y=h.rotation.y;
+  }
+  sign(socket,'GOAL','#a3ffb3',1.79,side*.341,1.656,0);
+  return glow(socket,0x52ffe0,4.4,0,0,.19,.28);
+ });
+ return (s,t,still,g)=>{
+  const b=s.ball;
+  const age=(g.frame-b.goal)/31;
+  burst.visible=!still&&age>=0&&age<1;
+  if(burst.visible){
+   burst.position.set(b.side*goalX,goalY,.44);
+   shards.forEach((v,j)=>{
+    const a=1.38*Math.sin(j*2.9),r=(1+j%7*.84)*(1-(1-age)**2);
+    v.position.set(-b.side*r*Math.cos(a),r*Math.sin(a)-3.4*age*age+1.6*age,.68*Math.sin(j*4)*age);
+    v.rotation.set(a+age*7,j,age*8+j);v.scale.set(.075,.19,.05).multiplyScalar(1-age);
+   });
+  }
+  ball.position.set(b.x,b.h,.68);ball.rotation.z=t*4.5;
+  ball.scale.setScalar(b.wait?Math.max(.06,1-b.wait/24):1);
+  tail.material.opacity=g.frame-b.hit<7?1:.54;
+  nets.forEach((f,i)=>f.material.opacity=g.frame-b.goal<26&&b.side===(i?1:-1)?.95:.24);
+ };
+}
+
+// Shot slots are reused for the whole room. A reflected shot keeps its
+// original colour and gains a white halo, even after its owner changes.
+function payload(root,sky){
+ const body=group(root),head=part(body,gem,bright(0xffffff));
+ const streak=part(body,gem,bright(0xffffff),-.52,0,0,.68,.054,.074);
+ const trace=glow(body,0xffffff,1.71,0,0,0,.73);
+ const circle=part(body,hoop,bright(0xfffbc3),0,0,0,.392);
+ // The symbols face the camera even on the return flight.
+ const badge=group(root);
+ badge.rotation.x=sky?-.17:-.67;
+ const decals=['FUD','GAS','×9','$','SELL'].map((word,i)=>{
+  const o=sign(badge,word,kits[i].color,.766,0,0,0);
+  o.scale.y=.39;return o;
+ });
+ return (s,t)=>{
+  body.visible=badge.visible=!!s;
+  if(!s)return;
+  const color=kits[s.form].color;
+  badge.position.set(s.x,s.h+(sky?.063:.263),s.z+.43);
+  decals.forEach((v,i)=>{v.visible=i===s.form;});
+  body.position.set(s.x,s.h,s.z);body.rotation.y=Math.atan2(-s.dz,s.dx);
+  head.geometry=[glass,gem,spark,disc,box][s.form];head.material=streak.material=bright(color);
+  head.scale.set(.309,s.form===3?.089:.236,s.form===4?.054:.228);
+  head.rotation.set(s.form===3?1.23:t*7,t*5,t*12);
+  trace.material.color.set(color);circle.visible=!!s.bounces;
+ };
+}
+function slam(root){
+ const disk=group(root);
+ const comet=group(root);
+ glow(comet,0xff6a69,2.1,0,1.3,0,.74);
+ for(const side of [-1,1]){
+  const edge=part(comet,gem,bright(0xffc248),side*.624,1.32,0,.078,.98,.079);
+  edge.rotation.z=-side*.19;
+ }
+ const hoop1=part(disk,hoop,bright(0xff8a36));hoop1.rotation.x=-pi*.5;
+ const hoop2=part(disk,hoop,bright(0xffed96));hoop2.rotation.x=-pi*.5;
+ const splinters=Array.from({length:10},(_,i)=>part(disk,gem,bright(i%2?0xffbe38:0xfff9cd)));
+ return p=>{
+  comet.visible=p.diving&&!!p.lives;comet.position.set(p.x,p.h,p.z);
+  disk.visible=!!p.lives&&p.pulse>9&&[12,13].includes(p.swing);
+  if(!disk.visible)return;
+  const up=p.swing===12,u=(21-p.pulse)/12,h=Math.sin(pi*u);
+  disk.position.set(p.x,p.h+.164,p.z);
+  const reach=up?.9:2.73*(1-(1-u)**3);
+  hoop1.scale.setScalar(reach);hoop1.position.y=up?u*2.7:0;
+  hoop2.scale.setScalar(reach*.74);hoop2.position.y=up?u*2:.18;
+  splinters.forEach((v,i)=>{
+   const a=i/10*tau;
+   v.position.set(reach*Math.cos(a),up?2.74*u:.35*h,reach*Math.sin(a));
+   v.scale.set(.112,(up?.86:.56)*h,.153);
+   v.rotation.z=up?.31:-Math.cos(a);
+  });
+  disk.scale.y=1-Math.max(0,(u-.72)/.28);
+ };
+}
+export function skyline(parent,game){
+ const root=group(parent),stage=game.sky?pads(root,game):null;
+ const objective=game.sky?({climb,wallet,ball:goals})[game.mode](root):null;
+ const shots=[],rings=game.players.map(()=>slam(root));
+ return (g,t,still)=>{
+  stage?.(g.sky,t,still);objective?.(g.sky,t,still,g);
+  while(shots.length<(g.shots?.length||0))shots.push(payload(root,!!game.sky));
+  shots.forEach((draw,i)=>draw(g.cut?null:g.shots[i],t));
+  if(!still)rings.forEach((draw,i)=>draw(g.players[i]));
+ };
+}

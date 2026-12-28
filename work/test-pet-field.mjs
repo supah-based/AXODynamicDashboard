@@ -54,7 +54,9 @@ const item=(g,p,kind)=>g.field.drops.push({x:p.x,z:p.z,kind,ready:0,until:201});
  for(let i=0;i<5*ticks;i++)fieldTick(g);
  assert(!a.buff);
  g.frame=2*ticks;fieldTick(g);assert.equal(g.field.drops.length,1);
- g.frame+=7*ticks;fieldTick(g);assert.equal(g.field.drops.length,0);
+ const first=g.field.drops[0];g.frame+=7*ticks;fieldTick(g);
+ assert(!g.field.drops.includes(first));assert.equal(g.field.drops.length,1);
+ assert(g.field.drops[0].h>0);
 }
 {
  for(const move of ['stay','jump','deck','shield','dash']){
@@ -90,4 +92,4 @@ for(const mode of Object.keys(modes)){
   rounds++;
  }
 }
-console.log('Arcade passed • cover, loot, ties, high ground, launch jets, bumper cooldown, four power-ups, plain rings and '+rounds+' bot rounds.');
+console.log('Arcade passed • cover, loot, ties, high ground, launch jets, bumper cooldown, power-up cycle, plain rings and '+rounds+' bot rounds.');

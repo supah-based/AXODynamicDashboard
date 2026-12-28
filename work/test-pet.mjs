@@ -141,7 +141,8 @@ try{
  assert(others.every(p=>p.state.game.mode==='bags'));
  assert.equal(host.state.game.players[0].gear.form,4);
  const all=[host,...others];await wait(()=>host.state.game.frame>0);
- assert(host.state.game.players.every(p=>p.lives===4));assert.equal(host.state.game.field.props.length,6);
+ assert(host.state.game.players.every(p=>p.lives===4));assert.equal(host.state.game.field.props.length,10);
+ assert.equal(host.state.game.field.props.filter(p=>p.kind==='rail').length,4);
  host.send({action:'cheer',index:'GM!'});host.send({action:'cheer',index:-1});
  host.send({action:'cheer',index:0,seat:3,message:'ignored'});host.send({action:'cheer',index:2});
  await wait(()=>all.every(p=>p.cheers?.length));

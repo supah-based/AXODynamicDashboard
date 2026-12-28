@@ -38,6 +38,9 @@ const airSets=[
  ['Rising paw','Gold rush','Vault drop','Payback',.51,.42],
  ['Leap strike','Lily twist','Pond dive','Snap back',.465,.57]
 ];
+// R throws a pet-specific piece of bad advice. C changes with altitude.
+export const stunt={toss:65,smash:47};
+const payloads=['Whale FUD','Gas bill','Dead cat bounce','Shill coin','Paper hands'];
 export const defense={max:100,parry:5,window:16,dodge:7,cool:36};
 for(const [i,k] of kits.entries()){
  const [up,mid,down,reply,power,counterPower]=airSets[i];
@@ -46,10 +49,18 @@ for(const [i,k] of kits.entries()){
   blow(mid,['kick','dash','jab','kick','kick'][i],12,k.combo[1].range+.1,.065,.185),
   blow(down,'slam',i===3?26:22,k.combo[2].range+.08,power,-.43)
  ];
+ k.toss={...blow(payloads[i],'jab',[12,11,13,9,10][i],.62,[.256,.214,.193,.162,.178][i],[.14,.14,.26,.12,.19][i]),
+  speed:[.34,.22,.355,.49,.365][i],duration:[36,30,36,21,34][i],
+  tip:['A heavy bubble knocks rivals back.','An accelerating gas bill catches runners.','Lob a bouncing shot over low cover.','A fast coin interrupts nearby rivals.','A fluttering slip catches jumping rivals.'][i]};
+ k.launch=blow('Pump it','rise',14,2.52,.184,.474);
+ k.dive=blow('Panic sell','slam',21,2.74,.417,.212);
  k.counter=blow(reply,i===1||i===2?'kick':'rise',24,3.54,counterPower,.206);
 }
 export const kitFor=p=>kits[formOf(p.gear)];
 export function formMove(kit,move){
+ if(move===11)return kit.toss;
+ if(move===12)return kit.launch;
+ if(move===13)return kit.dive;
  if(move===10)return kit.counter;
  if(move===5)return kit.ultimate;
  if(move>=7)return kit.air[move-7];

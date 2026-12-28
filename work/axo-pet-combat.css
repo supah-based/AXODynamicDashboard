@@ -289,6 +289,7 @@
 .live .small strong{color:#ffd86f}
 
 
+#content:is(:fullscreen,.wide) #goal,#content:has(.arena .moves) #goal{display:none}
 #goal:not(:empty){font-size:12px;color:#ffdfa8;padding:0 6px 9px;text-align:right}
 @media(max-width:760px){#goal:not(:empty){text-align:left}}
 @media(max-width:370px){
@@ -313,7 +314,7 @@
 .arcade{padding:21px 0 15px}
 .arcade h2{margin:0;font:700 21px/1.2 Space,system-ui}
 .arcade .kicker{color:#8cebd6}
-.games,.playbar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:12px}
+.games,.playbar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:12px}
 .games button{position:relative;isolation:isolate;overflow:hidden;padding:13px 15px 16px;min-height:144px;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;text-align:left;background:#19353d var(--world) center/cover;border-radius:14px;border:1px solid #436269;color:#fff;box-shadow:0 6px 12px #02061333}
 .games button[data-mode=rug]{background-position:78%}
 .games button[data-mode=diamond]{background-position:25%}
@@ -337,7 +338,6 @@
 }
 @media(max-width:760px){
  .games{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
- .games button:first-child{grid-column:1/-1}
  .games img{right:1px}
  .playbar{grid-template-columns:1fr 1fr;padding:9px;gap:7px}
  .playbar p{grid-column:1/-1;font-size:12px}
@@ -591,3 +591,53 @@
  .inMotion .fieldHUD.ready .start{display:none}
 }
 @media(prefers-reduced-motion:reduce){.ultSlate{animation:none}}
+
+/* Platform arcade and camera framing */
+.games [data-mode=climb] img,.games [data-mode=wallet] img,.games [data-mode=ball] img{right:12px;height:104%;top:-7%;transform:rotate(6deg) scaleX(-1)}
+.games [data-mode=climb] span{color:#c3ff80}
+.games [data-mode=wallet] span{color:#ffabb2}
+.games [data-mode=ball] span{color:#8bfaff}
+.games [data-mode=climb]:not([aria-pressed=true]) small,.games [data-mode=wallet]:not([aria-pressed=true]) small,.games [data-mode=ball]:not([aria-pressed=true]) small{color:#a7f9e3}
+#controls .buttons{grid-template-columns:repeat(4,66px)}
+#controls .buttons button{padding-inline:0;white-space:nowrap}
+#controls :is(#toss,#smash){background:linear-gradient(90deg,#173e5a var(--ready,100%),#142334 0);font-variant-numeric:tabular-nums;color:#c0edff;border-color:#427f9b}
+#controls #smash{grid-column:4;grid-row:2;background:linear-gradient(90deg,#50243a var(--ready,100%),#142334 0);color:#ffc1d2;border-color:#be608c}
+#cameraMode{font:800 21px/1 system-ui;padding:5px;width:36px;display:grid;place-items:center}
+#cameraMode[aria-pressed=true]{color:#baff59;border-color:currentColor}
+#objective{position:absolute;z-index:2;pointer-events:none;top:10px;left:10px;color:#ffe292;background:#080f1cec;border:1px solid #ffdc804a;padding:6px 12px;border-radius:20px;font:700 13px Space,system-ui;font-variant-numeric:tabular-nums}
+#objective.danger,#roster .burning{background:#591932;color:#ffe6dd;border-color:#ff7265;box-shadow:inset 0 0 0 1px #ff857e}
+.skyFallback{position:absolute;inset:0;background:#081632cc}
+.skyFallback i{position:absolute;transform:translateX(-50%);white-space:nowrap;font:bold clamp(11px,3cqw,20px) Space,system-ui;text-shadow:0 2px 6px black}
+@media(max-width:760px){
+ #controls .buttons{grid-template-columns:repeat(4,minmax(42px,55px));gap:4px}
+ #controls .buttons button{font-size:11px}
+ #objective{top:6px;left:6px;font-size:10px;padding:4px 8px}
+ .liveTop #cameraMode{width:30px;font-size:17px}
+ .games small{letter-spacing:.1px}
+}
+@media(max-width:450px){
+ #controls .buttons{grid-template-columns:repeat(4,clamp(38px,12.25vw,51px));gap:3px}
+ #controls .buttons button{font-size:10px}
+ #controls .dpad{grid-template-columns:repeat(3,clamp(32px,9.5vw,41px));gap:2px}
+ .liveTop strong{max-width:28%}
+ .liveTop #clock{font-size:11px;white-space:nowrap}
+ .games small{font-size:9px}
+}
+@media(max-width:350px){
+ #controls .buttons{grid-template-columns:repeat(4,36px)}
+ #controls .buttons #toss{font-size:8px}
+ #controls .buttons button{font-size:9px}
+ .liveTop #cameraMode{width:25px;padding:2px}
+ .liveTop .audioToggle{width:25px}
+}
+@media(orientation:landscape) and (max-height:520px){
+ #content:is(:fullscreen,.wide) .chainMeter{inset:5px 7px auto auto}
+ #content:is(:fullscreen,.wide) #map{height:calc(100dvh - 107px)}
+ #content:is(:fullscreen,.wide) .live:not(:has(#controls[hidden])) #verdict{font-size:11px;min-height:22px}
+ #content:is(:fullscreen,.wide) .live:not(:has(#controls[hidden])) #reactions{display:none}
+ #content:is(:fullscreen,.wide) #controls button{opacity:.88}
+ #content:is(:fullscreen,.wide) #controls .dpad button{background-color:#081828df}
+ #content:is(:fullscreen,.wide) #controls #strike:not(.counter){color:#10200d;background:#baff59}
+ #content:is(:fullscreen,.wide) #controls button:active{opacity:1}
+ #content:is(:fullscreen,.wide) #controls .buttons{grid-template-columns:repeat(4,44px)}
+}

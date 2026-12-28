@@ -83,6 +83,7 @@ export function animation(track,p,frame,time,windup,reduced=false,over=false,won
  track.guard=live&&(p.blocking||p.guard||p.inv>9&&!p.charge&&!p.cast&&!(p.pulse>9))?1:0;
  const kit=kitFor(p);
  track.feature=live&&p.lives?liveFeature(p,track,windup,kit,cut,blow):null;
+ track.diving=live&&p.diving;
  track.pose=live&&p.pulse&&!p.blocking&&!p.evade?formMove(kit,p.swing)?.pose:null;
  const charge=p.charge||p.cast,duration=p.cast?kit.super.windup:windup;
  track.wind=live&&charge?soft((duration-charge+1)/(.66*duration)):0;
@@ -113,6 +114,7 @@ export function liveGesture(m,kind,body,k,still){
   hurt:stagger,block:m.guard,win,down,twist:.32*dash-.12*wind+.12*swing,
   lift:Math.max(.79*air,wind)
  };
+ if(live&&m.diving)Object.assign(gesture,{action:'slam',fall:true,strike:.87,upper:false,twist:.28,tuck:.87,flap:-.93});
  return live&&m.feature?exposureForForm(gesture,body,m.feature.q,m.feature.ult):gesture;
 }
 

@@ -81,6 +81,10 @@ try{
  await page.locator('[data-move=pulse]').click();
  await page.getByText('Turn 2 / 12').waitFor();
  await page.locator('[data-action=practice]').click();
+ await page.locator('#map[data-fallback] .skyFallback i').first().waitFor();
+ await page.locator('.liveTop [data-nav=battle]').click();
+ await page.locator('#challenge').selectOption('classic');
+ await page.locator('[data-action=practice]').click();
  await page.locator('#map[data-fallback] .flat i').first().waitFor();
  assert.deepEqual(errors,[]);
  console.log('All five 3D forms at both resolutions passed for six lineages, gear, planted stances, independent poses and playable fallbacks.');

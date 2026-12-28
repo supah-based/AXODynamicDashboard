@@ -14,8 +14,17 @@ import {formMove,kitFor} from './axo-pet-combat.mjs';
 import {animation} from './animation.js';
 import {duelClock,contactMs} from './axo-pet-finish.mjs';
 import {eventMarkers} from './elements.js';
+import {framing} from './axo-pet-tracking.mjs';
+import {skyline} from './skyline.js';
 import {installations} from './props.js';
 
+let wideView=false;
+try{wideView=localStorage.getItem('axo-pet-camera')==='wide';}catch{}
+export const isWide=()=>wideView;
+export function toggleCamera(){
+ wideView=!wideView;
+ try{localStorage.setItem('axo-pet-camera',wideView?'wide':'follow');}catch{}
+}
 let look='hd';
 const looks=['hd','ink','model'];
 try{const prior=localStorage.getItem('axo-pet-render');if(looks.includes(prior))look=prior;}catch{}
@@ -54,7 +63,7 @@ function boot(){
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  const mobile=matchMedia('(pointer:coarse)');
  let width,height,host,figures=[],mode,action=-Infinity,spin=0,drag,targets,pulses=[],marks=[];
- let seat=0,localPush=0;
+ let seat=0,localPush=0,tracking={},landscape;
  let impacts,markers,objects,roster='',zoom=1,lastFrame=-100,quality=2,slow=0,samples=0,arrival=-Infinity;
  function setResolution(){
   const density=quality===2?Math.min(1.7,Math.max(1.16,devicePixelRatio)):quality===1?Math.min(1.36,devicePixelRatio):.94;
@@ -73,7 +82,7 @@ function boot(){
   camera.position.set(0,free?14.81:duel?3.09:2.36,free?17.1:duel?9.73:7.09);
   camera.up.set(0,1,0);
   camera.lookAt(0,free?0:duel?1.52:1.614,0);
-  zoom=free?Math.min(1.16,camera.aspect*.993/(targets?.stretch||1)):duel?Math.min(1.213,camera.aspect*.682):Math.min(1.054,camera.aspect*.94);
+  zoom=free?1:duel?Math.min(1.213,camera.aspect*.682):Math.min(1.054,camera.aspect*.94);
   camera.zoom=zoom;camera.updateProjectionMatrix();
  }
  const obs=new ResizeObserver(size);
@@ -126,13 +135,23 @@ function boot(){
    }else{yaw=-.296*reveal;pitch-=.252*reveal;}
    let distance=22.62*(tour?1.18+.32*Math.abs(Math.sin(yaw)):1+.15*reveal);
    let cx=0,cy=tour?.58:0,cz=0;
-   if(!tour&&!cut&&!targets.over&&!reduced.matches&&targets.players[seat]){
+   if(tour){
+    if(targets.sky)cy=2.92;
+    distance=Math.max(distance,37/camera.aspect);
+   }else if(!cut){
+    const focus=framing(tracking,targets,camera.aspect,dt,reduced.matches||wideView);
+    cx=focus.x;cy=focus.y;cz=focus.z;
+    distance=focus.distance*(1+.12*reveal);
+    pitch=focus.pitch+(targets.sky?.17:-.252)*reveal;
+   }
+   if(!tour&&!cut&&!wideView&&!targets.over&&!reduced.matches&&targets.players[seat]){
     const actor=targets.players[seat];
     const goal=liveLens(actor,techniques[actor.species].windup);
     localPush+=(goal-localPush)*(1-Math.exp(-Math.min(dt,70)/58));
     if(localPush>.002){
      const n=cameraAccent(formOf(actor.gear),localPush,actor);
-     pitch+=n.pitch;distance-=n.push;cx=n.x;cz=n.z;
+     const scale=targets.sky?.48:1;
+     pitch+=n.pitch*scale;distance-=n.push*scale;cx+=n.x;cz+=n.z;
     }
    }else localPush=0;
    if(cut){
@@ -153,7 +172,7 @@ function boot(){
     }
     const gap=Math.hypot(b.x-a.x,b.z-a.z);
     const wide=Math.max(0,gap-2.7)*1.12*(1-cut.t);
-    distance+=(7.42+wide+cut.t*1.35-.89*punch-distance)*s;
+    distance+=(Math.max(7.42+wide+cut.t*1.35-.89*punch,(gap+3.75)/(.55*camera.aspect))-distance)*s;
    }
    camera.position.set(cx+distance*Math.cos(pitch)*Math.sin(yaw),cy+distance*Math.sin(pitch),cz+distance*Math.cos(pitch)*Math.cos(yaw));
    camera.lookAt(cx,cy,cz);
@@ -212,7 +231,10 @@ function boot(){
     const ring=pulses[i];ring.visible=m.visible&&!cut&&!targets.over&&(x.pulse>13||!!charged);
     ring.position.set(m.position.x,pose.h+.21,m.position.z);
     ring.scale.setScalar(charged?range:range*(.22+.78*(21-x.pulse)/8));
-    const ground=x.deck>=0?pose.h+.04:0;
+    let ground=x.deck>=0?pose.h+.04:0;
+    if(targets.sky&&x.deck<0)for(const pad of targets.sky.pads){
+     if(pose.h>=pad.h&&Math.abs(pad.x-pose.x)<pad.w)ground=Math.max(ground,pad.h);
+    }
     marks[i].visible=m.visible&&!cut;marks[i].position.set(m.position.x,ground+.09,m.position.z);
     f.shadow.visible=m.visible;f.shadow.position.set(m.position.x,ground+.049,m.position.z);
     const reach=1-.18*Math.min(1,Math.max(0,pose.h-ground));
@@ -237,20 +259,15 @@ function boot(){
    }
   }else{
    flash.intensity=0;
-   if(live){markers?.(targets,t);objects?.(targets,t,reduced.matches);}
+   if(live){markers?.(targets,t);objects?.(targets,t,reduced.matches);landscape?.(targets,t,reduced.matches);}
    if(cut&&targets.finish.hit){
     const blow=targets.finish.hit;
     flash.intensity=8*Math.max(0,1-Math.abs(cut.ms-contactMs)/206);
     flash.color.set('#ffdd91');flash.position.set(blow.x,blow.y+1.23,blow.z+.28);
    }
-   if(live){
-    // Open up on the countdown. Keep the shrinking rim readable late game.
-    const magnification=reduced.matches?1:1+.105*Math.max(0,6-targets.radius)*(1-(cut?.close||0));
-    if(camera.zoom!==zoom*magnification){camera.zoom=zoom*magnification;camera.updateProjectionMatrix();}
-   }
   }
   figures.forEach(f=>{if(!f.decal)holdTool(f,duel?f.strike:attack);});
-  stage.frame(renderer,camera,mode,targets?.radius||6,t,quality===2,live?targets.stretch:1,live?modes[targets.mode]?.venue:null);
+  stage.frame(renderer,camera,mode,targets?.radius||6,t,quality===2,live?targets.stretch:1,live?modes[targets.mode]?.venue:null,!!(live&&targets.sky));
   film(body,shot);
   renderer.render(scene,camera);
   film(0,2);
@@ -260,7 +277,7 @@ function boot(){
   if(el===host&&kind==='reef'&&game&&models.length===figures.length){targets=game;return;}
   const hash=JSON.stringify([look,kind,kind==='reef'?game.mode:null,!!game?.field,player,models.map(m=>[m.species,m.gear,m.level])]);
   if(el===host&&hash===roster){targets=game;return;}
-  seat=player;localPush=0;
+  seat=player;localPush=0;tracking={};
   obs.disconnect();lastFrame=-100;host=el;mode=kind;spin=0;action=-Infinity;targets=game;drag=undefined;
   const hue=models[0].gear?.habitat===2?'#ff965a':pets[models[0].species].color;
   el.style.setProperty('--glow',hue);el.replaceChildren(canvas);
@@ -272,6 +289,7 @@ function boot(){
    markers=kind==='reef'?eventMarkers(field):null;
    impacts=kind==='reef'?impactPool(field,player):null;
    objects=kind==='reef'?installations(field,game):null;
+   landscape=kind==='reef'?skyline(field,game):null;
    models.forEach(({species,gear,level},i)=>{
     const f=look==='hd'?paintedFighter(field,species,gear,level,mode==='reef'):look==='ink'?createDecal(field,species,gear||{},mode==='reef',level):puppet(field,species,gear,level,mode==='reef');
     f.tint=pets[species].color;

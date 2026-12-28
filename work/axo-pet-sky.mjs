@@ -1,0 +1,177 @@
+// The skyline games use a vertical plane in the existing 3D world. All
+// platforms, hazards, objectives and scores advance on the authoritative tick.
+import {ticks,hasShield} from './axo-pet-field.mjs';
+
+export const skyModes={
+ climb:{name:'Candle Climb',title:'Bull Market',venue:'reef',lives:5,goal:'Own the gold platform alone for 12 seconds total. The beacon moves every 8 seconds.'},
+ wallet:{name:'Hot Wallet',title:'Cold Storage',venue:'tank',lives:3,goal:'Hit someone to pass the burning wallet. Holding it at zero costs a life. Last pet standing wins.'},
+ ball:{name:'Launchball',title:'Gasworks',venue:'launch',lives:6,goal:'Strike the ball through either gate. Last touch scores. First to 3 goals or last standing wins.'}
+};
+export const skyWidth=9.35,goalX=8.74,goalY=1.94,goalRadius=1.34;
+export const beaconGoal=12*ticks,ballGoal=3;
+// [centre, surface, half-width, horizontal excursion, vertical excursion]
+const plans={
+ climb:[[-5.58,1.66,2.1,.64,0],[5.58,1.66,2.1,-.64,0],[0,2.19,1.64,1,.41],[-3.73,3.98,1.7,-.71,.24],[3.73,3.98,1.7,.71,.24],[0,5.96,2.03,0,.32]],
+ wallet:[[-5.34,1.98,2.13,.97,.33],[5.34,1.98,2.13,-.97,.33],[0,1.42,1.58,0,.19],[-5.03,4.14,1.72,-.83,.5],[5.03,4.14,1.72,.83,.5],[0,3.67,1.47,1.39,0]],
+ ball:[[-4.34,1.69,1.92,.52,.33],[4.34,1.69,1.92,-.52,.33],[0,3.16,1.93,0,.54],[-6.35,4.19,1.51,.59,.22],[6.35,4.19,1.51,-.59,.22]]
+};
+export function buildSky(g,dynamic){
+ const pads=plans[g.mode].map(([x,h,w])=>({x,h,w}));
+ g.sky={pads,dynamic,storm:null};
+ if(g.mode==='climb')g.sky.beacon={pad:2,owner:null,next:8*ticks};
+ if(g.mode==='ball')g.sky.ball={x:0,h:1.04,vx:0,vy:0,owner:null,wait:0,hit:-99};
+ if(g.mode==='wallet')g.sky.wallet={owner:null,at:0,passed:-99,round:0};
+ // Preview the exact first positions during the countdown.
+ if(dynamic)skyTick({...g,frame:0});
+}
+export function lineUp(g,p,i){
+ const n=g.players.length;
+ p.z=0;p.x=(i%2?1:-1)*(n<3?4.7:i<2?6.31:2.17);
+ p.aimZ=0;p.aimX=-Math.sign(p.x);
+}
+// A jump tap can spend one air recovery after leaving a surface. Holding
+// jump never spends the recovery automatically. A drop ignores only its pad.
+export function land(g,p,before){
+ const pads=g.sky.pads;
+ p.deck=-1;
+ if(p.vy>0)return;
+ for(const [i,pad] of pads.entries()){
+  if(p.ignore===i&&p.drop>0||Math.abs(p.x-pad.x)>pad.w+.09)continue;
+  if(before>=pad.h-.035&&p.h<=pad.h){
+   p.h=pad.h;p.vy=0;p.deck=i;
+  }
+ }
+ if(!p.h||p.deck>=0)p.airUsed=0;
+}
+const relay=[2,3,1,5,0,4];
+export function skyTick(g){
+ const s=g.sky;
+ if(s.beacon&&g.frame>=s.beacon.next){
+  s.beacon.pad=relay[Math.floor(g.frame/(8*ticks))%relay.length];
+  s.beacon.next+=8*ticks;
+ }
+ if(!s.dynamic)return;
+ for(const [i,pad] of s.pads.entries()){
+  const [x,h,,mx,my]=plans[g.mode][i],phase=Math.floor(i/2)*1.59;
+  const dx=x+mx*Math.sin(g.frame*.023+phase)-pad.x;
+  const dy=h+my*Math.sin(g.frame*.036+phase)-pad.h;
+  pad.x+=dx;pad.h+=dy;
+  for(const p of g.players)if(p.lives&&p.deck===i){
+   p.x+=dx;p.h+=dy;
+  }
+ }
+ // The entire floor signals a sell-off for 2 s. A brief single pulse
+ // hits exposed feet. The alternating rally lifts grounded players instead.
+ const age=(g.frame-8*ticks)%(14*ticks),round=Math.floor((g.frame-8*ticks)/(14*ticks));
+ s.storm=round>=0&&age<77?{age,bull:round%2===1}:null;
+}
+export function floorEvent(g){
+ const storm=g.sky?.storm;
+ if(storm?.age!==60)return;
+ for(const p of g.players){
+  if(!p.lives||p.h>.53||p.inv)continue;
+  if(storm.bull){p.vy=.592;p.spring=30;continue;}
+  if(hasShield(p))continue;
+  p.damage+=13;p.hitAt=g.frame;p.last=-1;p.stun=6;p.inv=11;
+  p.vy=.385;p.vx+=Math.sign(p.x||1)*(.19+.001*p.damage);
+ }
+}
+function beacon(g,b){
+ const seats=g.players.flatMap((p,i)=>p.lives&&p.deck===b.pad&&p.vy===0?[i]:[]);
+ b.owner=seats.length===1?seats[0]:null;b.contested=seats.length>1;
+ if(b.owner!=null)g.players[b.owner].held++;
+}
+function wallet(g,w,eliminate){
+ const ps=g.players;
+ const reset=()=>{
+  const alive=ps.flatMap((p,i)=>p.lives?[i]:[]);
+  if(alive.length<2){w.owner=null;return;}
+  w.owner=alive[w.round%alive.length];w.round++;w.at=g.frame+8*ticks;w.passed=g.frame;
+ };
+ if(w.owner==null||!ps[w.owner].lives){reset();return;}
+ // One deliberate pass per hit, even on a multi-target sweep. A ground
+ // ring-out by the carrier also starts a fresh fuse on the next survivor.
+ const tag=g.impacts.find(e=>e.kind==='hit'&&e.at===g.frame&&e.i===w.owner&&ps[e.j]?.lives);
+ if(tag&&g.frame-w.passed>9){w.owner=tag.j;w.passed=g.frame;}
+ if(g.frame>=w.at){
+  w.burned=w.owner;w.burnAt=g.frame;
+  w.burnX=ps[w.owner].x;w.burnH=ps[w.owner].h+.8;
+  eliminate(w.owner,true);reset();
+ }
+}
+export function resetWallet(g,i){
+ if(g.sky?.wallet?.owner===i)g.sky.wallet.owner=null;
+}
+function ball(g,b){
+ if(b.wait>0){b.wait--;return;}
+ const p=g.players;
+ // A clash over the ball favours the closest fist. Exact ties leave it loose.
+ const strikes=p.flatMap((f,i)=>{
+  if(!f.lives||f.struckAt!==g.frame||f.swing===11)return [];
+  const d=Math.hypot(f.x-b.x,f.h+.89-b.h);
+  return d<(f.swing===5?3.7:2.34)?[{i,d}]:[];
+ }).sort((a,b)=>a.d-b.d);
+ if(strikes.length&&strikes[0].d!==strikes[1]?.d){
+  const i=strikes[0].i,a=p[i],sign=Math.sign(b.x-a.x)||Math.sign(a.aimX)||1;
+  b.owner=i;b.hit=g.frame;
+  b.vx=sign*(a.swing===5?.656:a.swing===4?.553:.443);
+  // A jab is a low drive. Launchers lob, slams spike, E and F aim
+  // a faster shot at the far post. A blocking pet can still save it.
+  const frames=Math.max(2,(goalX-sign*b.x)/Math.abs(b.vx));
+  b.vy=[4,5].includes(a.swing)?Math.min(.36,Math.max(-.24,(goalY-b.h)/frames+.009*(frames-1))):
+   [7,12].includes(a.swing)?.356:[9,13].includes(a.swing)?-.29:.148+.062*(a.h+.86-b.h);
+  b.rebound=0;
+ }
+ const before=b.x,prevH=b.h;
+ b.x+=b.vx;b.h+=b.vy;b.vy-=.018;
+ if(b.h<.49){b.h=.49;b.vy=Math.abs(b.vy)*.69;b.vx*=.95;}
+ if(b.rebound)b.rebound--;
+ else if(b.vx)for(const [i,f] of p.entries()){
+  if(!f.lives||!f.blocking||i===b.owner)continue;
+  // Sweep up to the goal line. A save on the crossing tick must not
+  // award the defender a goal while the ball is returning to play.
+  const dx=b.x-before,dy=b.h-prevH;
+  const limit=Math.min(1,Math.max(0,(Math.sign(dx)*goalX-before)/dx));
+  const k=Math.max(0,Math.min(limit,((f.x-before)*dx+(f.h+.86-prevH)*dy)/(dx*dx+dy*dy)));
+  if(Math.hypot(f.x-before-k*dx,f.h+.86-prevH-k*dy)>1.24)continue;
+  b.x=before+k*dx;b.h=prevH+k*dy;
+  b.vx*=-.86;b.vy=.228;b.owner=i;b.hit=g.frame;b.rebound=10;return;
+ }
+ if(Math.abs(b.x)<goalX)return;
+ if(Math.abs(b.h-goalY)<goalRadius&&b.owner!=null){
+  p[b.owner].bags++;
+  Object.assign(b,{goal:g.frame,side:Math.sign(b.x),scorer:b.owner,wait:55,owner:null,x:0,h:1.1,vx:0,vy:0});
+ }else{b.x=Math.sign(b.x)*goalX;b.vx*=-.79;}
+}
+export function objectives(g,eliminate){
+ const s=g.sky;
+ if(s.beacon)beacon(g,s.beacon);
+ if(s.wallet)wallet(g,s.wallet,eliminate);
+ if(s.ball)ball(g,s.ball);
+}
+export function skyCPU(g,i,q){
+ const s=g.sky,p=g.players[i],b=s.ball,w=s.wallet,c=s.beacon;
+ const threat=Math.abs(q.x-p.x)<2.33&&Math.abs(q.h-p.h)<1.17;
+ const avoiding=w&&w.owner!==i&&g.players[w.owner]?.lives;
+ let goal=b&&!b.wait?b:c?s.pads[c.pad]:q;
+ if(avoiding&&Math.abs(p.x)<6.4){
+  const carrier=g.players[w.owner];
+  goal={x:Math.sign(p.x-carrier.x||1)*6.8,h:carrier.h<1.6?2:0};
+ }
+ if(w&&w.owner===i)goal=q;
+ const dx=goal.x-p.x,dh=goal.h-p.h,age=g.frame+i*14;
+ const near=Math.abs(p.x)>skyWidth-1.21;
+ const up=dh>.86&&Math.abs(dx)<4.2;
+ const drop=p.deck>=0&&dh<-.87&&!p.stun;
+ const danger=s.storm&&!s.storm.bull&&s.storm.age>48&&s.storm.age<62&&p.h<.6;
+ const ballNear=b&&!b.wait&&Math.hypot(p.x-b.x,p.h+.89-b.h)<1.73;
+ const busy=p.charge||p.cast||p.pulse>13;
+ return {x:near?-Math.sign(p.x):Math.abs(dx)<.44?0:Math.sign(dx)*.94,z:drop?1:0,
+  jump:!drop&&!p.jumpHeld&&(danger||up&&p.vy<.113||near&&!p.h&&p.damage>72),
+  dash:near&&p.vx*p.x>0&&!p.stun||avoiding&&threat&&age%27===4,
+  block:!busy&&(threat&&q.charge>0&&q.charge<=4&&age%10<7||b&&b.owner!==i&&b.vx*(p.x-b.x)>0&&ballNear&&i%2===0),
+  pulse:!!ballNear||threat&&age%17<12||!!p.counter,
+  special:threat&&!busy&&age%37<4,pet:threat&&!busy&&age%29<4,
+  toss:!busy&&!threat&&age%47<3&&Math.abs(q.h-p.h)<1.52,
+  smash:!busy&&Math.abs(q.x-p.x)<2.27&&age%19<4&&(!b||!ballNear)};
+}

@@ -2,6 +2,7 @@
 import {ticks,buildField,resetExtras,fieldTick,contacts,collect,sweep,hasShield,routeBot} from './axo-pet-field.mjs';
 import {resetFight,actions,resolveMelee,event} from './axo-pet-melee.mjs';
 import {kitFor,airborne} from './axo-pet-combat.mjs';
+import {buildSky,skyModes,skyWidth,skyTick,objectives,floorEvent,land,lineUp,resetWallet,skyCPU,ballGoal,beaconGoal} from './axo-pet-sky.mjs';
 import {recordFinish} from './axo-pet-finish.mjs';
 export {ticks,powers,terrain} from './axo-pet-field.mjs';
 export const bagGoal=7;
@@ -18,6 +19,7 @@ export const techniques=[
 export const cheers=['GM!','HODL!','WAGMI!','GG!'];
 export const holdGoal=12*ticks;
 export const modes={
+ ...skyModes,
  duel:{name:'1v1 Duel',goal:'Face one rival. Win by knockouts or lead on lives at the bell.',venue:'launch',capacity:2},
  diamond:{name:'Diamond Hands',lives:4,goal:'Hold the moving diamond alone for 12 seconds total. Contested time is frozen.',venue:'tank'},
  classic:{name:'Free for all',venue:'reef',goal:'Two lives. Knock everyone else off the shrinking reef.'},
@@ -43,7 +45,10 @@ export function reef(players,mode='classic',arcade=true){
  if(players.length>capacity(mode))throw Error('Room capacity exceeded.');
  const stretch=mode==='duel'?1.18:1.55;
  players.forEach((p,i)=>{p.lives=modes[mode].lives||2;spawn(p,i,players.length,stretch);});
- const g={players,mode,stretch,event:null,next:0,frame:-90,radius:6,over:false,winner:null,impacts:[],serial:0};
+ const g={players,mode,stretch,shots:[],event:null,next:0,frame:-90,radius:6,over:false,winner:null,impacts:[],serial:0};
+ if(skyModes[mode]){
+  buildSky(g,arcade);players.forEach((p,i)=>lineUp(g,p,i));
+ }
  if(arcade)buildField(g,modes[mode].venue);
  return g;
 }
@@ -51,6 +56,10 @@ export function cpu(game,i){
  const p=game.players[i],targets=game.players.filter(x=>x!==p&&x.lives);
  targets.sort((a,b)=>Math.hypot(a.x-p.x,a.z-p.z)-Math.hypot(b.x-p.x,b.z-p.z));
  const q=targets[0];if(!q)return {};
+ if(game.sky){
+  const rival=targets.sort((a,b)=>Math.hypot(a.x-p.x,a.h-p.h)-Math.hypot(b.x-p.x,b.h-p.h))[0];
+  return skyCPU(game,i,rival);
+ }
  const e=game.event,collect=(game.mode==='bags'||game.mode==='diamond')&&e;
  const leap=game.mode==='rug'&&e&&e.at-game.frame<6+i&&Math.hypot(p.x-e.x,p.z-e.z)<e.radius;
  const route=routeBot(game,p,collect||q,i),target=route.goal;
@@ -64,6 +73,7 @@ export function cpu(game,i){
  const defend=threat&&Math.sin(theta*.51+i)>.4&&!answer;
  const dodge=defend&&(airborne(p)||p.guardHP<33||Math.cos(theta)>.71);
  return {x:danger?-p.x:x/d*.8+Math.cos(theta)*.4,z:danger?-p.z:z/d*.8+Math.sin(theta)*.4,
+  toss:!near&&game.frame>40&&Math.sin(theta*1.53)>.91,smash:near&&!p.chain&&game.frame>26&&(airborne(p)||q.h>p.h+.65)&&Math.sin(theta*1.8)>.2,
   block:defend&&!dodge,pet:!p.petCool&&!p.chain&&game.frame>42+i*9&&Math.hypot(q.x-p.x,q.z-p.z)<kitFor(p).super.range-.23&&Math.cos(theta)<-.48,
   special:close&&!p.cool&&game.frame>66+i*13&&Math.cos(theta)>.74,pulse:answer||route.open||p.chain>0||close&&Math.sin(theta)>.1,dash:dodge||danger&&p.damage>0,jump:route.jump||!!leap||!collect&&close&&!p.chain&&Math.sin(theta*1.6)>.72};
 }
@@ -125,7 +135,8 @@ function resolveEvent(g){
 export function advance(g,inputs){
  if(g.over||++g.frame<0)return;
  const ps=g.players;
- g.radius=6-Math.max(0,g.frame-45*ticks)/(45*ticks)*2.6;
+ if(g.sky)skyTick(g);
+ else g.radius=6-Math.max(0,g.frame-45*ticks)/(45*ticks)*2.6;
  telegraph(g);fieldTick(g);
  g.impacts=g.impacts.filter(e=>g.frame-e.at<14);
  const strikes=[],paused=new Set();
@@ -133,9 +144,21 @@ export function advance(g,inputs){
   if(!p.lives)continue;
   if(p.freeze){paused.add(p);p.freeze--;continue;}
   const u=inputs[i]||{};
-  actions(g,p,i,u,clamp(u.x),clamp(u.z),strikes,techniques[p.species],recovery);
+  actions(g,p,i,u,clamp(u.x),g.sky?0:clamp(u.z),strikes,techniques[p.species],recovery);
  }
  resolveMelee(g,strikes);
+ function eliminate(i,burn=false){
+  const p=ps[i];
+  const attacker=!burn&&p.last>=0&&g.frame-p.hitAt<65?p.last:i;
+  if(attacker!==i)ps[attacker].ko++;
+  event(g,'out',attacker,i,0);
+  resetWallet(g,i);g.shots=g.shots.filter(s=>s.i!==i);
+  p.lives--;
+  if(p.lives){
+   spawn(p,i,ps.length,g.stretch);
+   if(g.sky)lineUp(g,p,i);
+  }
+ }
  for(const [i,p] of ps.entries()){
   if(!p.lives)continue;
   if(paused.has(p))continue;
@@ -143,12 +166,12 @@ export function advance(g,inputs){
   p.h=Math.max(0,p.h+p.vy);p.vy=p.h?p.vy-.044:0;
   p.x+=p.vx;p.z+=p.vz;
   const drag=p.stun ? .94 : .80;p.vx*=drag;p.vz*=drag;
-  contacts(g,p,before);
-  if(distance(g,p)>g.radius+.18&&p.h===0){
-   const attacker=p.last>=0&&g.frame-p.hitAt<65?p.last:i;
-   if(attacker!==i)ps[attacker].ko++;
-   event(g,'out',attacker,i,0);
-   p.lives--;if(p.lives)spawn(p,i,ps.length,g.stretch);
+  if(g.sky){
+   p.z=p.vz=0;land(g,p,before);
+   if(Math.abs(p.x)>skyWidth+.18&&!p.h||Math.abs(p.x)>skyWidth+3.1)eliminate(i);
+  }else{
+   contacts(g,p,before);
+   if(distance(g,p)>g.radius+.18&&p.h===0)eliminate(i);
   }
  }
  // Keep rivals distinct at ground level. Jumping clears a close cluster.
@@ -161,11 +184,14 @@ export function advance(g,inputs){
   p.x-=x;p.z-=z;q.x+=x;q.z+=z;
  }
  // Body separation can press a player into cover. Keep the final point legal.
- if(g.field)for(const p of ps)if(p.lives)contacts(g,p,p.h);
+ if(g.sky){
+  for(const p of ps)if(p.lives&&p.deck>=0)land(g,p,p.h);
+  floorEvent(g);objectives(g,eliminate);
+ }else if(g.field)for(const p of ps)if(p.lives)contacts(g,p,p.h);
  collect(g);sweep(g);resolveEvent(g);
- const compare=(a,b)=>(g.mode==='bags'?b.bags-a.bags:g.mode==='diamond'?b.held-a.held:0)||b.lives-a.lives||b.ko-a.ko||a.damage-b.damage;
+ const compare=(a,b)=>(g.mode==='bags'||g.mode==='ball'?b.bags-a.bags:g.mode==='diamond'||g.mode==='climb'?b.held-a.held:0)||b.lives-a.lives||b.ko-a.ko||a.damage-b.damage;
  const live=ps.map((p,i)=>({...p,i})).filter(p=>p.lives).sort(compare);
- if(live.length<=1||g.frame>=90*ticks||g.mode==='bags'&&live[0].bags>=bagGoal||g.mode==='diamond'&&live[0].held>=holdGoal){
+ if(live.length<=1||g.frame>=90*ticks||g.mode==='bags'&&live[0].bags>=bagGoal||g.mode==='diamond'&&live[0].held>=holdGoal||g.mode==='climb'&&live[0].held>=beaconGoal||g.mode==='ball'&&live[0].bags>=ballGoal){
   g.over=true;g.event=null;if(g.field)g.field.wave=null;
   const [a,b]=live;
   if(a&&(!b||compare(a,b)))g.winner=a.i;

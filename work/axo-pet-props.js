@@ -14,7 +14,7 @@ const lit=c=>new T.MeshBasicMaterial({color:c,toneMapped:false});
 function mesh(parent,geo,mat){
  const o=new T.Mesh(geo,mat);parent.add(o);return o;
 }
-function batch(draw){
+export function batch(draw){
  const vertices=[],colors=[],normals=[];
  function add(shape,c,x,y,z,w,h,d,turn=0,tilt=0,roll=0){
   const piece=(shape.index?shape.toNonIndexed():shape.clone());
@@ -93,7 +93,39 @@ function shadow(parent,size){
  const o=mesh(parent,shadowPlane,shade);
  o.rotation.x=-Math.PI*.5;o.scale.setScalar(size);o.position.y=.044;return o;
 }
+// Suspended terraces can be crossed from below. Thin luminous rims and
+// open space underneath show which surfaces can be landed on.
+const ledge=batch((add,ring,band)=>{
+ ring(.978,-.122,.18,iron);ring(.89,-.259,.16,edge);
+ ring(.725,-.31,.119,iron);ring(.938,-.016,.031,0x366273);
+ band(12,.87,-.015,.207,.04,.113,0x5ca29f);
+ band(4,.95,-.14,.287,.28,.138,brass);
+});
+const neon=batch((add,ring,band)=>{
+ band(30,.976,-.069,.183,.068,.063,0x69f5ff);
+ band(6,.613,.013,.235,.026,.057,0x94f8ff);
+ for(let i=0;i<2;i++)add(box,0xc0fff6,(i-.5)*.216,.024,0,.298,.032,.069,i?.622:-.622);
+});
+function terrace(root){
+ const foot=group(root),raft=group(root);
+ shadow(foot,3.3);
+ const parts=[mesh(raft,ledge,metal),mesh(raft,neon,enamel)];
+ const dim=parts.map(part=>{
+  const m=part.material.clone();m.transparent=true;m.opacity=.29;m.depthWrite=false;m.userData.element=true;return m;
+ });
+ const plume=glow(raft,'#2ff9ff',1.64,0,-.31,0,.56);
+ const pad=mesh(foot,torus,lit('#53a2a3'));pad.rotation.x=Math.PI/2;pad.scale.setScalar(.79);pad.position.y=.068;
+ return (o,frame,t,still,players)=>{
+  foot.position.set(o.x,0,o.z);raft.position.set(o.x,o.h,o.z);
+  foot.scale.setScalar(o.r);raft.scale.set(o.r,1,o.r);
+  const behind=players.some(p=>p.lives&&p.h<o.h-.31&&Math.abs(p.x-o.x)<o.r+.62&&
+   Math.abs(o.z-p.z+.99*(o.h-p.h-.99))<o.r+1);
+  parts[0].material=behind?dim[0]:metal;parts[1].material=behind?dim[1]:enamel;
+  plume.material.opacity=behind?.06:.35+.17*Math.sin(t*5+o.z);
+ };
+}
 function prop(parent,kind){
+ if(kind==='rail')return terrace(parent);
  const root=group(parent),body=group(root),[a,b]=props[kind];
  const ground=shadow(root,3.54);mesh(body,a,metal);const light=mesh(body,b,enamel);
  const tint={crate:0xff990c,jet:0x5bfc97,deck:0xffb03d,bumper:0xef1647}[kind];
@@ -119,6 +151,9 @@ function stamp(kind){
   gas:[[-.02,.52],[-.37,-.065],[-.072,-.065],[-.2,-.54],[.38,.13],[.081,.13],[.27,.52]],
   pump:[[-.45,.04],[0,.49],[.45,.04],[.18,.04],[.18,-.44],[-.18,-.44],[-.18,.04]],
   heal:[[-.15,.42],[.15,.42],[.15,.15],[.42,.15],[.42,-.15],[.15,-.15],[.15,-.42],[-.15,-.42],[-.15,-.15],[-.42,-.15],[-.42,.15],[-.15,.15]],
+  moon:[[-.48,-.16],[-.21,.38],[0,-.01],[.21,.38],[.48,-.16],[.27,-.16],[.27,-.389],[-.27,-.389],[-.27,-.16]],
+  whale:[[0,.54],[.43,.04],[0,-.52],[-.43,.04]],
+  refund:[[-.32,.32],[.36,.32],[.36,-.25],[.03,-.25],[.03,-.47],[-.45,-.16],[.03,.12],[.03,-.05],[.16,-.05],[.16,.11],[-.32,.11]],
   cover:[[0,.47],[-.406,.24],[-.34,-.16],[0,-.47],[.34,-.16],[.406,.24]]
  }[kind];
  const path=new T.Shape(points.map(p=>new T.Vector2(...p)));path.closePath();
@@ -134,6 +169,7 @@ function drop(parent){
  const root=group(parent),body=group(root);
  shadow(root,1.65);
  const ring=mesh(root,torus,burstMat);ring.rotation.x=-Math.PI*.5;ring.position.y=.12;
+ const beam=mesh(root,box,burstMat);
  const face=mesh(body,core,dark);face.rotation.x=Math.PI*.5;
  const edge=mesh(body,rim,burstMat);edge.position.z=.06;
  const bevel=mesh(body,cut,inner);bevel.position.z=.073;
@@ -146,16 +182,20 @@ function drop(parent){
   glowFX.material.color.copy(mat.color);
   badge.geometry=icon;ring.material=edge.material=badge.material=mat;
   const pulse=still?0:Math.sin(t*4.1+d.x);
-  root.position.set(d.x,0,d.z);
-  body.position.y=.82+pulse*.12;
+  const fall=still?0:Math.min(1,Math.max(0,(d.ready-frame)/30));
+  root.position.set(d.x,d.h||0,d.z);
+  body.position.y=.82+pulse*.12+4.24*fall*fall;
+  glowFX.position.y=body.position.y;
+  beam.visible=fall>0;beam.material=mat;beam.scale.set(.037,body.position.y,.037);
+  beam.position.y=body.position.y*.5;
   body.scale.setScalar(frame<d.ready?.58:d.until-frame<38&&!still?.83+.15*Math.sin(t*14):1);
-  body.rotation.set(-.65,.44*pulse,0);
+  body.rotation.set(d.pad!=null?-.32:-.65,.44*pulse,.15*fall);
   motes.forEach((s,i)=>{
    const a=t*3+i*Math.PI;
    s.position.set(Math.sin(a)*.69,.75+Math.cos(a)*.44,Math.cos(a)*.47);
    s.scale.y=1.84;s.material=mat;
   });
-  ring.scale.setScalar(.66+.055*pulse);
+  ring.scale.setScalar(.66+.055*pulse+.39*fall);
  };
 }
 // Each ribbon's centre follows the authoritative crossing plane, while
@@ -206,13 +246,13 @@ function tide(parent){
 }
 const enamelSpray=lit('#ffd4ff');
 export function installations(parent,game){
- const sweep=game.field?.venue==='reef'?tide(parent):null;
+ const sweep=!game.sky&&game.field?.venue==='reef'?tide(parent):null;
  const obstacles=game.field?.props.map(o=>prop(parent,o.kind))||[];
  const drops=game.field?Array.from({length:3},()=>drop(parent)):[];
  return (g,t,still)=>{
   if(!g.field)return;
   sweep?.(g,t,still);
-  obstacles.forEach((f,i)=>f(g.field.props[i],g.frame,t,still));
+  obstacles.forEach((f,i)=>f(g.field.props[i],g.frame,t,still,g.players));
   drops.forEach((f,i)=>f(g.field.drops[i],g.frame,t,still));
  };
 }

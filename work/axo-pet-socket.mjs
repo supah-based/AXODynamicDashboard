@@ -6,7 +6,7 @@ import {createPet,day} from './axo-pet-battle.mjs';
 
 // A tap can arrive in the same server tick as its release. Preserve the edge
 // for one simulation step, then return to the newest held button states.
-const buttons=['jump','dash','block','pulse','pet','special'];
+const buttons=['jump','dash','block','pulse','pet','special','toss','smash'];
 function readInput(s,at){
  const packet=s.pending||s.input;
  s.pending=null;
@@ -114,6 +114,7 @@ export function attachPetArena(server,{db,identity,now=Date.now}){
      input[key]=d[key]===true;
      pending[key]=input[key]||seat.pending?.[key]===true;
     }
+    if(r.game.sky&&seat.pending?.z>.5&&input.z===0)pending.z=1;
     seat.last=now();seat.input=input;seat.pending=pending;
    }
   });

@@ -73,6 +73,8 @@ async function modelPayload(filename){
  return packed.get(filename);
 }
 const assets={
+ '/pet/axo-pet-sky.mjs':'work/axo-pet-sky.mjs','/pet/skyline.js':'work/axo-pet-skyline.js',
+ '/pet/axo-pet-tracking.mjs':'work/axo-pet-tracking.mjs',
  '/pet/ultimate.js':'work/axo-pet-ultimate.js','/pet/ultimate-fx.wav':'outputs/axo-pet/ultimate-fx.wav',
  '/pet/axo-pet-finish.mjs':'work/axo-pet-finish.mjs',
  '/pet/axo-pet-combat.mjs':'work/axo-pet-combat.mjs','/pet/axo-pet-melee.mjs':'work/axo-pet-melee.mjs',

@@ -81,8 +81,8 @@ try{
  for(const [width,height] of [[320,690],[390,844],[768,980],[920,410],[1340,940]]){
   await page.setViewportSize({width,height});await fit();
  }
- assert.equal(await page.locator('[data-mode]').count(),5);
- assert.equal(await page.locator('.fieldGuide>div').count(),4);
+ assert.equal(await page.locator('[data-mode]').count(),8);
+ assert.equal(await page.locator('.fieldGuide>div').count(),7);
  for(const [mode,venue,width] of [['classic','reef',320],['duel','launch',1280],['diamond','tank',390]]){
   await page.setViewportSize({width,height:830});
   await click('mode',mode);
@@ -119,7 +119,7 @@ try{
   }));
   return all.every(Boolean);
  }));
- for(const challenge of ['bags','rug','duel','diamond','classic']){
+ for(const challenge of ['climb','wallet','ball','bags','rug','duel','diamond','classic']){
   await page.setViewportSize({width:375,height:812});
   if(challenge==='diamond'||challenge==='duel')await click('mode',challenge);
   else await page.locator('#challenge').selectOption(challenge);
@@ -129,10 +129,21 @@ try{
   await click('action','practice');await page.locator('#map canvas').waitFor();
   await fit();
   assert.equal(await page.locator('#roster span').count(),challenge==='duel'?2:4);
-  assert.equal(await page.locator('#map').getAttribute('data-venue'),challenge==='classic'?'reef':['duel','rug'].includes(challenge)?'launch':'tank');
-  if(['bags','diamond'].includes(challenge))assert.equal(await page.locator('#roster .balance').count(),4);
+  assert.equal(await page.locator('#map').getAttribute('data-venue'),['classic','climb'].includes(challenge)?'reef':['duel','rug','ball'].includes(challenge)?'launch':'tank');
+  if(['bags','diamond','climb','ball'].includes(challenge))assert.equal(await page.locator('#roster .balance').count(),4);
   else if(challenge==='rug')await page.locator('#verdict.danger').waitFor();
   await page.waitForFunction(()=>document.querySelector('#clock')?.textContent.endsWith('s'));
+  if(['climb','wallet','ball'].includes(challenge))await page.locator('#objective:not([hidden])').waitFor();
+  if(challenge==='climb'){
+   const lens=page.locator('#cameraMode');
+   await lens.click();assert.equal(await lens.getAttribute('aria-pressed'),'true');
+   await lens.click();assert.equal(await lens.getAttribute('aria-pressed'),'false');
+   for(const [key,move] of [['r','toss'],['c','smash']]){
+    await page.keyboard.down(key);
+    await page.waitForFunction(move=>document.getElementById(move)?.textContent.endsWith('s')&&document.getElementById(move).textContent.includes('.'),move);
+    await page.keyboard.up(key);
+   }
+  }
   assert.match(await page.locator('#special').getAttribute('aria-label'),/Rug Pull/);
   assert.match(await page.locator('#petStrike').getAttribute('aria-label'),/Liquidity Grab/);
   await page.keyboard.down('f');
@@ -179,5 +190,5 @@ try{
  await click('move','pulse');assert.equal((await recent()).strike,9);
  assert.equal(await page.locator('.finalWord').count(),0);
  assert.deepEqual(errors,[]);
- console.log('Chrome passed • 90 poses, pet specials, sound, mute persistence, three arena tours, all ten signature moves, responsive challenges, ultimates and all three renderers.');
+ console.log('Chrome passed • 90 poses, pet specials, sound, mute persistence, three arena tours, all ten signature moves, eight responsive challenges, camera switch, ranged and slam controls, ultimates and all three renderers.');
 }finally{await browser.close();}

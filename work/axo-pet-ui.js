@@ -46,7 +46,7 @@ async function refresh(redrawOnFailure=false){
 function today(){return p.history.filter(h=>day(s.now)===day(h.at));}
 let duelCode=/^#invite=([\w-]{24})$/.exec(location.hash)?.[1]||sessionStorage.getItem('axo-reef-room')||'';
 if(duelCode)tab='battle';
-let passport=null,training=false,tryLevel=10,challenge='classic';
+let passport=null,training=false,tryLevel=10,challenge='climb';
 let stageType='arcade';
 try{
  if(sessionStorage.getItem('axo-pet-stage')==='plain')stageType='plain';
@@ -132,23 +132,26 @@ function collection(){
  '<p>One pet per wallet. NFT minting and gear transfers are unavailable in this preview.</p><div class="links">'+link('https://axo.pet/hatchery?view=nft','NFT details')+link('https://axo.pet/hatchery?view=wardrobe','Gear inventory')+'</div></article>';
 }
 const practiceLabel=()=>capacity(challenge)===2?'Practice vs 1 bot':'Practice vs 3 bots';
-const venueLabel=()=>venues[modes[challenge].venue];
-const fieldTip=()=>stageType==='arcade'?terrain[modes[challenge].venue]:'No props or boosts. The selected game’s rules still apply.';
+const venueLabel=()=>modes[challenge].title||venues[modes[challenge].venue];
+const fieldTip=()=>modes[challenge].title?'Jump twice to climb. Press ↓ to drop.'+(stageType==='arcade'?' Red floor blasts, green launches. Follow the drop beams.':' Fixed platforms, no floor events or drops.'):stageType==='arcade'?terrain[modes[challenge].venue]:'No props or boosts. The selected game’s rules still apply.';
 function stagePicker(){
  return '<div class="fieldOptions"><div class="stageToggle" role="group" aria-label="Arena rules">'+
-  pick('stage','Power-ups &amp; terrain','arcade',stageType)+pick('stage','Plain ring','plain',stageType)+'</div><p id="fieldTip">'+fieldTip()+'</p></div>'+
+  pick('stage','Power-ups &amp; terrain','arcade',stageType)+pick('stage','Plain stage','plain',stageType)+'</div><p id="fieldTip">'+fieldTip()+'</p></div>'+
   '<div class="fieldGuide" '+(stageType==='plain'?'hidden':'')+'>'+Object.values(powers).map(power=>
    '<div style="--power:'+power.color+'"><i>'+power.icon+'</i><div><b>'+power.title+'</b><span>'+power.info+(power.seconds?' · '+power.seconds+'s':'')+'</span></div></div>').join('')+'</div>';
 }
 function arcade(){
- const tag={duel:'Settle the FUD',classic:'Last pet standing',rug:'Dodge the dump',bags:'Stack 7 coins',diamond:'Own the floor'};
- const art={duel:'axo',classic:'frog',rug:'pup',bags:'cat',diamond:'runner'};
+ const tag={climb:'Hold the moving gold',wallet:'Pass it before it burns',ball:'Score in either gate',duel:'Settle the FUD',classic:'Last pet standing',rug:'Dodge the dump',bags:'Stack 7 coins',diamond:'Own the floor'};
+ const art={climb:'axo',wallet:'cat',ball:'pup',duel:'axo',classic:'frog',rug:'pup',bags:'cat',diamond:'runner'};
  return '<section class="arcade" aria-label="Community arcade"><div class="between"><h2>Community arcade</h2><button class="visitWorld" data-action="tour">⟳ Tour 3D arena</button></div>'+
-  '<div class="games">'+['duel','classic','rug','bags','diamond'].map(k=>{
+  '<div class="games">'+['climb','wallet','ball','classic','duel','rug','bags','diamond'].map(k=>{
    const m=modes[k];
-   return '<button data-mode="'+k+'" data-venue="'+m.venue+'" aria-pressed="'+(k===challenge)+'"><img loading="lazy" src="/pet/arena-'+art[k]+'-idle.webp" alt=""><small>'+(capacity(k)===2?'1 vs 1':'2–4 pets')+'</small><b>'+m.name+'</b><span>'+tag[k]+'</span></button>';
-  }).join('')+'</div><details class="quickFight"><summary>Arcade moves <span>Air combos · Defense · Counters</span></summary>'+
-  '<div><p><b>J + Attack</b> Jump close to a rival and hold Attack for '+kitFor(p).air.map(m=>m.name).join(' → ')+'.</p>'+
+   return '<button data-mode="'+k+'" data-venue="'+m.venue+'" aria-pressed="'+(k===challenge)+'"><img loading="lazy" src="/pet/arena-'+art[k]+'-idle.webp" alt=""><small>'+(m.title?'Platform · ':'')+(capacity(k)===2?'1 vs 1':'2–4 pets')+'</small><b>'+m.name+'</b><span>'+tag[k]+'</span></button>';
+  }).join('')+'</div><details class="quickFight"><summary>Arcade moves <span>Jump · Throw · Slam · Counter</span></summary>'+
+  '<div><p><b>J twice · Double jump</b> Save the second tap for recovery. In platform games, ↓ drops through the floor beneath you.</p>'+
+  '<p><b>R · '+kitFor(p).toss.name+'</b> '+kitFor(p).toss.tip+' A timed parry sends it back.</p>'+
+  '<p><b>C · Pump it</b> Launch a rival. Use C in midair for Panic sell, a diving shockwave.</p>'+
+  '<p><b>J + Attack</b> Jump close to a rival and hold Attack for '+kitFor(p).air.map(m=>m.name).join(' → ')+'.</p>'+
   '<p><b>Q · Block</b> Hold on the ground. Release to recharge. Block just before contact to parry.</p>'+
   '<p><b>Shift · Dodge</b> Slip in place or move to dash. Also works in the air.</p>'+
   '<p><b>Space · Counter</b> Press Attack when the gold prompt appears to answer a parry or timed dodge with '+kitFor(p).counter.name+'.</p></div></details>'+stagePicker()+'<div class="playbar"><p id="mission" role="status">'+venueLabel()+' · '+modes[challenge].goal+'</p>'+

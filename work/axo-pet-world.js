@@ -439,7 +439,7 @@ function flare(parent,mat){
  k.piece('cone',amber,0,-1.79,0,.13,2.52,.13,0,pi,0,2.75);
  k.lamp(ivory,0,-.55,0,.14);k.build();return root;
 }
-function make(parent,name){
+function make(parent,name,skyline){
  const root=group(parent),rng=random(91),gate=name==='gate',sea=name==='tank',pad=name==='launch';
  const mat=lighting(sea?0x0d4466:pad?0x462e43:0x193955);
  const k=kit(root,mat),dome=sky(root,name),water=ocean(root,name);
@@ -462,6 +462,7 @@ function make(parent,name){
  }else{
   // Build a complete ring so the preview can orbit through every quadrant.
   for(let i=0;i<16;i++){
+   if(skyline&&i>=4&&i<12)continue;
    const a=(i+.5)*tau/16,x=sin(a),z=-cos(a),r=15+rng()*2.9;
    k.anchor(x*r,-5.7-rng()*3,z*r,-a,.87+rng()*.52);
    if(pad)city(k,rng,i);
@@ -479,6 +480,7 @@ function make(parent,name){
   }
   for(let i=0;i<8;i++){
    const a=(i+.5)*tau/8,x=sin(a),z=-cos(a);
+   if(skyline&&i>=2&&i<6)continue;
    const main=i===1||i===5;
    k.anchor(x*12.68,main?-3.96:-4.41,z*11.42,-a,main?1.18:.91);
    if(sea)grotto(k,rng,i);
@@ -493,6 +495,7 @@ function make(parent,name){
    }
   }
   for(let i=0;i<64;i++){
+   if(skyline&&i>=16&&i<48)continue;
    const a=i/64*tau;
    k.anchor(sin(a)*10.98,-3.39,-cos(a)*10.13,-a,1);
    k.piece('box',sea?0x287a91:iron,0,0,0,1.18,.23,.49);
@@ -532,15 +535,15 @@ export function surroundings(parent){
  const cache=new Map();
  const base=mount(parent,lighting(0x062234));
  let current;
- return (mode,name,r,stretch,camera,t)=>{
+ return (mode,name,r,stretch,camera,t,skyline)=>{
   const live=mode==='reef';
-  const next=live?name:mode==='duel'?'gate':null;
+  const next=live?name+(skyline?'-up':''):mode==='duel'?'gate':null;
   if(current!==next){
    if(current)cache.get(current).root.visible=false;
    current=next;
-   if(next&&!cache.has(next))cache.set(next,make(parent,next));
+   if(next&&!cache.has(next))cache.set(next,make(parent,live?name:next,skyline));
   }
-  base.visible=live||mode==='duel';
+  base.visible=live&&!skyline||mode==='duel';
   base.scale.set(r*stretch,1,r);
   if(!next)return;
   const view=cache.get(next);view.root.visible=true;view.update(camera,t);

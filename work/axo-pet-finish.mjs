@@ -20,7 +20,7 @@ export function recordFinish(g,remaining){
  const out=g.impacts.findLast(e=>e.kind==='out'&&e.at===g.frame&&!g.players[e.j].lives);
  if(!out)return;
  const v=out.j,a=g.winner;
- const hit=tape.flatMap(f=>f.hits).findLast(e=>e.i===a&&e.j===v&&g.players[v].hitAt===e.at);
+ const hit=g.sky?.wallet?.burnAt===g.frame?null:tape.flatMap(f=>f.hits).findLast(e=>e.i===a&&e.j===v&&g.players[v].hitAt===e.at);
  // A fall still gets a short send-off. Never credit an unrelated attack.
  const frames=tape.filter(f=>f.at>=(hit?hit.at-5:g.frame-12));
  g.finish={a,v,hit:hit||null,start:frames[0].at,poses:frames.map(f=>[f.poses[a],f.poses[v]])};

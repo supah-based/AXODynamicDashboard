@@ -254,14 +254,15 @@ export function temple(scene){
  mesh(stage,cylinder,mint,0,-.068,0,1.003,.009,1.003);
  const rim=mesh(stage,new T.TorusGeometry(1,.0065,6,144),light(0x99ffe0),0,.017,0);rim.rotation.x=Math.PI/2;
  const {lamps,parts}=lanterns(world),gust=wind(world),drift=anchors(world),ambient=atmosphere(world),horizon=surroundings(world);
- return {world,resize:stone.resize,frame(renderer,camera,mode,radius,t,reflections,stretch=1,venue){
+ return {world,resize:stone.resize,frame(renderer,camera,mode,radius,t,reflections,stretch=1,venue,skyline=false){
   const duel=mode==='duel',reef=mode==='reef';
   const r=reef?radius:duel?4.7:1.75;
-  horizon(mode,venue,r,stretch,camera,t);
+  horizon(mode,venue,r,stretch,camera,t,skyline);
+  stage.visible=!skyline;
   stage.scale.set(r*stretch,1,r);
   rim.visible=reef;rim.material.color.setHex(radius<4.2?0xff6253:venue==='launch'?0xffc763:venue==='tank'?0x75edff:0x73ffe0);
   lamps.visible=duel;parts.forEach((s,i)=>s.material.opacity=.86+.094*Math.sin(t*3+i*8));
-  gust(t,mode);drift(t,r,reef,stretch,venue);ambient(t,reef?venue:null);
+  gust(t,mode);drift(t,r,reef&&!skyline,stretch,venue);ambient(t,reef?venue:null);
   stone.update(renderer,scene,camera,world,t,duel&&reflections,venue);
  }};
 }

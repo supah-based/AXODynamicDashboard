@@ -1,0 +1,64 @@
+// Fit the heads, feet and objective in perspective, not just ground X/Z.
+// Ease inward slowly. Outward movement can outrun easing during a launch,
+// so require a smaller instantaneous safety margin as well.
+const slope=Math.tan(33*Math.PI/360);
+const clamp=(x,low,high)=>Math.max(low,Math.min(x,high));
+const follow=(a,b,ms,lag)=>a+(b-a)*(1-Math.exp(-ms/lag));
+export function framing(state,g,aspect,dt,fixed=false){
+ const sky=!!g.sky,wide=fixed||g.over||g.frame<0;
+ const pts=[];
+ const add=(x,h,z,r=0)=>{pts.push([x-r,h-r,z],[x+r,h+r,z]);};
+ const useStatic=fixed;
+ for(const p of g.players)if(p.lives&&!useStatic){
+  add(p.x,p.h+.89,p.z,1.32);
+  add(p.x+p.vx*2.9,p.h+Math.max(p.vy,0)*3+1.6,p.z+p.vz*2.9,.55);
+ }
+ if(wide||!pts.length){
+  if(sky){add(-9.57,-.3,0,.7);add(9.57,7.88,0,.85);}
+  else for(let j=0;j<12;j++){
+   const k=j*Math.PI/6;
+   add(g.stretch*g.radius*Math.cos(k),.82,g.radius*Math.sin(k),1.04);
+  }
+ }else{
+  const {ball,beacon,pads}=g.sky||{};
+  if(g.sky?.wallet?.owner!=null){const p=g.players[g.sky.wallet.owner];add(p.x,p.h+2.39,.45,.83);}
+  if(ball){
+   add(ball.x,ball.h,0,.73);
+   // Leave the scoring lanes in frame. Pull in gently on an active drive.
+   const dir=ball.wait?ball.side:Math.abs(ball.vx)>.13?Math.sign(ball.vx):0;
+   for(const side of [-1,1])if(!dir||dir===side)add(side*8.74,2,0,1.63);
+  }
+  if(beacon){const a=pads[beacon.pad];add(a.x,a.h+1,0,1.01);}
+  if(g.event)add(g.event.x,.65,g.event.z,g.event.radius||.76);
+  // Keep the bottom warning strip visible without chasing every pickup.
+  if(g.sky?.storm)add(0,.1,0,.48);
+ }
+ const bounds=k=>[Math.min(...pts.map(v=>v[k])),Math.max(...pts.map(v=>v[k]))];
+ const [left,right]=bounds(0),[bottom,top]=bounds(1),[back,front]=bounds(2);
+ const ms=clamp(dt,0,80),lag=187;
+ const x=wide?0:clamp((left+right)*.44,-5.7,5.7);
+ const y=sky?wide?3.5:Math.max(1.96,(bottom+top)*.5):wide?.78:Math.max(.7,(bottom+top)*.38);
+ const z=wide?0:(back+front)*.39;
+ const spread=(right-left)/Math.max(1.1,aspect);
+ const pitch=sky?.158:wide?.73:clamp(.556+.019*spread+.014*(front-back),.6,.79);
+ const fresh=state.frame==null||state.frame>g.frame||state.fixed!==fixed;
+ for(const [key,goal] of Object.entries({x,y,z,pitch})){
+  state[key]=fresh||fixed?goal:follow(state[key],goal,ms,lag);
+ }
+ const cp=Math.cos(state.pitch),sp=Math.sin(state.pitch);
+ const required=factor=>{
+  let d=0;
+  for(const [cx,cy,cz] of pts){
+   const h=cy-state.y,depth=cz-state.z;
+   const field=Math.max(Math.abs(cx-state.x)/aspect,Math.abs(h*cp-depth*sp));
+   d=Math.max(d,h*sp+depth*cp+field*factor/slope);
+  }
+  return d;
+ };
+ const minimum=sky?Math.max(14.5,17/aspect):Math.max(14.1,14.4/aspect);
+ const desired=Math.max(minimum,required(1.18));
+ const zoom=fresh||fixed?desired:follow(state.distance,desired,ms,desired>state.distance?96:496);
+ state.distance=Math.max(zoom,required(1.032));
+ state.frame=g.frame;state.fixed=fixed;
+ return state;
+}

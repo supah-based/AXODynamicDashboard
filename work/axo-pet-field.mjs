@@ -5,6 +5,9 @@ export const powers={
  gas:{title:'Gas rush',icon:'ϟ',color:'#ffe261',seconds:5,info:'Run 40% faster.'},
  cover:{title:'Cold wallet',icon:'⬡',color:'#57f5ff',seconds:7,info:'Absorb the next enemy hit.'},
  pump:{title:'Pump punch',icon:'↑',color:'#ff6dc5',seconds:7,info:'Extra knockback on your next strike.'},
+ whale:{title:'Whale mode',icon:'◆',color:'#91baff',seconds:6,info:'Halve enemy knockback.'},
+ refund:{title:'Gas refund',icon:'↻',color:'#ffad52',seconds:0,info:'Refresh moves and dodge.'},
+ moon:{title:'Moon boots',icon:'⇈',color:'#de97ff',seconds:6,info:'Jump higher, twice in air.'},
  heal:{title:'Dip tonic',icon:'+',color:'#83ff8c',seconds:0,info:'Clear up to 36% damage.'}
 };
 export const terrain={
@@ -20,19 +23,32 @@ const layout={
 const specs={
  crate:[.63,.98],jet:[.87,0],deck:[1.14,1.08],bumper:[.66,.94]
 };
-const cycle=['gas','cover','pump','heal'];
+const cycle=['gas','cover','pump','heal','moon','whale','refund'];
 const range=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const open=o=>o.kind!=='crate'||o.hp>0;
 const clamp=(x,lo,hi)=>Math.max(lo,Math.min(x,hi));
 export function buildField(g,venue){
  g.field={venue,props:layout[venue].flatMap(([kind])=>[1,-1].map(()=>({kind,hit:-90,...(kind==='crate'?{hp:2}:{})}))),
   drops:[],next:2*ticks,round:0};
+ if(g.sky)g.field.props=[];
+ else for(let j=0;j<4;j++)g.field.props.push({kind:'rail',hit:-99});
  position(g);
 }
 function position(g){
  const f=g.field;
  const size=clamp(g.radius/5.25,.72,1);
  for(const [i,o] of f.props.entries()){
+  if(o.kind==='rail'){
+   const side=i%2?-1:1,high=i>7;
+   const phase=Math.max(0,g.frame)*.022;
+   const x=side*g.stretch*(high?1.57+.56*Math.sin(phase):3.88+.53*Math.cos(phase))*g.radius/6;
+   const z=(high?-3.96+.34*Math.cos(phase):2.78+.49*Math.sin(phase))*g.radius/6;
+   const h=high?2.36+.31*Math.cos(phase):1.24+.19*Math.sin(phase);
+   for(const p of g.players)if(p.lives&&p.deck===i&&o.x!=null){
+    p.x+=x-o.x;p.z+=z-o.z;p.h+=h-o.h;
+   }
+   Object.assign(o,{x,h,z,r:(high?1.34:1.19)*size});continue;
+  }
   const [,x,z]=layout[f.venue][i>>1],side=i%2?-1:1;
   const phase=Math.max(g.frame,0)*.023;
   const sway=o.kind==='bumper'?Math.sin(phase)*1.78:0;
@@ -42,10 +58,12 @@ function position(g){
  }
 }
 export function resetExtras(p){
- p.deck=-1;p.spring=0;p.bounce=0;p.buff=null;p.left=0;p.notice=null;p.flash=0;
+ p.deck=-1;p.airUsed=0;p.jumpHeld=false;p.drop=0;p.ignore=-1;p.spring=0;p.bounce=0;p.buff=null;p.left=0;p.notice=null;p.flash=0;
 }
 function grant(p,kind){
- if(kind==='heal')p.damage=Math.max(0,p.damage-36);
+ if(kind==='refund'){
+  p.dash=p.tossCool=p.smashCool=p.petCool=p.cool=0;
+ }else if(kind==='heal')p.damage=Math.max(0,p.damage-36);
  else{p.buff=kind;p.left=powers[kind].seconds*ticks;}
  p.notice=kind;p.flash=42;
 }
@@ -61,7 +79,7 @@ export function launchPower(p){
 // The server checks the swept strip and records each player at most once.
 function tide(g){
  const f=g.field;
- if(f.venue!=='reef'||g.frame<6*ticks)return;
+ if(g.sky||f.venue!=='reef'||g.frame<6*ticks)return;
  const cycle=Math.floor((g.frame-6*ticks)/(16*ticks)),direction=cycle%2?-1:1;
  const age=(g.frame-6*ticks)%(16*ticks)-54;
  if(age>90){f.wave=null;return;}
@@ -83,7 +101,11 @@ export function fieldTick(g){
  const f=g.field;
  if(!f)return;
  position(g);tide(g);
- f.drops=f.drops.filter(d=>d.until>g.frame&&Math.hypot(d.x/g.stretch,d.z)<g.radius-.2);
+ f.drops=f.drops.filter(d=>d.until>g.frame&&(g.sky||Math.hypot(d.x/g.stretch,d.z)<g.radius-.2));
+ for(const d of f.drops)if(d.pad!=null){
+  const pad=g.sky?.pads[d.pad]||f.props[d.pad];
+  d.x=pad.x;d.z=pad.z||0;d.h=pad.h;
+ }
  for(const p of g.players){
   if(p.left&&!--p.left)p.buff=null;
   if(p.flash&&!--p.flash)p.notice=null;
@@ -94,7 +116,19 @@ export function fieldTick(g){
   if(o.kind!=='crate'||o.hp||g.frame-o.hit<13*ticks||g.frame>=50*ticks)continue;
   if(!g.players.some(p=>p.lives&&range(p,o)<o.r+1.25))o.hp=2;
  }
- if(g.frame<f.next)return;
+ if(g.frame<f.next||f.drops.length>=3)return;
+ // The beam marks the actual landing spot while a capsule falls for 1 s.
+ // Elevated drops ride their platform. A player directly below cannot grab it.
+ if(g.sky||f.round%2===1){
+  const pads=g.sky?.pads||f.props;
+  const valid=pads.map((o,i)=>i).filter(i=>(g.sky||pads[i].kind==='rail')&&i!==g.sky?.beacon?.pad&&!f.drops.some(d=>d.pad===i));
+  if(valid.length){
+   const pad=valid[(f.round*3+Math.floor(f.round/2))%valid.length],o=pads[pad];
+   f.drops.push({pad,x:o.x,z:o.z||0,h:o.h,kind:cycle[f.round%cycle.length],ready:g.frame+ticks,until:g.frame+7*ticks});
+   f.round++;f.next=g.frame+5*ticks;return;
+  }
+  if(g.sky){f.next=g.frame+15;return;}
+ }
  // Centre lanes alternate. Avoid the next coin, the scoring zone and live cover.
  const lanes=[[0,-.55],[0,.55],[-.5,0],[.5,0],[0,0]];
  for(let i=0;i<lanes.length;i++){
@@ -102,8 +136,8 @@ export function fieldTick(g){
   const d={x:x*g.radius*g.stretch,z:z*g.radius};
   if(g.event&&range(g.event,d)<(g.event.radius||.55)+.65)continue;
   if(f.props.some(o=>open(o)&&range(o,d)<o.r+.78)||f.drops.some(other=>range(other,d)<1.5))continue;
-  f.drops.push({...d,kind:cycle[f.round%4],until:g.frame+7*ticks,ready:g.frame+16});
-  f.round++;f.next=g.frame+8*ticks;return;
+  f.drops.push({...d,kind:cycle[f.round%cycle.length],until:g.frame+7*ticks,ready:g.frame+ticks});
+  f.round++;f.next=g.frame+5*ticks;return;
  }
  f.next=g.frame+15;
 }
@@ -113,7 +147,7 @@ export function blocked(g,p,q){
  const dx=q.x-p.x,dz=q.z-p.z,dd=dx*dx+dz*dz;
  if(!dd)return false;
  return g.field.props.some(o=>{
-  if(o.kind==='jet'||!open(o)||Math.max(p.h,q.h)>=o.h-.06)return false;
+  if(o.kind==='jet'||o.kind==='rail'||!open(o)||Math.max(p.h,q.h)>=o.h-.06)return false;
   const k=clamp(((o.x-p.x)*dx+(o.z-p.z)*dz)/dd,0,1);
   return Math.hypot(p.x+dx*k-o.x,p.z+dz*k-o.z)<o.r;
  });
@@ -124,17 +158,18 @@ export function crack(g,strikes){
   if(o.kind!=='crate'||!o.hp)continue;
   for(const {i,skill,move} of strikes){
    const p=g.players[i];
-   if(move===10||range(o,p)>(skill?.range??2.7)||p.h>1.55||blocked(g,p,o))continue;
+   if(move===10||move===11||range(o,p)>(skill?.range??2.7)||p.h>1.55||blocked(g,p,o))continue;
    o.hp=Math.max(0,o.hp-((move===7||move===8||move<3)?1:2));o.hit=g.frame;
    if(!o.hp){
     const kind=cycle[(index+2+Math.floor(g.frame/(13*ticks))*2)%4];
-    f.drops.push({x:o.x,z:o.z,kind,ready:g.frame+7,until:g.frame+9*ticks});break;
+    if(f.drops.length<3)f.drops.push({x:o.x,z:o.z,kind,ready:g.frame+7,until:g.frame+9*ticks});break;
    }
   }
  }
 }
 export function contacts(g,p,oldHeight){
  p.deck=-1;
+ if(!p.h)p.airUsed=0;
  if(!g.field)return;
  for(const [index,o] of g.field.props.entries()){
   if(!open(o))continue;
@@ -146,10 +181,10 @@ export function contacts(g,p,oldHeight){
    continue;
   }
   if(d>=o.r+.37)continue;
-  if(o.kind==='deck'&&oldHeight>=o.h-.02&&p.vy<=0&&p.h<=o.h&&d<o.r+.12){
-   p.h=o.h;p.vy=0;p.deck=index;continue;
+  if((o.kind==='deck'||o.kind==='rail')&&oldHeight>=o.h-.02&&p.vy<=0&&p.h<=o.h&&d<o.r+.12){
+   p.h=o.h;p.vy=0;p.deck=index;p.airUsed=0;continue;
   }
-  if(p.h>=o.h-.02)continue;
+  if(o.kind==='rail'||p.h>=o.h-.02)continue;
   const nx=d?(p.x-o.x)/d:1,nz=d?(p.z-o.z)/d:0;
   const dot=p.vx*nx+p.vz*nz;
   p.x=o.x+(o.r+.38)*nx;p.z=o.z+(o.r+.38)*nz;
@@ -164,8 +199,8 @@ export function collect(g){
  const f=g.field;if(!f)return;
  f.drops=f.drops.filter(d=>{
   if(g.frame<d.ready)return true;
-  const near=g.players.filter(p=>p.lives&&p.h<.55&&!p.stun&&range(p,d)<.92&&
-    (d.kind!=='heal'||p.damage>0)).sort((a,b)=>range(a,d)-range(b,d));
+  const near=g.players.filter(p=>p.lives&&Math.abs(p.h-(d.h||0))<.55&&!p.stun&&range(p,d)<.92&&
+    (d.kind!=='heal'||p.damage>0)&&(d.kind!=='refund'||p.cool+p.petCool+p.tossCool+p.smashCool+p.dash>0)).sort((a,b)=>range(a,d)-range(b,d));
   if(!near.length||near.length>1&&range(near[1],d)-range(near[0],d)<.04)return true;
   grant(near[0],d.kind);return false;
  });
@@ -183,6 +218,7 @@ export function routeBot(g,p,goal,i){
  const leap=w&&w.age>=-4&&p.crossed!==w.cycle&&(p.z-w.z)*w.direction>0&&(p.z-w.z)*w.direction<1.17;
  const across=blocked(g,p,goal);
  const box=f.props.find(o=>o.kind==='crate'&&o.hp&&range(o,p)<2.13);
+ const climb=goal.h>p.h+.64&&range(p,goal)<2.78;
  return {goal,open:!!box&&(!across||(g.frame+i)%45<30),
-  jump:leap||across&&!box||f.props.some(o=>o.kind==='bumper'&&range(o,p)<1.56)};
+  jump:climb&&!p.jumpHeld&&p.vy<=.13||leap||across&&!box||f.props.some(o=>o.kind==='bumper'&&range(o,p)<1.56)};
 }
