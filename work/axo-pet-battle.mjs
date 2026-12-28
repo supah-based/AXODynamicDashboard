@@ -1,4 +1,6 @@
 // Shared, deterministic free-play rules. Server owns signed battles. Guest copies stay on device.
+import {formOf,dailyPulse,dailyKit,dailySpecial} from './axo-pet-combat.mjs';
+export {formOf};
 export const pets=[
  {name:'Sapphire',affinity:'Chain Courier',color:'#57efd6',talent:'Ripple',skill:'Heal 14 and deal 11'},
  {name:'Solar',affinity:'Momentum Racer',color:'#ff9d67',talent:'Comet',skill:'Deal 29 damage'},
@@ -7,9 +9,8 @@ export const pets=[
  {name:'Rose',affinity:'Signal Riot',color:'#ff91b7',talent:'Blossom',skill:'Heal 20 and deal 8'},
  {name:'Midnight',affinity:'White-Hat Unit',color:'#89b6ff',talent:'Echo',skill:'Deal 19 and shield 12'}
 ];
-// The play form is purely cosmetic. Existing saves without a form use AXO.
+// The form picks the combo. The six lineages still choose the ultimate.
 export const forms=['AXO','Runner','Cat','Shiba','Frog'];
-export const formOf=gear=>Number.isInteger(gear?.form)&&forms[gear.form]?gear.form:0;
 export const sheetPath=(gear,portrait=false)=>'/pet/arena-'+['axo','runner','cat','pup','frog'][formOf(gear)]+(portrait?'-idle':'')+'.webp';
 export const portraitPath=(species,gear,look='hd')=>{
  const i=Number.isInteger(species)&&pets[species]?species:0;
@@ -39,38 +40,45 @@ export const daily=t=>Math.floor(t/86400000)%6;
 export function begin(p,t){
  const foe=daily(t);
  return {day:day(t),foe,name:rivals[foe],turn:1,hp:100,enemy:100,power:1,guarded:false,
-  species:p.species,stage:level(previewXP(p)),log:[],result:null};
+  species:p.species,form:formOf(p.gear),combo:0,stage:level(previewXP(p)),log:[],result:null};
 }
 export function intent(b){
  const attack=[0,1,0,2,1,2,0][(b.turn-1+2*b.foe)%7];
  return [{name:'Swipe',damage:15,shield:0},{name:'Shell',damage:8,shield:13},{name:'Surge',damage:31,shield:0}][attack];
 }
 export function moves(b){
- const pet=pets[b.species];
+ const pet=pets[b.species],next=dailyPulse(b),kit=dailyKit(b),special=dailySpecial(b);
  return [
-  ['pulse','Pulse','17 hit · +1 energy',true],
+  ['pulse',next.name,next.hit+' hit · +1 energy',true],
   ['guard','Guard','Block 25 · +2 energy',!b.guarded],
   ['skill',pet.talent,pet.skill+' · −2',b.power>=2],
-  ['burst','Starfall','43 hit · −4',b.power>=4]
+  ['burst','Starfall','43 hit · −4',b.power>=4],
+  ['pet',kit.super.name,special.description,b.power>=special.cost&&!b.spent]
  ];
 }
 export function step(b,move){
  if(b.result||!moves(b).some(m=>m[0]===move&&m[3]))throw Error('Choose an available move.');
- const foe=intent(b),before=b.hp;
+ const foe=intent(b),before=b.hp,link=dailyPulse(b);
  let hit=0,shield=0,heal=0;
  switch(move){
- case 'pulse':hit=17;b.power++;break;
+ case 'pulse':hit=link.hit;b.power++;break;
+ case 'pet':{
+  const special=dailySpecial(b);
+  hit=special.hit;shield=special.shield;b.power-=special.cost;break;
+ }
  case 'guard':shield=25;b.power+=2;break;
  case 'skill':[hit,shield,heal]=kit(b.species);b.power-=2;break;
  case 'burst':hit=43;b.power-=4;break;
  }
+ b.combo=move==='pulse'?link.stage%3:0;
+ b.spent=move==='pet';
  b.guarded=move==='guard';
  b.power=Math.min(4,b.power);
  const dealt=Math.min(b.enemy,Math.max(0,hit-foe.shield));
  b.enemy-=dealt;
  b.hp=Math.min(100,b.hp+heal);
  if(b.enemy)b.hp=Math.max(0,b.hp-Math.max(0,foe.damage-shield));
- b.log.unshift({turn:b.turn,move,enemy:foe.name,dealt,delta:b.hp-before});
+ b.log.unshift({turn:b.turn,move,stage:move==='pulse'?link.stage:0,enemy:foe.name,dealt,delta:b.hp-before});
  b.result=!b.enemy?'won':!b.hp||b.turn===12?'lost':null;
  b.turn++;return b;
 }
@@ -91,6 +99,8 @@ export function play(p,d,t){
  }
  const b=p.battle;
  if(d.action!=='move'||!b||b.number!==d.number||b.turn!==d.turn)throw Error('Match changed. Refresh and retry.');
+ // Resume pre-combo duels with the equipped fighter.
+ b.form??=formOf(p.gear);
  step(b,d.move);
  if(b.result){
   p.played++;
@@ -127,6 +137,7 @@ export function routine(p,d,t){
  if(d.action==='gear'){
   if(d.slot==='form'){
    if(!Number.isInteger(d.choice)||!forms[d.choice])throw Error('Choose a play form.');
+   if(p.battle&&!p.battle.result&&formOf(p.gear)!==d.choice)throw Error('Finish this duel before switching fighters.');
    p.gear??={};p.gear.form=d.choice;return;
   }
   if(!slots.some(([k])=>k===d.slot)||![0,1,2].includes(d.choice))throw Error('Choose a fitting.');

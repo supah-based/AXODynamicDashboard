@@ -1,3 +1,4 @@
+import {kitFor,formMove} from './axo-pet-combat.mjs';
 // Presentation only. The room broadcasts at 15 Hz and practice advances at
 // 30 Hz. Sample both on the render clock without pushing a character past
 // its latest authoritative position. Never retain a mutable game snapshot.
@@ -23,7 +24,7 @@ export function animation(track,p,frame,time,windup,reduced=false,over=false,won
    x0:p.x,z0:p.z,h0:p.h,tx:p.x,tz:p.z,th:p.h,x:p.x,z:p.z,h:p.h,
    phase:0,run:0,face:inward,yaw:inward*.73,turn:-Infinity,
    landed:-Infinity,braked:-Infinity,lifted:-Infinity,ground:!airborne,
-   idleSince:time,stagger:0,air:0,ended:null});
+   idleSince:time,stagger:0,air:0,ended:null,swingAt:-1,origin:null});
  }
  const dt=reset?0:elapsed;
  const oldX=track.x,oldZ=track.z;
@@ -44,12 +45,13 @@ export function animation(track,p,frame,time,windup,reduced=false,over=false,won
  const sinceFinish=over?time-track.ended:0;
  const live=!over&&!reduced;
  const speed=Math.hypot(p.vx,p.vz);
- const running=live&&!p.stun&&!airborne&&!p.charge?unit(speed/.146):0;
+ const running=live&&!p.stun&&!airborne&&!p.charge&&!p.cast?unit(speed/.146):0;
  if(running>.21)track.idleSince=time;
  let next=track.face;
  if(live){
   // Ignore tiny lateral oscillations and keep facing the hit during recoil.
-  if(Math.abs(p.vx)>.059&&!p.stun&&!p.charge)next=Math.sign(p.vx);
+  if((p.cast||p.pulse>13)&&!p.stun&&Math.abs(p.aimX)>.18)next=Math.sign(p.aimX);
+  else if(Math.abs(p.vx)>.059&&!p.stun&&!p.charge)next=Math.sign(p.vx);
   else if(!airborne&&!p.stun&&time-track.idleSince>.46&&Math.abs(p.x)>1.25)next=inward;
   if(next!==track.face&&time-track.turn>.115){
    track.face=next;track.turn=time;
@@ -77,8 +79,11 @@ export function animation(track,p,frame,time,windup,reduced=false,over=false,won
  track.land=live?1-soft(track.landAge/.177):0;
  track.skid=live?1-soft((time-track.braked)/.14):0;
  track.dash=live?soft((p.dash-52)/5):0;
- track.guard=live&&p.inv>9&&!p.charge&&!(p.pulse>9)?1:0;
- track.wind=live&&p.charge?soft((windup-p.charge+1)/(.66*windup)):0;
+ track.guard=live&&(p.guard||p.inv>9&&!p.charge&&!p.cast&&!(p.pulse>9))?1:0;
+ const kit=kitFor(p);
+ track.pose=live&&p.pulse?formMove(kit,p.swing)?.pose:null;
+ const charge=p.charge||p.cast,duration=p.cast?kit.super.windup:windup;
+ track.wind=live&&charge?soft((duration-charge+1)/(.66*duration)):0;
  // The server resolves an attack on tick 21. Show the extended pose on
  // contact, then recover to a balanced stance through a second exposure.
  const age=p.pulse?21-p.pulse:Infinity;
@@ -94,14 +99,14 @@ export function animation(track,p,frame,time,windup,reduced=false,over=false,won
 export function liveGesture(m,kind,body,k,still){
  const {run,step,swing,phase,air,skid,wind,dash,land,stagger,win,down,recover}=m;
  const live=!still&&m.ended==null;
- const launch=live&&m.airborne&&!m.falling&&m.launchAge<.126;
+ const launch=live&&!m.pose&&m.airborne&&!m.falling&&m.launchAge<.126;
  const strike=m.strike*(1-stagger);
  return {
   idle:still?0:Math.sin(k*3.47)*.42,step,phase,run,skid,land,recover,
-  upper:launch||wind>.84&&(kind===2||kind===4),
+  upper:launch||strike>.3&&m.pose==='rise'||wind>.84&&(kind===2||kind===4),
   blink:live&&(k+body*.61)%4.59<.105,
   wind,air:m.airborne,fall:m.falling,tuck:.58*air,rush:dash>.11,
-  strike,kick:kind===1?1.26:kind===5?.84:.24,
+  strike,action:m.pose,kick:m.pose?m.pose==='kick'?1.32:.19:kind===1?1.26:kind===5?.84:.24,
   flap:(still?0:.22*Math.sin(k*3.47))+.6*strike+dash-.48*air+.23*swing,
   hurt:stagger,block:m.guard,win,down,twist:.32*dash-.12*wind+.12*swing,
   lift:Math.max(.79*air,wind)
@@ -116,6 +121,9 @@ export function exposure(p,kind,movement,actions){
  if(p.hurt>.27)return 4;
  if(p.block>.23)return 5;
  if(p.upper&&actions)return 15;
+ if(p.strike>.3&&p.action==='dash'&&actions)return 14;
+ if(p.strike>.3&&p.action==='slam'&&movement)return 10;
+ if(p.strike>.3&&p.action)return p.action==='kick'?3:2;
  if(p.strike>.3)return p.kick>.7||kind===4&&p.tuck>.24?3:2;
  if(p.wind>.14)return 1;
  if(p.rush&&actions)return 14;

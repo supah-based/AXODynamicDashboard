@@ -4,6 +4,14 @@ import {id} from './axo-community-store.mjs';
 import {fighter,reef,advance,clamp,ticks,modeOf,capacity,cheers} from './axo-pet-reef.mjs';
 import {createPet,day} from './axo-pet-battle.mjs';
 
+// A tap can arrive in the same server tick as its release. Preserve the edge
+// for one simulation step, then return to the newest held button states.
+const buttons=['jump','dash','pulse','pet','special'];
+function readInput(s,at){
+ const packet=s.pending||s.input;
+ s.pending=null;
+ return at-s.last>320?{}:packet;
+}
 export function attachPetArena(server,{db,identity,now=Date.now}){
  const wss=new WebSocketServer({noServer:true,maxPayload:1024,perMessageDeflate:false});
  const rooms=new Map(),connected=new Map();
@@ -45,7 +53,7 @@ export function attachPetArena(server,{db,identity,now=Date.now}){
   let r,seat;
   ws.on('close',()=>{
    if(connected.get(owner)===ws)connected.delete(owner);
-   if(seat?.socket===ws){seat.socket=null;seat.vote=false;seat.input={};seat.left=now();broadcast(r);}
+   if(seat?.socket===ws){seat.socket=null;seat.vote=false;seat.input={};seat.pending=null;seat.left=now();broadcast(r);}
   });
   const pet=(await db.read()).players[owner]||createPet();
   if(ws.readyState!==1)return;
@@ -93,7 +101,7 @@ export function attachPetArena(server,{db,identity,now=Date.now}){
     seat.vote=true;
     if(r.seats.every(s=>s.vote&&s.socket?.readyState===1&&verify(s.req)===s.owner)){
      for(const s of r.seats){
-      s.vote=false;s.input={};s.xp=0;
+      s.vote=false;s.input={};s.pending=null;s.xp=0;
       s.fighter=fighter(s.fighter.species,s.fighter.gear);
      }
      r.game=reef(r.seats.map(s=>s.fighter),r.mode,r.arcade);r.ended=null;r.created=now();
@@ -101,7 +109,12 @@ export function attachPetArena(server,{db,identity,now=Date.now}){
     broadcast(r);
    }
    if(d?.action==='input'&&r.game&&!r.game.over){
-    seat.last=now();seat.input={x:clamp(d.x),z:clamp(d.z),jump:d.jump===true,dash:d.dash===true,pulse:d.pulse===true,special:d.special===true};
+    const input={x:clamp(d.x),z:clamp(d.z)},pending={...input};
+    for(const key of buttons){
+     input[key]=d[key]===true;
+     pending[key]=input[key]||seat.pending?.[key]===true;
+    }
+    seat.last=now();seat.input=input;seat.pending=pending;
    }
   });
  }
@@ -126,7 +139,7 @@ export function attachPetArena(server,{db,identity,now=Date.now}){
    }
    if(!r.game||r.game.over)continue;
    for(const s of r.seats)if(!s.socket&&now()-s.left>15000)s.fighter.lives=0;
-   advance(r.game,r.seats.map(s=>now()-s.last>320?{}:s.input));
+   advance(r.game,r.seats.map(s=>readInput(s,now())));
    if(r.game.over){r.ended=now();void reward(r,r.game).catch(()=>console.warn('Arena participation could not be saved.'));}
    if(tick%2===0||r.game.over)broadcast(r);
   }

@@ -122,10 +122,10 @@ export function crack(g,strikes){
  const f=g.field;if(!f)return;
  for(const [index,o] of f.props.entries()){
   if(o.kind!=='crate'||!o.hp)continue;
-  for(const {i,skill} of strikes){
+  for(const {i,skill,move} of strikes){
    const p=g.players[i];
    if(range(o,p)>(skill?.range??2.7)||p.h>1.55||blocked(g,p,o))continue;
-   o.hp=Math.max(0,o.hp-(skill?2:1));o.hit=g.frame;
+   o.hp=Math.max(0,o.hp-(move>=3?2:1));o.hit=g.frame;
    if(!o.hp){
     const kind=cycle[(index+2+Math.floor(g.frame/(13*ticks))*2)%4];
     f.drops.push({x:o.x,z:o.z,kind,ready:g.frame+7,until:g.frame+9*ticks});break;

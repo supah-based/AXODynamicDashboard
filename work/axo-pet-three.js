@@ -8,6 +8,8 @@ import {playTurn,attachFX,clearFX} from './fx.js';
 import {sheet,paintedFighter} from './sprites.js';
 import {createDecal,disposeDecals} from './decals.js';
 import {poseLive,greet,directCamera} from './choreography.js';
+import {impactPool} from './impacts.js';
+import {formMove,kitFor} from './axo-pet-combat.mjs';
 import {animation} from './animation.js';
 import {eventMarkers} from './elements.js';
 import {installations} from './props.js';
@@ -50,7 +52,7 @@ function boot(){
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  const mobile=matchMedia('(pointer:coarse)');
  let width,height,host,figures=[],mode,action=-Infinity,spin=0,drag,targets,pulses=[],marks=[];
- let markers,objects,roster='',zoom=1,lastFrame=-100,quality=2,slow=0,samples=0,arrival=-Infinity;
+ let impacts,markers,objects,roster='',zoom=1,lastFrame=-100,quality=2,slow=0,samples=0,arrival=-Infinity;
  function setResolution(){
   const density=quality===2?Math.min(1.7,Math.max(1.16,devicePixelRatio)):quality===1?Math.min(1.36,devicePixelRatio):.94;
   renderer.setPixelRatio(Math.min(density,Math.sqrt(2350000/(width*height))));
@@ -121,6 +123,7 @@ function boot(){
    const distance=22.62*(tour?1.18+.32*Math.abs(Math.sin(yaw)):1+.15*reveal);
    camera.position.set(distance*Math.cos(pitch)*Math.sin(yaw),distance*Math.sin(pitch),distance*Math.cos(pitch)*Math.cos(yaw));
    camera.lookAt(0,tour?.58:0,0);
+   impacts(targets,camera,t,reduced.matches);
   }
   const progress=reduced.matches?2:since/690;
   const attack=progress>=0&&progress<1?Math.sin(progress*Math.PI):0;
@@ -140,15 +143,25 @@ function boot(){
     poseLive(f,x,k,pose,reduced.matches);
     if(f.decal)m.rotation.set(-pitch,yaw,m.rotation.z,'YXZ');
     else m.rotation.y+=yaw;
-    const power=x.burst>0;
+    const power=x.burst>0,kit=kitFor(x),charged=x.charge||x.cast;
+    const range=x.cast?kit.super.range:power||x.charge?tech.range:formMove(kit,x.swing)?.range||2.7;
     const q=power?(16-x.burst)/16:(21-x.pulse)/9;
-    f.element({a:1,range:power?tech.range:2.7,after:0,special:power,heavy:power,q:m.visible&&!reduced.matches?q:2,
+    if(x.pulse&&[3,4,6].includes(x.swing)&&pose.swingAt!==x.struckAt){
+     const result=targets.impacts?.find(e=>e.i===i&&e.at===x.struckAt&&e.kind==='hit');
+     pose.origin={x:pose.x,y:pose.h,z:pose.z,dx:result?.dx??x.aimX,dz:result?.dz??x.aimZ,
+      reach:result?Math.hypot(result.x-pose.x,result.z-pose.z):range*.78};
+     pose.swingAt=x.struckAt;
+    }
+    const o=pose.origin,active=m.visible&&!reduced.matches&&!targets.over;
+    f.signature(o?.x,o?.y,o?.z,o?.dx,o?.dz,o?.reach,
+     o&&active&&pose.swingAt===x.struckAt?(21-x.pulse)/12:2);
+    f.element({a:1,range,after:0,special:power,heavy:power,q:active?q:2,
      y:pose.h,wind:0,strike:0,blocked:false},m.position.x,m.position.z,t);
-    f.fx(m.position.x,m.position.y+1,m.position.z+.45,m.visible&&!reduced.matches?(targets.frame-x.hitAt)/11:0);
+    f.fx(m.position.x,m.position.y+1,m.position.z+.45,active?(targets.frame-x.hitAt)/11:0);
     f.wake(x,m,k,reduced.matches,pose);
-    const ring=pulses[i];ring.visible=m.visible&&(x.pulse>13||!!x.charge);
+    const ring=pulses[i];ring.visible=m.visible&&!targets.over&&(x.pulse>13||!!charged);
     ring.position.set(m.position.x,pose.h+.21,m.position.z);
-    ring.scale.setScalar(x.charge?tech.range:power?tech.range*(.26+.74*(21-x.pulse)/8):.5+2.2*(21-x.pulse)/8);
+    ring.scale.setScalar(charged?range:range*(.22+.78*(21-x.pulse)/8));
     const ground=x.deck>=0?pose.h+.04:0;
     marks[i].visible=m.visible;marks[i].position.set(m.position.x,ground+.09,m.position.z);
     f.shadow.visible=m.visible;f.shadow.position.set(m.position.x,ground+.049,m.position.z);
@@ -188,6 +201,7 @@ function boot(){
    roster=hash;disposeRig(field);disposeDecals(field);clearFX(field);
    field.clear();figures=[];marks=[];pulses=[];
    markers=kind==='reef'?eventMarkers(field):null;
+   impacts=kind==='reef'?impactPool(field,player):null;
    objects=kind==='reef'?installations(field,game):null;
    models.forEach(({species,gear,level},i)=>{
     const f=look==='hd'?paintedFighter(field,species,gear,level,mode==='reef'):look==='ink'?createDecal(field,species,gear||{},mode==='reef',level):puppet(field,species,gear,level,mode==='reef');

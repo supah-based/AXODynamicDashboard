@@ -1,33 +1,44 @@
+import {kitFor,formMove,canLink,readyToStrike} from './axo-pet-combat.mjs';
+import {soundButton,beginAudio,matchSound,silence} from './sound.js';
 import {fighter,reef,cpu,advance,ticks,modes,modeOf,cheers,capacity,powers,terrain,venues,holdGoal,bagGoal,recovery,techniques} from './reef.js';
 import {display,getLook} from './scene.js';
 import {pets,styles,formOf,portraitPath} from './battle.js';
 const $=id=>document.getElementById(id);
 const colors=['#ffc16c','#ff7184','#66c8ff','#da8aff'];
 let ws,interval,snapshot,stamp='',keys=new Set(),local=false,preview,invite='';
-const inputs=()=>({
- action:'input',x:Number(keys.has('right'))-Number(keys.has('left')),z:Number(keys.has('down'))-Number(keys.has('up')),
- jump:keys.has('jump'),dash:keys.has('dash'),pulse:keys.has('pulse'),special:keys.has('special')
-});
+const tapped=new Set();
+function press(key){keys.add(key);tapped.add(key);}
+function inputs(){
+ const held=key=>keys.has(key)||tapped.has(key);
+ const packet={
+ action:'input',x:Number(held('right'))-Number(held('left')),z:Number(held('down'))-Number(held('up')),
+ jump:held('jump'),dash:held('dash'),pulse:held('pulse'),special:held('special'),pet:held('pet')
+ };
+ tapped.clear();return packet;
+}
 export function stopArena(leave=true){
- clearInterval(interval);keys.clear();stamp='';snapshot=null;local=false;
+ silence();clearInterval(interval);keys.clear();tapped.clear();stamp='';snapshot=null;local=false;
  if(ws){const s=ws;ws=null;if(s.readyState===1&&leave)s.send('{"action":"leave"}');s.close();}
 }
 export const playing=()=>!!ws||local;
-const keyMap={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',KeyW:'up',KeyS:'down',KeyA:'left',KeyD:'right',Space:'pulse',ShiftLeft:'dash',KeyJ:'jump',KeyF:'special'};
+const keyMap={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',KeyW:'up',KeyS:'down',KeyA:'left',KeyD:'right',Space:'pulse',ShiftLeft:'dash',KeyJ:'jump',KeyF:'special',KeyE:'pet'};
 for(const type of ['keydown','keyup'])window.addEventListener(type,e=>{
  if(!snapshot?.game||snapshot.game.over||!keyMap[e.code]||e.target.matches('input,textarea'))return;
- e.preventDefault();if(type==='keydown')keys.add(keyMap[e.code]);else keys.delete(keyMap[e.code]);
+ e.preventDefault();
+ if(type==='keydown'){if(!e.repeat)press(keyMap[e.code]);}
+ else keys.delete(keyMap[e.code]);
 });
-window.addEventListener('blur',()=>keys.clear());
+window.addEventListener('blur',()=>{keys.clear();tapped.clear();});
 window.addEventListener('pagehide',()=>stopArena(false));
 function controls(me){
- const tech=techniques[me.species],title=styles[me.species].ultimate;
+ const tech=techniques[me.species],title=styles[me.species].ultimate,kit=kitFor(me);
  $('map').scrollIntoView({block:'center',behavior:'instant'});
  const pad=$('controls');
- pad.innerHTML='<div class="dpad">'+[['left','←'],['up','↑'],['down','↓'],['right','→']].map(([k,t])=>'<button aria-label="'+k+'" data-pad="'+k+'">'+t+'</button>').join('')+'</div><div class="buttons"><button data-pad="jump">Jump</button><button data-pad="dash">Dash</button><button data-pad="pulse">Pulse</button><button data-pad="special" id="special" aria-keyshortcuts="F" title="'+title+' · F · '+tech.text+'">F · Ult</button></div>';
+ pad.innerHTML='<div class="dpad">'+[['left','←'],['up','↑'],['down','↓'],['right','→']].map(([k,t])=>'<button aria-label="'+k+'" data-pad="'+k+'">'+t+'</button>').join('')+'</div><div class="buttons"><button data-pad="jump">Jump</button><button data-pad="dash">Dash</button><button data-pad="pulse" aria-keyshortcuts="Space" title="Hold for a three-hit combo">Attack</button><button data-pad="pet" id="petStrike" aria-keyshortcuts="E" title="'+kit.super.name+' · '+kit.super.text+'">E · Pet</button><button data-pad="special" id="special" aria-keyshortcuts="F" title="'+title+' · F · '+tech.text+'">F · Ult</button></div>';
  for(const b of pad.querySelectorAll('button')){
-  b.onpointerdown=e=>{e.preventDefault();keys.add(b.dataset.pad);if(ws?.readyState===1)ws.send(JSON.stringify(inputs()));b.setPointerCapture(e.pointerId);};
-  b.onpointercancel=b.onpointerup=b.onlostpointercapture=()=>{setTimeout(()=>keys.delete(b.dataset.pad),48);};
+  b.onpointerdown=e=>{e.preventDefault();press(b.dataset.pad);b.setPointerCapture(e.pointerId);};
+  b.onpointercancel=b.onpointerup=b.onlostpointercapture=()=>keys.delete(b.dataset.pad);
+  b.onclick=e=>{if(e.detail===0)tapped.add(b.dataset.pad);};
  }
 }
 function showCheer({seat,index}){
@@ -73,11 +84,25 @@ function render(data){
   if($('start'))$('start').onclick=()=>ws?.send('{"action":"start"}');
   return;
  }
+ const kit=kitFor(game.players[you]);
  if(!$('map')){
-  root.innerHTML='<article class="card live"><div class="liveTop"><strong><small>'+(local?'Practice':'Live match')+'<span> · '+place+'</span></small>'+challenge.name+'</strong><span id="clock"></span><div><button data-nav="battle">Exit</button><button class="expandFight" aria-label="Toggle fullscreen" data-action="expand">⛶</button></div></div><div id="roster" class="roster"></div><div class="arenaView"><div id="map" class="stage" data-venue="'+challenge.venue+'"><div class="flat"></div></div><div id="cheers" role="status"></div><div id="perk" role="status"></div></div><div id="verdict"></div><div id="controls"></div><div id="reactions" aria-label="Room reactions"></div><p class="small">Move with WASD or arrows · Space pulses · J jumps · Shift dashes. <strong>F · '+styles[game.players[you].species].ultimate+'</strong> · '+techniques[game.players[you].species].text+'<br>'+challenge.goal+' More damage means bigger knockback.'+(game.field?'<br>'+terrain[challenge.venue]:'')+'</p></article>';
+  beginAudio(game);
+  root.innerHTML='<article class="card live"><div class="liveTop"><strong><small>'+(local?'Practice':'Live match')+'<span> · '+place+'</span></small>'+challenge.name+'</strong><span id="clock"></span><div>'+soundButton()+'<button data-nav="battle">Exit</button><button class="expandFight" aria-label="Toggle fullscreen" data-action="expand">⛶</button></div></div><div id="roster" class="roster"></div><div class="arenaView"><div id="map" class="stage" data-venue="'+challenge.venue+'"><div class="flat"></div></div><div class="chainMeter" id="chainMeter" style="--fighter:'+kit.color+'" hidden><b></b><span></span><i></i></div><div id="cheers" role="status"></div><div id="perk" role="status"></div></div><div id="verdict"></div><div id="controls"></div><div id="reactions" aria-label="Room reactions"></div><p class="small">Move with WASD or arrows · J jumps · Shift dashes<br><strong>Hold Space</strong> · '+kit.combo.map(a=>a.name).join(' → ')+'<br><strong>E · '+kit.super.name+'</strong> · '+kit.super.text+' <strong>F · '+styles[game.players[you].species].ultimate+'</strong> · '+techniques[game.players[you].species].text+'<br>'+challenge.goal+' More damage means bigger knockback.'+(game.field?'<br>'+terrain[challenge.venue]:'')+'</p></article>';
   controls(game.players[you]);reactions();
  }
  const all=game.players,me=all[you];
+ matchSound(game,you);
+ const meter=$('chainMeter'),chaining=canLink(me);
+ const finisher=me.swing===3&&game.impacts.some(e=>e.i===you&&e.move===3&&e.at===me.struckAt&&e.kind==='hit');
+ meter.hidden=game.over||!me.lives||!(chaining||finisher);
+ if(!meter.hidden){
+  const n=finisher?3:me.chain;
+  const title=n+'×',label=kit.combo[n-1].name+(finisher?'!':' › '+kit.combo[n].name);
+  if(meter.firstChild.textContent!==title||meter.children[1].textContent!==label){
+   meter.firstChild.textContent=title;meter.children[1].textContent=label;
+  }
+  meter.lastChild.style.transform='scaleX('+(finisher?1:me.follow/24)+')';
+ }
  display($('map'),'reef',all,game,you);
  if($('map').dataset.fallback||$('map').dataset.loading){
   const e=game.event,rx=game.radius*game.stretch,token=game.mode==='bags';
@@ -93,7 +118,7 @@ function render(data){
  const clock=game.frame<0?'Ready · '+Math.ceil(-game.frame/ticks):game.over?'Finished':Math.ceil(90-game.frame/ticks)+'s';
  if($('clock').textContent!==clock)$('clock').textContent=clock;
  if(game.over){
-  $('controls').hidden=true;keys.clear();$('verdict').classList.remove('danger','tideAlert');
+  $('controls').hidden=true;keys.clear();tapped.clear();$('verdict').classList.remove('danger','tideAlert');
   const votes=data.votes||[];
   const replay=local?'<button class="go" data-action="practice">Play again</button>':
     '<button class="go" id="rematch" '+(votes[you]?'disabled':'')+'>'+(votes[you]?'Waiting for rivals':'Vote for rematch')+' · '+votes.filter(Boolean).length+'/'+all.length+'</button>';
@@ -101,6 +126,11 @@ function render(data){
   if($('rematch'))$('rematch').onclick=()=>{if(ws?.readyState===1)ws.send('{"action":"rematch"}');};
  }else{
   $('controls').hidden=false;
+  const sig=$('petStrike');
+  const petLabel=me.cast?'Cast':me.petCool?Math.ceil(me.petCool/ticks)+'s':'E · Pet';
+  if(sig.textContent!==petLabel)sig.textContent=petLabel;
+  sig.style.setProperty('--ready',Math.round((1-me.petCool/kit.super.cool)*100)+'%');
+  sig.setAttribute('aria-label',kit.super.name+' · '+(me.petCool?petLabel:'Ready'));
   const power=$('special');
   const label=me.cool&&!me.charge?Math.ceil(me.cool/ticks)+'s':'F · Ult';
   if(power.textContent!==label)power.textContent=label;
@@ -110,7 +140,8 @@ function render(data){
   const tide=game.field?.wave;
   const alert=tide?.age<0?'Purple tide from '+(tide.direction===1?'above':'below')+' in '+(-tide.age/ticks).toFixed(1)+'s':'Purple tide · Jump or take high ground';
   const challengeText=game.frame<0?challenge.goal:tide?alert:diamond?hold:game.mode==='bags'?'Collect '+bagGoal+' coins':game.mode==='rug'&&game.event?'Rug pull in '+((game.event.at-game.frame)/ticks).toFixed(1)+'s · Jump or dash':'';
-  const status=me.charge||me.burst?styles[me.species].ultimate+'!':me.inv?'Shield active':me.pulse?'Pulse recharging':'Pulse ready';
+  const status=me.cast?kit.super.name+'…':me.charge||me.burst?styles[me.species].ultimate+'!':
+   me.hooked&&readyToStrike(me)?'Reeled in · Attack now!':me.pulse>10?formMove(kit,me.swing)?.name:me.inv?'Shield active':chaining?'Keep attacking':'Hold Space to combo';
   const message=!all[you].lives?'You’re out · Spectating':game.frame<0?challengeText:[challengeText,status].filter(Boolean).join(' · ');
   if($('verdict').textContent!==message)$('verdict').textContent=message;
   $('verdict').classList.toggle('danger',game.mode==='rug'&&!!game.event);
@@ -161,7 +192,7 @@ export function enter(p,code,practice=false,mode='classic',arcade=true){
   else if(!snapshot||snapshot.game?.over)sessionStorage.setItem('axo-reef-room',d.id);
   render(d);
  };
- interval=setInterval(()=>{if(ws===socket&&socket.readyState===1&&snapshot?.game&&!snapshot.game.over)socket.send(JSON.stringify(inputs()));},50);
+ interval=setInterval(()=>{if(ws===socket&&socket.readyState===1&&snapshot?.game&&!snapshot.game.over)socket.send(JSON.stringify(inputs()));},1000/ticks);
  socket.onclose=e=>{
   if(socket!==ws)return;
   clearInterval(interval);ws=null;

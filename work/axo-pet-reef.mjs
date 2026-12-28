@@ -1,5 +1,7 @@
 // Community arcade • the server and practice share a 30 Hz clock and a shrinking ring.
-import {ticks,buildField,resetExtras,fieldTick,blocked,contacts,collect,sweep,hasShield,launchPower,crack,routeBot} from './axo-pet-field.mjs';
+import {ticks,buildField,resetExtras,fieldTick,contacts,collect,sweep,hasShield,routeBot} from './axo-pet-field.mjs';
+import {resetFight,actions,resolveMelee,event} from './axo-pet-melee.mjs';
+import {kitFor} from './axo-pet-combat.mjs';
 export {ticks,powers,terrain} from './axo-pet-field.mjs';
 export const bagGoal=7;
 // All six techniques are available to every fighter. Timing is in ticks.
@@ -33,13 +35,14 @@ function spawn(p,i,n,stretch){
  resetExtras(p);
  const angle=Math.PI*2*i/n+Math.PI;
  Object.assign(p,{x:Math.cos(angle)*2.8*stretch,z:Math.sin(angle)*2.8,vx:0,vz:0,h:0,vy:0,damage:0,inv:30,last:-1,stun:0,guard:0,dash:0,pulse:0,charge:0,burst:0});
+ resetFight(p);
 }
 export function reef(players,mode='classic',arcade=true){
  mode=modeOf(mode);
  if(players.length>capacity(mode))throw Error('Room capacity exceeded.');
  const stretch=mode==='duel'?1.18:1.55;
  players.forEach((p,i)=>{p.lives=modes[mode].lives||2;spawn(p,i,players.length,stretch);});
- const g={players,mode,stretch,event:null,next:0,frame:-90,radius:6,over:false,winner:null};
+ const g={players,mode,stretch,event:null,next:0,frame:-90,radius:6,over:false,winner:null,impacts:[],serial:0};
  if(arcade)buildField(g,modes[mode].venue);
  return g;
 }
@@ -53,7 +56,8 @@ export function cpu(game,i){
  const x=target.x-p.x,z=target.z-p.z,d=Math.hypot(x,z)||1,theta=game.frame*.06+i;
  const close=Math.hypot(q.x-p.x,q.z-p.z)<2.1,danger=distance(game,p)>game.radius*.75;
  return {x:danger?-p.x:x/d*.8+Math.cos(theta)*.4,z:danger?-p.z:z/d*.8+Math.sin(theta)*.4,
-  special:close&&!p.cool&&game.frame>66+i*13&&Math.cos(theta)>.74,pulse:route.open||close&&Math.sin(theta)>.1,dash:danger&&p.damage>0,jump:route.jump||!!leap||!collect&&close&&Math.sin(theta*1.6)>.92};
+  pet:!p.petCool&&!p.chain&&game.frame>42+i*9&&Math.hypot(q.x-p.x,q.z-p.z)<kitFor(p).super.range-.23&&Math.cos(theta)<-.48,
+  special:close&&!p.cool&&game.frame>66+i*13&&Math.cos(theta)>.74,pulse:route.open||p.chain>0||close&&Math.sin(theta)>.1,dash:danger&&p.damage>0,jump:route.jump||!!leap||!collect&&close&&Math.sin(theta*1.6)>.92};
 }
 // Events use simulation frames only. The room host selects a rule set,
 // never a target, a position, a pickup or a result.
@@ -115,62 +119,27 @@ export function advance(g,inputs){
  const ps=g.players;
  g.radius=6-Math.max(0,g.frame-45*ticks)/(45*ticks)*2.6;
  telegraph(g);fieldTick(g);
- const strikes=[];
+ g.impacts=g.impacts.filter(e=>g.frame-e.at<14);
+ const strikes=[],paused=new Set();
  for(const [i,p] of ps.entries()){
   if(!p.lives)continue;
-  const u=inputs[i]||{},x=clamp(u.x),z=clamp(u.z),mag=Math.max(1,Math.hypot(x,z));
-  for(const k of ['dash','pulse','stun','inv','cool','burst'])if(p[k]>0)p[k]--;
-  const skill=techniques[p.species];
-  if(p.charge>0&&--p.charge===0){
-   p.burst=16;p.pulse=21;p.damage=Math.max(0,p.damage-(skill.heal||0));
-   strikes.push({i,skill});
-  }
-  if(!p.stun&&!p.charge){
-   if(x||z||u.pulse||u.jump||u.dash||u.special&&!p.cool)p.active++;
-   if(u.jump&&(p.h===0||p.deck>=0))p.vy=.34;
-   if(u.special&&!p.cool&&!p.pulse){
-    p.charge=skill.windup;p.cool=recovery;
-    if(skill.shield)p.inv=Math.max(p.inv,skill.shield);
-    if(p.species===1){p.vx=.44*x/mag;p.vz=.44*z/mag;}
-   }else if(u.dash&&!p.dash&&(x||z)){
-    p.vx=.52*x/mag;p.vz=.52*z/mag;p.dash=60;p.inv=Math.max(p.inv,7);
-   }
-   if(u.pulse&&!p.pulse&&!p.charge){p.pulse=21;strikes.push({i});}
-   const speed=p.buff==='gas'?.0532:.038;
-   p.vx+=x/mag*speed;p.vz+=z/mag*speed;
-  }
+  if(p.freeze){paused.add(p);p.freeze--;continue;}
+  const u=inputs[i]||{};
+  actions(g,p,i,u,clamp(u.x),clamp(u.z),strikes,techniques[p.species],recovery);
  }
- // Sample every hit after all shields and dashes have had their turn.
- const attacks=[];
- for(const {i,skill} of strikes){
-  const p=ps[i],power=launchPower(p);
-  for(const [j,q] of ps.entries()){
-   if(i===j||!q.lives||q.inv||q.h>p.h+1)continue;
-   const dx=q.x-p.x,dz=q.z-p.z,d=Math.hypot(dx,dz);
-   if(d<(skill?.range??2.7)&&!blocked(g,p,q))attacks.push({i,j,power,dx:d?dx/d:1,dz:d?dz/d:0,skill});
-  }
- }
- crack(g,strikes);
- for(const {i,j,dx,dz,skill,power} of attacks){
-  const q=ps[j],force=power*((skill?.power??.34)+q.damage*.0065);
-  if(hasShield(q))continue;
-  // Give objective modes enough time to contest a pickup or the moving zone.
-  const shove=force*(g.mode==='diamond'?.78:g.mode==='bags'?.9:1);
-  q.vx=q.vx*.3+dx*shove;q.vz=q.vz*.3+dz*shove;
-  if(skill?.launch)q.vy=skill.launch;
-  if(q.charge){q.charge=0;q.cool=2*ticks;}
-  q.stun=Math.max(q.stun,skill?.stun??7);q.last=i;q.hitAt=g.frame;
-  q.damage+=skill?.hit??18;q.inv=9;
- }
+ resolveMelee(g,strikes);
  for(const [i,p] of ps.entries()){
   if(!p.lives)continue;
+  if(paused.has(p))continue;
   const before=p.h;
   p.h=Math.max(0,p.h+p.vy);p.vy=p.h?p.vy-.044:0;
   p.x+=p.vx;p.z+=p.vz;
   const drag=p.stun ? .94 : .80;p.vx*=drag;p.vz*=drag;
   contacts(g,p,before);
   if(distance(g,p)>g.radius+.18&&p.h===0){
-   if(p.last>=0&&g.frame-p.hitAt<65)ps[p.last].ko++;
+   const attacker=p.last>=0&&g.frame-p.hitAt<65?p.last:i;
+   if(attacker!==i)ps[attacker].ko++;
+   event(g,'out',attacker,i,0);
    p.lives--;if(p.lives)spawn(p,i,ps.length,g.stretch);
   }
  }

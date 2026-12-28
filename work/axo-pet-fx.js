@@ -1,4 +1,5 @@
 import {timeline,poseDuel,ease,peak,rise} from './choreography.js';
+import {signature} from './impacts.js';
 import {element} from './elements.js';
 // Animation is a view of the settled turn. It never advances the rules.
 import * as T from './three.module.js';
@@ -176,10 +177,10 @@ function wake(root,color,you){
    }
    dust.instanceMatrix.needsUpdate=true;grit.opacity=.86*(1-q);
   }
-  children.visible=model.visible;
+  children.visible=model.visible&&pose.ended==null;
   if(!children.visible)return;
   children.position.set(model.position.x,pose.h,model.position.z);
-  shell.visible=p.inv>0||p.buff==='cover';
+  shell.visible=p.inv>0&&!p.stun||p.buff==='cover'||!!p.guard;
   if(pointer){pointer.position.y=2.131+.061*Math.cos(t*4.12);pointer.rotation.y=t*1.35;}
   streak.visible=(p.dash>53||p.buff==='gas')&&!reduced;
   if(streak.visible){
@@ -195,7 +196,10 @@ function wake(root,color,you){
 }
 export function attachFX(parent,f,tint,duel,index,local){
  if(local!==undefined)f.wake=wake(parent,tint,local);
- if(duel||local!==undefined)f.element=element(parent,f.kind,!duel);
+ if(duel||local!==undefined){
+  f.element=element(parent,f.kind,!duel);
+  f.signature=signature(parent,f.form);
+ }
  f.fx=burst(parent,tint);
  if(!duel)return;
  f.charge=charge(f.decal?f.anchor:f.paws[index],tint);
@@ -206,6 +210,7 @@ export function attachFX(parent,f,tint,duel,index,local){
 }
 export function clearFX(root){
  root.traverse(o=>{
+  if(o.userData.hitLabel)o.material.map.dispose();
   if(o.isInstancedMesh)o.dispose();
   if(o.geometry?.userData.temporary)o.geometry.dispose();
   if(o.material?.userData.element||o.isSprite||o.isPoints||o.material?.uniforms?.age||o.material?.blending===T.AdditiveBlending&&o.material!==shield)o.material.dispose();
@@ -221,6 +226,8 @@ export function playTurn(list,flash,battle,t,beat,reduced){
   const hop=poseDuel(f,m,t,reduced);
   f.charge(t+i*2,fallen?0:.43+.13*Math.cos(t*2.7)+(i ? .12:(battle?.power||0)*.087)+1.08*wind);
   f.element(m,-a*2.096,0,t);
+  const finisher=!i&&(last?.stage===3||last?.move==='pet');
+  f.signature(-a*1.52,.092,.68,a,0,3.04,!reduced&&finisher?(after+.068)/.291:2);
   const flashFrame=active?peak(after,-.017,0,.115):0;
   if(flashFrame>hit){
    hit=flashFrame;
@@ -235,7 +242,7 @@ export function playTurn(list,flash,battle,t,beat,reduced){
   f.barrier.visible=block>.047;
   f.barrier.position.set(-a*1.243,1.27,.34);
   f.barrier.scale.set(a*.696*block,1.284*block,1.14*block);
-  f.fx(a*(blocked ? .75:1.514),1.31,1.091,active?after*4.9:0,heavy?1.39:special?1.12:.9);
+  f.fx(a*(blocked ? .75:1.514),1.31,1.091,active?after*4.9:0,heavy?1.39:finisher?1.27:special?1.12:.9);
   f.shadow.position.set(f.model.position.x,.034,f.model.position.z);
   f.shadow.scale.set(2.46+hop,1.59+hop,1);
  });

@@ -59,6 +59,8 @@ try{
  await host.keyboard.down('f');
  await host.waitForFunction(()=>document.querySelector('#special')?.textContent.endsWith('s'));
  await host.keyboard.up('f');
+ await rival.keyboard.press('e');
+ await rival.waitForFunction(()=>document.querySelector('#petStrike')?.textContent.endsWith('s'));
  await rival.waitForFunction(()=>document.querySelector('#verdict.danger'));
  await host.keyboard.down('j');
  await host.keyboard.down('ArrowLeft');

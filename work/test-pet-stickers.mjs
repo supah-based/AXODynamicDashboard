@@ -3,6 +3,14 @@ import {chromium} from 'playwright';
 const home=process.env.AXO_TEST_URL||'http://127.0.0.1:43187';
 const browser=await chromium.launch({channel:process.env.AXO_CHROME_CHANNEL||'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
 const errors=[];
+const audioStarts=()=>{
+ window.clips=[];
+ const start=AudioBufferSourceNode.prototype.start;
+ AudioBufferSourceNode.prototype.start=function(t,at,len){
+  if(this.context.state==='running')window.clips.push({t,at,len});
+  return start.apply(this,arguments);
+ };
+};
 const page=await browser.newPage({viewport:{width:1340,height:940}});
 page.on('pageerror',err=>errors.push(err.message));
 page.on('console',message=>{
@@ -11,14 +19,15 @@ page.on('console',message=>{
 page.on('response',r=>{
  if(r.status()>=400&&new URL(r.url()).pathname.startsWith('/pet/'))errors.push(r.status()+' '+r.url());
 });
-page.setDefaultTimeout(30000);
+page.setDefaultTimeout(40000);
+await page.addInitScript(audioStarts);
 const button=(key,value)=>page.locator('button[data-'+key+'="'+value+'"]').first();
 const click=(k,v)=>button(k,v).click();
 const nav=t=>click('nav',t);
 const models=[];
 page.on('request',req=>{if(/\.glb(?:$|\?)/.test(req.url()))models.push(req.url());});
 const fit=async()=>{
- const problems=await page.evaluate(()=>[...document.querySelectorAll('.lineup button,.schools button,#special,.casting,.liveTop,#roster,#controls,.tide,.games,.games button,.playbar,.stageToggle,.fieldGuide,.fieldOptions,.orbit,.visitWorld')].filter(n=>n.scrollWidth>n.clientWidth+2||n.getBoundingClientRect().right>innerWidth+2).map(n=>n.outerHTML.slice(0,130)));
+ const problems=await page.evaluate(()=>[...document.querySelectorAll('.lineup button,.schools button,#special,.casting,.liveTop,#roster,#controls,.tide,.games,.games button,.playbar,.stageToggle,.fieldGuide,.fieldOptions,.orbit,.visitWorld,.fightKit,.moves,.moves button,.buttons,.audioToggle')].filter(n=>n.scrollWidth>n.clientWidth+2||n.getBoundingClientRect().right>innerWidth+2).map(n=>n.outerHTML.slice(0,130)));
  assert.deepEqual(problems,[]);
 };
 try{
@@ -37,9 +46,24 @@ try{
   assert.equal(await page.evaluate(()=>localStorage.getItem('axo-pet-preview-1')),old);
   assert.match(await page.locator('.fighter.hero img').getAttribute('src'),/arena-\w+-idle\.webp/);
  }
+ const saved=await page.evaluate(()=>localStorage.getItem('axo-pet-preview-1'));
+ assert(await page.evaluate(()=>window.clips.length>0),'Audio should start from a user gesture');
+ const speakers=page.locator('[data-audio]');
+ await speakers.click();
+ const before=await page.evaluate(()=>window.clips.length);
+ await click('action','demoChain');
+ await page.locator('.demo:enabled').waitFor();
+ assert.equal(await page.evaluate(()=>window.clips.length),before,'Mute gates the whole chain');
+ assert.equal(await page.evaluate(()=>localStorage.getItem('axo-pet-preview-1')),saved);
  await click('form',4);
  await page.reload();await page.locator('#duel canvas').waitFor();
  assert.equal(await button('form',4).getAttribute('aria-pressed'),'true');
+ assert.equal(await speakers.getAttribute('aria-pressed'),'false');
+ await speakers.click();
+ await page.locator('.fightKit').getByText(/Tongue snap/).waitFor();
+ await click('action','demoPet');await page.locator('.demo:enabled').waitFor();
+ assert(await page.evaluate(()=>window.clips.some(c=>c.at===1.805)),'Frog has its own sound');
+ await page.setViewportSize({width:320,height:780});
  for(const [width,height] of [[320,690],[390,844],[768,980],[920,410],[1340,940]]){
   await page.setViewportSize({width,height});await fit();
  }
@@ -98,6 +122,12 @@ try{
   await page.keyboard.down('f');
   await page.waitForFunction(()=>document.querySelector('#special')?.textContent.endsWith('s'));
   await page.keyboard.up('f');await fit();
+  if(challenge==='duel'){
+   await page.keyboard.down('e');
+   await page.waitForFunction(()=>document.querySelector('#petStrike')?.textContent.endsWith('s'));
+   await page.keyboard.up('e');
+   await fit();
+  }
   if(challenge==='classic')await page.locator('#verdict.tideAlert').waitFor();
   await page.locator('.liveTop [data-nav=battle]').click();
   await page.locator('#duel canvas').waitFor();
@@ -120,5 +150,5 @@ try{
  await page.getByText('Turn 2 / 12').waitFor();
  assert.equal(await page.locator('.pow').count(),0);
  assert.deepEqual(errors,[]);
- console.log('Chrome passed • 90 poses, three arena tours, six previews, responsive challenges, ultimates and all three renderers.');
+ console.log('Chrome passed • 90 poses, pet specials, sound, mute persistence, three arena tours, six previews, responsive challenges, ultimates and all three renderers.');
 }finally{await browser.close();}

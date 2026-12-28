@@ -1,3 +1,5 @@
+import {kitFor,dailyKit,dailyPulse,dailySpecial} from './axo-pet-combat.mjs';
+import {soundButton,turnSound,silence} from './sound.js';
 import {modes,techniques,venues,capacity,powers,terrain} from './reef.js';
 import {forms,formOf,portraitPath,styles,timing,step,pets,lineageKeys,levels,level,slots,routines,exercise,previewXP,day,createPet,play,feed,intent,moves,begin} from './battle.js';
 import {display,bounce,getLook,selectLook} from './scene.js';
@@ -32,6 +34,7 @@ function apply(next){
  // A refreshed market observation must be reviewed before a new feed.
  if(key&&s?.candidates.find(c=>c.key===key)?.seenAt!==next.candidates.find(c=>c.key===key)?.seenAt){call='';share=false;}
  s=next;p=s.pet||guest;
+ if(p.battle)p.battle.form??=formOf(p.gear);
  if(!chain)chain=s.candidates[0]?.chain||'robinhood';
  draw();
 }
@@ -80,10 +83,13 @@ function styleButtons(){
   pick('species','<b style="color:'+pets[i].color+'">'+st.mark+'</b>'+pets[i].name,i,p.species)).join('')+'</div>';
 }
 function cast(){
- const st=styles[p.species];
+ const st=styles[p.species],kit=kitFor(p);
  return '<section class="casting"><div class="selection"><div class="between"><strong>Pick a fighter</strong>'+renderSetting()+'</div>'+lineup()+
   '</div><div class="selection"><div class="between"><strong>'+st.name+'</strong><span>'+st.motion+'</span></div>'+styleButtons()+
-  '</div><button title="'+techniques[p.species].text+'" data-action="demo" class="demo"><small>▶ Preview ultimate</small>'+st.ultimate+'</button></section>';
+  '</div><button title="'+techniques[p.species].text+'" data-action="demo" class="demo"><small>▶ Preview ultimate</small>'+st.ultimate+'</button></section>'+
+ '<div class="fightKit" style="--fighter:'+kit.color+'">'+
+ '<button data-action="demoChain" title="Preview the three-hit combo"><b>▶ Hold Space</b><span>'+kit.combo.map(a=>a.name).join(' <i>›</i> ')+'</span></button>'+
+ '<button data-action="demoPet" title="Preview the pet special"><b>▶ E · '+kit.super.name+'</b><span>'+kit.super.text+'</span></button></div>';
 }
 function quests(){
  const rows=[['hunt','Fox Hunt','Bring an X thread and a question, or help with an answer.'],['raid','Raid Room','Submit a team draft or help a teammate in your Telegram group.']];
@@ -161,7 +167,7 @@ function lobby(){
   Object.entries(modes).map(([k,m])=>'<option value="'+k+'" '+(k===challenge?'selected':'')+'>'+m.name+'</option>').join('')+'</select>'+btn('practice',practiceLabel(),'spar')+
   (s.owner?btn('host','Host a match'):btn('wallet','Sign in to host'))+
   (duelCode?btn(s.owner?'invite':'wallet',s.owner?'Join invite':'Sign in to join','primary'):'')+
-  '</div><button class="expandFight" aria-label="Toggle fullscreen" title="Toggle fullscreen" data-action="expand">'+expand+'</button></div>'+
+  '</div>'+soundButton()+'<button class="expandFight" aria-label="Toggle fullscreen" title="Toggle fullscreen" data-action="expand">'+expand+'</button></div>'+
   '<div id="goal" role="status">'+(challenge==='classic'?'':modes[challenge].goal)+'</div>';
 }
 async function loadPassport(){
@@ -222,16 +228,17 @@ function fighter(kind,name,hp,tag){
  '<div class="rail"><div><h3>'+esc(name)+'</h3><span>'+(you?'You':'Rival')+'</span><b>'+hp+' HP</b></div>'+
  '<div class="life" role="meter" aria-label="'+esc(name)+' health" aria-valuenow="'+hp+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+hp+'%"></i></div></div></div>';
 }
-const report=m=>'Turn '+m.turn+' · '+esc(m.move)+' dealt '+m.dealt+' · '+esc(m.enemy)+' · '+(m.delta>0?'+':'')+m.delta+' HP';
+const report=m=>'Turn '+m.turn+' · '+esc(m.stage?dailyKit(p.battle).combo[m.stage-1]?.name||m.move:m.move==='pet'?dailyKit(p.battle).super.name:m.move)+' dealt '+m.dealt+' · '+esc(m.enemy)+' · '+(m.delta>0?'+':'')+m.delta+' HP';
 function arena(){
  const b=shownBattle(),op=intent(b),ready=!activeDuel();
  const intro=ready?b.result?b.result==='won'?'Victory in '+(b.turn-1)+' turns':b.hp?'Time up · 12 turns':'Knocked out':'Daily duel':'Turn '+b.turn+' / 12';
  const info=ready?b.result?b.name+' · '+p.wins+' wins in '+p.played+' duels':'Defeat '+b.name+' in 12 turns. You strike first.':
   '<strong>'+op.name+'</strong> incoming · '+op.damage+' damage'+(op.shield?' · Blocks '+op.shield:'');
  const deck=moves(b).map(([move,name,txt,on],i)=>{
-  const desc=move==='skill'?pets[b.species].skill:txt.split(' · ')[0];
-  return '<button data-move="'+move+'" '+(on?'':'disabled')+' aria-keyshortcuts="'+(i+1)+'"><i class="ability"></i>'+
-   '<span><strong>'+(move==='burst'?styles[b.species].ultimate:name)+'</strong><span>'+desc+'</span><small>'+(move==='guard'&&!on?'On cooldown':['+1 energy','+2 energy','−2 energy','−4 energy'][i])+'</small></span><kbd>'+(i+1)+'</kbd></button>';
+  const desc=move==='skill'?pets[b.species].skill:move==='pet'?txt:txt.split(' · ')[0];
+  const cost=move==='guard'&&!on||move==='pet'&&b.spent?'On cooldown':['+1 energy','+2 energy','−2 energy','−4 energy',dailySpecial(b).cost?'−1 energy':'Free'][i];
+  return '<button data-move="'+move+'" '+(on?'':'disabled')+' aria-keyshortcuts="'+(i+1)+'"><i class="ability">'+(move==='pet'?'<img src="'+portraitPath(b.species,{form:b.form},'hd')+'" alt="">':'')+'</i>'+
+   '<span><strong>'+(move==='burst'?styles[b.species].ultimate:name)+'</strong><span>'+desc+'</span><small>'+cost+'</small></span><kbd>'+(i+1)+'</kbd></button>';
  }).join('');
  const hp=ready?'':'<div class="charge"><span>Energy <b>'+b.power+'/4</b></span><div>'+[1,2,3,4].map(i=>'<i class="'+(b.power>=i?'lit':'')+'"></i>').join('')+'</div></div>';
  return '<article class="card arena"><div class="pit">'+
@@ -242,26 +249,33 @@ function arena(){
   (ready?'<button class="start" data-action="begin">'+(b.result?'Battle again':'Start battle')+' <span>→</span></button>':hp)+'</div></div>'+
   (ready?cast():'<div class="moves">'+deck+'</div>')+
   '<details><summary>Duel rules'+(b.log.length?' &amp; turn history':'')+' <span>'+p.wins+' wins · '+p.played+' played</span></summary>'+
-  '<p>Both pets start at 100 HP. Guard needs a turn to recharge. Watch the incoming attack before spending energy. Outfits and growth are cosmetic. The rival changes daily at 00:00 UTC.</p>'+
+  '<p>Both pets start at 100 HP. Use move 1 on consecutive turns to chain three attacks for 17, 19 and 23 base damage. Another move resets the chain. Guard and your fifth move each need a turn to recharge. Your fighter sets the combo and pet special. Your style sets the ultimate. The rival changes daily at 00:00 UTC.</p>'+
   b.log.map(m=>'<p>'+report(m)+'</p>').join('')+'</details></article>';
 }
-function preview(){
+function preview(which){
  if(activeDuel())return;
- // A throwaway turn runs through the same simulator and animation as a duel.
- const b=begin(p,s.now);b.power=4;step(b,'burst');
- display($('duel'),'duel',[{...look(),species:b.species},{species:b.foe,gear:rivalGear(b.foe),level:6}],b);
- bounce();
- feedback('burst',{label:styles[b.species].ultimate},b);
+ const b=begin(p,s.now);b.power=4;
+ const move=which==='demoPet'?'pet':which==='demoChain'?'pulse':'burst';
+ function demo(){
+  const label=move==='pet'?dailyKit(b).super.name:move==='pulse'?dailyPulse(b).name:styles[b.species].ultimate;
+  step(b,move);
+  display($('duel'),'duel',[{...look(),species:b.species},{species:b.foe,gear:rivalGear(b.foe),level:6}],b);
+  bounce();
+  feedback(move,{label},b,move==='pulse'&&b.turn<=3?demo:null);
+ }
+ demo();
 }
-function feedback(move,previous,demo){
+function feedback(move,previous,demo,again){
  const battle=demo||p.battle;
  const {ms,impact,counter}=timing(move);
  const log=battle.log[0],root=$('content'),arena=root.querySelector('.arena');
  if(!arena||!log)return;
  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const duration=reduce?360:ms;
+ turnSound(battle,{ms:duration,impact,counter});
  const card=arena.querySelector('.recap');
- card.style.setProperty('--first',Math.round(ms*impact)+'ms');
- card.style.setProperty('--reply',Math.round(ms*counter)+'ms');
+ card.style.setProperty('--first',Math.round(duration*impact)+'ms');
+ card.style.setProperty('--reply',Math.round(duration*counter)+'ms');
  card.innerHTML='<span class="hit hero">'+(log.delta===0?(move==='guard'?'Blocked':'Even'):(log.delta>0?'+':'')+log.delta)+'</span>'+
   '<span class="hit rival">'+(log.dealt?'−'+log.dealt:'Blocked')+'</span>';
  if(move==='guard')card.querySelector('.rival').remove();
@@ -291,8 +305,10 @@ function feedback(move,previous,demo){
  setTimeout(()=>{
   arena.classList.remove('inMotion');card.replaceChildren();
   buttons.forEach(el=>{el.disabled=false;el.classList.remove('resolving');});
-  if(demo&&arena.isConnected)mount();
- },reduce?360:ms);
+  if(demo&&arena.isConnected){
+   if(again)again();else mount();
+  }
+ },duration);
 }
 function calls(){
  return '<article class="card"><div class="between"><h3>Community calls</h3><span class="tag">24h</span></div><p>Opt-in wallet calls, grouped by pool, metric and UTC hour. These don’t change trading scores.</p>'+
@@ -346,7 +362,7 @@ async function toggleScreen(){
 }
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&content.classList.contains('wide'))restoreScreen();
- if(tab!=='battle'||e.repeat||e.altKey||e.ctrlKey||e.metaKey||!['1','2','3','4'].includes(e.key)||e.target.matches('input,textarea,select'))return;
+ if(tab!=='battle'||e.repeat||e.altKey||e.ctrlKey||e.metaKey||!['1','2','3','4','5'].includes(e.key)||e.target.matches('input,textarea,select'))return;
  const button=content.querySelectorAll('[data-move]')[Number(e.key)-1];
  if(button&&!button.disabled){e.preventDefault();button.click();}
 });
@@ -361,12 +377,13 @@ async function click(d){
  if(d.mode)return chooseMode(d.mode);
  if(d.launch)return click({action:d.launch});
  if(d.render){selectLook(d.render);draw();return;}
- if(d.action==='demo'){preview();return;}
+ if(d.action==='demo'||d.action==='demoPet'||d.action==='demoChain'){preview(d.action);return;}
  if(d.form!==undefined){
   await update({action:'gear',slot:'form',choice:+d.form});if(tab!=='battle')bounce();return;
  }
  if(d.action==='expand')return toggleScreen();
  if(d.nav){
+  silence();
   if(tab==='live'){
    stopArena();duelCode='';sessionStorage.removeItem('axo-reef-room');
    if(location.hash.startsWith('#invite='))history.replaceState(null,'',location.pathname);

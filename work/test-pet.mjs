@@ -146,6 +146,11 @@ try{
  host.send({action:'cheer',index:0,seat:3,message:'ignored'});host.send({action:'cheer',index:2});
  await wait(()=>all.every(p=>p.cheers?.length));
  assert.deepEqual(others[0].cheers,[{action:'cheer',seat:0,index:0}]);
+ // A press and release in the same room tick still cast the server-selected pet skill.
+ host.send({action:'input',pet:true,move:5,cast:999,gear:{form:2}});
+ host.send({action:'input',pet:false});
+ await wait(()=>all.every(s=>s.state.game.players[0].petCool>0));
+ assert(all.every(s=>s.state.game.players[0].gear.form===4&&s.state.game.players[0].cool===0));
  // Advance the mock clock with the 10 Hz input stream so rate limits reset, too.
  const inputs=setInterval(()=>{
   time+=100;

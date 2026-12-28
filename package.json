@@ -1,6 +1,6 @@
 {
   "name": "axo-local-research-dashboard",
-  "version": "0.3.38",
+  "version": "0.3.39",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.34.7",
@@ -14,6 +14,7 @@
     "test:pet-stickers": "node work/test-pet-stickers.mjs",
     "test:pet-field": "node work/test-pet-field.mjs",
     "test:pet-animation": "node work/test-pet-animation.mjs",
+    "test:pet-combat": "node work/test-pet-combat.mjs",
     "test:community-rooms-browser": "node work/test-pet-browser.mjs",
     "raids:check": "node work/axo-raid-telegram.mjs",
     "start": "node --use-system-ca work/axo-server.mjs",

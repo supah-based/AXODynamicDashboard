@@ -73,6 +73,9 @@ async function modelPayload(filename){
  return packed.get(filename);
 }
 const assets={
+ '/pet/axo-pet-combat.mjs':'work/axo-pet-combat.mjs','/pet/axo-pet-melee.mjs':'work/axo-pet-melee.mjs',
+ '/pet/impacts.js':'work/axo-pet-impacts.js','/pet/sound.js':'work/axo-pet-sound.js',
+ '/pet/arena-fx.wav':'outputs/axo-pet/arena-fx.wav',
  '/pet/animation.js':'work/axo-pet-animation.mjs',
  ...Object.fromEntries(['axo','runner','cat','pup','frog'].map(key=>['/pet/action-'+key+'.webp','outputs/axo-pet/action-'+key+'.webp'])),
  '/pet/world.js':'work/axo-pet-world.js',
@@ -115,7 +118,7 @@ export async function communityAsset(root,req,res,u){
  }
  if(!Object.hasOwn(assets,u.pathname))return false;
  const file=assets[u.pathname],ext=path.extname(file);
- const headers={'content-type':{'.glb':'model/gltf-binary','.mjs':'text/javascript','.js':'text/javascript','.html':'text/html; charset=utf-8','.css':'text/css','.jpg':'image/jpeg','.png':'image/png','.webp':'image/webp'}[ext],
+ const headers={'content-type':{'.wav':'audio/wav','.glb':'model/gltf-binary','.mjs':'text/javascript','.js':'text/javascript','.html':'text/html; charset=utf-8','.css':'text/css','.jpg':'image/jpeg','.png':'image/png','.webp':'image/webp'}[ext],
  'x-content-type-options':'nosniff','cache-control':file.startsWith('outputs/')?'public, max-age=86400':'no-store'};
  if(ext==='.html')headers['content-security-policy']="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'";
  const filename=path.join(root,file);

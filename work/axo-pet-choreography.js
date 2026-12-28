@@ -2,6 +2,7 @@
 // frame cannot change a hit, a cooldown, or the progression of a round.
 import {foot,standby} from './model.js';
 import {liveGesture} from './animation.js';
+import {formMove,dailyKit} from './axo-pet-combat.mjs';
 import {timing} from './battle.js';
 const tau=2*Math.PI;
 export const clamp=x=>Math.max(0,Math.min(1,x));
@@ -106,7 +107,9 @@ export function timeline(log,battle,beat,i){
  const power=heavy?1.28:special?1:.64;
  const danger=i?!guard:!!battle?.enemy;
  const hurt=danger&&log&&(i?log.dealt:log.delta<0);
- const recoil=hurt?peak(beat,other-.018,other+.047,other+.208)*(i&&log.move==='burst'?1.26:1):0;
+ const finisher=log?.stage===3||log?.move==='pet';
+ const recoil=hurt?peak(beat,other-.015,other+.043,other+.212)*(i&&log.move==='burst'?1.4:i&&finisher?1.35:1):0;
+ const formAction=!i?formMove(dailyKit(battle),log?.move==='pet'?4:log?.stage)?.pose:null;
  const cover=!!log&&(i?log.enemy==='Shell':guard);
  const block=cover?rise(beat,i ? .01:.012,i?impact-.086:.26)*(1-rise(beat,other+.035,other+.199)):0;
  const fallen=!!log&&(i?!battle?.enemy:!battle?.hp)?rise(beat,other+.035,other+.215):0;
@@ -114,7 +117,7 @@ export function timeline(log,battle,beat,i){
  const wind=active?peak(q,.015,.345,.76):0;
  const strike=active?rise(q,.46,.969)*(1-rise(after,.034,.186)):0;
  const land=active?peak(after,.051,.157,.234):0;
- return {i,a:i?-1:1,beat,active,blocked,heavy,special,time,other,q,after,power,recoil,block,fallen,win,wind,strike,land};
+ return {i,formAction,finisher,a:i?-1:1,beat,active,blocked,heavy,special,time,other,q,after,power,recoil,block,fallen,win,wind,strike,land};
 }
 
 function inkPose(f,b,p,t,still){
@@ -131,15 +134,15 @@ function inkPose(f,b,p,t,still){
  // Match the upward and descending silhouettes to the actual trajectory.
  const rising=q>.44&&q<.733&&p.lift>.12;
  const diving=q>=.733&&q<.947&&f.kind===2;
- const pose={idle:ready*.51,step:still?0:Math.sin(t*12.3)*shuffle,
-  upper:rising&&f.kind!==1,fall:diving||after>.055&&jump>.059,
+ const pose={action:b.formAction,idle:ready*.51,step:still?0:Math.sin(t*12.3)*shuffle,
+  upper:b.formAction?b.formAction==='rise'&&strike>.3:rising&&f.kind!==1,fall:diving||after>.055&&jump>.059,
   air:diving,rush:f.kind===3&&q>.5&&q<.75,
   flap:ready*.33-.7*strike+.34*wind,blink:!still&&(t+.67*f.kind+.39*i)%4.8<.104,
   wind,strike,kick,hurt:recoil>.24?1:0,down:fallen,win,block,land,
   tuck:clamp(jump*1.52),lift:clamp(p.offhand*.698),
   scared:!!(b.blocked===false&&recoil>.75),twist:p.turn*.36};
  const advance=p.advance+.21*strike;
- f.model.position.set(-a*(2.088+.38*wind+.51*recoil-advance),.887+hop-.057*wind-.043*land-(f.painted?0:.16)*fallen,
+ f.model.position.set(-a*(2.088+.38*wind+.604*recoil-advance),.887+hop-.057*wind-.043*land-(f.painted?0:.16)*fallen,
     .153-.307*i+.216*shuffle);
  f.model.rotation.set(-.101,a*(.074+.15*wind),a*(spin-.117*strike+.223*recoil+.095*wind+(f.painted?.078:.77)*fallen+.014*ready),'YXZ');
  f.model.scale.setScalar(p.scale*.877);
@@ -190,6 +193,15 @@ export function greet(f,t,spin,still,progress){
 export function poseDuel(f,b,t,still){
  const {a,i,q,after,power,recoil,block,fallen,win,wind,strike,land}=b;
  const p=style(f.kind,q,after,power);
+ if(b.formAction){
+  const gesture=b.formAction;
+  p.advance=(gesture==='dash'?2.27:b.finisher?1.65:1.04)*strike;
+  p.kick=gesture==='kick'?1.58*strike:0;
+  p.lift=(gesture==='rise'?.57:gesture==='kick'?.29:.08)*strike;
+  p.reach=(gesture==='rise'?1.81:gesture==='kick'?-.52:1.34)*strike;
+  p.lean=(gesture==='slam'?.57:gesture==='rise'?-.31:.21)*strike;
+  p.twirl=0;
+ }
  if(f.decal)return inkPose(f,b,p,t,still);
  const k=t+i*2.7;
  const idle=still?0:Math.sin(k*(2.45+.19*f.kind)),live=1-fallen;
@@ -199,7 +211,7 @@ export function poseDuel(f,b,t,still){
  const ready=[.06,.12,.19,.09,-.032,.13][f.kind];
  const settle=.108*wind+.093*land+.068*block+.208*fallen+p.sink;
  f.strike=strike;
- f.model.position.set(-a*(2.096+.26*wind+.424*recoil-p.advance),hop,
+ f.model.position.set(-a*(2.096+.26*wind+.613*recoil-p.advance),hop,
      .143-.31*i+.32*strike+.19*p.lift);
  f.model.rotation.y=a*(.908+.046*i+.034*idle+wind*.264+p.twirl);
  f.model.scale.setScalar(p.scale);
@@ -245,14 +257,22 @@ export function poseDuel(f,b,t,still){
 export function poseLive(f,x,k,m,still){
  const {run,step,swing,stepUp,face,air,skid,wind,dash,land,stagger,win,down,cheer,recover,guard}=m;
  const live=!still&&m.ended==null;
- const charge=live&&x.charge;
+ const charge=live&&(x.charge||x.cast);
  const attack=live&&x.pulse&&x.pulse>9;
  const q=charge?.37*wind:attack?.965+(21-x.pulse)*.065:-1;
  const p=style(f.kind,q,attack?(21-x.pulse)*.025:0,x.burst?1.12:.76);
  const strike=m.strike*(1-stagger);
- const coiled=Math.max(land,skid*.67,recover*.52,wind*.72);
+ if(m.pose){
+  p.turn=(m.pose==='jab'?.4:-.32)*strike;
+  p.lean=(m.pose==='dash'?.57:m.pose==='rise'?-.32:.18)*strike;
+  p.kick=m.pose==='kick'?1.54*strike:0;
+  p.reach=(m.pose==='rise'?1.77:m.pose==='kick'?-.45:1.28)*strike;
+  p.offhand=m.pose==='slam'?1.39*strike:0;
+  p.tilt=(m.pose==='rise'?.22:m.pose==='kick'?-.18:0)*strike;
+ }
+ const coiled=Math.max(m.pose==='slam'?strike:0,land,skid*.67,recover*.52,wind*.72);
  const bob=still?0:Math.sin(k*3.47);
- const brace=stagger*.29+.112*skid;
+ const brace=stagger*.415+.112*skid;
  const lean=run*.085+.135*dash+.145*strike-.119*wind-brace;
  if(f.decal){
   const n=still?0:Math.floor(k*(f.painted?60:22));
