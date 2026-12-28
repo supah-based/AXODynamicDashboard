@@ -184,9 +184,10 @@ class AxoPetHost extends HTMLElement {
  connectedCallback(){
   if(this.frame)return;
   const frame=this.frame=document.createElement('iframe');
+  frame.allowFullscreen=true;
   frame.title='AXO Pet · Habitat and Arena';frame.style.cssText='display:block;width:100%;height:880px;border:0;border-radius:16px';
   const invite=location.hash.match(/^#invite=([\w-]{24})$/);
-  frame.src='/pet/'+(invite||location.hash==='#passport'?location.hash:'');
+  frame.src='/pet/'+(invite||['#passport','#battle'].includes(location.hash)?location.hash:'');
   this.listen=e=>{
    if(e.origin!==location.origin||e.source!==frame.contentWindow||e.data?.kind!=='axo-pet-height')return;
    const h=e.data.height;if(Number.isFinite(h))frame.style.height=Math.min(9000,Math.max(420,h))+'px';

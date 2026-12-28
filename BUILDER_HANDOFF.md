@@ -2,6 +2,8 @@
 
 Updated 2026-12-28
 
+[AXO 0.3.36 · Moon Gate](docs/OPENCLAW_RELEASE_0.3.36.md) updates the Three.js duel and Tidefall arena. Ship the new Pet scripts, stylesheet and WebP assets. Keep the community pilot prerequisites below if upgrading from an earlier version.
+
 [AXO 0.3.35 · Community pilot](docs/OPENCLAW_RELEASE_0.3.35.md) adds AXO Pet, the real-time Tidefall arena, Raid Room and Fox Hunt. Install the two new dependencies and proxy WebSocket upgrades. Enable the Telegram pilot only for the confirmed AXO group through the existing bot receiver.
 
 [AXO 0.3.34 Telegram momentum alerts](docs/OPENCLAW_RELEASE_0.3.34.md) adds early breakouts, holder growth, dip recoveries, a rolling limit of 40 alerts and a comparison of forward returns at four score thresholds. It supersedes the earlier channel rules.

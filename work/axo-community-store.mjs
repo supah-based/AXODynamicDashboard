@@ -60,6 +60,9 @@ export function store(file,initial){
 }
 
 const assets={
+ '/pet/gate.webp':'outputs/axo-pet/gate.webp','/pet/floor.webp':'outputs/axo-pet/floor.webp',
+ '/pet/skills.webp':'outputs/axo-pet/skills.webp','/pet/temple.js':'work/axo-pet-temple.js',
+ '/pet/fx.js':'work/axo-pet-fx.js','/pet/combat.css':'work/axo-pet-combat.css',
  '/pet/tidefall.png':'outputs/axo-pet/tidefall.png','/pet/model.js':'work/axo-pet-model.js',
  ...Object.fromEntries(["sapphire_tide","solar_peach","emerald_sprout","amethyst_dream","rose_bloom","midnight_mint"].map(k=>['/pet/art/'+k+'.webp','outputs/axo-pet/'+k+'.webp'])),
  '/pet/three.module.js':'node_modules/three/build/three.module.js','/pet/three.core.js':'node_modules/three/build/three.core.js',

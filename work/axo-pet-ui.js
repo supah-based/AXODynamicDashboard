@@ -82,9 +82,12 @@ function collection(){
  '<p>One pet per wallet. NFT minting and gear transfers are unavailable in this preview.</p><div class="links">'+link('https://axo.pet/hatchery?view=nft','NFT details')+link('https://axo.pet/hatchery?view=wardrobe','Gear inventory')+'</div></article>';
 }
 function lobby(){
- return '<article class="card lobby"><div class="between"><div><span class="kicker">Tidefall · Real time</span><h2>Last pet standing</h2></div><span class="tag">2–4 players</span></div><p>Pulse your rivals off a shrinking reef. Two lives, 90 seconds. First active member match of the day earns 10 play XP. Practice anytime.</p><div class="row">'+
- btn('practice','Practice vs 3 bots','primary')+(s.owner?btn('host','Host a match'):btn('wallet','Sign in to host'))+
- (duelCode?btn(s.owner?'invite':'wallet',s.owner?'Join invite':'Sign in to join','primary'):'')+'</div></article>';
+ const expand='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/></svg>';
+ return '<div class="battles"><div class="location"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 3 6 2 15 16-3 3L5 9zM3 29l8-8m18 8-8-8m-5-1-4-4M7 17l8 8m2 0 8-8m-7-8 5-5 6-1-1 6-5 5M9 19l3-3"/></svg><strong>Moon Gate</strong><span>Daily duel</span></div>'+
+  '<div class="tide"><span>Tidefall</span>'+btn('practice','Practice vs 3 bots','spar')+
+  (s.owner?btn('host','Host a match'):btn('wallet','Sign in to host'))+
+  (duelCode?btn(s.owner?'invite':'wallet',s.owner?'Join invite':'Sign in to join','primary'):'')+
+  '</div><button class="expandFight" aria-label="Toggle fullscreen" title="Toggle fullscreen" data-action="expand">'+expand+'</button></div>';
 }
 async function loadPassport(){
  if(!s.owner){passport=null;return;}
@@ -94,7 +97,8 @@ function mount(){
  if(tab==='den'||tab==='gear')display($('habitat'),'solo',[look()]);
  else if(tab==='battle'){
   const b=p.battle||begin(p,s.now);
-  display($('duel'),'duel',[{species:b.species,gear:p.gear,level:b.stage},{species:b.foe,level:6}]);
+  display($('duel'),'duel',[{species:b.species,gear:p.gear,level:b.stage},{species:b.foe,level:6}],b);
+  if($('duel').dataset.fallback)$('duel').innerHTML=portrait(b.species,0,'hero')+portrait(b.foe,2,'rival');
  }
 }
 const active=()=>s.candidates.find(c=>c.key===key);
@@ -116,22 +120,64 @@ function pantry(){
  (s.owner?'<label class="opt"><input type="checkbox" id="share" '+(share?'checked':'')+'> Include my call in the public Streams tally without my wallet address.</label>':'<p class="opt">Guest feeds stay on this device. Verify a wallet to share new calls in Streams.</p>')+
  '<button class="go" data-action="feed" '+(!call||done||history.length>=3?'disabled':'')+'>'+(history.length>=3?'Daily feeds complete':done?'Already fed this token':'Feed '+pets[p.species].name)+' <span>'+history.length+'/3 today</span></button><p class="small">One feed per token daily · Resets 00:00 UTC</p></article>';
 }
-function fighter(kind,rank,name,hp,tag){
- return '<div class="fighter" style="--glow:'+pets[kind].color+'"><div class="between"><h3>'+name+'</h3><b>'+hp+' HP</b></div><div class="meter"><i style="width:'+hp+'%"></i></div><div class="scene sprite"><div class="halo"></div>'+portrait(kind,rank>=6?2:0,tag)+'</div></div>';
+function fighter(kind,name,hp,tag){
+ const you=tag==='hero',c=you?'#bafa53':'#ff9670';
+ return '<div class="fighter '+tag+'" style="--glow:'+c+'"><div class="insignia"><img alt="" src="/pet/art/'+lineageKeys[kind]+'.webp"></div>'+
+ '<div class="rail"><div><h3>'+esc(name)+'</h3><span>'+(you?'You':'Rival')+'</span><b>'+hp+' HP</b></div>'+
+ '<div class="life" role="meter" aria-label="'+esc(name)+' health" aria-valuenow="'+hp+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+hp+'%"></i></div></div></div>';
 }
 const report=m=>'Turn '+m.turn+' · '+esc(m.move)+' dealt '+m.dealt+' · '+esc(m.enemy)+' · '+(m.delta>0?'+':'')+m.delta+' HP';
 function arena(){
  const b=p.battle||begin(p,s.now),op=intent(b),ready=!p.battle||b.result;
  const intro=ready?b.result?b.result==='won'?'Victory in '+(b.turn-1)+' turns':b.hp?'Time up · 12 turns':'Knocked out':'Daily duel':'Turn '+b.turn+' / 12';
- const info=ready?'Each day brings a new rival. Beat them within 12 turns. Your move lands first.':op.name+' incoming · '+op.damage+' damage'+(op.shield?' · Blocks '+op.shield:'');
- return '<article class="card arena"><div class="between"><span class="kicker">'+b.day+' · Daily arena</span><span class="tag">'+p.wins+' wins / '+p.played+' played</span></div>'+
- '<div class="fighters">'+fighter(b.species,b.stage,pets[b.species].name,b.hp,'hero')+'<span>VS</span>'+fighter(b.foe,2,b.name,b.enemy,'rival')+'</div>'+
- '<div class="stage duel" id="duel"></div><div class="battleInfo" aria-live="polite"><h2>'+intro+'</h2><p>'+info+'</p>'+(b.log.length?'<small>'+report(b.log[0])+'</small>':'')+'</div>'+
- (ready?'<button class="go start" data-action="begin">'+(b.result?'Battle again':'Start battle')+' →</button>':
- '<div class="energy">Energy '+b.power+' / 4 '+[1,2,3,4].map(i=>'<i class="'+(b.power>=i?'lit':'')+'"></i>').join('')+'</div>'+
- '<div class="moves">'+moves(b).map(([move,name,txt,on])=>'<button data-move="'+move+'" '+(on?'':'disabled')+'><strong>'+name+'</strong><span>'+txt+'</span></button>').join('')+'</div>')+
- '<p class="small">Guard cannot repeat. Growth changes appearance. All companions compete at 100 HP.</p>'+
- (b.log.length?'<details><summary>Turn history</summary>'+b.log.map(m=>'<p>'+report(m)+'</p>').join('')+'</details>':'')+'</article>';
+ const info=ready?b.result?b.name+' · '+p.wins+' wins in '+p.played+' duels':'Defeat '+b.name+' in 12 turns. You strike first.':
+  '<strong>'+op.name+'</strong> incoming · '+op.damage+' damage'+(op.shield?' · Blocks '+op.shield:'');
+ const deck=moves(b).map(([move,name,txt,on],i)=>{
+  const desc=move==='skill'?pets[b.species].skill:txt.split(' · ')[0];
+  return '<button data-move="'+move+'" '+(on?'':'disabled')+' aria-keyshortcuts="'+(i+1)+'"><i class="ability"></i>'+
+   '<span><strong>'+name+'</strong><span>'+desc+'</span><small>'+(move==='guard'&&!on?'On cooldown':['+1 energy','+2 energy','−2 energy','−4 energy'][i])+'</small></span><kbd>'+(i+1)+'</kbd></button>';
+ }).join('');
+ const hp=ready?'':'<div class="charge"><span>Energy <b>'+b.power+'/4</b></span><div>'+[1,2,3,4].map(i=>'<i class="'+(b.power>=i?'lit':'')+'"></i>').join('')+'</div></div>';
+ return '<article class="card arena"><div class="pit">'+
+  '<div class="stage duel" id="duel" aria-hidden="true"></div>'+
+  '<div class="fighters">'+fighter(b.species,p.nickname||pets[b.species].name,b.hp,'hero')+fighter(b.foe,b.name,b.enemy,'rival')+'</div>'+
+  '<div class="recap" aria-hidden="true"></div>'+
+  '<div class="fieldHUD '+(ready?'ready':'')+'"><div class="battleInfo" aria-live="polite"><h2>'+intro+'</h2><p>'+info+'</p></div>'+
+  (ready?'<button class="start" data-action="begin">'+(b.result?'Battle again':'Start battle')+' <span>→</span></button>':hp)+'</div></div>'+
+  (ready?'':'<div class="moves">'+deck+'</div>')+
+  '<details><summary>Duel rules'+(b.log.length?' &amp; turn history':'')+' <span>'+p.wins+' wins · '+p.played+' played</span></summary>'+
+  '<p>Both pets start at 100 HP. Guard needs a turn to recharge. Watch the incoming attack before spending energy. Outfits and growth are cosmetic. The rival changes daily at 00:00 UTC.</p>'+
+  b.log.map(m=>'<p>'+report(m)+'</p>').join('')+'</details></article>';
+}
+function feedback(move,previous){
+ const log=p.battle.log[0],root=$('content'),arena=root.querySelector('.arena');
+ if(!arena||!log)return;
+ const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const card=arena.querySelector('.recap');
+ card.innerHTML='<span class="hit hero">'+(log.delta===0?(move==='guard'?'Blocked':'Even'):(log.delta>0?'+':'')+log.delta)+'</span>'+
+  '<span class="hit rival">'+(log.dealt?'−'+log.dealt:'Blocked')+'</span>';
+ if(move==='guard')card.querySelector('.rival').remove();
+ if(!p.battle.enemy&&!log.delta)card.querySelector('.hero').remove();
+ const buttons=[...arena.querySelectorAll('button:enabled')];
+ buttons.forEach(el=>{el.disabled=true;el.classList.add('resolving');});
+ arena.classList.add('inMotion');
+ if(!reduce){
+  const cue=arena.querySelector('.battleInfo'),next=cue.innerHTML;
+  cue.innerHTML='<h2>'+esc(previous.label)+'</h2><p>'+(p.battle.enemy?'Counter · '+esc(log.enemy):'Final hit')+'</p>';
+  const pause=(tag,from,to,ms)=>{
+   const bar=arena.querySelector('.'+tag+' .life i'),label=arena.querySelector('.'+tag+' b');
+   if(from===to)return;
+   bar.style.width=from+'%';label.textContent=from+' HP';
+   setTimeout(()=>{bar.style.width=to+'%';label.textContent=to+' HP';},ms);
+  };
+  pause('hero',previous.hp,p.battle.hp,956);
+  pause('rival',previous.enemy,p.battle.enemy,move==='burst'?555:440);
+  setTimeout(()=>{cue.innerHTML=next;},1180);
+ }
+ setTimeout(()=>{
+  arena.classList.remove('inMotion');card.replaceChildren();
+  buttons.forEach(el=>{el.disabled=false;el.classList.remove('resolving');});
+ },reduce?360:1270);
 }
 function calls(){
  return '<article class="card"><div class="between"><h3>Community calls</h3><span class="tag">24h</span></div><p>Opt-in wallet calls, grouped by pool, metric and UTC hour. These don’t change trading scores.</p>'+
@@ -145,9 +191,13 @@ function journal(){
 }
 function draw(){
  $('content').setAttribute('aria-busy','false');
+ document.body.classList.toggle('inArena',tab==='live'||tab==='battle');
+ $('expand').href=tab==='battle'?'/pet/#battle':'/pet/';
  $('account').innerHTML=s.owner?'<span class="tag">'+short(s.owner)+' · Saved</span>':'<span>Guest · Device only</span> <button class="minor" data-action="wallet">Sign in ↗</button>';
  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.nav===(tab==='live'?'battle':tab))));
+ const stage=tab==='battle'&&$('duel');
  $('content').innerHTML=tab==='live'?'<div id="reef"></div>':tab==='battle'?lobby()+arena():tab==='log'?'<div class="layout">'+journal()+calls()+'</div>':'<div class="layout">'+habitat(tab==='gear')+(tab==='gear'?wardrobe():tab==='passport'?collection():pantry())+'</div>';
+ if(stage)$('duel').replaceWith(stage);
  mount();
 }
 async function update(d){
@@ -161,12 +211,32 @@ async function update(d){
   s.now=Date.now();draw();
  }
 }
+const content=$('content');
+function restoreScreen(){
+ content.classList.remove('wide');
+ if(document.fullscreenElement===content)document.exitFullscreen().catch(()=>{});
+}
+async function toggleScreen(){
+ if(content.classList.contains('wide')||document.fullscreenElement===content){restoreScreen();return;}
+ if(document.fullscreenEnabled){
+  try{await content.requestFullscreen();return;}catch{}
+ }
+ content.classList.add('wide');
+}
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&content.classList.contains('wide'))restoreScreen();
+ if(tab!=='battle'||e.repeat||e.altKey||e.ctrlKey||e.metaKey||!['1','2','3','4'].includes(e.key)||e.target.matches('input,textarea,select'))return;
+ const button=content.querySelectorAll('[data-move]')[Number(e.key)-1];
+ if(button&&!button.disabled){e.preventDefault();button.click();}
+});
 async function click(d){
+ if(d.action==='expand')return toggleScreen();
  if(d.nav){
   if(tab==='live'){
    stopArena();duelCode='';sessionStorage.removeItem('axo-reef-room');
    if(location.hash.startsWith('#invite='))history.replaceState(null,'',location.pathname);
   }
+  if(d.nav!=='battle')restoreScreen();
   tab=d.nav;training=false;
   if(tab==='passport')await loadPassport();
   draw();if(tab==='log'||tab==='den'||tab==='battle')await refresh();return;
@@ -212,8 +282,9 @@ async function click(d){
  }
  if(d.action==='begin')return update({action:'begin'});
  if(d.move){
+  const previous={hp:p.battle.hp,enemy:p.battle.enemy,label:moves(p.battle).find(([key])=>key===d.move)[1]};
   await update({action:'move',move:d.move,number:p.battle.number,turn:p.battle.turn});
-  bounce(d.move);return;
+  bounce();feedback(d.move,previous);return;
  }
  if(d.hide!==undefined){const h=p.history[+d.hide];await update({action:'unshare',at:h.at,key:ref(h)});}
 }

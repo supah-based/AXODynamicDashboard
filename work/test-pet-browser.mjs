@@ -5,6 +5,12 @@ const browser=await chromium.launch({channel:process.env.AXO_CHROME_CHANNEL||'ch
 const errors=[];
 const page=await browser.newPage({viewport:{width:1340,height:940}});
 page.on('pageerror',err=>errors.push(err.message));
+page.on('console',message=>{
+ if(/Shader Error|INVALID_OPERATION|WebGL context lost|3D presentation unavailable/.test(message.text()))errors.push(message.text().slice(0,320));
+});
+page.on('response',r=>{
+ if(r.status()>=400&&new URL(r.url()).pathname.startsWith('/pet/'))errors.push(r.status()+' '+r.url());
+});
 page.setDefaultTimeout(30000);
 const button=(key,value)=>page.locator('button[data-'+key+'="'+value+'"]').first();
 const click=(k,v)=>button(k,v).click();
@@ -35,13 +41,31 @@ try{
  await nav('gear');await page.locator('[data-slot=head]').first().click();await page.locator('[data-slot=tool]').first().click();
  await page.locator('[data-slot=face]').last().click();await page.locator('[data-slot=companion]').first().click();
  await screen('gear');await nav('passport');assert.equal(await page.locator('.steps>div').count(),10);
- await nav('battle');await click('action','begin');await click('move','pulse');await click('move','skill');
+ await nav('battle');await page.locator('#duel canvas').waitFor();
+ await click('action','begin');await page.locator('.moves').waitFor();
+ assert.equal(await page.locator('.ability').count(),4);
+ assert.equal(await page.locator('.fighter [role=meter]').count(),2);
+ const original=await page.locator('#duel canvas').elementHandle();
+ await screen('moon-gate');
+ await page.keyboard.press('1');await click('move','skill');
  await page.getByText('Turn 3 / 12').waitFor();
+ assert(await original.evaluate(canvas=>canvas===document.querySelector('#duel canvas')));
+ await click('move','guard');await page.getByText('Turn 4 / 12').waitFor();
+ assert(await button('move','guard').isDisabled());
+ await click('action','expand');
+ await page.waitForFunction(()=>!!document.fullscreenElement||document.querySelector('#content.wide'));
+ await page.setViewportSize({width:812,height:375});
+ await noOverflow();await screen('landscape');
+ assert(await page.locator('.moves').evaluate(node=>node.getBoundingClientRect().bottom<=innerHeight+1));
+ await click('action','expand');
+ await page.waitForFunction(()=>!document.fullscreenElement&&!document.querySelector('#content.wide'));
  await page.setViewportSize({width:375,height:812});
  for(const t of ['den','passport','gear','log','battle']){
   await nav(t);await noOverflow();if(t==='den')await screen('mobile');
  }
- await click('action','practice');await page.locator('#map canvas').waitFor();await click('nav','battle');
+ await screen('portrait');await click('action','practice');await page.locator('#map canvas').waitFor();
+ assert.equal(await page.locator('#roster span').count(),4);
+ await noOverflow();await screen('tidefall');await click('nav','battle');
  await page.goto(home+'/?view=compact-intel&stream=home&room=pet',{waitUntil:'domcontentloaded'});
  await page.frameLocator('axo-pet-host iframe').locator('#habitat canvas').waitFor();
  await noOverflow();

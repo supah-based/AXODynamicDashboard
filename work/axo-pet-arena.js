@@ -1,6 +1,6 @@
 import {fighter,reef,cpu,advance,ticks} from './reef.js';
 import {display} from './scene.js';
-import {pets} from './battle.js';
+import {pets,lineageKeys} from './battle.js';
 const $=id=>document.getElementById(id);
 const colors=['#ffc16c','#ff7184','#66c8ff','#da8aff'];
 let ws,interval,snapshot,stamp='',keys=new Set(),local=false,preview,invite='';
@@ -42,7 +42,7 @@ function render(data){
   return;
  }
  if(!$('map')){
-  root.innerHTML='<article class="card live"><div class="between"><strong>Tidefall · '+(local?'Practice':'Live')+'</strong><span id="clock" class="tag"></span><button class="minor" data-nav="battle">Exit</button></div><div id="roster" class="roster"></div><div id="map" class="stage"><div class="flat"></div></div><div aria-live="polite" id="verdict"></div><div id="controls"></div><p class="small">Move with WASD or arrows · Space pulses · J jumps · Shift dashes. Two lives. More damage means bigger knockback. Stay inside the ring.</p></article>';
+  root.innerHTML='<article class="card live"><div class="liveTop"><strong><small>'+(local?'Practice':'Live match')+'</small>Tidefall</strong><span id="clock"></span><div><button data-nav="battle">Exit</button><button class="expandFight" aria-label="Toggle fullscreen" data-action="expand">⛶</button></div></div><div id="roster" class="roster"></div><div id="map" class="stage"><div class="flat"></div></div><div aria-live="polite" id="verdict"></div><div id="controls"></div><p class="small">Move with WASD or arrows · Space pulses · J jumps · Shift dashes. Two lives. More damage means bigger knockback. Stay inside the ring.</p></article>';
   controls();
  }
  const all=game.players;
@@ -50,8 +50,8 @@ function render(data){
  if($('map').dataset.fallback){
   $('map').innerHTML='<div class="flat" style="width:'+game.radius/6*100+'%">'+all.map((p,i)=>!p.lives?'':'<i style="left:'+(50+50*p.x/game.radius)+'%;top:'+(50+50*p.z/game.radius)+'%;background:'+(i===you?'#baff47':colors[i])+'">'+(i===you?'You':i+1)+'</i>').join('')+'</div>';
  }
- const hud=all.map((p,i)=>'<span style="color:'+(i===you?'#baff47':colors[i])+'">'+(i===you?'You':pets[p.species].name)+' · '+(p.lives?'♥'.repeat(p.lives)+' '+p.damage+'%':'Out')+'</span>').join('');
- if(stamp!==hud){$('roster').innerHTML=hud;stamp=hud;}
+ const hud=all.map((p,i)=>'<span style="color:'+(i===you?'#baff47':colors[i])+'">'+'<img alt="" src="/pet/art/'+lineageKeys[p.species]+'.webp">'+(i===you?'You':pets[p.species].name)+' <em>'+'♥'.repeat(p.lives)+'</em><b>'+(p.lives?p.damage+'%':'Out')+'</b></span>').join('');
+ if(stamp!==hud){$('roster').style.setProperty('--n',all.length);$('roster').innerHTML=hud;stamp=hud;}
  $('clock').textContent=game.frame<0?'Ready · '+Math.ceil(-game.frame/ticks):game.over?'Finished':Math.ceil(90-game.frame/ticks)+'s';
  if(game.over){
   $('controls').hidden=true;
