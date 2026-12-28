@@ -21,8 +21,9 @@ function axoHolderPaint(){
  }
  const control=document.querySelector('[data-access-summary]');
  if(!control)return;
- const tier=verified&&a.features?.ask;
- const label=holderIssue?'Retry access check':tier?a.remaining.aiRequests+' AI · '+holderDuration(a.remaining.voiceSeconds)+' voice':verified?'Public tier · See access':axoWallet?'Verify wallet':'Holder access';
+ const tier=verified&&a.features?.ask&&a.remaining;
+ const pending=verified&&a.features?.ask&&!a.remaining;
+ const label=holderIssue||pending?'Retry access check':tier?a.remaining.aiRequests+' AI · '+holderDuration(a.remaining.voiceSeconds)+' voice':verified?'Public tier · See access':axoWallet?'Verify wallet':'Holder access';
  const hint=holderIssue|| (tier?a.tier.name+' · '+a.remaining.aiRequests+' AI requests and '+holderDuration(a.remaining.voiceSeconds)+' voice left today. Resets '+holderTime(a.resetAt):'Check wallet, AXO tiers and daily limits for Ask Axo and live voice');
  control.textContent=label;
  control.title=hint;control.setAttribute('aria-label',label+'. '+hint);
@@ -51,7 +52,7 @@ function holderBroadcast(){
 function holderViewKey(){
  const a=axoHolderAccess;
  if(!axoHolderMatches())return holderIssue?'unavailable':'guest';
- return [a.tier.id,a.balance,a.remaining.aiRequests,a.remaining.voiceSeconds,a.resetAt,a.expiresAt].join('|');
+ return [a.tier.id,a.balance,a.remaining?.aiRequests,a.remaining?.voiceSeconds,a.resetAt,a.expiresAt].join('|');
 }
 async function axoHolderPost(route,body){
  const r=await fetch(route,{method:'POST',headers:{'content-type':'application/json','x-axo-request':'1'},body:JSON.stringify(body)});
@@ -172,7 +173,7 @@ function holderPanelContent(d,feature){
  const draft=feature==='ask'&&$('ask')?.value.trim();
  const tag=verified?tier+' · '+a.wallet.slice(0,6)+'…'+a.wallet.slice(-4):axoWallet?'Wallet connected':'Public access';
  const stat=(label,value)=>'<div><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong></div>';
- const usage=verified?'<div class="holder-stats">'+stat('AI requests left',a.remaining.aiRequests)+stat('Voice left',holderDuration(a.remaining.voiceSeconds))+'</div>'+
+ const usage=verified&&a.remaining?'<div class="holder-stats">'+stat('AI requests left',a.remaining.aiRequests)+stat('Voice left',holderDuration(a.remaining.voiceSeconds))+'</div>'+
   '<p>Resets '+esc(holderTime(a.resetAt))+' · Local time</p>':'';
  const details=verified?'<div class="holder-balance"><b>'+esc(holderAmount(a.balance))+'</b><p>Robinhood · Checked '+esc(holderTime(a.checkedAt))+'<br>Signed in until '+esc(holderTime(a.expiresAt))+'</p></div>':'';
  const primary=holderIssue?'<button type="button" class="btn primary" data-holder-refresh>Retry access check</button>':

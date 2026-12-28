@@ -117,6 +117,13 @@ html[data-theme] :is(#board,body) {
  & .mq-unread, & .mq-fill [data-status=confirmed]{color:var(--ax-strong)}
  & .mq-fill [data-status=failed]{color:var(--ax-red)}
  & .sb-tabs{display:flex;flex-wrap:wrap;min-width:0;max-width:100%}
+ @media(min-width:801px) and (max-width:1650px){
+  & .axo-desk-marketline:has([data-desk-page="pet"]) {column-gap:9px}
+  & .axo-desk-marketline .sb-tabs [data-desk-page]{padding-inline:7px}
+ }
+ @media(min-width:801px) and (max-width:1440px){
+  & .axo-desk-marketline:has([data-desk-page="pet"]) .axo-desk-network-legend{display:none}
+ }
  & .sb-tabs [data-desk-page]{flex:1 0 auto;min-width:0;white-space:nowrap}
  @container mq (max-width:284px){
   & .mq .mq-values>span{padding-inline:3px}

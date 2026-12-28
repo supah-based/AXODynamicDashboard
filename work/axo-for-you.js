@@ -198,7 +198,7 @@
   if(visited===axoPersonal.owner&&visited!==null)return;
   visited=axoPersonal.owner;
   if(visited)record('Visited Streams');
-  if(prefs.start&&axoStream.type==='home')axoDeskShowPage('personal');
+  if(prefs.start&&axoStream.type==='home'&&!new URLSearchParams(location.search).has('room'))axoDeskShowPage('personal');
   else refresh();
  }
  window.addEventListener('axo:personal-ready',resetOwner);

@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import {chromium} from 'playwright';
+const home=process.env.AXO_TEST_URL||'http://127.0.0.1:43187';
+const browser=await chromium.launch({channel:process.env.AXO_CHROME_CHANNEL||'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
+const errors=[];
+const page=await browser.newPage({viewport:{width:1340,height:940}});
+page.on('pageerror',err=>errors.push(err.message));
+page.setDefaultTimeout(30000);
+const button=(key,value)=>page.locator('button[data-'+key+'="'+value+'"]').first();
+const click=(k,v)=>button(k,v).click();
+const nav=t=>click('nav',t);
+const wallet='0x'+'1'.repeat(40);
+const screen=async tag=>{if(process.env.AXO_CAPTURE_DIR)await page.screenshot({path:process.env.AXO_CAPTURE_DIR+'/Pet-'+tag+'.png'});};
+const noOverflow=async()=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),await page.title());
+try{
+ await page.route('**/*',route=>{
+  const u=new URL(route.request().url());
+  if(u.origin!==home&&/^https?:/.test(u.protocol))return route.abort();
+  if(u.pathname==='/api/pet/state')return route.fulfill({json:{now:Date.now(),owner:null,pet:null,calls:[],candidates:[{
+   symbol:'Test pool',provider:'Fixture',chain:'base',address:wallet,pool:wallet,key:'base:'+wallet+':'+wallet,seenAt:Date.now(),
+   liquidity:120000,price:.32,volume1:52000,explorer:'https://basescan.org/address/'+wallet}]}});
+  return route.continue();
+ });
+ await page.goto(home+'/pet/');
+ await page.locator('#habitat canvas').waitFor();
+ await click('species','3');await click('action','care');
+ await click('action','train');await button('answer','guard').waitFor();
+ await click('action','train');await click('call','higher');await click('action','feed');
+ await page.getByText('Already fed this token',{exact:false}).waitFor();
+ await nav('log');await page.getByText('Practice',{exact:true}).waitFor();
+ await page.reload();await page.locator('#habitat canvas').waitFor();
+ await page.locator('.den h2').getByText('Amethyst').waitFor();
+ await click('action','name');await page.locator('#nickname').fill('Rio');
+ await page.locator('#naming [type=submit]').click();await page.locator('.den h2').getByText('Rio').waitFor();
+ await nav('gear');await page.locator('[data-slot=head]').first().click();await page.locator('[data-slot=tool]').first().click();
+ await page.locator('[data-slot=face]').last().click();await page.locator('[data-slot=companion]').first().click();
+ await screen('gear');await nav('passport');assert.equal(await page.locator('.steps>div').count(),10);
+ await nav('battle');await click('action','begin');await click('move','pulse');await click('move','skill');
+ await page.getByText('Turn 3 / 12').waitFor();
+ await page.setViewportSize({width:375,height:812});
+ for(const t of ['den','passport','gear','log','battle']){
+  await nav(t);await noOverflow();if(t==='den')await screen('mobile');
+ }
+ await click('action','practice');await page.locator('#map canvas').waitFor();await click('nav','battle');
+ await page.goto(home+'/?view=compact-intel&stream=home&room=pet',{waitUntil:'domcontentloaded'});
+ await page.frameLocator('axo-pet-host iframe').locator('#habitat canvas').waitFor();
+ await noOverflow();
+ const me='0a1b2c',other='edcba9';
+ const room={enabled:true,me,signed:true,mod:true,now:Date.now(),title:'Fixture group',rooms:[{id:'room',host:other,type:'raid',title:'Collect a source',brief:'Add context together.',joined:[other],end:Date.now()+900000,start:Date.now(),delivery:'Posted',items:[{title:'Verify sources',owner:null,thanks:[],help:[],out:''}]}]};
+ await page.route('**/api/raids/**',route=>{
+  const d=route.request().postDataJSON();
+  if(d?.action==='claim'){room.rooms[0].items[0].owner=me;room.rooms[0].joined.push(me);}
+  if(d?.action==='submit')room.rooms[0].items[0].out=d.work;
+  if(d?.action==='close')room.rooms[0].done=true;
+  return route.fulfill({json:room});
+ });
+ await click('desk-page','raids');
+ const raid=page.locator('axo-raid-room');
+ await raid.locator('[data-a=claim]').click();await raid.locator('[data-a=submit]').click();
+ await raid.locator('#work').fill('Current sources checked <b>safe</b>');
+ await raid.locator('button[type=submit]').click();
+ await raid.getByText('Current sources checked <b>safe</b>').waitFor();
+ await noOverflow();
+ await raid.locator('[data-a=close]').click();await raid.locator('button[type=submit]').click();
+ await raid.getByText('Community activity').waitFor();
+ await raid.locator('[data-a=tab][data-id=hunt]').click();
+ await raid.getByText('Find real questions').waitFor();await noOverflow();
+ assert.deepEqual(errors,[]);
+ console.log('Chrome passed • Three.js, care, feeds, gear, guest persistence, battle controls, responsive Pet, Streams embed and Raid Room.');
+}finally{await browser.close();}

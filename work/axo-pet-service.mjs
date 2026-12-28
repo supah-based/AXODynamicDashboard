@@ -1,0 +1,112 @@
+import {attachPetArena} from './axo-pet-socket.mjs';
+import Stream from './axo-stream-schema.cjs';
+import Networks from './axo-hatchery-networks.cjs';
+import {body,check,fail,send,store} from './axo-community-store.mjs';
+import {createPet,feed,play} from './axo-pet-battle.mjs';
+
+const hour=3600000,chains=['robinhood','base','bsc','arc','solana'];
+const valid=v=>Number.isFinite(v)&&v>0?v:null;
+export function petPools(sample,t){
+ const pools=new Map();
+ for(const row of sample?.rows||[]){
+  const p=row?.project;
+  if(!p||!chains.includes(p.chain)||!Number.isFinite(p.seenAt)||t<p.seenAt||t-p.seenAt>600000||!valid(p.price)||
+     p.observationStatus!=='available')continue;
+  let ref;
+  try{ref=Stream.exact(p,true);}catch{continue;}
+  if(!Networks.exact(ref.chain,ref.address))continue;
+  const key=Stream.key(ref);
+  if(pools.has(key)&&pools.get(key).seenAt>=p.seenAt)continue;
+  pools.set(key,{...ref,key,provider:p.provider||'Streams',symbol:(p.symbol||p.name||'Token').slice(0,20),
+   seenAt:p.seenAt,price:p.price,volume1:valid(p.volume1),liquidity:valid(p.liquidity),
+   excluded:!!row.risk?.excluded,explorer:Networks.explorer(ref),hatchery:Networks.handoff(ref)});
+ }
+ return pools;
+}
+function outcome(h,pools,t){
+ if(h.result||t<h.at+hour)return;
+ const s=pools.get(Stream.key(h));
+ if(!s||s.seenAt<h.at+hour||s.seenAt>h.at+hour+600000||!valid(s[h.metric])){
+  if(t>h.at+hour+600000)return {result:'missing'};
+  return;
+ }
+ const mark=s[h.metric],change=(mark/h.value-1)*100;
+ return {mark,change,marked:s.seenAt,result:mark===h.value?'flat':(mark>h.value)===(h.call==='higher')?'matched':'missed'};
+}
+// Never publish addresses of players, individual timestamps, free text or unshared calls.
+export function publicCalls(db,t){
+ const groups=new Map();
+ for(const p of Object.values(db.players)){
+  for(const h of p.history){
+   if(!h.share||t-h.at>24*hour)continue;
+   const k=[Stream.key(h),h.metric,Math.floor(h.at/hour)].join(':');
+   if(!groups.has(k))groups.set(k,{chain:h.chain,address:h.address,pool:h.pool,symbol:h.symbol,metric:h.metric,
+    hour:Math.floor(h.at/hour)*hour,higher:0,lower:0,matched:0,missed:0,flat:0,missing:0});
+   const g=groups.get(k);g[h.call]++;if(h.result)g[h.result]++;
+  }
+ }
+ return [...groups.values()].sort((a,b)=>b.hour-a.hour||(b.higher+b.lower)-(a.higher+a.lower)).slice(0,24);
+}
+export function createPetService({file,auth,snapshot,now=Date.now}){
+ const db=store(file,()=>({version:1,players:{}})),rates=new Map();
+ let timer;
+ function identity(req){
+  let s;
+  try{s=auth.verifiedSession(req);}catch(e){if(e.status===401)return null;throw e;}
+  check(/^0x[\da-f]{40}$/i.test(s?.address),'Wallet verification failed.',401);
+  return s.address.toLowerCase();
+ }
+ async function review(){
+  const time=now(),state=await db.read();
+  if(!Object.values(state.players).some(p=>p.history.some(h=>!h.result&&time>=h.at+hour)))return;
+  const pools=petPools(snapshot(),time);
+  await db.update(s=>{
+   let changed=false;
+   for(const p of Object.values(s.players))for(const h of p.history){
+    const patch=outcome(h,pools,time);
+    if(patch){Object.assign(h,patch);changed=true;}
+   }
+   return changed;
+  });
+ }
+ function start(){
+  if(!timer){timer=setInterval(()=>review().catch(()=>console.warn('Pet review unavailable.')),60000);timer.unref();}
+ }
+ function stop(){clearInterval(timer);timer=null;}
+ async function view(owner){
+  const time=now(),data=await db.read();
+  const candidates=[...petPools(snapshot(),time).values()].filter(p=>!p.excluded);
+  return {now:time,owner,pet:owner?data.players[owner]||createPet():null,candidates,calls:publicCalls(data,time)};
+ }
+ async function handle(req,res,u){
+  if(!u.pathname.startsWith('/api/pet/'))return false;
+  try{
+   if(req.method==='GET'&&u.pathname==='/api/pet/calls')return send(res,{calls:publicCalls(await db.read(),now())});
+   const owner=identity(req);
+   if(u.pathname==='/api/pet/state'&&req.method==='GET')return send(res,await view(owner));
+   check(u.pathname==='/api/pet/action','Not found.',404);
+   const d=await body(req);
+   check(owner&&d.owner===owner,'Your wallet session changed. Refresh first.',401);
+   const time=now();
+   for(const [k,v] of rates)if(v.until<=time)rates.delete(k);
+   const a=rates.get(owner)||{count:0,until:time+60000};rates.set(owner,a);
+   check(++a.count<=48,'Take a short break and try again.',429);
+   await db.update(data=>{
+    check(identity(req)===owner,'Wallet session expired.',401);
+    const p=data.players[owner]??=createPet();
+    if(d.action==='feed'){
+     const s=petPools(snapshot(),now()).get(d.key);
+     check(s&&!s.excluded&&s.seenAt===d.seenAt,'This pool has changed. Refresh and check the new reading.',409);
+     try{feed(p,s,d,now());}catch(e){check(false,e.message,409);}
+    }else if(d.action==='unshare'){
+     const h=p.history.find(x=>x.at===d.at&&Stream.key(x)===d.key);
+     check(h,'Entry unavailable.',404);h.share=false;
+    }else{
+     try{play(p,d,now());}catch(e){check(false,e.message,409);}
+    }
+   });
+   return send(res,await view(owner));
+  }catch(e){return fail(res,e);}
+ }
+ return {handle,review,start,stop,attach:server=>attachPetArena(server,{db,identity,now})};
+}

@@ -1,0 +1,230 @@
+(() => {
+const params=new URLSearchParams(location.search);
+class AxoRaidRoom extends HTMLElement {
+ connectedCallback(){
+  if(this.cleanup)return;
+  const root=this.shadowRoot||this.attachShadow({mode:'open'});
+  root.innerHTML='<link rel="stylesheet" href="/raid-room.css"><div class="shell"><div class="between title"><div><h2>Raid Room</h2><p id="permission">Connecting to Streams…</p></div><div class="row tight" id="start"></div></div><nav id="tabs" aria-label="Room"></nav><main id="app"></main><div class="between foot" id="foot"></div></div><dialog id="modal"><form id="form"></form></dialog><div class="toast" id="toast" role="status"></div>';
+const $=id=>root.getElementById(id);
+const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
+const icons={horn:'M3 9h4l13-5v16L7 15H3z M7 15l2 6h4l-2-5 M7 9v6',fox:'M3 3l6 5h6l6-5-1 10-8 8-8-8z M4 13l4-1 4 9 4-9 4 1 M9 15h.2M15 15h.2',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 7v5l3 2',tg:'M3 11 21 4l-4 16-6-5-3 3v-5l9-6-10 5z',recap:'M4 20V4m0 16h16M9 16v-4m5 4V6m5 10V9',plus:'M4 12h16M12 4v16',flag:'M5 21V4m0 1c5-5 8 4 15-1v10c-7 5-10-4-15 1',check:'M4 12l5 5L20 6',heart:'M12 21 4 13C-3 5 7 0 12 7c5-7 15-2 8 6Z',x:'M4 4h4l12 16h-4z M4 20l6-7m4-4 6-5',team:'M4 21v-2a6 6 0 0 1 12 0v2 M14 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M17 4q6 3 0 6m1 4q4 1 3 7',close:'M5 5l14 14M19 5 5 19',arrow:'M6 17 18 5m-11 0h11v11',add:'M12 5v14M5 12h14'};
+const icon=i=>'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+icons[i]+'"/></svg>';
+const btn=(a,t,c='',i='',id='')=>'<button type="button" class="'+c+'" data-a="'+a+'" data-id="'+id+'">'+(i?icon(i):'')+t+'</button>';
+const block=(h,c='')=>'<section class="box '+c+'">'+h+'</section>';
+
+const name=i=>'Scout '+i.slice(0,5).toUpperCase(),avatar=i=>'<span class="person" title="'+name(i)+'" style="--color:'+['#bff86a','#ffa5b7','#78d7ff','#e5b7ff','#ffc884'][parseInt(i[0],16)%5]+'">'+i.slice(0,2).toUpperCase()+'</span>',fmt=n=>String(n).padStart(2,'0');
+let me,mode='raid',rooms=[],current={},timer,offset=0,state={},previous='',loading=false,working=false,detached=false;
+let target=params.get('round'),intent=params.get('create');
+const now=()=>Date.now()+offset;
+const active=()=>rooms.find(r=>r.id===current[mode]),isLive=r=>!r.done&&r.end>now();
+const doneCount=r=>r.items.filter(i=>i.out).length;
+const clock=r=>{const s=Math.max(0,Math.ceil((r.end-now())/1000));return fmt(Math.floor(s/60))+':'+fmt(s%60)};
+const facePile=r=>'<div class="faces">'+r.joined.slice(0,5).map(avatar).join('')+'</div>';
+function toast(t){clearTimeout(timer);$('toast').textContent=t;timer=setTimeout(()=>$('toast').textContent='',3200)}
+const xlink=(url,txt,c='thread')=>'<a class="'+c+'" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+txt+' ↗</a>';
+const leadLink=r=>r.link?xlink(r.link,'Open X post','btn'):'';
+const label=r=>r.type==='raid'?'Raid':'Fox Hunt';
+function joinBtn(r,c='primary'){if(r.joined.includes(me))return btn('team','On the team',c,'check');return btn('join',r.type==='raid'?'Join raid':'Join hunt',c,'team')}
+function hero(r){
+ const hunt=r.type==='hunt';
+ return '<section class="hero '+(hunt?'hunt':'')+'"><div class="between"><span class="live">'+(hunt?'FOX HUNT':'LIVE RAID')+'</span><span class="clock">'+icon('clock')+'<span data-time>'+clock(r)+'</span></span></div><div><h1>'+esc(r.title)+'</h1><p>'+esc(r.brief)+'</p><div class="row controls">'+joinBtn(r)+(hunt?btn('thread','Add a thread','glass','plus'):leadLink(r))+(r.host===me||state.mod?btn('close','End early','glass'):'')+'</div></div></section>';
+}
+
+function telegram(r){
+ return block('<div class="between"><div class="flex"><span class="type">'+icon('tg')+'</span><h3>'+esc(state.title)+'</h3></div><span class="label blue">'+r.delivery+'</span></div><p class="muted pad">One Telegram message shows attendance and progress. Notes and drafts stay in the room.</p>','tg')
+}
+function team(r){
+ const list=r.joined.map(i=>{const g=r.items.find(j=>j.owner===i);return '<div class="between gap"><span class="flex tight">'+avatar(i)+name(i)+(i===me?' · You':'')+'</span><span class="muted tiny">'+(i===r.host?'Host':g?g.out?'Ready':'Working':r.items.some(j=>j.help.some(n=>n.user===i))?'Helping':'Joined')+'</span></div>'}).join('');
+ return block('<div id="crew" class="between"><h2>In the room</h2><span class="tag">'+r.joined.length+' joined</span></div><div class="gap">'+list+'</div><hr class="sep"><p class="checkin">Use original work. Ask permission before sharing a teammate’s contribution.</p>'+(r.joined.includes(me)&&r.host!==me?btn('leave','Leave round','inline pad'):''))
+}
+function roster(r){
+ const hunt=r.type==='hunt',n=doneCount(r),all=r.items.length;
+ const items=r.items.map((g,i)=>{
+  const mine=g.owner===me,free=g.owner===null;
+  const claim=free?btn('claim',hunt?'Take thread':'Take role','small','plus',i):
+   mine?btn('submit',hunt?'Add answer':'Add work','primary small','add',i):btn('help','Help out','small','',i);
+  const foot=g.out?(mine?'<span class="tag">Ready</span>':btn('thanks',g.thanks.includes(me)?'Thanked':'Thank','small '+(g.thanks.includes(me)?'mint':''),'heart',i)):claim;
+  const status=free?'Open':name(g.owner)+(mine?' · You':'')+(g.out?' · Ready':' · Working');
+  const help=g.help.map(x=>'<div class="note tiny"><b class="blue">'+name(x.user)+'</b> · '+esc(x.text)+'</div>').join('');
+  return '<div class="entry"><div class="info">'+(free?'<span class="type">'+icon(hunt?'x':'flag')+'</span>':avatar(g.owner))+'<div><h3>'+esc(g.title)+'</h3><p>'+status+(g.link?' · '+xlink(g.link,'Source thread'):'')+(mine&&!g.out?' · '+btn('release','Release','inline tiny','',i):'')+'</p>'+(g.out?'<div class="note">'+esc(g.out)+'</div>':'')+help+'</div></div>'+foot+'</div>'
+ }).join('');
+ return block('<div class="between"><h2>'+(hunt?'Threads we found':'Pick a role')+'</h2><div class="flex tight">'+facePile(r)+'<span class="tiny muted">'+r.joined.length+' joined</span></div></div><div class="flex gap"><div class="track"><span style="width:'+(all?100*n/all:0)+'%"></span></div><b class="tiny mint">'+n+' / '+all+' ready</b></div><p class="muted gap">'+(hunt?'One lead per thread. Others can add context here.':'Claim a part or help someone finish theirs.')+'</p><div class="cards">'+(items||'<p class="hint pad">No leads yet. Bring back the first question from X to get started.</p>')+'</div>')
+}
+function recap(r){
+ const withWork=r.items.filter(i=>i.out),thanks=r.items.reduce((s,i)=>s+i.thanks.length,0);
+ const parts=r.items.filter(g=>g.out||g.help.length).map(g=>'<div class="entry"><div class="info">'+avatar(g.out?g.owner:g.help[0].user)+'<div><h3>'+esc(g.title)+'</h3>'+(g.out?'<p>'+esc(g.out)+'</p><div class="tiny mint gap">'+name(g.owner)+(g.thanks.length?' · '+g.thanks.length+' thanks':'')+'</div>':'')+g.help.map(n=>'<div class="note tiny"><b class="blue">'+name(n.user)+'</b> · '+esc(n.text)+'</div>').join('')+(g.link?xlink(g.link,'Source thread'):'')+'</div></div></div>').join('');
+ const contributors=[...new Set(r.items.flatMap(g=>[...(g.out?[g.owner]:[]),...g.help.map(n=>n.user)]))];
+ const result=block('<div class="between"><span class="tag">'+label(r)+' · Closed</span>'+facePile(r)+'</div><h2 class="pad">'+esc(r.title)+'</h2><p class="gap muted">Called by '+name(r.host)+' · '+r.joined.length+' joined · '+contributors.length+' contributed · '+thanks+' thanks</p>'+(parts||'<p class="pad muted">This round ended before any work was submitted.</p>')+'<hr class="sep"><div class="hint">'+(contributors.length?'Thanks to '+contributors.map(name).join(', ')+' for working together. ':'')+withWork.length+' of '+r.items.length+' '+(r.type==='hunt'?'questions have a draft answer.':'contributions are ready for the host.')+'</div>'+(r.link?'<div class="pad">'+xlink(r.link,'Original X post')+'</div>':''));
+ const stats=block('<h2>Community activity</h2><p class="muted gap">Recent closed rounds</p><div class="pair pad">'+[['Rounds',rooms.filter(k=>k.done).length],['Members',new Set(rooms.filter(k=>k.done).flatMap(k=>k.joined)).size],['Came back',[...new Set(rooms.flatMap(k=>k.joined))].filter(i=>rooms.filter(k=>k.done&&k.joined.includes(i)).length>1).length],['Contributions',rooms.filter(k=>k.done).reduce((s,k)=>s+doneCount(k)+k.items.reduce((z,g)=>z+g.help.length,0),0)]].map(([l,v])=>'<div class="metric"><b class="lime">'+v+'</b><small>'+l+'</small></div>').join('')+'</div><p class="tiny muted pad">“Came back” counts people who joined two or more closed rounds. No social actions or trading activity are scored.</p>');
+ return grid(result,stats);
+}
+const grid=(left,right)=>'<div class="grid"><div class="stack">'+left+'</div><div class="stack">'+right+'</div></div>';
+
+
+function draw(){
+ const closed=mode==='end',hunt=mode==='hunt',enabled=state.enabled;
+ $('permission').textContent=me?state.title+' · '+name(me)+(state.mod?' · Admin':''):enabled?'AXO community · Members only':'AXO community · Pilot offline';
+ $('start').innerHTML=me&&!state.paused?btn('new','Call a raid','primary','horn','raid')+btn('new','Start Fox Hunt','','fox','hunt'):'';
+ $('tabs').innerHTML=[['raid','Raids','horn'],['hunt','Fox Hunt','fox'],['end','Recaps','recap']].map(([k,t,i])=>btn('tab',t,k===mode?'on':'',i,k)).join('');
+ $('foot').innerHTML=me?'<span>Linked for up to 8 hours</span><div class="row">'+(state.mod?btn(state.paused?'resume':'pause',state.paused?'Resume room':'Pause room','quiet'):'')+btn('logout','Unlink Telegram','quiet')+'</div>':'<span>AXO pilot · No automated posts to X or rewards for engagement.</span>';
+ const group=rooms.filter(r=>closed?r.done:r.type===mode&&!r.done);
+ const r=group.find(j=>j.id===current[mode])||group[0];if(r)current[mode]=r.id;
+ const select=group.length<2?'':'<div class="row" style="margin-bottom:14px"><select id="round" aria-label="Select round">'+group.map(j=>'<option value="'+j.id+'" '+(r===j?'selected':'')+'>'+esc(j.title)+' · '+new Date(j.start).toLocaleDateString()+'</option>').join('')+'</select></div>';
+ const about=closed?['Group recaps','Revisit completed work, see who helped and pick up the best ideas.']:hunt?['Find real questions','Bring back a public thread where you can help. One teammate drafts an answer while others add evidence.']:['Build something together','Gather the group for a timed creative sprint. Pick a role, contribute an idea and see what the team made.'];
+ const cta=!enabled?'':!me?btn('link','Link Telegram','primary','tg'):state.paused||closed?'':btn('new',hunt?'Start Fox Hunt':'Call a raid','primary',hunt?'fox':'horn',mode);
+ const intro='<section class="hero '+(hunt?'hunt':'')+'"><div><span class="tag">'+(closed?'Recaps':hunt?'Fox Hunt':'Raid Room')+'</span></div><div><h1>'+about[0]+'</h1><p>'+about[1]+'</p><div class="row controls">'+cta+'</div></div></section>';
+ const how=block('<h2>'+(!enabled?'Waiting for the AXO bot':state.paused?'On pause':me?closed?'No recaps yet':'No live round':'Join the room')+'</h2><p class="pad muted">'+(!enabled?'This community pilot opens when Telegram is connected on the server.':state.paused?'An admin paused new rounds. You can still read past recaps.':me?'Open a new round or come back when a teammate starts one.':'Link your AXO group membership with a private code from Telegram.')+'</p><hr class="sep"><h3>Who can join?</h3><p class="gap muted">Every group member can take part. To host, sign in with a wallet holding at least 1M AXO.</p><p class="pad tiny muted">Public replies are optional. Keep drafts original and disclose project ties.</p>');
+ $('app').innerHTML=select+(!r?grid(intro,how):closed?recap(r):grid(hero(r)+roster(r),telegram(r)+team(r)));
+ if($('round'))$('round').onchange=e=>{current[mode]=e.target.value;draw()};
+}
+const modal=$('modal'),form=$('form');
+function dialog(title,content,submit,fn){
+ form.innerHTML='<div class="between"><h2>'+title+'</h2>'+btn('dismiss','Close','quiet','close')+'</div>'+content+'<div role="alert" class="err" id="err"></div>'+(submit?'<div class="end">'+btn('dismiss','Cancel','quiet')+'<button type="submit" class="primary">'+submit+'</button></div>':'');
+ form.onsubmit=async e=>{
+  e.preventDefault();if(!fn||working)return;working=true;
+  const go=form.querySelector('button[type=submit]');go.disabled=true;
+  try{const msg=await fn(Object.fromEntries(new FormData(form)));modal.close();if(msg)toast(msg);}
+  catch(err){$('err').textContent=err.message}finally{working=false;go.disabled=false;}
+ };
+ modal.showModal();modal.scrollTop=0;
+}
+async function request(path,data){
+ const r=await fetch('/api/raids/'+path,{method:data?'POST':'GET',headers:{'Content-Type':'application/json','x-axo-request':'1'},body:data&&JSON.stringify(data),signal:AbortSignal.timeout(20000)});
+ const s=await r.json();if(!r.ok)throw Error(s.error||'Try again shortly.');return s;
+}
+let generation=0;
+function apply({now:at,...s}){
+ offset=at?at-Date.now():0;
+ const latest=JSON.stringify(s);if(previous===latest||detached)return;
+ previous=latest;state=s;me=s.me;rooms=s.rooms||[];
+ if(!me&&modal.open&&!$('code'))modal.close();
+ if(me&&target){
+  const found=rooms.find(r=>r.id===target);target=null;
+  if(found){mode=found.done?'end':found.type;current[mode]=found.id;}
+ }
+ if(active()?.done&&mode!=='end'){current.end=active().id;mode='end'}
+ draw();
+ if(me&&['raid','hunt'].includes(intent)&&!modal.open){
+  const kind=intent;intent=null;start(kind);
+ }
+}
+async function refresh(){
+ if(loading||detached)return;loading=true;
+ const gen=generation;
+ try{const s=await request('state');if(gen===generation)apply(s);}
+ catch(e){previous='';$('permission').textContent='Offline · Retrying';$('app').innerHTML=block('<p>'+esc(e.message)+'</p>'+btn('refresh','Retry','pad'));if(modal.open)modal.close();}
+ finally{loading=false;}
+}
+async function act(action,props={},r=active()){
+ ++generation;
+ const next=await request('action',{action,round:r?.id,...props});++generation;
+ if(action==='create'){mode=props.type;current[mode]=next.rooms[0].id;}
+ apply(next);
+}
+async function link(){
+ const {url,title}=await request('link',{});
+ dialog('Link Telegram','<p class="muted pad">Open the bot, press Start and enter the six-digit code here within five minutes. Only members of '+esc(title)+' can join.</p><div class="pad">'+xlink(url,'Open Telegram','btn')+'</div><label for="code">Private code</label><input id="code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>','Verify',async d=>{
+  await request('verify',d);++generation;modal.close();await refresh();
+ });
+}
+function start(type){
+ if(!state.signed||typeof axoHolderMatches!=='function'||!axoHolderMatches()){
+  intent=type;
+  return dialog('Verify your wallet','<p class="pad">Hosts need a signed Streams wallet holding at least 1M AXO. You can still join any active round without signing.</p><div class="pad">'+btn('wallet','Connect &amp; verify','primary')+'</div>');
+ }
+ const h=type==='hunt';
+ dialog(h?'Start a Fox Hunt':'Call a raid','<p class="muted gap">'+(h?'Pick a topic. Scouts find real questions, then teammates help one person draft an answer.':'Bring the group around your original X post. Choose a useful thing the team can make together.')+'</p>'+
+ '<label for="title">Round name</label><input id="title" name="title" required maxlength="54" value="'+(h?'Where are newcomers getting stuck?':'Build a 30-second project intro')+'">'+
+ (!h?'<label for="link">AXO post on X · optional</label><input id="link" name="link" maxlength="400" placeholder="https://x.com/…/status/…"><small>Leave blank to work entirely inside the room.</small>':'')+
+ '<label for="brief">Team brief</label><textarea id="brief" name="brief" required maxlength="180">'+(h?'Find unanswered questions about the project. Bring back useful threads and check the sources together.':'Help us explain what AXO does in 30 seconds. We’ll choose one original group contribution for the announcement.')+'</textarea>'+
+ (!h?'<label for="roles">Team roles · one per line</label><textarea id="roles" name="roles" maxlength="420" required>Test the first step\nWrite the hook\nSuggest a visual\nCheck the facts</textarea><small>Choose 1–6 roles, up to 60 characters each. Try a translation, a meme or a short video.</small>':'')+
+ '<label for="duration">Time together</label><select class="wide" id="duration" name="minutes"><option value="10">10 minutes</option><option value="15" selected>15 minutes</option><option value="30">30 minutes</option></select>'+
+ '<p class="tiny muted pad">Confirm one announcement in '+esc(state.title)+'. Only the title, timer, progress and Streams link go to Telegram.</p>','Start & post',async d=>{
+  await act('create',{type,title:d.title,brief:d.brief,minutes:Number(d.minutes),roles:h?[]:d.roles.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),link:d.link?.trim()});
+  return 'Round open. Check the Telegram status here.';
+ });
+}
+async function handle(a,id){
+ if(a==='dismiss'){intent=null;modal.close();return;}
+ if(a==='refresh')return refresh();
+ if(a==='tab'){mode=id;draw();return;}
+ if(a==='link')return link();
+ if(a==='logout'){await request('logout',{});++generation;apply({enabled:true});return;}
+ if(a==='wallet'){
+  modal.close();await axoHolderSignIn();if(!axoHolderMatches())intent=null;previous='';await refresh();return;
+ }
+ if(a==='new'){intent=null;return start(id);}
+ if(a==='pause'||a==='resume')return dialog(a==='pause'?'Close all rounds and pause?':'Reopen the room?','',a==='pause'?'Pause':'Resume',()=>act(a));
+ const r=active();if(!r||!isLive(r))return refresh();
+ const index=Number(id),g=r.items[index],h=r.type==='hunt';
+ if(a==='team')return $('crew').scrollIntoView({block:'center'});
+ if(a==='close')return dialog('Finish this round?','<p class="pad">Close assignments and publish the recap in Streams.</p>','Finish round',()=>act(a,{},r));
+ if(a==='thread'&&h)return dialog('Bring back a thread','<label for="thread">Public X thread</label><input id="thread" name="link" required maxlength="400" placeholder="https://x.com/…/status/…"><label for="question">What are they asking?</label><textarea required maxlength="150" id="question" name="question"></textarea><p class="tiny muted gap">Bring a real question. Leave out personal details and calls to target an account.</p>','Add to hunt',d=>act(a,d,r));
+ if(a==='help'||a==='submit'){
+  const helping=a==='help';
+  return dialog(helping?'Help '+name(g.owner):h?'Draft your answer':'Share your work','<div class="hint pad">'+esc(g.title)+'</div><label for="work">'+(helping?'Add useful context for your teammate':'Your contribution')+'</label><textarea id="work" name="work" required maxlength="400"></textarea><p class="tiny muted gap">Shared inside the group. The lead decides whether to reply publicly.</p>',helping?'Add context':'Mark ready',d=>act(a,{...d,index,owner:g.owner},r));
+ }
+ await act(a,{index},r);
+}
+const click=e=>{const el=e.target.closest('button[data-a]');if(!el||working)return;
+ el.disabled=true;handle(el.dataset.a,el.dataset.id).catch(e=>{toast(e.message);refresh()}).finally(()=>{el.disabled=false});
+};
+root.addEventListener('click',click);
+const watch=setInterval(()=>{if(!document.hidden&&!working)refresh()},5500);
+const clockTick=setInterval(()=>{
+ const r=active();if(r&&!r.done)root.querySelectorAll('[data-time]').forEach(n=>n.textContent=clock(r));
+},1000);
+this.cleanup=()=>{detached=true;clearTimeout(timer);clearInterval(watch);clearInterval(clockTick);root.removeEventListener('click',click);modal.close();};
+refresh();
+ }
+ disconnectedCallback(){this.cleanup?.();this.cleanup=null;}
+}
+customElements.define('axo-raid-room',AxoRaidRoom);
+class AxoPetHost extends HTMLElement {
+ connectedCallback(){
+  if(this.frame)return;
+  const frame=this.frame=document.createElement('iframe');
+  frame.title='AXO Pet · Habitat and Arena';frame.style.cssText='display:block;width:100%;height:880px;border:0;border-radius:16px';
+  const invite=location.hash.match(/^#invite=([\w-]{24})$/);
+  frame.src='/pet/'+(invite||location.hash==='#passport'?location.hash:'');
+  this.listen=e=>{
+   if(e.origin!==location.origin||e.source!==frame.contentWindow||e.data?.kind!=='axo-pet-height')return;
+   const h=e.data.height;if(Number.isFinite(h))frame.style.height=Math.min(9000,Math.max(420,h))+'px';
+  };
+  this.sync=()=>frame.contentWindow?.postMessage('axo-pet-wallet',location.origin);
+  window.addEventListener('message',this.listen);
+  window.addEventListener('axo:wallet-state',this.sync);window.addEventListener('axo:holder-access',this.sync);
+  this.replaceChildren(frame);
+ }
+ disconnectedCallback(){
+  window.removeEventListener('message',this.listen);window.removeEventListener('axo:wallet-state',this.sync);window.removeEventListener('axo:holder-access',this.sync);this.frame=null;
+ }
+}
+customElements.define('axo-pet-host',AxoPetHost);
+class ScoutCalls extends HTMLElement {
+ connectedCallback(){
+  const root=this.shadowRoot||this.attachShadow({mode:'open'});
+  const render=async()=>{
+   try{
+    const r=await fetch('/api/pet/calls',{cache:'no-store'});if(!r.ok)return;
+    const {calls}=await r.json();if(!this.isConnected)return;
+    root.replaceChildren();
+    if(!calls.length)return;
+    root.innerHTML='<style>:host{display:block;margin:12px 0;font:13px/1.5 system-ui}a{display:block;color:inherit;text-decoration:none;padding:8px 0;border-bottom:1px solid #87999044}a:hover{text-decoration:underline}</style><b>Pet scouts · 24h</b><div>Shared 1h forecasts. Separate from conviction.</div>';
+    for(const c of calls.slice(0,5)){
+     const a=document.createElement('a');a.href='/?'+new URLSearchParams({view:'compact-intel',stream:'project',chain:c.chain,address:c.address,pool:c.pool});
+     a.textContent=c.symbol+' · '+c.chain+' · '+({volume1:'1h volume',price:'Price',liquidity:'Liquidity'})[c.metric]+'  ↑ '+c.higher+'  ↓ '+c.lower+' · '+new Date(c.hour).toISOString().slice(11,16)+' UTC · '+c.matched+' matched / '+c.missed+' missed · '+c.flat+' flat · '+c.missing+' missing';
+     root.append(a);
+    }
+   }catch{}
+  };
+  render();this.timer=setInterval(render,60000);
+ }
+ disconnectedCallback(){clearInterval(this.timer);}
+}
+customElements.define('axo-scout-calls',ScoutCalls);
+if(['pet','raid'].includes(params.get('room'))){
+ const page=params.get('room')==='pet'?'pet':'raids';
+ window.axoDeskShowPage(page);
+}
+})();

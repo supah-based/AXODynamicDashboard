@@ -25,6 +25,7 @@ Thumbs.db
 !/work/axo-*.cjs
 !/work/axo-*.css
 !/work/axo-profile-page.html
+!/work/axo-pet.html
 !/work/wallet-api.mjs
 !/work/build-solana-sdk.mjs
 !/work/test-*.mjs
@@ -50,6 +51,9 @@ Thumbs.db
 /work/*-probe-provider.mjs
 
 /outputs/*
+!/outputs/axo-pet/
+!/outputs/axo-pet/*.png
+!/outputs/axo-pet/*.webp
 !/outputs/axo-live-dashboard.html
 !/outputs/assets/
 !/outputs/axo-brand-set/

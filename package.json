@@ -1,6 +1,6 @@
 {
   "name": "axo-local-research-dashboard",
-  "version": "0.3.34",
+  "version": "0.3.35",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.34.7",
@@ -8,6 +8,10 @@
     "node": ">=24"
   },
   "scripts": {
+    "test:community-rooms": "node work/test-raid-room.mjs && node work/test-pet.mjs",
+    "test:pet-live-browser": "node work/test-pet-live-browser.mjs",
+    "test:community-rooms-browser": "node work/test-pet-browser.mjs",
+    "raids:check": "node work/axo-raid-telegram.mjs",
     "start": "node --use-system-ca work/axo-server.mjs",
     "build:reown": "node work/build-reown.mjs",
     "test:core": "node work/test-access.mjs && node work/test-chain-research.mjs && node work/test-news.mjs && node work/test-history.mjs && node work/test-based.mjs && node work/test-ai.mjs && node work/test-launchpads.mjs && node work/test-header-sources.mjs && node work/test-social.mjs && node work/test-credit-preview.mjs",
@@ -75,7 +79,9 @@
     "playwright": "1.62.1",
     "sax": "1.6.1",
     "siwe": "3.0.0",
+    "three": "0.188.0",
     "viem": "2.57.4",
+    "ws": "8.22.0",
     "pg": "^8.16.3"
   }
 }

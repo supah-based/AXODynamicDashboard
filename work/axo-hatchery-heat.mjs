@@ -55,6 +55,9 @@ export function createHatcheryHeat({session,fetchImpl=fetch,now=Date.now}={}){
  function view(c,d=c.board){
   const passport=d?.player?.participation?.complete===true||d?.dailyPromotionQuest?.prerequisitesMet===true,canonical=d?.canonicalAxoCorroboration;
   return {version:1,connected:c.connected,wallet:c.owner,checkedAt:c.checkedAt||null,hatched:d?.hatched===true,passportReady:passport,
+   pet:c.connected&&d?.hatched&&Number.isSafeInteger(d?.pet?.xp)&&d.pet.xp>=0&&Number.isInteger(d.pet.level)&&
+     [0,40,100,180,280,400,550,730,940,1200].filter(x=>x<=d.pet.xp).length===d.pet.level?
+      {name:String(d.pet.name||'AXO').slice(0,40),level:d.pet.level,xp:d.pet.xp,lineage:String(d.pet.lineage?.label||'').slice(0,60)}:null,
    nominations:c.connected&&Array.isArray(d?.crossChainNominations)?d.crossChainNominations.slice(0,40).flatMap(n=>{
     const chain=Crew.resolve(n),p=Crew.exact(chain,n?.address);
     if(!p||chain==='solana')return [];

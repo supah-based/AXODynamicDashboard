@@ -4,7 +4,7 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {createHash} from 'node:crypto';
 const exec=promisify(execFile),validSha=v=>typeof v==='string'&&/^[a-f0-9]{40}$/.test(v);
-export async function assetFingerprint(root,read=fs.readFile,list=fs.readdir){const files=['outputs/axo-live-dashboard.html',...(await list(path.join(root,'work'))).filter(f=>/^axo-.*\.(?:mjs|js|cjs|css)$/.test(f)).sort().map(f=>'work/'+f)];const h=createHash('sha256');for(const f of files)h.update(f+'\0').update(await read(path.join(root,f)));return h.digest('hex');}
+export async function assetFingerprint(root,read=fs.readFile,list=fs.readdir){const files=['outputs/axo-live-dashboard.html',...(await list(path.join(root,'work'))).filter(f=>/^axo-.*\.(?:mjs|js|cjs|css|html)$/.test(f)).sort().map(f=>'work/'+f)];const h=createHash('sha256');for(const f of files)h.update(f+'\0').update(await read(path.join(root,f)));return h.digest('hex');}
 export async function createReleaseMetadata({root,env=process.env,git=async args=>(await exec('git',args,{cwd:root,timeout:5000,windowsHide:true})).stdout.trim(),read=fs.readFile,fingerprint=()=>assetFingerprint(root),now=Date.now}={}){
  let commit=null,dirty=null,source='unknown',version='unknown',manifest=null;try{version=JSON.parse(await read(path.join(root,'package.json'),'utf8')).version||'unknown';}catch{}
  try{const sha=await git(['rev-parse','HEAD']);if(validSha(sha)){commit=sha;dirty=Boolean(await git(['status','--porcelain','--untracked-files=normal']));source='startup-git';}}catch{}

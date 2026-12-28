@@ -1,0 +1,85 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {randomBytes} from 'node:crypto';
+import {isAxoOrigin} from './axo-request-origin.mjs';
+
+export const id=()=>randomBytes(18).toString('base64url');
+export function check(ok,message,status=400) {
+ if(!ok)throw Object.assign(Error(message),{status,publicMessage:message});
+}
+export function line(raw,max,min=3) {
+ const text=typeof raw==='string'?raw.trim().replace(/\s+/g,' '):'';
+ check(text.length>=min&&text.length<=max&&!/[\p{Cc}\p{Cf}]/u.test(text),'Use '+min+'–'+max+' characters of plain text.');
+ return text;
+}
+export async function body(req,bot=false){
+ check(req.method==='POST','Use POST.',405);
+ if(!bot)check(isAxoOrigin(req)&&req.headers['x-axo-request']==='1','Open this page in Streams.',403);
+ check(/^application\/json(?:;|$)/i.test(req.headers['content-type']||''),'Expected JSON.',415);
+ const chunks=[];let size=0;
+ for await(const chunk of req){
+  size+=chunk.length;
+  check(size<=(bot?65536:8192),'Too large.',413);chunks.push(chunk);
+ }
+ let data;
+ try{data=JSON.parse(Buffer.concat(chunks).toString());}catch{}
+ check(data&&typeof data==='object'&&!Array.isArray(data),'Invalid data.');
+ return data;
+}
+export function send(res,data,status=200){
+ res.writeHead(status,{'content-type':'application/json','cache-control':'private, no-store','x-content-type-options':'nosniff'});
+ res.end(JSON.stringify(data));return true;
+}
+export function fail(res,e){
+ return send(res,{error:e.publicMessage||'Temporarily unavailable. Please try again.'},e.publicMessage?e.status:503);
+}
+
+// One process owns the pilot store. Commit a complete snapshot before publishing it.
+export function store(file,initial){
+ let state,queue=Promise.resolve();
+ async function read(){
+  if(!state){
+   try{state=JSON.parse(await fs.readFile(file,'utf8'));}
+   catch(e){if(e.code!=='ENOENT')throw e;state=initial();}
+   check(state.version===1,'Unsupported community data version.',503);
+  }
+  return state;
+ }
+ function update(fn){
+  const next=queue.then(async()=>{
+   const value=structuredClone(await read()),result=await fn(value);
+   if(result===false)return;
+   await fs.mkdir(path.dirname(file),{recursive:true,mode:0o700});
+   const tmp=file+'.tmp';
+   await fs.writeFile(tmp,JSON.stringify(value),{mode:0o600});
+   await fs.rename(tmp,file);state=value;return result;
+  });
+  queue=next.catch(()=>{});return next;
+ }
+ return {read,update};
+}
+
+const assets={
+ '/pet/tidefall.png':'outputs/axo-pet/tidefall.png','/pet/model.js':'work/axo-pet-model.js',
+ ...Object.fromEntries(["sapphire_tide","solar_peach","emerald_sprout","amethyst_dream","rose_bloom","midnight_mint"].map(k=>['/pet/art/'+k+'.webp','outputs/axo-pet/'+k+'.webp'])),
+ '/pet/three.module.js':'node_modules/three/build/three.module.js','/pet/three.core.js':'node_modules/three/build/three.core.js',
+ '/pet/scene.js':'work/axo-pet-three.js','/pet/reef.js':'work/axo-pet-reef.mjs','/pet/arena.js':'work/axo-pet-arena.js',
+ '/raid-room.js':'work/axo-raid-room.js','/raid-room.css':'work/axo-raid-room.css',
+ '/pet/':'work/axo-pet.html','/pet/pet.js':'work/axo-pet-ui.js','/pet/pet.css':'work/axo-pet.css',
+ '/pet/art.js':'work/axo-pet-art.js','/pet/battle.js':'work/axo-pet-battle.mjs',
+ '/community/relay.jpg':'outputs/axo-telegram/relay.jpg','/community/compass.jpg':'outputs/axo-telegram/compass.jpg',
+ '/community/logo.png':'outputs/assets/axo-logo-still.png'
+};
+export async function communityAsset(root,req,res,u){
+ if(req.method!=='GET')return false;
+ if(u.pathname==='/pet'||u.pathname==='/raid-room'||u.pathname==='/raid-room/'){
+  res.writeHead(302,{location:u.pathname==='/pet'?'/pet/'+u.search:'/?view=compact-intel&stream=home&room=raid'});res.end();return true;
+ }
+ if(!Object.hasOwn(assets,u.pathname))return false;
+ const file=assets[u.pathname],ext=path.extname(file);
+ const headers={'content-type':{'.mjs':'text/javascript','.js':'text/javascript','.html':'text/html; charset=utf-8','.css':'text/css','.jpg':'image/jpeg','.png':'image/png','.webp':'image/webp'}[ext],
+ 'x-content-type-options':'nosniff','cache-control':file.startsWith('outputs/')?'public, max-age=86400':'no-store'};
+ if(ext==='.html')headers['content-security-policy']="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'";
+ const content=await fs.readFile(path.join(root,file));
+ res.writeHead(200,headers);res.end(content);return true;
+}

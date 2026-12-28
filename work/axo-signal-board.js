@@ -19,7 +19,7 @@ function axoSignalBoard({rowFor,money,pct,tone,share,stamp,asOf,chainMark,watchL
  }
  function tabs(page){
   return '<div class="sb-tabs" role="group" aria-label="Trading Desk view">'+
-   [...(window.AxoMarkets?[['markets','Markets'],...(window.AxoForYou?[['personal','For you']]:[]),['positions','Positions']]:[]),['setups','Setups'],['pools','All pools'],['hatchery','Hatchery'],['results','Results']].map(([key,title])=>
+   [...(window.AxoMarkets?[['markets','Markets'],...(window.AxoForYou?[['personal','For you']]:[]),['positions','Positions']]:[]),['setups','Setups'],['pools','All pools'],['hatchery','Hatchery'],['pet','AXO Pet'],['raids','Raid Room'],['results','Results']].map(([key,title])=>
     '<button type="button" data-desk-page="'+key+'" aria-pressed="'+(page===key)+'">'+title+(key==='positions'?window.AxoPositions?.badge()||'':'')+'</button>').join('')+'</div>';
  }
  function pager(ranked,current){
@@ -218,9 +218,9 @@ function axoSignalBoard({rowFor,money,pct,tone,share,stamp,asOf,chainMark,watchL
    label('Crew / verified XP',amount(epoch?.participants)+' / '+amount(epoch?.xp))+
    label('Prize pool',brief(epoch?.poolStatus))+label('Calls scored / filed',amount(feed?.scored)+' / '+amount(feed?.calls))+'</dl>'+
    '<p>Robinhood · '+(feed?'Snapshot '+esc(asOf(feed.at)):'Public queue unavailable')+' · '+(current&&epoch.claimsEnabled===false?'Claims disabled':'Check claims in Hatchery')+'</p>'+
-   '<div class="sb-crew-actions"><a href="https://axo.pet/hatchery" target="_blank" rel="noopener noreferrer">Pet &amp; quests ↗</a>'+
+   '<div class="sb-crew-actions"><button class="btn" type="button" data-desk-page="pet">AXO Pet · Arena</button><button class="btn" type="button" data-desk-page="raids">Raid Room</button><a href="https://axo.pet/hatchery" target="_blank" rel="noopener noreferrer">Pet &amp; quests ↗</a>'+
    '<a href="https://axo.pet/hatchery?view=quests#contracts-title" target="_blank" rel="noopener noreferrer">Feed a project ↗</a></div></div></div>'+
-   (window.AxoHatcheryHeat?.passport?.()||'')+
+   '<axo-scout-calls></axo-scout-calls>'+(window.AxoHatcheryHeat?.passport?.()||'')+
    AxoHatcheryScout.form(sample,now)+
    '<h3 class="sb-list-heading">Crew research <small>Heat measures attention. Votes never increase conviction.</small></h3>'+
    (projects||'<p class="sb-quiet">'+(fresh?'No projects in this queue.':'Check again after the next public refresh. You can still visit the full stream.')+'</p>')+'</section>';

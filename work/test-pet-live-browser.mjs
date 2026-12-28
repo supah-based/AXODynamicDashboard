@@ -1,0 +1,60 @@
+// Isolated loopback fixture. The real Streams server must be stopped before this check.
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import {chromium} from 'playwright';
+import {Wallet} from 'ethers';
+import {createHolderAuth} from './axo-holder-auth.mjs';
+import {AXO} from './axo-identity.mjs';
+import {createPetService} from './axo-pet-service.mjs';
+import {communityAsset} from './axo-community-store.mjs';
+const dir=await fs.mkdtemp(path.join(os.tmpdir(),'axo-live-pet-'));
+const auth=createHolderAuth({readHoldings:async wallet=>({wallet,chainId:AXO.chainId,token:AXO.address,decimals:18,blockAt:Date.now(),rawBalance:'0'})});
+const api=createPetService({auth,file:path.join(dir,'pets.json'),snapshot:()=>({rows:[]})});
+const home='http://127.0.0.1:43187';
+const server=http.createServer(async(req,res)=>{
+ const u=new URL(req.url,home);
+ if(await communityAsset(process.cwd(),req,res,u)||await api.handle(req,res,u)||await auth.handle(req,res,u))return;
+ res.writeHead(404);res.end();
+});
+const stop=api.attach(server);
+const browser=await chromium.launch({channel:process.env.AXO_CHROME_CHANNEL||'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
+const errors=[];
+try{
+ await new Promise((ok,fail)=>server.once('error',fail).listen(43187,'127.0.0.1',ok));
+ const signed=async()=>{
+  const context=await browser.newContext({viewport:{width:980,height:850}});
+  const headers={'x-axo-request':'1',origin:home},w=Wallet.createRandom();
+  const post=async(path,data)=>{
+   const r=await context.request.post(home+'/api/auth/'+path,{headers,data});const result=await r.json();assert(r.ok(),result.error);return result;
+  };
+  const {message}=await post('challenge',{address:w.address,chainId:4663});
+  const proof=await post('verify',{message,signature:await w.signMessage(message)});
+  assert.equal(proof.authenticated,true);
+  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
+  page.setDefaultTimeout(15000);return page;
+ };
+ const host=await signed(),rival=await signed();
+ await host.goto(home+'/pet/#battle');
+ await host.locator('[data-action=host]').click();
+ const url=await host.locator('.invite input').inputValue();
+ assert(url.startsWith(home+'/pet/#invite='));
+ await rival.goto(url);
+ await rival.locator('[data-action=invite]').click();
+ await host.locator('#start').click();
+ for(const p of [host,rival]){
+  await p.locator('#map canvas').waitFor();
+  await p.waitForFunction(()=>document.getElementById('clock')?.textContent.endsWith('s'));
+  assert.equal(await p.locator('#roster span').count(),2);
+ }
+ await host.keyboard.down('ArrowLeft');
+ await host.waitForFunction(()=>document.querySelector('#roster span')?.innerText.includes('Out'));
+ await host.keyboard.up('ArrowLeft');
+ await rival.getByText('You won!').waitFor();
+ assert.deepEqual(errors,[]);
+ console.log('Chrome passed • two independent signed wallets created and accepted a private invitation, shared 3D combat, and agreed on the ring-out result.');
+}finally{
+ await browser.close();stop();server.close();await fs.rm(dir,{recursive:true,force:true});
+}

@@ -102,6 +102,7 @@
   };
  }
  function overview(){
+  if(['pet','raids'].includes(deskPage))return '<div class="axo-desk-marketline">'+signalBoard.tabs(deskPage)+'</div>';
   if(!sample)return window.AxoMarkets&&error?'<div class="axo-desk-marketline">'+signalBoard.tabs(deskPage)+
    '<small>Market data unavailable</small><button type="button" class="btn" data-desk-refresh>Retry</button></div>':'';
   const bar=breadth(Date.now());
@@ -352,7 +353,7 @@
  }
  function paintBoard(view,now){
   const board=view.querySelector('[data-signal-board]'),browser=view.querySelector('[data-pool-browser]');
-  const visible=!!sample?.signals&&deskPage!=='pools'||deskPage==='positions'&&!!window.AxoPositions||deskPage==='personal'&&!!window.AxoForYou;
+  const visible=['pet','raids'].includes(deskPage)||!!sample?.signals&&deskPage!=='pools'||deskPage==='positions'&&!!window.AxoPositions||deskPage==='personal'&&!!window.AxoForYou;
   view.dataset.activeDesk=visible?deskPage:'pools';
   browser.hidden=visible;board.hidden=!visible;
   if(!visible){if(board.childElementCount)patchContent(board,'');return;}
@@ -360,7 +361,9 @@
   const oldLead=board.querySelector('[data-signal-lead]')?.dataset.signalLead;
   const openDetails=board.querySelector('[data-signal-detail]')?.open;
   const openHeat=new Set([...board.querySelectorAll('[data-crew-heat][open]')].map(n=>n.dataset.crewHeat));
-  const material=deskPage==='markets'&&window.AxoMarkets?AxoMarkets.view(sample,filters.chain):
+  const material=deskPage==='raids'?'<axo-raid-room style="display:block;width:100%;grid-column:1/-1"></axo-raid-room>':
+   deskPage==='pet'?'<axo-pet-host style="display:block;width:100%;grid-column:1/-1"></axo-pet-host>':
+   deskPage==='markets'&&window.AxoMarkets?AxoMarkets.view(sample,filters.chain):
    deskPage==='personal'&&window.AxoForYou?AxoForYou.view(sample,filters.chain):
    deskPage==='positions'&&window.AxoPositions?AxoPositions.view(sample,filters.chain):
    signalBoard.render(sample,deskPage,filters.chain,outcomeHours,selectedSignal,now,
@@ -720,7 +723,15 @@
    if(row)openDesk(row.project.chain,button.dataset.crewSetup);
   }else if(button.hasAttribute('data-desk-page')){
    axoResetBoardGeometry();
-   deskPage=button.dataset.deskPage;paint();
+   deskPage=button.dataset.deskPage;
+   const dest=new URL(location.href);
+   if(dest.searchParams.has('room')||['pet','raids'].includes(deskPage)){
+    for(const k of ['room','round','create'])dest.searchParams.delete(k);
+    if(['pet','raids'].includes(deskPage))dest.searchParams.set('room',deskPage==='pet'?'pet':'raid');
+    if(dest.hash.startsWith('#invite=')||dest.hash==='#passport')dest.hash='';
+    history.replaceState(history.state,'',dest);
+   }
+   paint();
    if(deskPage==='hatchery')void window.AxoHatcheryHeat?.refresh?.();
    const active=root()?.querySelector('.axo-desk-marketline [data-desk-page="'+deskPage+'"]');
    active?.focus({preventScroll:true});

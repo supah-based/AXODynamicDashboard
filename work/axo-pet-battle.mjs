@@ -1,0 +1,120 @@
+// Shared, deterministic free-play rules. Server owns signed battles. Guest copies stay on device.
+export const pets=[
+ {name:'Sapphire',affinity:'Chain Courier',color:'#57efd6',talent:'Ripple',skill:'Heal 14 and deal 11'},
+ {name:'Solar',affinity:'Momentum Racer',color:'#ff9d67',talent:'Comet',skill:'Deal 29 damage'},
+ {name:'Emerald',affinity:'Protocol Builder',color:'#c6fb66',talent:'Bramble',skill:'Deal 15 and shield 16'},
+ {name:'Amethyst',affinity:'Ghost Crew',color:'#bc92ff',talent:'Phase',skill:'Deal 22 and shield 9'},
+ {name:'Rose',affinity:'Signal Riot',color:'#ff91b7',talent:'Blossom',skill:'Heal 20 and deal 8'},
+ {name:'Midnight',affinity:'White-Hat Unit',color:'#89b6ff',talent:'Echo',skill:'Deal 19 and shield 12'}
+];
+const rivals=['Current','Cinder','Thistle','Nebula','Petal','Eclipse'];
+export const day=t=>new Date(t).toISOString().slice(0,10);
+export const createPet=()=>({species:0,feeds:0,history:[],wins:0,played:0,battle:null,best:null});
+export const daily=t=>Math.floor(t/86400000)%6;
+export function begin(p,t){
+ const foe=daily(t);
+ return {day:day(t),foe,name:rivals[foe],turn:1,hp:100,enemy:100,power:1,guarded:false,
+  species:p.species,stage:level(previewXP(p)),log:[],result:null};
+}
+export function intent(b){
+ const attack=[0,1,0,2,1,2,0][(b.turn-1+2*b.foe)%7];
+ return [{name:'Swipe',damage:15,shield:0},{name:'Shell',damage:8,shield:13},{name:'Surge',damage:31,shield:0}][attack];
+}
+export function moves(b){
+ const pet=pets[b.species];
+ return [
+  ['pulse','Pulse','17 hit · +1 energy',true],
+  ['guard','Guard','Block 25 · +2 energy',!b.guarded],
+  ['skill',pet.talent,pet.skill+' · −2',b.power>=2],
+  ['burst','Starfall','43 hit · −4',b.power>=4]
+ ];
+}
+export function step(b,move){
+ if(b.result||!moves(b).some(m=>m[0]===move&&m[3]))throw Error('Choose an available move.');
+ const foe=intent(b),before=b.hp;
+ let hit=0,shield=0,heal=0;
+ switch(move){
+ case 'pulse':hit=17;b.power++;break;
+ case 'guard':shield=25;b.power+=2;break;
+ case 'skill':[hit,shield,heal]=kit(b.species);b.power-=2;break;
+ case 'burst':hit=43;b.power-=4;break;
+ }
+ b.guarded=move==='guard';
+ b.power=Math.min(4,b.power);
+ const dealt=Math.min(b.enemy,Math.max(0,hit-foe.shield));
+ b.enemy-=dealt;
+ b.hp=Math.min(100,b.hp+heal);
+ if(b.enemy)b.hp=Math.max(0,b.hp-Math.max(0,foe.damage-shield));
+ b.log.unshift({turn:b.turn,move,enemy:foe.name,dealt,delta:b.hp-before});
+ b.result=!b.enemy?'won':!b.hp||b.turn===12?'lost':null;
+ b.turn++;return b;
+}
+export function play(p,d,t){
+ if(d.action==='name'){
+  const name=typeof d.name==='string'?d.name.trim():'';
+  if(!/^[\p{L}\p{M}\d '’-]{1,18}$/u.test(name))throw Error('Use 1–18 letters, digits or spaces.');
+  p.nickname=name;return;
+ }
+ if(Object.hasOwn(routines,d.action)||d.action==='gear')return routine(p,d,t);
+ if(d.action==='select'){
+  if(!Number.isInteger(d.species)||!pets[d.species]||p.battle&&!p.battle.result)throw Error('Finish this battle before switching pets.');
+  p.species=d.species;return;
+ }
+ if(d.action==='begin'){
+  if(p.battle&&!p.battle.result)throw Error('A match is in progress.');
+  p.battle={...begin(p,t),number:p.played+1};return;
+ }
+ const b=p.battle;
+ if(d.action!=='move'||!b||b.number!==d.number||b.turn!==d.turn)throw Error('Match changed. Refresh and retry.');
+ step(b,d.move);
+ if(b.result){
+  p.played++;
+  if(b.result==='won'){
+   p.wins++;
+   if(!p.best||p.best.day!==b.day||p.best.turns>b.turn-1)p.best={day:b.day,turns:b.turn-1};
+  }
+ }
+}
+export function feed(p,s,d,t){
+ const recent=p.history.filter(h=>day(h.at)===day(t));
+ if(recent.length>=3)throw Error('Three feeds complete. Come back after 00:00 UTC.');
+ if(recent.some(h=>h.chain===s.chain&&h.address===s.address))throw Error('Already fed this token today. Pick another project.');
+ if(!['price','liquidity','volume1'].includes(d.metric)||!Number.isFinite(s[d.metric])||s[d.metric]<=0||
+   !['higher','lower'].includes(d.call))throw Error('Choose a measured signal and direction.');
+ p.history.unshift({at:t,chain:s.chain,address:s.address,pool:s.pool,symbol:s.symbol,observed:s.seenAt,metric:d.metric,
+  value:s[d.metric],call:d.call,share:d.share===true});
+ p.history=p.history.slice(0,42);
+ p.feeds++;
+}
+
+export const lineageKeys=['sapphire_tide','solar_peach','emerald_sprout','amethyst_dream','rose_bloom','midnight_mint'];
+export const levels=[0,40,100,180,280,400,550,730,940,1200];
+export const slots=[
+ ['head','Sky crown','Signal band'],['face','Glacier visor','Sun shades'],
+ ['body','Flight scarf','Reef suit'],['back','Wing fins','Jet fins'],
+ ['tool','Crystal staff','Pulse rod'],['charm','Orbit star','Sun disk'],
+ ['companion','Mini Ray','Byte light'],['habitat','Star lagoon','Solar ridge']
+];
+export const routines={care:'Cuddle',train:'Train',rest:'Rest'};
+export function previewXP(p){return (p.playXP||0)+p.feeds*20+Object.values(p.routine||{}).reduce((s,n)=>s+n.count*5,0);}
+export const level=x=>levels.filter(n=>n<=x).length;
+export function routine(p,d,t){
+ if(d.action==='gear'){
+  if(!slots.some(([k])=>k===d.slot)||![0,1,2].includes(d.choice))throw Error('Choose a fitting.');
+  p.gear??={};p.gear[d.slot]=d.choice;return;
+ }
+ if(!Object.hasOwn(routines,d.action))throw Error('Unknown routine.');
+ p.routine??={};
+ const before=p.routine[d.action];
+ if(before?.day===day(t))throw Error('Already done today.');
+ if(d.action==='train'&&d.answer!==exercise(t).answer)throw Error('Try again. Pick the best move for the situation.');
+ p.routine[d.action]={day:day(t),at:t,count:(before?.count||0)+1};
+}
+export function exercise(t){
+ return [
+  {q:'A 31 damage surge is coming. Which move blocks 25?',answer:'guard'},
+  {q:'Your opponent has 40 HP and you have full energy. Which move finishes the duel?',answer:'burst'},
+  {q:'You have no energy. Which attack earns one?',answer:'pulse'}
+ ][daily(t)%3];
+}
+export const kit=kind=>[[11,0,14],[29,0,0],[15,16,0],[22,9,0],[8,0,20],[19,12,0]][kind];
