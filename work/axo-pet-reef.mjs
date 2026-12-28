@@ -1,7 +1,8 @@
 // Community arcade • the server and practice share a 30 Hz clock and a shrinking ring.
 import {ticks,buildField,resetExtras,fieldTick,contacts,collect,sweep,hasShield,routeBot} from './axo-pet-field.mjs';
 import {resetFight,actions,resolveMelee,event} from './axo-pet-melee.mjs';
-import {kitFor} from './axo-pet-combat.mjs';
+import {kitFor,airborne} from './axo-pet-combat.mjs';
+import {recordFinish} from './axo-pet-finish.mjs';
 export {ticks,powers,terrain} from './axo-pet-field.mjs';
 export const bagGoal=7;
 // All six techniques are available to every fighter. Timing is in ticks.
@@ -55,9 +56,16 @@ export function cpu(game,i){
  const route=routeBot(game,p,collect||q,i),target=route.goal;
  const x=target.x-p.x,z=target.z-p.z,d=Math.hypot(x,z)||1,theta=game.frame*.06+i;
  const close=Math.hypot(q.x-p.x,q.z-p.z)<2.1,danger=distance(game,p)>game.radius*.75;
+ // Read a visible wind-up, occasionally cover a second hit, and spend a
+ // successful defense on a response. Bots do not read player inputs.
+ const swing=q.cast||q.charge,near=Math.hypot(q.x-p.x,q.z-p.z)<3.05;
+ const threat=near&&(swing&&swing<=4||q.chain&&q.opponent===i&&q.pulse<17);
+ const answer=p.counter&&near;
+ const defend=threat&&Math.sin(theta*.51+i)>.4&&!answer;
+ const dodge=defend&&(airborne(p)||p.guardHP<33||Math.cos(theta)>.71);
  return {x:danger?-p.x:x/d*.8+Math.cos(theta)*.4,z:danger?-p.z:z/d*.8+Math.sin(theta)*.4,
-  pet:!p.petCool&&!p.chain&&game.frame>42+i*9&&Math.hypot(q.x-p.x,q.z-p.z)<kitFor(p).super.range-.23&&Math.cos(theta)<-.48,
-  special:close&&!p.cool&&game.frame>66+i*13&&Math.cos(theta)>.74,pulse:route.open||p.chain>0||close&&Math.sin(theta)>.1,dash:danger&&p.damage>0,jump:route.jump||!!leap||!collect&&close&&Math.sin(theta*1.6)>.92};
+  block:defend&&!dodge,pet:!p.petCool&&!p.chain&&game.frame>42+i*9&&Math.hypot(q.x-p.x,q.z-p.z)<kitFor(p).super.range-.23&&Math.cos(theta)<-.48,
+  special:close&&!p.cool&&game.frame>66+i*13&&Math.cos(theta)>.74,pulse:answer||route.open||p.chain>0||close&&Math.sin(theta)>.1,dash:dodge||danger&&p.damage>0,jump:route.jump||!!leap||!collect&&close&&!p.chain&&Math.sin(theta*1.6)>.72};
 }
 // Events use simulation frames only. The room host selects a rule set,
 // never a target, a position, a pickup or a result.
@@ -162,4 +170,5 @@ export function advance(g,inputs){
   const [a,b]=live;
   if(a&&(!b||compare(a,b)))g.winner=a.i;
  }
+ recordFinish(g,live.length);
 }

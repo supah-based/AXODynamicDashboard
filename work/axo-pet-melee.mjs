@@ -1,13 +1,14 @@
 // Combat settles on the room clock. Input only contains button states. Never
 // accept hit targets, form, damage, cooldowns or combo counters from clients.
 import {blocked,crack,hasShield,launchPower} from './axo-pet-field.mjs';
-import {formOf,kitFor,formMove,canLink,readyToStrike} from './axo-pet-combat.mjs';
+import {formOf,kitFor,formMove,canLink,readyToStrike,defense,airborne,stageOf} from './axo-pet-combat.mjs';
 
 export function resetFight(p){
  Object.assign(p,{chain:0,follow:0,opponent:-1,petCool:0,cast:0,echo:0,freeze:0,
-  swing:0,struckAt:-1,queued:0,buffer:0,hooked:false,guard:0,aimX:p.x>0?-1:1,aimZ:0});
+  airChain:false,blocking:false,guardHP:defense.max,guardRest:0,perfect:0,evade:0,
+  counter:0,countering:-1,swing:0,struckAt:-1,queued:0,buffer:0,hooked:false,guard:0,aimX:p.x>0?-1:1,aimZ:0});
 }
-function clearChain(p){p.chain=0;p.follow=0;p.opponent=-1;p.hooked=false;}
+function clearChain(p){p.chain=0;p.follow=0;p.opponent=-1;p.hooked=false;p.airChain=false;}
 function aim(g,p,x,z){
  const nearby=g.players.filter(q=>q!==p&&q.lives).sort((a,b)=>
   Math.hypot(a.x-p.x,a.z-p.z)-Math.hypot(b.x-p.x,b.z-p.z));
@@ -15,17 +16,33 @@ function aim(g,p,x,z){
  const mag=Math.hypot(x,z);
  if(mag){p.aimX=x/mag;p.aimZ=z/mag;}
 }
+function windowFor(p,attacker){
+ p.counter=defense.window;p.countering=attacker;
+}
+function lower(p){
+ if(p.blocking)p.guardRest=Math.max(9,p.guardRest);
+ p.blocking=false;p.perfect=0;
+}
+function defend(p){
+ if(!p.blocking&&!p.guardRest)p.perfect=defense.parry;
+ p.blocking=true;p.queued=p.buffer=0;clearChain(p);
+ p.vx*=.56;p.vz*=.56;
+ p.guardHP=Math.max(0,p.guardHP-1);
+ if(!p.guardHP){lower(p);p.guardRest=24;}
+}
 // 1–3 are confirmed links. 4 is a pet skill, 5 a lineage ultimate, and
-// 6 the second, separately dodgeable cut. The opponent gets a gap before
-// each link in which to jump, dash out, guard or interrupt.
+// 6 the second cut. 7–9 juggle, then spike. 10 is a targeted counter.
+// Each link leaves a gap in which to jump, dodge, guard or interrupt.
 export function actions(g,p,i,u,x,z,strikes,skill,recovery){
- for(const key of ['dash','pulse','stun','inv','cool','burst','petCool','queued'])if(p[key])p[key]--;
+ for(const key of ['dash','pulse','stun','inv','cool','burst','petCool','queued','counter','perfect','guardRest','evade'])if(p[key])p[key]--;
  const kit=kitFor(p),form=formOf(p.gear);
  if(!p.pulse)p.hooked=false;
  if(p.follow&&!--p.follow)clearChain(p);
- if(p.stun){clearChain(p);p.queued=p.buffer=0;return;}
+ if(p.airChain&&!airborne(p))clearChain(p);
+ if(p.stun){lower(p);clearChain(p);p.queued=p.buffer=p.counter=0;return;}
+ if(!u.block&&!p.blocking&&!p.guardRest)p.guardHP=Math.min(defense.max,p.guardHP+2);
  function strike(move){
-  p.pulse=21;p.struckAt=g.frame;p.swing=move;p.queued=p.buffer=0;
+  p.pulse=21;p.struckAt=g.frame;p.swing=move;p.queued=p.buffer=p.counter=0;
   strikes.push({i,move,skill:move===5?skill:formMove(kit,move)});
  }
  if(p.charge){
@@ -43,7 +60,26 @@ export function actions(g,p,i,u,x,z,strikes,skill,recovery){
  }
  if(p.echo&&!--p.echo){strike(6);return;}
  const mag=Math.max(1,Math.hypot(x,z));
- if(x||z||u.pulse||u.jump||u.dash||u.pet&&!p.petCool||u.special&&!p.cool)p.active++;
+ if(x||z||u.pulse||u.jump||u.dash||u.block&&!p.blocking||u.pet&&!p.petCool||u.special&&!p.cool)p.active++;
+ // A successful defense grants a single manual reply against its source.
+ // The player can press attack without first releasing block.
+ if(p.counter&&u.pulse){
+  lower(p);clearChain(p);p.inv=p.evade=0;
+  strike(10);return;
+ }
+ if(u.dash&&!p.dash){
+  lower(p);clearChain(p);p.queued=p.buffer=p.echo=p.counter=0;
+  p.dash=defense.cool;p.evade=defense.dodge;p.inv=Math.max(p.inv,p.evade);
+  // A neutral dodge slips in place. Directional input also moves the body.
+  p.vx=.52*x/mag;p.vz=.52*z/mag;
+  if(airborne(p))p.vy*=.54;
+  return;
+ }
+ if(p.evade)return;
+ if(u.block&&!airborne(p)&&p.pulse<=13&&!p.echo&&(p.blocking||p.guardHP>=18)){
+  defend(p);return;
+ }
+ lower(p);
  if(u.jump&&(p.h===0||p.deck>=0))p.vy=.34;
  // Let a quick skill tap just before a link take priority over a held jab.
  if(p.buffer)p.buffer-=Math.sign(p.buffer);
@@ -61,11 +97,10 @@ export function actions(g,p,i,u,x,z,strikes,skill,recovery){
   if(form===1){
    p.vx=.58*p.aimX;p.vz=.58*p.aimZ;p.inv=Math.max(p.inv,5);
   }else if(form===3){p.guard=1;p.vx*=.25;p.vz*=.25;}
- }else if(u.dash&&!p.dash&&(x||z)){
-  p.vx=.52*x/mag;p.vz=.52*z/mag;p.dash=60;p.inv=Math.max(p.inv,7);
  }else if(p.queued&&available){
   aim(g,p,x,z);p.hooked=false;
-  strike(canLink(p)?p.chain+1:1);
+  const aerial=airborne(p)||u.jump&&p.vy>0;
+  strike((aerial?6:0)+(canLink(p)?p.chain+1:1));
  }
  const speed=p.buff==='gas'?.0532:.038;
  p.vx+=x/mag*speed;p.vz+=z/mag*speed;
@@ -84,19 +119,21 @@ export function resolveMelee(g,strikes){
  for(const s of strikes){
   const {i}=s,p=ps[i];
   const inRange=skill=>ps.map((q,j)=>({q,j,d:Math.hypot(q.x-p.x,q.z-p.z)}))
-   .filter(({q,j,d})=>j!==i&&q.lives&&!q.inv&&q.h<=p.h+1&&d<skill.range&&!blocked(g,p,q))
+   .filter(({q,j,d})=>j!==i&&q.lives&&(!q.inv||q.evade)&&q.h<=p.h+1&&(s.move!==7||p.h<=q.h+1.62)&&d<skill.range&&!blocked(g,p,q))
    .sort((a,b)=>a.d-b.d||a.j-b.j);
   let targets=inRange(s.skill);
-  if(s.move===2||s.move===3){
+  const stage=stageOf(s.move);
+  if(s.move===10)targets=targets.filter(t=>t.j===p.countering);
+  if(stage===2||stage===3){
    // A stray hit on a new rival is always an opener.
    const locked=targets.find(t=>t.j===p.opponent);
    if(locked)targets=[locked];
    else{
-    clearChain(p);s.move=p.swing=1;s.skill=kitFor(p).combo[0];targets=inRange(s.skill);
+    clearChain(p);s.move=p.swing=s.move>=7?7:1;s.skill=formMove(kitFor(p),s.move);targets=inRange(s.skill);
    }
   }
   const pull=s.skill.pose==='pull';
-  if(s.move<=3||pull)targets=targets.slice(0,1);
+  if(stage||pull)targets=targets.slice(0,1);
   if(!targets.length){clearChain(p);event(g,'miss',i,i,s.move);continue;}
   const boost=launchPower(p);
   for(const {q,j,d} of targets){
@@ -106,12 +143,34 @@ export function resolveMelee(g,strikes){
  }
  crack(g,strikes);
  for(const {i,j,move,skill,dx,dz,d,boost} of attacks){
-  const p=ps[i],q=ps[j],light=move<3;
+  const p=ps[i],q=ps[j],stage=stageOf(move),light=stage===1||stage===2;
+  const air=move>=7&&move<=9;
+  if(q.evade){
+   clearChain(p);event(g,'dodge',i,j,move);
+   if(q.evade>=3&&move!==10)windowFor(q,i);
+   continue;
+  }
+  if(q.blocking){
+   clearChain(p);
+   if(q.perfect&&move!==10){
+    q.perfect=0;windowFor(q,i);
+    p.stun=Math.max(p.stun,7);p.echo=0;
+    event(g,'parry',i,j,move);continue;
+   }
+   const cost=light?22:move===5?60:42;
+   q.guardHP=Math.max(0,q.guardHP-cost);
+   if(q.guardHP){
+    q.vx+=dx*.085;q.vz+=dz*.085;
+    event(g,'block',i,j,move);continue;
+   }
+   lower(q);q.stun=17;q.guardRest=26;q.counter=0;
+   event(g,'break',i,j,move);continue;
+  }
   if(q.guard||hasShield(q)){
    q.guard=0;clearChain(p);event(g,'block',i,j,move);continue;
   }
   if(light){
-   p.chain=move;p.follow=24;p.opponent=j;
+   p.chain=stage;p.airChain=air;p.follow=air?15:24;p.opponent=j;
    // A small step carries the attacker into the second and third strikes.
    p.vx+=dx*.116;p.vz+=dz*.116;
   }else clearChain(p);
@@ -127,14 +186,22 @@ export function resolveMelee(g,strikes){
   const shove=pull?-Math.min((Math.max(0,d-1.6))/7,.35):force*boost*scale;
   q.vx=q.vx*.19+dx*shove;q.vz=q.vz*.19+dz*shove;
   if(skill.launch)q.vy=skill.launch;
+  if(air&&light){
+   // Share the lift. The defender can still air-dodge during the link gap.
+   // Shorten ascent at height so jump jets cannot create endless airtime.
+   const lift=Math.min(skill.launch,Math.max(.055,.34-.112*p.h));
+   p.vy=lift;q.vy=lift+(p.h-q.h)*.14;
+   p.vx=p.vx*.48+dx*.032;p.vz=p.vz*.48+dz*.032;
+  }else if(move===9)p.vy=-.235;
+  if(move===10){p.vx+=dx*.18;p.vz+=dz*.18;}
   if(q.charge){q.charge=0;q.cool=60;}
   if(q.cast){q.cast=0;q.petCool=34;}
-  q.echo=0;q.queued=q.buffer=0;
+  q.echo=0;q.queued=q.buffer=q.counter=0;
   q.stun=Math.max(q.stun,skill.stun??(light||echo?4:pull?6:8));
   q.last=i;q.hitAt=g.frame;q.damage+=skill.hit;q.inv=light||echo?6:9;
   // Give the victim one physics step to show the impact silhouette, then
   // pause only these two fighters. Hazards and other players keep moving.
-  const freeze=light||echo?0:move===3||move===5?2:1;
+  const freeze=light||echo?0:stage===3||move===5||move===10?2:1;
   p.freeze=Math.max(p.freeze,freeze);q.freeze=Math.max(q.freeze,freeze);
   interrupted.add(j);
   event(g,'hit',i,j,move,skill.hit);

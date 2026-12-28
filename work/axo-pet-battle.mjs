@@ -29,7 +29,7 @@ export const styles=[
 // Visual timing belongs to the confirmed turn. Both the HUD and 3D view
 // consume these same marks, regardless of rendering speed.
 export function timing(move){
- const burst=move==='burst',special=move==='skill';
+ const burst=move==='burst',special=move==='skill'||move==='vault';
  return {ms:burst?2180:special?1830:move==='guard'?1110:1290,
   impact:burst ? .475:special ? .436:.355,counter:move==='guard' ? .58:.775};
 }
@@ -49,11 +49,12 @@ export function intent(b){
 export function moves(b){
  const pet=pets[b.species],next=dailyPulse(b),kit=dailyKit(b),special=dailySpecial(b);
  return [
-  ['pulse',next.name,next.hit+' hit · +1 energy',true],
+  ['pulse',next.name,(b.reply?'Counter ':b.flight?'Air ':'')+next.hit+' hit · +1 energy',true],
   ['guard','Guard','Block 25 · +2 energy',!b.guarded],
   ['skill',pet.talent,pet.skill+' · −2',b.power>=2],
   ['burst','Starfall','43 hit · −4',b.power>=4],
-  ['pet',kit.super.name,special.description,b.power>=special.cost&&!b.spent]
+  ['pet',kit.super.name,special.description,b.power>=special.cost&&!b.spent],
+  ['vault','Air dodge','Evade + 10 hit · −1',!b.guarded&&b.power>=1]
  ];
 }
 export function step(b,move){
@@ -66,19 +67,23 @@ export function step(b,move){
   const special=dailySpecial(b);
   hit=special.hit;shield=special.shield;b.power-=special.cost;break;
  }
+ case 'vault':shield=foe.damage;hit=10;b.power--;break;
  case 'guard':shield=25;b.power+=2;break;
  case 'skill':[hit,shield,heal]=kit(b.species);b.power-=2;break;
  case 'burst':hit=43;b.power-=4;break;
  }
- b.combo=move==='pulse'?link.stage%3:0;
+ const strike=move==='vault'?7:move==='pulse'?link.move:0;
+ b.combo=move==='vault'?1:move==='pulse'?link.stage%3:0;
+ b.flight=strike===7||strike===8;
+ b.reply=move==='guard'&&shield>=foe.damage;
  b.spent=move==='pet';
- b.guarded=move==='guard';
+ b.guarded=move==='guard'||move==='vault';
  b.power=Math.min(4,b.power);
  const dealt=Math.min(b.enemy,Math.max(0,hit-foe.shield));
  b.enemy-=dealt;
  b.hp=Math.min(100,b.hp+heal);
  if(b.enemy)b.hp=Math.max(0,b.hp-Math.max(0,foe.damage-shield));
- b.log.unshift({turn:b.turn,move,stage:move==='pulse'?link.stage:0,enemy:foe.name,dealt,delta:b.hp-before});
+ b.log.unshift({turn:b.turn,move,strike,stage:move==='vault'?1:move==='pulse'?link.stage:0,enemy:foe.name,dealt,delta:b.hp-before});
  b.result=!b.enemy?'won':!b.hp||b.turn===12?'lost':null;
  b.turn++;return b;
 }

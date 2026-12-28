@@ -68,7 +68,7 @@ try{
  await screen('gear');await nav('passport');assert.equal(await page.locator('.steps>div').count(),10);
  await nav('battle');await page.locator('#duel canvas').waitFor();
  await click('action','begin');await page.locator('.moves').waitFor();
- assert.equal(await page.locator('.ability').count(),5);
+ assert.equal(await page.locator('.ability').count(),6);
  assert.equal(await page.locator('.fighter [role=meter]').count(),2);
  const original=await page.locator('#duel canvas').elementHandle();
  await screen('moon-gate');

@@ -151,6 +151,8 @@ function wake(root,color,you){
  const children=group(root);
  const shell=make(children,sphere,shield);
  shell.scale.set(1.055,1.128,1.055);shell.position.y=.802;
+ const ward=make(children,wave,luminous(0x56e5ff));
+ const trace=make(children,wave,luminous(0xbaefff));
  const pointer=you?make(children,marker,markerMat):null;
  if(pointer){pointer.rotation.z=Math.PI;pointer.position.y=2.12;}
  const surge=make(children,swell,luminous(color));surge.rotation.x=-Math.PI*.5;surge.position.y=.158;
@@ -161,7 +163,7 @@ function wake(root,color,you){
  const dummy=new T.Object3D();
  dust.frustumCulled=false;root.add(dust);
  let landed;
- return (p,model,t,reduced,pose)=>{
+ return (p,model,t,reduced,pose,cut)=>{
   dust.visible=model.visible&&!reduced&&pose.landAge<.235;
   if(dust.visible){
    if(landed!==pose.landed){
@@ -177,15 +179,31 @@ function wake(root,color,you){
    }
    dust.instanceMatrix.needsUpdate=true;grit.opacity=.86*(1-q);
   }
-  children.visible=model.visible&&pose.ended==null;
+  children.visible=model.visible&&!cut&&pose.ended==null;
   if(!children.visible)return;
   children.position.set(model.position.x,pose.h,model.position.z);
-  shell.visible=p.inv>0&&!p.stun||p.buff==='cover'||!!p.guard;
+  shell.visible=p.inv>0&&!p.stun&&!p.evade||p.buff==='cover'||!!p.guard||!!p.blocking;
+  ward.visible=!!(p.blocking||p.counter);
+  if(ward.visible){
+   ward.position.y=.84;ward.rotation.x=-.69;
+   ward.scale.setScalar(p.counter?1.18:1.04);
+   ward.material.color.setHex(p.counter?0xffbe26:p.guardHP<30?0xff5331:0x55edff);
+   ward.material.opacity=p.perfect||p.counter?.96:.61;
+  }
+  trace.visible=!reduced&&(p.evade>0||p.swing>=7&&p.pulse>13);
+  if(trace.visible){
+   const age=p.evade?1-p.evade/7:(21-p.pulse)/8;
+   trace.position.set(-p.vx,.88-p.vy,-p.vz);
+   trace.rotation.set(p.evade?1.14:.51,.22+age*1.83,-.25+age);
+   trace.scale.set(1+age*.84,.78+age*.43,1);
+   trace.material.color.setHex(p.evade?0x84f9ff:p.swing===10?0xffc054:0xefecff);
+   trace.material.opacity=1-age*.79;
+  }
   if(pointer){pointer.position.y=2.131+.061*Math.cos(t*4.12);pointer.rotation.y=t*1.35;}
-  streak.visible=(p.dash>53||p.buff==='gas')&&!reduced;
+  streak.visible=(p.evade>0||p.buff==='gas')&&!reduced;
   if(streak.visible){
    streak.position.x=-p.vx;streak.position.z=-p.vz;
-   streak.material.opacity=p.dash>53?(p.dash-53)/7:.56;
+   streak.material.opacity=p.evade>0?p.evade/7:.56;
   }
   surge.visible=p.pulse>13&&!reduced;
   if(surge.visible){

@@ -78,16 +78,16 @@ export function animation(track,p,frame,time,windup,reduced=false,over=false,won
  track.landAge=time-track.landed;
  track.land=live?1-soft(track.landAge/.177):0;
  track.skid=live?1-soft((time-track.braked)/.14):0;
- track.dash=live?soft((p.dash-52)/5):0;
- track.guard=live&&(p.guard||p.inv>9&&!p.charge&&!p.cast&&!(p.pulse>9))?1:0;
+ track.dash=live?soft((p.evade||0)/5):0;
+ track.guard=live&&(p.blocking||p.guard||p.inv>9&&!p.charge&&!p.cast&&!(p.pulse>9))?1:0;
  const kit=kitFor(p);
- track.pose=live&&p.pulse?formMove(kit,p.swing)?.pose:null;
+ track.pose=live&&p.pulse&&!p.blocking&&!p.evade?formMove(kit,p.swing)?.pose:null;
  const charge=p.charge||p.cast,duration=p.cast?kit.super.windup:windup;
  track.wind=live&&charge?soft((duration-charge+1)/(.66*duration)):0;
  // The server resolves an attack on tick 21. Show the extended pose on
  // contact, then recover to a balanced stance through a second exposure.
  const age=p.pulse?21-p.pulse:Infinity;
- track.strike=live?1-soft((age-2)/(p.burst?8:6)):0;
+ track.strike=live&&!p.blocking&&!p.evade?1-soft((age-2)/(p.burst?8:6)):0;
  track.recover=live?soft((age-3)/4)*(1-soft((age-7)/4)):0;
  track.win=won?(reduced?1:soft(sinceFinish/.28)):0;
  track.down=over&&!won?(reduced?1:soft(sinceFinish/.31)):0;

@@ -6,7 +6,7 @@ import {createPet,day} from './axo-pet-battle.mjs';
 
 // A tap can arrive in the same server tick as its release. Preserve the edge
 // for one simulation step, then return to the newest held button states.
-const buttons=['jump','dash','pulse','pet','special'];
+const buttons=['jump','dash','block','pulse','pet','special'];
 function readInput(s,at){
  const packet=s.pending||s.input;
  s.pending=null;

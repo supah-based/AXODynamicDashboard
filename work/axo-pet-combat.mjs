@@ -20,22 +20,48 @@ export const kits=[
    blow('Bog slap','kick',15,2.92,.109),blow('Heel pop','jab',14,2.94,.085),blow('Lily drop','slam',22,3.03,.5,.281)],
   super:{...blow('Tongue snap','pull',14,4.86,-.26,.104),windup:8,cool:120,stun:8,text:'Reel in the nearest rival for a follow-up.'}}
 ];
+// The opener lifts, the follow-up sustains flight, the finisher spikes down.
+const airSets=[
+ ['Bubble lift','Tide kick','Riptide drop','Reversal',.42,.455],
+ ['Jet step','Flash knee','Comet heel','Slipstream',.46,.375],
+ ['Sky claw','Paw twist','Meteor paw','Claw back',.405,.53],
+ ['Rising paw','Gold rush','Vault drop','Payback',.51,.42],
+ ['Leap strike','Lily twist','Pond dive','Snap back',.465,.57]
+];
+export const defense={max:100,parry:5,window:16,dodge:7,cool:36};
+for(const [i,k] of kits.entries()){
+ const [up,mid,down,reply,power,counterPower]=airSets[i];
+ k.air=[
+  blow(up,'rise',10+(i===3?4:0),k.combo[0].range+.09,.07,.29),
+  blow(mid,['kick','dash','jab','kick','kick'][i],12,k.combo[1].range+.1,.065,.185),
+  blow(down,'slam',i===3?26:22,k.combo[2].range+.08,power,-.43)
+ ];
+ k.counter=blow(reply,i===1||i===2?'kick':'rise',24,3.54,counterPower,.206);
+}
 export const kitFor=p=>kits[formOf(p.gear)];
-export const formMove=(kit,move)=>move===4?kit.super:move===6?kit.echo:kit.combo[move-1];
+export function formMove(kit,move){
+ if(move===10)return kit.counter;
+ if(move>=7)return kit.air[move-7];
+ return move===4?kit.super:move===6?kit.echo:kit.combo[move-1];
+}
+export const airborne=p=>p.h>.015&&p.deck<0;
+export const stageOf=move=>move>=7&&move<=9?move-6:move<=3?move:0;
 export function canLink(p){
  return p.chain>0&&p.chain<3&&p.follow>0;
 }
 export function readyToStrike(p){
  if(!p.pulse)return true;
  const elapsed=21-p.pulse;
- return p.hooked?elapsed>=9:canLink(p)&&elapsed>=kitFor(p).gap;
+ return p.hooked?elapsed>=9:canLink(p)&&elapsed>=(p.airChain?7:kitFor(p).gap);
 }
 // Daily matches snapshot the fighter at entry. The same prices and hits drive the HUD and resolution.
 export const dailyKit=b=>kits[formOf(b)];
 export function dailyPulse(b){
- const combo=dailyKit(b).combo;
+ const k=dailyKit(b);
+ if(b.reply)return {...k.counter,stage:0,move:10};
+ const combo=b.flight?k.air:k.combo;
  const n=b.combo===1||b.combo===2?b.combo:0;
- return {...combo[n],stage:n+1,hit:[17,19,23][n]};
+ return {...combo[n],stage:n+1,move:(b.flight?7:1)+n,hit:b.flight?[10,21,28][n]:[17,19,23][n]};
 }
 
 export function dailySpecial(b){

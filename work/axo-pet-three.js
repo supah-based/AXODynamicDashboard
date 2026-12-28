@@ -11,6 +11,7 @@ import {poseLive,greet,directCamera} from './choreography.js';
 import {impactPool} from './impacts.js';
 import {formMove,kitFor} from './axo-pet-combat.mjs';
 import {animation} from './animation.js';
+import {duelClock,contactMs} from './axo-pet-finish.mjs';
 import {eventMarkers} from './elements.js';
 import {installations} from './props.js';
 
@@ -109,7 +110,8 @@ function boot(){
     samples=slow=0;
    }
   }
-  const t=reduced.matches?0:time/1000;
+  const cut=live&&!reduced.matches&&targets.cut;
+  const t=reduced.matches?0:cut?cut.time:time/1000;
   // Give the ring a short reveal. In play, screen axes stay aligned with
   // controls. Free orbit and elevation changes belong to the separate tour.
   let pitch=.714,yaw=0;
@@ -120,9 +122,27 @@ function boot(){
     if(!tour.paused&&!drag)tour.yaw+=Math.min(dt,92)*.000178;
     yaw=tour.yaw;pitch=tour.pitch;
    }else{yaw=-.296*reveal;pitch-=.252*reveal;}
-   const distance=22.62*(tour?1.18+.32*Math.abs(Math.sin(yaw)):1+.15*reveal);
-   camera.position.set(distance*Math.cos(pitch)*Math.sin(yaw),distance*Math.sin(pitch),distance*Math.cos(pitch)*Math.cos(yaw));
-   camera.lookAt(0,tour?.58:0,0);
+   let distance=22.62*(tour?1.18+.32*Math.abs(Math.sin(yaw)):1+.15*reveal);
+   let cx=0,cy=tour?.58:0,cz=0;
+   if(cut){
+    // Use the axis of the blow to keep the fighters side by side. Only
+    // steer after the result, never rotate movement controls during play.
+    const a=targets.players[cut.a],b=targets.players[cut.v],s=cut.close;
+    const hit=targets.finish.hit;
+    const axis=hit?-Math.atan2(hit.dz*Math.sign(hit.dx||1),Math.abs(hit.dx)):0;
+    const f=cut.focus;
+    const punch=Math.exp(-Math.abs(cut.ms-contactMs)/173);
+    cx=(a.x+(b.x-a.x)*f)*s;cz=(a.z+(b.z-a.z)*f)*s;
+    cy=(.85+a.h*(1-f)+b.h*f)*s;
+    pitch+=(.225+.148*cut.t-pitch)*s;
+    yaw=(axis-.27+.6*cut.t)*s;
+    const gap=Math.hypot(b.x-a.x,b.z-a.z);
+    const wide=Math.max(0,gap-2.7)*1.12*(1-cut.t);
+    distance+=(7.42+wide+cut.t*1.35-.89*punch-distance)*s;
+   }
+   camera.position.set(cx+distance*Math.cos(pitch)*Math.sin(yaw),cy+distance*Math.sin(pitch),cz+distance*Math.cos(pitch)*Math.cos(yaw));
+   camera.lookAt(cx,cy,cz);
+   if(cut)camera.rotateZ((.072-.123*cut.t)*cut.close);
    impacts(targets,camera,t,reduced.matches);
   }
   const progress=reduced.matches?2:since/690;
@@ -135,8 +155,9 @@ function boot(){
     f.fx(0,1.34,.9,progress);
    }else if(live){
     const x=targets.players[i],m=f.model,tech=techniques[f.kind];
-    const pose=animation(f.track,x,targets.frame,time*.001,tech.windup,reduced.matches,
+    const pose=animation(f.track,x,targets.frame,cut?t:time*.001,tech.windup,reduced.matches,
      targets.over,targets.over&&targets.winner===i);
+    if(cut){pose.x=x.x;pose.h=x.h;pose.z=x.z;}
     m.visible=x.lives>0;
     m.position.set(pose.x,pose.h,pose.z);
     if(!f.decal)m.rotation.y=pose.yaw;
@@ -146,7 +167,7 @@ function boot(){
     const power=x.burst>0,kit=kitFor(x),charged=x.charge||x.cast;
     const range=x.cast?kit.super.range:power||x.charge?tech.range:formMove(kit,x.swing)?.range||2.7;
     const q=power?(16-x.burst)/16:(21-x.pulse)/9;
-    if(x.pulse&&[3,4,6].includes(x.swing)&&pose.swingAt!==x.struckAt){
+    if(x.pulse&&[3,4,6,9,10].includes(x.swing)&&pose.swingAt!==x.struckAt){
      const result=targets.impacts?.find(e=>e.i===i&&e.at===x.struckAt&&e.kind==='hit');
      pose.origin={x:pose.x,y:pose.h,z:pose.z,dx:result?.dx??x.aimX,dz:result?.dz??x.aimZ,
       reach:result?Math.hypot(result.x-pose.x,result.z-pose.z):range*.78};
@@ -158,28 +179,39 @@ function boot(){
     f.element({a:1,range,after:0,special:power,heavy:power,q:active?q:2,
      y:pose.h,wind:0,strike:0,blocked:false},m.position.x,m.position.z,t);
     f.fx(m.position.x,m.position.y+1,m.position.z+.45,active?(targets.frame-x.hitAt)/11:0);
-    f.wake(x,m,k,reduced.matches,pose);
-    const ring=pulses[i];ring.visible=m.visible&&!targets.over&&(x.pulse>13||!!charged);
+    f.wake(x,m,k,reduced.matches,pose,cut);
+    const ring=pulses[i];ring.visible=m.visible&&!cut&&!targets.over&&(x.pulse>13||!!charged);
     ring.position.set(m.position.x,pose.h+.21,m.position.z);
     ring.scale.setScalar(charged?range:range*(.22+.78*(21-x.pulse)/8));
     const ground=x.deck>=0?pose.h+.04:0;
-    marks[i].visible=m.visible;marks[i].position.set(m.position.x,ground+.09,m.position.z);
+    marks[i].visible=m.visible&&!cut;marks[i].position.set(m.position.x,ground+.09,m.position.z);
     f.shadow.visible=m.visible;f.shadow.position.set(m.position.x,ground+.049,m.position.z);
     const reach=1-.18*Math.min(1,Math.max(0,pose.h-ground));
     f.shadow.scale.set(1.87*reach,1.36*reach,1);
    }
   });
   if(duel){
-   const beat=reduced.matches?2:Math.min(2,since/timing(targets?.log?.[0]?.move).ms);
+   const log=targets?.log?.[0],clock=duelClock(timing(log?.move),log,targets);
+   const beat=reduced.matches?2:Math.min(2,clock.beat?clock.beat(since):since/clock.ms);
    const {hit,marks:phases}=playTurn(figures,flash,targets,t,beat,reduced.matches);
    const intro=reduced.matches?0:Math.pow(Math.max(0,1-(time-arrival)/1570),2.6);
    directCamera(camera,t,beat,phases,hit,intro);
+   if(clock.beat&&!reduced.matches&&beat<1){
+    const moment=targets.enemy?phases[1].time:phases[0].time;
+    const close=Math.exp(-Math.abs(beat-moment-.025)*10);
+    camera.translateZ(-1.32*close);camera.rotateZ(.047*close*(targets.enemy?-1:1));
+   }
   }else{
    flash.intensity=0;
    if(live){markers?.(targets,t);objects?.(targets,t,reduced.matches);}
+   if(cut&&targets.finish.hit){
+    const blow=targets.finish.hit;
+    flash.intensity=8*Math.max(0,1-Math.abs(cut.ms-contactMs)/206);
+    flash.color.set('#ffdd91');flash.position.set(blow.x,blow.y+1.23,blow.z+.28);
+   }
    if(live){
     // Open up on the countdown. Keep the shrinking rim readable late game.
-    const magnification=reduced.matches?1:1+.105*Math.max(0,6-targets.radius);
+    const magnification=reduced.matches?1:1+.105*Math.max(0,6-targets.radius)*(1-(cut?.close||0));
     if(camera.zoom!==zoom*magnification){camera.zoom=zoom*magnification;camera.updateProjectionMatrix();}
    }
   }
@@ -189,7 +221,7 @@ function boot(){
  }
  renderer.setAnimationLoop(animate);
  function show(el,kind,models,game,player=0){
-  if(el===host&&kind==='reef'&&game){targets=game;return;}
+  if(el===host&&kind==='reef'&&game&&models.length===figures.length){targets=game;return;}
   const hash=JSON.stringify([look,kind,kind==='reef'?game.mode:null,!!game?.field,player,models.map(m=>[m.species,m.gear,m.level])]);
   if(el===host&&hash===roster){targets=game;return;}
   obs.disconnect();lastFrame=-100;host=el;mode=kind;spin=0;action=-Infinity;targets=game;drag=undefined;

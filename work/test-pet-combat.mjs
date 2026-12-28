@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import {advance,reef,fighter,techniques,cpu} from './axo-pet-reef.mjs';
 import {kits,formOf} from './axo-pet-combat.mjs';
-import {begin,createPet,play,step,moves} from './axo-pet-battle.mjs';
+import {finishFrame,contactMs,outMs,cutMs,duelClock} from './axo-pet-finish.mjs';
+import {begin,createPet,play,step,moves,timing} from './axo-pet-battle.mjs';
 const setup=(form,species=0,distance=1.89)=>{
  const a=fighter(species,{form}),b=fighter((species+1)%6,{form:0});
  const g=reef([a,b],'duel',false);g.frame=0;a.inv=b.inv=0;a.x=0;b.x=distance;
@@ -62,7 +63,7 @@ for(const [form,k] of kits.entries()){
 {
  const {a,b,g}=setup(2);
  tick(g,1,attack);tick(g,kits[2].gap-1);tick(g,1,attack,{dash:true,x:1});
- assert.equal(a.chain,0);assert.equal(b.damage,11);assert.equal(g.impacts.at(-1).kind,'miss');
+ assert.equal(a.chain,0);assert.equal(b.damage,11);assert.equal(g.impacts.at(-1).kind,'dodge');assert(b.counter);
 }
 {
  const {a,b,g}=setup(0);
@@ -138,12 +139,115 @@ for(const [form,k] of kits.entries()){
  play(p,{action:'move',move:'pet',turn:1,number:1},0);
  assert.equal(p.battle.form,4);assert.equal(p.battle.power,0);
 }
-console.log('Combat passed • 30 fighter/style pairings, 15 strikes, five specials, launch pause, dodge, armor, knockouts, trades and daily duels.');
+// Air routes, counter windows and guard exhaustion are tick-based.
+for(const [form,k] of kits.entries()){
+ for(let species=0;species<6;species++){
+  const {a,b,g}=setup(form,species);
+  tick(g,1,{jump:true,pulse:true});
+  assert.equal(a.swing,7);assert(a.h>0&&b.h>0&&a.airChain);
+  tick(g,7,attack);assert.equal(a.swing,8);assert(a.h>0&&b.h>0&&a.airChain);
+  tick(g,7,attack);assert.equal(a.swing,9);assert(b.vy<0&&a.vy<0&&!a.chain);
+  assert.equal(b.damage,k.air.reduce((sum,m)=>sum+m.hit,0));
+  assert(b.freeze===2&&b.vx>.35);
+  const c=setup(form,species);
+  tick(c.g,1,{block:true},attack);assert(c.a.counter&&!c.a.damage);
+  assert.equal(c.g.impacts.at(-1).kind,'parry');
+  tick(c.g,1,{block:true,pulse:true});
+  assert.equal(c.a.swing,10);assert.equal(c.b.damage,k.counter.hit);
+  assert(!c.a.counter&&!c.a.blocking&&!c.b.chain);
+ }
+}
+{
+ const {a,b,g}=setup(2);
+ tick(g,1,{jump:true,pulse:true});tick(g,4,attack);tick(g,1,attack,{dash:true});tick(g,2,attack);
+ assert(!a.chain&&b.counter&&b.evade);
+ assert.equal(g.impacts.at(-1).kind,'dodge');
+ tick(g,1,{},attack);assert.equal(b.swing,10);assert.equal(a.damage,24);
+}
+{
+ const {a,b,g}=setup(2);
+ tick(g,1,{dash:true},attack);assert(a.counter&&!a.damage);
+ tick(g,17);assert(!a.counter);
+ tick(g,1,attack);assert.equal(a.swing,1);assert.equal(b.damage,kits[2].combo[0].hit);
+}
+{
+ const {a,b,g}=setup(0);
+ tick(g,6,{block:true});tick(g,1,{block:true},attack);
+ assert.equal(g.impacts.at(-1).kind,'block');assert(!a.counter&&!a.damage&&!b.chain);
+ const hp=a.guardHP;tick(g,3);assert(!a.blocking);
+ tick(g,1,{block:true});assert(!a.perfect);
+ tick(g,22);assert(a.guardHP>hp);
+}
+{
+ const {a,b,g}=setup(1);
+ tick(g,6,{block:true});a.guardHP=20;
+ tick(g,1,{block:true},attack);assert(!a.blocking&&a.stun&&!a.counter);
+ assert.equal(g.impacts.at(-1).kind,'break');
+ tick(g,1,{block:true});assert(!a.blocking);
+ tick(g,48,{block:true});assert(!a.blocking&&a.guardHP===0);
+ tick(g,14);assert(a.guardHP>18);
+}
+{
+ const {a,b,g}=setup(2);
+ tick(g,1,{block:true},attack);b.x=5.1;tick(g,1,attack);
+ assert(!a.counter&&!b.damage);assert.equal(g.impacts.at(-1).kind,'miss');
+}
+{
+ const {a,b,g}=setup(0);
+ b.damage=80;b.lives=1;
+ tick(g,6);tick(g,1,{jump:true,pulse:true});tick(g,62,attack);
+ assert(g.over);assert.equal(g.winner,0);assert.equal(g.finish.hit.move,9);
+ assert(g.finish.poses.length<=32);
+ const frozen=JSON.stringify(g),other=JSON.parse(frozen);
+ assert(frozen.length<16000);
+ let frame=-1;
+ for(let ms=0;ms<=cutMs;ms+=10){
+  const scene=finishFrame(g,ms);
+  assert(scene.frame>=frame);frame=scene.frame;
+  assert.equal(scene.players[1].lives,1);
+  assert.equal(scene.impacts.length,ms<contactMs?0:1);
+  assert.deepEqual(scene.players,finishFrame(other,ms).players);
+  if(ms>=outMs)assert.equal(scene.frame,g.frame);
+ }
+ assert.equal(frozen,JSON.stringify(g));
+ assert.equal(a.ko,1);assert.equal(b.lives,0);
+}
+{
+ const {b,g}=setup(0);tick(g,3);b.x=9;tick(g,1);
+ assert(!g.finish);assert.equal(b.lives,1);
+ g.frame=2699;tick(g,1);
+ assert(g.over&&!g.finish);
+ const draw=setup(0);tick(draw.g,4);draw.a.lives=draw.b.lives=1;
+ draw.a.x=-9;draw.b.x=9;tick(draw.g,1);
+ assert(draw.g.over&&!draw.g.finish);
+}
+for(let form=0;form<5;form++){
+ const pet={...createPet(),gear:{form}};
+ const b=begin(pet,0);step(b,'vault');
+ assert.equal(b.hp,100);assert.equal(b.power,0);assert.equal(b.log[0].strike,7);
+ assert.throws(()=>step(b,'guard'));assert.throws(()=>step(b,'vault'));
+ assert.equal(moves(b)[0][1],kits[form].air[1].name);
+ step(b,'pulse');assert.equal(b.log[0].strike,8);
+ step(b,'pulse');assert.equal(b.log[0].strike,9);
+ assert(!b.flight);assert.equal(b.combo,0);
+ const c=begin(pet,0);step(c,'guard');assert(c.reply);step(c,'pulse');
+ assert(!c.reply);assert.equal(c.log[0].strike,10);
+ const d=begin(pet,0);d.turn=4;step(d,'guard');
+ assert(!d.reply);assert.equal(d.hp,94);
+}
+for(const enemy of [0,20]){
+ const t=timing('pulse'),clock=duelClock(t,{}, {enemy,hp:enemy?0:15});
+ const at=enemy?t.counter:t.impact;
+ assert(clock.ms>t.ms);assert.equal(clock.beat(at*t.ms),at);
+ assert(Math.abs(clock.beat(clock.ms)-1)<1e-8);
+ assert(clock.beat(at*t.ms+580)-at<.07);
+}
+console.log('Combat passed • 30 fighter/style pairings, air combos, guard breaks, dodge counters, armor, daily duels and immutable KO replay.');
 
 // Repeatable tuning check, independent of render speed. Swap sides as well
 // as styles. Bot win rates are diagnostics, not targets for human matches.
 if(process.argv.includes('--balance')){
- const stats=kits.map(k=>({fighter:k.name,rounds:0,wins:0,finishers:0,specialHits:0}));
+ const stats=kits.map(k=>({fighter:k.name,rounds:0,wins:0,finishers:0,air:0,counters:0,specialHits:0}));
  let games=0,frames=0;
  for(const terrain of [false,true])for(const [a,first] of stats.entries())for(const [b,second] of stats.entries()){
   if(a===b)continue;
@@ -158,6 +262,8 @@ if(process.argv.includes('--balance')){
      if(e.id<=packet||e.kind!=='hit')continue;
      const entry=e.i===0?first:second;
      if(e.move===3)entry.finishers++;
+     if(e.move===9)entry.air++;
+     if(e.move===10)entry.counters++;
      if(e.move===4)entry.specialHits++;
     }
    }

@@ -36,10 +36,11 @@ function flare(parent){
  const label=new T.Sprite(new T.SpriteMaterial({map:tex,transparent:true,depthWrite:false,depthTest:false}));
  label.userData.hitLabel=true;label.renderOrder=33;root.add(label);
  let start=0,heavy,block,out,vx,vz,offset;
- function fire(e,time,color){
-  start=time;out=e.kind==='out';block=e.kind==='block';
-  heavy=out||!block&&e.move>=3;
-  const accent=block?'#74ecff':out?'#ff5257':heavy?'#ffae43':color;
+ function fire(e,time,color,cut){
+  label.visible=!cut;
+  start=time;out=e.kind==='out';block=['block','dodge','parry','break'].includes(e.kind);
+  heavy=out||!block&&e.move>=3&&e.move!==7&&e.move!==8;
+  const accent=e.kind==='break'?'#ff5362':e.kind==='parry'||e.move===10?'#ffda51':block?'#74ecff':out?'#ff5257':heavy?'#ffae43':color;
   edge.color.set(accent);
   root.visible=true;
   root.position.set(e.x-.23*e.dx,e.y+(out?.46:.97),e.z-.23*e.dz);
@@ -47,7 +48,7 @@ function flare(parent){
   ink.clearRect(0,0,256,100);
   ink.font='italic 1000 63px Arial, sans-serif';ink.textAlign='center';ink.textBaseline='middle';
   ink.lineJoin='round';ink.lineWidth=13;ink.strokeStyle='#071426';
-  const text=out?'OUT!':block?'BLOCK':'+'+e.damage+'%';
+  const text=out?'OUT!':block?e.kind.toUpperCase():e.move===10?'COUNTER':'+'+e.damage+'%';
   ink.strokeText(text,128,56,228);ink.fillStyle=accent;ink.fillText(text,128,56,228);
   ink.fillStyle=heavy?'#fff5b0':'white';ink.fillText(text,128,51,228);
   tex.needsUpdate=true;
@@ -71,7 +72,7 @@ function flare(parent){
    dummy.updateMatrix();shard.setMatrixAt(i,dummy.matrix);
   }
   shard.instanceMatrix.needsUpdate=true;
-  const sz=(heavy?1.86:1.46)*(.8+.24*Math.sin(Math.min(1,u*2.84)*2.12));
+  const sz=(heavy?2.16:block?1.94:1.46)*(.8+.24*Math.sin(Math.min(1,u*2.84)*2.12));
   label.position.set(.35*vx+.23*u+offset,.9+a*.88,.1);
   label.scale.set(sz,sz*.39,1);label.material.opacity=Math.min(1,(1-u)*3.3);
  }
@@ -88,9 +89,9 @@ export function impactPool(parent,player){
   for(const e of game.impacts||[]){
    if(e.id<=last||game.frame-e.at>5||e.kind==='miss')continue;
    const source=game.players[e.i],local=e.i===player||e.j===player;
-   slots[cursor++%slots.length].fire(e,t,e.move===5?pets[source.species].color:kits[formOf(source.gear)].color);
-   if(local&&e.kind!=='block'){
-    const f=e.kind==='out'?1:e.move>=3?.78:.27;
+   slots[cursor++%slots.length].fire(e,t,e.move===5?pets[source.species].color:kits[formOf(source.gear)].color,game.cut);
+   if(local&&e.kind!=='block'&&e.kind!=='dodge'){
+    const f=e.kind==='out'?1:e.move>=3&&e.move!==7&&e.move!==8?.78:.27;
     if(t-kick>.085||f>=force){force=f;kick=t;side=e.dx||1;}
    }
   }
@@ -110,7 +111,15 @@ export function impactPool(parent,player){
 // paths start at the actual fighter and point towards the resolved target.
 export function signature(parent,form){
  const root=new T.Group();root.visible=false;parent.add(root);
- const body=paint(kits[form].color),tip=paint('#ffffce');
+ // Light water droplets and coins with the same moving highlights as the
+ // arena. The flat slashes and speed lines keep crisp edges at small sizes.
+ const surface=(color,emissive)=>{
+  const mat=new T.MeshPhongMaterial({color,emissive,specular:'#ffffff',shininess:47,
+   transparent:true,depthWrite:false,side:T.DoubleSide});
+  mat.userData.element=true;return mat;
+ };
+ const body=form===0?surface('#1eb4d7','#00648e'):form===3?surface('#f09515','#814700'):paint(kits[form].color);
+ const tip=form===0?surface('#a1eaff','#328ebb'):form===3?surface('#ffe176','#b7630c'):paint('#ffffce');
  const parts=Array.from({length:form===2?3:form===4?2:10},(_,i)=>
   mesh(root,[globe,box,slash,coin,globe][form],i%4===0?tip:body));
  if(form===4){body.color.set('#fe698b');tip.color.set('#ff9a94');}
@@ -123,9 +132,9 @@ export function signature(parent,form){
   parts.forEach((m,i)=>{
    const a=i*2.39,side=(i%2?1:-1);
    if(form===0){
-    const r=(.13+.055*Math.cos(a))*fade;
+    const r=(.097+.048*Math.cos(a))*fade;
     m.position.set(reach+Math.sin(a+u*4)*.65,.18+(2.1+.68*Math.cos(a))*u,Math.cos(a+u*4)*.75);
-    m.scale.set(r,r*(2-u),r);
+    m.scale.set(r,r*(1.94-u),r);m.rotation.z=.51*Math.sin(a+u*3.1);
    }else if(form===1){
     m.position.set(reach*(u-.48)+.17*side,.35+.112*i,Math.cos(a)*.37);
     m.scale.set((.52+.08*i)*fade,.064,.061);m.rotation.z=.1*side;

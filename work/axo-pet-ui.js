@@ -1,4 +1,5 @@
-import {kitFor,dailyKit,dailyPulse,dailySpecial} from './axo-pet-combat.mjs';
+import {kitFor,dailyKit,dailyPulse,dailySpecial,formMove} from './axo-pet-combat.mjs';
+import {duelClock} from './axo-pet-finish.mjs';
 import {soundButton,turnSound,silence} from './sound.js';
 import {modes,techniques,venues,capacity,powers,terrain} from './reef.js';
 import {forms,formOf,portraitPath,styles,timing,step,pets,lineageKeys,levels,level,slots,routines,exercise,previewXP,day,createPet,play,feed,intent,moves,begin} from './battle.js';
@@ -146,7 +147,11 @@ function arcade(){
   '<div class="games">'+['duel','classic','rug','bags','diamond'].map(k=>{
    const m=modes[k];
    return '<button data-mode="'+k+'" data-venue="'+m.venue+'" aria-pressed="'+(k===challenge)+'"><img loading="lazy" src="/pet/arena-'+art[k]+'-idle.webp" alt=""><small>'+(capacity(k)===2?'1 vs 1':'2–4 pets')+'</small><b>'+m.name+'</b><span>'+tag[k]+'</span></button>';
-  }).join('')+'</div>'+stagePicker()+'<div class="playbar"><p id="mission" role="status">'+venueLabel()+' · '+modes[challenge].goal+'</p>'+
+  }).join('')+'</div><details class="quickFight"><summary>Arcade moves <span>Air combos · Defense · Counters</span></summary>'+
+  '<div><p><b>J + Attack</b> Jump close to a rival and hold Attack for '+kitFor(p).air.map(m=>m.name).join(' → ')+'.</p>'+
+  '<p><b>Q · Block</b> Hold on the ground. Release to recharge. Block just before contact to parry.</p>'+
+  '<p><b>Shift · Dodge</b> Slip in place or move to dash. Also works in the air.</p>'+
+  '<p><b>Space · Counter</b> Press Attack when the gold prompt appears to answer a parry or timed dodge with '+kitFor(p).counter.name+'.</p></div></details>'+stagePicker()+'<div class="playbar"><p id="mission" role="status">'+venueLabel()+' · '+modes[challenge].goal+'</p>'+
    '<button class="spar" data-launch="practice">'+practiceLabel()+'</button><button data-launch="'+(s.owner?'host':'wallet')+'">'+(s.owner?'Host a match':'Sign in to host')+'</button></div></section>';
 }
 function chooseMode(key){
@@ -228,7 +233,8 @@ function fighter(kind,name,hp,tag){
  '<div class="rail"><div><h3>'+esc(name)+'</h3><span>'+(you?'You':'Rival')+'</span><b>'+hp+' HP</b></div>'+
  '<div class="life" role="meter" aria-label="'+esc(name)+' health" aria-valuenow="'+hp+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+hp+'%"></i></div></div></div>';
 }
-const report=m=>'Turn '+m.turn+' · '+esc(m.stage?dailyKit(p.battle).combo[m.stage-1]?.name||m.move:m.move==='pet'?dailyKit(p.battle).super.name:m.move)+' dealt '+m.dealt+' · '+esc(m.enemy)+' · '+(m.delta>0?'+':'')+m.delta+' HP';
+const report=m=>'Turn '+m.turn+' · '+esc(m.strike?formMove(dailyKit(p.battle),m.strike)?.name||m.move:m.stage?dailyKit(p.battle).combo[m.stage-1]?.name||m.move:m.move==='pet'?dailyKit(p.battle).super.name:m.move)+' dealt '+m.dealt+' · '+esc(m.enemy)+' · '+(m.delta>0?'+':'')+m.delta+' HP';
+const airEmblem='<svg aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="#f9edff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path fill="#996cff" d="M7 38Q21 23 19 13L38 7 32 26Q25 23 7 38Z"/><path d="M13 32 29 16M5 31 12 23M18 38 25 31M26 40 31 34"/><path d="M7 9 10 5 11 9 15 11 11 12 9 16 8 12 4 11Z" fill="#fff" stroke="none"/></svg>';
 function arena(){
  const b=shownBattle(),op=intent(b),ready=!activeDuel();
  const intro=ready?b.result?b.result==='won'?'Victory in '+(b.turn-1)+' turns':b.hp?'Time up · 12 turns':'Knocked out':'Daily duel':'Turn '+b.turn+' / 12';
@@ -236,8 +242,8 @@ function arena(){
   '<strong>'+op.name+'</strong> incoming · '+op.damage+' damage'+(op.shield?' · Blocks '+op.shield:'');
  const deck=moves(b).map(([move,name,txt,on],i)=>{
   const desc=move==='skill'?pets[b.species].skill:move==='pet'?txt:txt.split(' · ')[0];
-  const cost=move==='guard'&&!on||move==='pet'&&b.spent?'On cooldown':['+1 energy','+2 energy','−2 energy','−4 energy',dailySpecial(b).cost?'−1 energy':'Free'][i];
-  return '<button data-move="'+move+'" '+(on?'':'disabled')+' aria-keyshortcuts="'+(i+1)+'"><i class="ability">'+(move==='pet'?'<img src="'+portraitPath(b.species,{form:b.form},'hd')+'" alt="">':'')+'</i>'+
+  const cost=(move==='guard'||move==='vault')&&b.guarded||move==='pet'&&b.spent?'On cooldown':['+1 energy','+2 energy','−2 energy','−4 energy',dailySpecial(b).cost?'−1 energy':'Free','−1 energy'][i];
+  return '<button data-move="'+move+'" '+(on?'':'disabled')+' aria-keyshortcuts="'+(i+1)+'"><i class="ability">'+(move==='pet'?'<img src="'+portraitPath(b.species,{form:b.form},'hd')+'" alt="">':move==='vault'?airEmblem:'')+'</i>'+
    '<span><strong>'+(move==='burst'?styles[b.species].ultimate:name)+'</strong><span>'+desc+'</span><small>'+cost+'</small></span><kbd>'+(i+1)+'</kbd></button>';
  }).join('');
  const hp=ready?'':'<div class="charge"><span>Energy <b>'+b.power+'/4</b></span><div>'+[1,2,3,4].map(i=>'<i class="'+(b.power>=i?'lit':'')+'"></i>').join('')+'</div></div>';
@@ -249,7 +255,7 @@ function arena(){
   (ready?'<button class="start" data-action="begin">'+(b.result?'Battle again':'Start battle')+' <span>→</span></button>':hp)+'</div></div>'+
   (ready?cast():'<div class="moves">'+deck+'</div>')+
   '<details><summary>Duel rules'+(b.log.length?' &amp; turn history':'')+' <span>'+p.wins+' wins · '+p.played+' played</span></summary>'+
-  '<p>Both pets start at 100 HP. Use move 1 on consecutive turns to chain three attacks for 17, 19 and 23 base damage. Another move resets the chain. Guard and your fifth move each need a turn to recharge. Your fighter sets the combo and pet special. Your style sets the ultimate. The rival changes daily at 00:00 UTC.</p>'+
+  '<p>Both pets start at 100 HP. Press 1 three times for 17, 19 and 23 base damage. Fully block with 2, then press 1 to counter for 24. Use 6 to dodge and launch, then 1 twice for an aerial combo. Guard and dodge share a one-turn cooldown. Your pet special needs a turn to recharge. The rival changes daily at 00:00 UTC.</p>'+
   b.log.map(m=>'<p>'+report(m)+'</p>').join('')+'</details></article>';
 }
 function preview(which){
@@ -267,7 +273,7 @@ function preview(which){
 }
 function feedback(move,previous,demo,again){
  const battle=demo||p.battle;
- const {ms,impact,counter}=timing(move);
+ const {ms,impact,counter}=duelClock(timing(move),battle.log[0],battle);
  const log=battle.log[0],root=$('content'),arena=root.querySelector('.arena');
  if(!arena||!log)return;
  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -276,11 +282,13 @@ function feedback(move,previous,demo,again){
  const card=arena.querySelector('.recap');
  card.style.setProperty('--first',Math.round(duration*impact)+'ms');
  card.style.setProperty('--reply',Math.round(duration*counter)+'ms');
- card.innerHTML='<span class="hit hero">'+(log.delta===0?(move==='guard'?'Blocked':'Even'):(log.delta>0?'+':'')+log.delta)+'</span>'+
+ card.innerHTML='<span class="hit hero">'+(log.delta===0?(move==='vault'?'Dodge':move==='guard'?'Blocked':'Even'):(log.delta>0?'+':'')+log.delta)+'</span>'+
   '<span class="hit rival">'+(log.dealt?'−'+log.dealt:'Blocked')+'</span>';
  if(move==='guard')card.querySelector('.rival').remove();
- if(!reduce&&getLook()==='ink'&&(move==='burst'||!battle.enemy||!battle.hp)){
-  const word=!battle.enemy||!battle.hp?'REKT!':['SPLASH!','SEND IT!','HODL!','POOF!','WAGMI!','GM!'][battle.species];
+ if(!reduce&&(!battle.enemy||!battle.hp)){
+  card.insertAdjacentHTML('beforeend','<b class="finalWord'+(!battle.hp?' reply':'')+'">K.O.</b>');
+ }else if(!reduce&&getLook()==='ink'&&move==='burst'){
+  const word=['SPLASH!','SEND IT!','HODL!','POOF!','WAGMI!','GM!'][battle.species];
   card.insertAdjacentHTML('beforeend','<b class="pow'+(!battle.hp?' reply':'')+'">'+word+'</b>');
  }
  if(!battle.enemy&&!log.delta)card.querySelector('.hero').remove();
@@ -362,7 +370,7 @@ async function toggleScreen(){
 }
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&content.classList.contains('wide'))restoreScreen();
- if(tab!=='battle'||e.repeat||e.altKey||e.ctrlKey||e.metaKey||!['1','2','3','4','5'].includes(e.key)||e.target.matches('input,textarea,select'))return;
+ if(tab!=='battle'||e.repeat||e.altKey||e.ctrlKey||e.metaKey||!['1','2','3','4','5','6'].includes(e.key)||e.target.matches('input,textarea,select'))return;
  const button=content.querySelectorAll('[data-move]')[Number(e.key)-1];
  if(button&&!button.disabled){e.preventDefault();button.click();}
 });

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {animation,liveGesture,exposure} from './axo-pet-animation.mjs';
+import {defense} from './axo-pet-combat.mjs';
 import {fighter,reef,advance,techniques} from './axo-pet-reef.mjs';
 
 const tolerance=(a,b)=>assert(Math.abs(a-b)<1e-6,`${a} vs ${b}`);
@@ -51,7 +52,8 @@ assert.equal(liveFrame(get(11,{pulse:21})),2);
 assert.equal(liveFrame(get(17,{pulse:15})),10);
 assert.equal(liveFrame(get(18,{stun:7})),4);
 get(19);get(20);get(21);
-assert.equal(liveFrame(get(22,{dash:60})),14);
+assert.equal(liveFrame(get(22,{dash:defense.cool,evade:defense.dodge})),14);
+assert.equal(liveFrame(get(22,{blocking:true})),5);
 assert.equal(liveFrame(get(23,{x:2.4},false,false,true)),0);
 assert.equal(a.x,2.4);
 get(24,{},true,true);

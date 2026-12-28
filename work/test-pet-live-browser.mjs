@@ -54,6 +54,12 @@ try{
   assert.match(await p.locator('.liveTop').innerText(),/Rug Pull/);
   assert.match(await p.locator('#roster img').first().getAttribute('src'),/cat-/);
  }
+ await host.keyboard.down('q');
+ await host.locator('#block[aria-pressed=true]').waitFor();
+ await host.keyboard.up('q');
+ await host.locator('#block[aria-pressed=false]').waitFor();
+ await host.keyboard.press('Shift');
+ await host.waitForFunction(()=>document.querySelector('#evade').textContent!=='Dodge');
  await host.locator('[data-cheer="0"]').click();
  await rival.locator('#cheers').getByText(/GM!/).waitFor();
  await host.keyboard.down('f');
@@ -64,6 +70,8 @@ try{
  await rival.waitForFunction(()=>document.querySelector('#verdict.danger'));
  await host.keyboard.down('j');
  await host.keyboard.down('ArrowLeft');
+ await Promise.all([host,rival].map(p=>p.locator('.finalCut:not([hidden])').waitFor()));
+ await host.locator('.skipCut').click();
  await host.waitForFunction(()=>document.querySelector('#roster span')?.innerText.includes('Out'));
  await host.keyboard.up('ArrowLeft');await host.keyboard.up('j');
  await rival.getByText('You won!').waitFor();
@@ -76,7 +84,7 @@ try{
   assert.equal(await p.locator('#roster span').count(),2);
  }
  assert.deepEqual(errors,[]);
- console.log('Chrome passed • two independent signed wallets created and accepted a private invitation, shared 3D combat, and agreed on the ring-out result.');
+ console.log('Chrome passed • two independent signed wallets created and accepted a private invitation, tested guard and dodge, shared the same knockout, skipped or watched the replay and started a rematch.');
 }finally{
  await browser.close();stop();server.close();await fs.rm(dir,{recursive:true,force:true});
 }

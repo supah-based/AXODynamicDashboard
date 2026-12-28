@@ -4,10 +4,11 @@ import {formOf} from './axo-pet-combat.mjs';
 const cuts={air:[0,.307],tap:[.357,.235],hit:[.642,.549],water:[1.241,.514],
  spring:[1.805,.94],coin:[2.795,.455],zip:[3.3,.877],boom:[4.227,1.324],cut:[5.601,.42]};
 const voices=['water','zip','cut','coin','spring'];
-let context,buffer,master,loading,muted=false;
+let context,buffer,master,loading,resuming,muted=false,session=0;
 const sources=new Set();
 try{muted=localStorage.getItem('axo-pet-muted')==='1';}catch{}
 export function silence(){
+ session++;
  for(const source of sources)try{source.stop();}catch{}
  sources.clear();
 }
@@ -21,7 +22,7 @@ export function arm(){
    limiter.threshold.value=-11;limiter.ratio.value=8;limiter.attack.value=.002;limiter.release.value=.13;
    master.connect(limiter).connect(context.destination);
   }
-  if(context.state==='suspended')context.resume().catch(()=>{});
+  if(context.state==='suspended')resuming=context.resume().catch(()=>{});
   if(!loading)loading=fetch('/pet/arena-fx.wav').then(r=>{
    if(!r.ok)throw Error('Missing arena effects');
    return r.arrayBuffer();
@@ -46,7 +47,18 @@ for(const type of ['pointerdown','keydown','click'])document.addEventListener(ty
 },true);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)silence();});
 function play(key,when,volume,rate,pan){
- if(!context||context.state!=='running'||!buffer||muted||document.hidden||sources.size>=28)return;
+ if(!context||muted||document.hidden)return;
+ if(buffer&&context.state==='running')return schedule(key,when,volume,rate,pan);
+ // The first input after unmute can arrive before decode or audio resume.
+ // Preserve the intended impact time and discard late or cancelled sounds.
+ const ticket=session,at=performance.now()+when*1000;
+ Promise.all([loading,resuming]).then(()=>{
+  const ahead=(at-performance.now())/1000;
+  if(ticket===session&&ahead>-.12)schedule(key,Math.max(0,ahead),volume,rate,pan);
+ });
+}
+function schedule(key,when,volume,rate,pan){
+ if(!buffer||context.state!=='running'||muted||document.hidden||sources.size>=28)return;
  const [offset,length]=cuts[key];
  const s=context.createBufferSource(),gain=context.createGain();
  s.buffer=buffer;s.playbackRate.value=rate;gain.gain.value=volume;
@@ -59,27 +71,32 @@ function play(key,when,volume,rate,pan){
 }
 export function accent(kind,move,form,style,pan=0,volume=1,delay=0){
  const add=(key,gain,rate=1,after=0)=>play(key,delay+after,volume*gain,rate,pan);
+ if(kind==='dodge'){add('air',.62,.86);add('zip',.25,1.56);return;}
+ if(kind==='parry'){add('coin',.8,.89);add('coin',.57,1.44,.07);return;}
+ if(kind==='break'){add('cut',.66,.61);add('hit',.85,.78,.04);return;}
  if(kind==='miss'){add('air',.28,1.37);return;}
  if(kind==='block'){add('coin',.56,1.26);add('tap',.33,.79);return;}
  if(kind==='out'){add('spring',.37,1.15);add('boom',.7,.74,.19);return;}
- const light=move===1||move===2;
+ if(move>=7&&move<=9)add('air',.47,move===9?.85:1.26);
+ if(move===10)add('coin',.59,1.64);
+ const light=move===1||move===2||move===7||move===8;
  add('tap',light?.74:.49,[1,1.29,.94,.71,.82,.68,1.12][move]||1);
  add('hit',light?.48:.93,move===1?1.32:move===2?1.05:.86,.007);
  if(!light){
   add(move===5?['water','boom','cut','zip','coin','air'][style]:voices[form],.53,move===4?1.15:.96);
-  if(move===3||move===5)add('boom',.34,1.32);
+  if(move===3||move===5||move===9||move===10)add('boom',.34,1.32);
  }
 }
 export function turnSound(b,timing){
  const log=b.log[0];if(!log||muted)return;
  const duration=timing.ms/1000,hit=duration*timing.impact;
  if(log.move!=='guard'){
-  const move=log.move==='pet'?4:log.move==='burst'?5:log.move==='skill'?2:log.stage||1;
+  const move=log.move==='pet'?4:log.move==='burst'?5:log.move==='skill'?2:log.strike||log.stage||1;
   play('air',Math.max(0,hit-.164),.29,1.12,-.22);
   if(move===4&&formOf(b)===2)accent('hit',1,2,b.species,.24,.63,Math.max(0,hit-.139));
   accent(log.dealt?'hit':'block',move,formOf(b),b.species,.29,1,hit);
  }
- if(b.enemy)accent(log.delta<0?'hit':'block',log.enemy==='Surge'?3:1,0,b.foe,-.32,.82,duration*timing.counter);
+ if(b.enemy)accent(log.move==='vault'?'dodge':log.delta<0?'hit':'block',log.enemy==='Surge'?3:1,0,b.foe,-.32,.82,duration*timing.counter);
  else accent('out',0,0,0,.4,.75,hit+.17);
 }
 let last=0;
@@ -96,4 +113,14 @@ export function matchSound(game,you){
   accent(e.kind,e.move,formOf(p.gear),p.species,e.x/11,local?1:.49);
  }
  last=game.serial;
+}
+
+// Reuse the local effects with a slower envelope for the last contact.
+export function finishSound(hit){
+ if(hit){
+  play('air',0,.57,.53,0);play('hit',0,.74,.56,.14);
+  play('boom',.023,.54,.79,-.08);
+ }else{
+  play('cut',0,.68,.85,.18);play('boom',.012,.74,1.22,0);
+ }
 }

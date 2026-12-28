@@ -149,6 +149,15 @@ try{
  await click('action','begin');await click('move','pulse');
  await page.getByText('Turn 2 / 12').waitFor();
  assert.equal(await page.locator('.pow').count(),0);
+ await button('move','vault').waitFor();
+ await click('move','vault');
+ await page.getByText('Turn 3 / 12').waitFor();
+ const recent=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('axo-pet-preview-1')).battle.log[0]);
+ assert.equal((await recent()).strike,7);assert.equal((await recent()).delta,0);
+ assert(await button('move','guard').isDisabled());
+ await click('move','pulse');assert.equal((await recent()).strike,8);
+ await click('move','pulse');assert.equal((await recent()).strike,9);
+ assert.equal(await page.locator('.finalWord').count(),0);
  assert.deepEqual(errors,[]);
  console.log('Chrome passed • 90 poses, pet specials, sound, mute persistence, three arena tours, six previews, responsive challenges, ultimates and all three renderers.');
 }finally{await browser.close();}
