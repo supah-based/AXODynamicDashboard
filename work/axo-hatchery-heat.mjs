@@ -144,7 +144,7 @@ export function createHatcheryHeat({session,scouts,rushAwards,fetchImpl=fetch,no
      if(address(input.owner)!==c.owner)throw fail('wallet_changed','Reconnect the same wallet.',401);
      const preview=route==='/scout-preview',saved=c.offer;
      c.offer=null;
-     if(!preview&&(!saved||saved.expires<=now()||input.id!==saved.id||Object.keys(input).some(k=>!['owner','id','share'].includes(k))))
+     if(!preview&&(!saved||saved.expires<=now()||input.id!==saved.id||Object.keys(input).some(k=>!['owner','id','share','radar'].includes(k))))
       throw fail('expired_preview','Check the contract again before feeding.',409);
      const offer=preview?await scouts.prepare(c.owner,input):saved;
      live(req,c);
@@ -163,7 +163,7 @@ export function createHatcheryHeat({session,scouts,rushAwards,fetchImpl=fetch,no
       c.offer=offer;send(res,200,{wallet:c.owner,offer,gate});return true;
      }
      if(offer.expires<=now())throw fail('expired_preview','Check the contract again before feeding.',409);
-     await scouts.reserve(c.owner,offer,input.share);
+     await scouts.reserve(c.owner,offer,input.share,input.radar);
      let award,attempted=false,received=false;
      try{
       live(req,c);

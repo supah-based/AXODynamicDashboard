@@ -2,6 +2,8 @@
 
 Updated 2026-12-29
 
+[AXO 0.3.55 · Scout League, Alpha Radar and Project Raids](docs/OPENCLAW_RELEASE_0.3.55.md) integrates private discovery receipts, weekly standings, a timed daily Fox Hunt and opt-in market tracking. [AXO.pet PR #34](https://github.com/supah-based/axo-pet/pull/34) reports separate discovery amounts through the existing Hatchery. GemPad verification and holder posting require [operator setup](docs/PROJECT_RAIDS.md). Keep Telegram publishing disabled until a qualifying lock and a test chat are verified.
+
 [AXO 0.3.54 · Scout Rush standings and rewards](docs/OPENCLAW_RELEASE_0.3.54.md) adds weekly and career ranks, a private claim panel and a signed bridge to [AXO.pet PR #33](https://github.com/supah-based/axo-pet/pull/33). Rankings and play XP work without configuration. Native Pet and Epoch XP require the authenticated host adapter, a shared server secret and host verification before activation.
 
 [AXO 0.3.53 · Scout Rush duels](docs/OPENCLAW_RELEASE_0.3.53.md) adds two-player invitations, shared live market questions, private picks, rematches and persistent pet play XP. Deploy the server and Pet client together after matches finish. Preserve pet data and the existing Arena WebSocket route. Hatchery epoch XP and token balances are unchanged.

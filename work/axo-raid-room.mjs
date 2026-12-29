@@ -1,6 +1,7 @@
 import {body,check,fail,id,line,send,store} from './axo-community-store.mjs';
 import {createHash} from 'node:crypto';
 import {raidBot} from './axo-raid-telegram.mjs';
+import {createProjectRaids} from './axo-project-raids.mjs';
 
 function xlink(raw){
  const m=typeof raw==='string'&&raw.length<=400&&/^https:\/\/(?:www\.)?(?:x|twitter)\.com\/([a-z0-9_]{1,15})\/status\/([1-9]\d{0,21})(?:[/?#].*)?$/i.exec(raw.trim());
@@ -24,8 +25,9 @@ function contributed(r,key,time){
  r.contributions[key]=time;
 }
 function close(r,time){r.done=true;r.closedAt=time;r.dirty=true;}
-export function createRaidRoom({file,auth,now=Date.now,env=process.env,fetchImpl}){
+export function createRaidRoom({file,auth,now=Date.now,env=process.env,fetchImpl,projectLock}){
  const bot=raidBot({now,env,fetchImpl}),db=store(file,()=>({version:1,scope:bot.scope,paused:false,rooms:[]}));
+ const projects=createProjectRaids({file:file+'.projects.json',auth,bot,env,fetchImpl,now,limit,projectLock});
  let timer,running=false,lastSend=0;
  const limits=new Map();
  function limit(k,n){
@@ -180,17 +182,20 @@ export function createRaidRoom({file,auth,now=Date.now,env=process.env,fetchImpl
   if(!u.pathname.startsWith('/api/raids/'))return false;
   try{
    const method=u.pathname.slice('/api/raids/'.length);
+   if(method==='projects'||method.startsWith('projects/'))return await projects.handle(req,res,method.slice(8));
    if(method==='state'&&req.method==='GET'){
     if(!bot.enabled)return send(res,{enabled:false});
     await expire();return send(res,await view(req,await bot.member(req)));
    }
-   check(bot.enabled,'Pilot offline.',503);
    if(method==='telegram'){
     bot.authorize(req);
     const data=await body(req,true);
+    if(await projects.receive(data))return send(res,{ok:true});
+    check(bot.enabled,'Pilot offline.',503);
     try{await bot.receive(data,actions);}catch(e){if(!e.publicMessage||e.status>=500)throw e;return send(res,{ok:true,accepted:false,reason:e.publicMessage});}
     return send(res,{ok:true});
    }
+   check(bot.enabled,'Pilot offline.',503);
    const d=await body(req);
    if(method==='logout'){bot.logout(req,res);return send(res,{ok:true});}
    if(method==='link'){limit('links',80);return send(res,await bot.link(req,res));}

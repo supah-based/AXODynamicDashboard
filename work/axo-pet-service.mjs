@@ -1,9 +1,11 @@
+import {alphaRadar,leagueView,reviewLeague,recordForecast,playHunt} from './axo-pet-league.mjs';
 import {createScoutLedger,sharedScouts} from './axo-pet-scout.mjs';
 import {createRushAwards} from './axo-pet-rush-awards.mjs';
 import {prepareRushRanks,rushRanks} from './axo-pet-ranks.mjs';
 import {xLinker} from './axo-pet-social.mjs';
 import {attachPetArena} from './axo-pet-socket.mjs';
 import Stream from './axo-stream-schema.cjs';
+import {mediaUrl} from './axo-media.mjs';
 import Networks from './axo-hatchery-networks.cjs';
 import {body,check,fail,send,store} from './axo-community-store.mjs';
 import {createPet,feed,play,day} from './axo-pet-battle.mjs';
@@ -23,7 +25,9 @@ export function petPools(sample,t){
   if(pools.has(key)&&pools.get(key).seenAt>=p.seenAt)continue;
   pools.set(key,{...ref,key,provider:p.provider||'Streams',symbol:(p.symbol||p.name||'Token').slice(0,20),
    seenAt:p.seenAt,price:p.price,volume1:valid(p.volume1),liquidity:valid(p.liquidity),
-   excluded:!!row.risk?.excluded,explorer:Networks.explorer(ref),hatchery:Networks.handoff(ref)});
+   excluded:!!row.risk?.excluded,blocked:row.risk?.status==='warning'||row.execution?.status==='restriction'||!!row.promoted,
+   screened:row.risk?.status==='screened'&&row.risk.fresh===true&&Number.isFinite(row.risk.observedAt)&&row.risk.observedAt<=t&&t-row.risk.observedAt<=600000,
+   imageUrl:mediaUrl(p.imageUrl),buys:p.transactions?.h1?.buys??null,sells:p.transactions?.h1?.sells??null,explorer:Networks.explorer(ref),hatchery:Networks.handoff(ref)});
  }
  return pools;
 }
@@ -66,13 +70,14 @@ export function createPetService({file,auth,snapshot,communityQuest,token,resear
  async function review(){
   await scouts.retry();
   const time=now(),state=await db.read();
-  if(!Object.values(state.players).some(p=>p.history.some(h=>!h.result&&time>=h.at+hour)))return;
+  const queued=Object.values(state.league||{}).some(s=>s.discoveries.some(r=>!r.closed&&time-r.at<8*24*hour));
+  if(!queued&&!Object.values(state.players).some(p=>p.history.some(h=>!h.result&&time>=h.at+hour)))return;
   const pools=petPools(snapshot(),time);
   await db.update(s=>{
-   let changed=false;
-   for(const p of Object.values(s.players))for(const h of p.history){
+   let changed=reviewLeague(s,pools,time);
+   for(const [owner,p] of Object.entries(s.players))for(const h of p.history){
     const patch=outcome(h,pools,time);
-    if(patch){Object.assign(h,patch);changed=true;}
+    if(patch){Object.assign(h,patch);recordForecast(s,owner,h,time);changed=true;}
    }
    return changed;
   });
@@ -86,7 +91,7 @@ export function createPetService({file,auth,snapshot,communityQuest,token,resear
  async function view(owner){
   const time=now(),data=await db.read();
   const candidates=[...petPools(snapshot(),time).values()].filter(p=>!p.excluded);
-  return {now:time,owner,rushAwards:rushAwards.view(data,owner,time),x:social.view(data,owner),questsEnabled:!!communityQuest,pet:owner?data.players[owner]||createPet():null,candidates,calls:publicCalls(data,time)};
+  return {now:time,owner,league:leagueView(data,owner,time),rushAwards:rushAwards.view(data,owner,time),x:social.view(data,owner),questsEnabled:!!communityQuest,pet:owner?data.players[owner]||createPet():null,candidates,calls:publicCalls(data,time)};
  }
  async function handle(req,res,u){
   if(!u.pathname.startsWith('/api/pet/'))return false;
@@ -96,6 +101,10 @@ export function createPetService({file,auth,snapshot,communityQuest,token,resear
     return send(res,{calls:publicCalls(data,now()),scouts:sharedScouts(data,now())});
    }
    const owner=identity(req);
+   if(u.pathname==='/api/pet/radar'&&req.method==='GET'){
+    const data=await db.read(),t=now();
+    return send(res,alphaRadar(data,petPools(snapshot(),t),t));
+   }
    if(u.pathname==='/api/pet/ranks'&&req.method==='GET')return send(res,rushRanks(await db.read(),owner,now()));
    if(u.pathname==='/api/pet/state'&&req.method==='GET')return send(res,await view(owner));
    check(['/api/pet/action','/api/pet/social'].includes(u.pathname),'Not found.',404);
@@ -124,6 +133,8 @@ export function createPetService({file,auth,snapshot,communityQuest,token,resear
      check(!data.redemptions.used[receipt]&&p.quests[d.kind]!==date,'Already claimed today.',409);
      data.redemptions.used[receipt]=true;
      p.quests[d.kind]=date;p.playXP=(p.playXP||0)+5;
+    }else if(d.action==='huntStart'||d.action==='huntPick'){
+     const at=now();playHunt(data,owner,d,petPools(snapshot(),at),at);
     }else if(d.action==='feed'){
      const s=petPools(snapshot(),now()).get(d.key);
      check(s&&!s.excluded&&s.seenAt===d.seenAt,'This pool has changed. Refresh and check the new reading.',409);

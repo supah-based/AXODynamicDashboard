@@ -1,3 +1,4 @@
+import {discovery} from './axo-pet-league.mjs';
 // A scout names a token. Only the server can attach a market, RPC observation
 // or native reward. Neither the arcade XP counter nor public predictions are used.
 import Networks from './axo-hatchery-networks.cjs';
@@ -43,7 +44,7 @@ export function scoutGate(d,now,solana=false){
 // remains unknown, even when the wallet's overall balance changed in the meantime.
 export function readScoutReceipt(target,before,response,after){
  const result=response?.result,n=result?.nomination;
- if(!result||!after?.hatched||!after?.pet||before.pet?.lineage?.label!==after.pet.lineage?.label)throw uncertain();
+ if(!result||result.duplicate===true||!after?.hatched||!after?.pet||before.pet?.lineage?.label!==after.pet.lineage?.label)throw uncertain();
  const sol=target.chain==='solana',robin=target.chain==='robinhood';
  if(!robin&&!n||robin&&n)throw uncertain();
  const declared=[n,result.project,result.contract,result.receipt,result].filter(v=>v&&typeof v==='object');
@@ -78,7 +79,7 @@ export function readScoutReceipt(target,before,response,after){
  }
  const current=after.ledger?.currentEpochId;
  if(source&&current&&source!==current&&source!==before.ledger?.currentEpochId)throw uncertain();
- return {petXP,epochXP,...(sol?{slot:n.proof.slot,nominationId:n.id}:{}),epoch:source||(epoch(current)&&before.ledger?.currentEpochId===current?current:null)};
+ return {petXP,epochXP,...(robin&&typeof result.firstScout==='boolean'?{firstScout:result.firstScout}:{}),...(sol?{slot:n.proof.slot,nominationId:n.id}:{}),epoch:source||(epoch(current)&&before.ledger?.currentEpochId===current?current:null)};
 }
 
 export function sharedScouts(data,now){
@@ -147,7 +148,7 @@ export function createScoutLedger({db,now,pools,token,research}){
   return {id:id(),chain:target.chain,address:target.address,pool:row?.pool||null,symbol:row?.symbol||null,
    source:target.source,slot:sol?check.height:null,expires:now()+120000};
  }
- async function reserve(owner,target,share){
+ async function reserve(owner,target,share,radar=false){
   market(target);
   await db.update(data=>{
    const p=data.players[owner]??=createPet();
@@ -156,7 +157,7 @@ export function createScoutLedger({db,now,pools,token,research}){
    if(p.scouts.filter(r=>now()-r.at<60000).length>=6)throw error('slow_down','Wait a minute before submitting another project.',429);
    const {id,chain,address,pool,symbol,slot,source}=target;
    if(p.scouts.filter(r=>day(r.at)===day(now())).length>=100)throw error('slow_down','Daily scout storage is full.',429);
-   p.scouts.unshift({id,chain,address,pool,symbol,slot,source,share:share===true,at:now(),status:'pending'});
+   p.scouts.unshift({id,chain,address,pool,symbol,slot,source,share:share===true,radar:share===true&&radar===true,at:now(),status:'pending'});
    p.scouts=p.scouts.slice(0,100);
   });
  }
@@ -187,7 +188,9 @@ export function createScoutLedger({db,now,pools,token,research}){
   const receipt=await db.update(data=>{
    const r=data.players[owner]?.scouts?.find(v=>v.id===target.id);
    if(!r||r.status!=='pending')throw uncertain();
-   return Object.assign(r,award,{status:'confirmed',queued:false,next:now()});
+   Object.assign(r,award,{status:'confirmed',queued:false,next:now()});
+   discovery(data,owner,r,pools(),now());
+   return r;
   });
   // Recovery is durable. An evidence provider outage must never resubmit a feed.
   if(working.size<2)void run(owner,receipt).catch(()=>{});

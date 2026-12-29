@@ -63,7 +63,7 @@ try{
  await fits();await screenshot('ScoutReview');
  await get('#shareScout').check();await action('send');await get('.scoutXP').waitFor();
  await page.waitForFunction(()=>!document.querySelector('#denError')?.textContent);
- assert.deepEqual(requests,[{owner,id:'2',share:true}]);
+ assert.deepEqual(requests,[{owner,id:'2',share:true,radar:true}]);
  assert.deepEqual(await page.locator('.scoutXP strong').allTextContents(),['+4','+0']);
  await page.setViewportSize({width:390,height:844});await fits();await screenshot('ScoutReceipt');
  await tap('.scoutReview [data-nav=log]');await get('.scoutHistory').waitFor();

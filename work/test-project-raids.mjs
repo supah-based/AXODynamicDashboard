@@ -1,0 +1,241 @@
+// Isolated HTTP boundary with synthetic sessions. No traffic leaves loopback.
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import {AbiCoder} from 'ethers';
+import {createRaidForwarder} from './axo-raid-forwarder.mjs';
+import {createRaidRoom} from './axo-raid-room.mjs';
+import {publicOrigin} from './axo-request-origin.mjs';
+import {check} from './axo-community-store.mjs';
+
+const dir=await fs.mkdtemp(path.join(os.tmpdir(),'axo-projects-'));
+const file=path.join(dir,'pilot.json');
+const env={AXO_PROJECT_RAIDS_ENABLED:'1',AXO_RAID_WEBHOOK_SECRET:'p'.repeat(48),AXO_TELEGRAM_BOT_TOKEN:'test'};
+const wallet=i=>'0x'+String(i).padStart(40,'0');
+const chat=-10055555555,other=-10055555556,unit=10n**18n;
+const word=n=>'0x'+n.toString(16).padStart(64,'0');
+let time=Date.now(),update=1,now=()=>time,botReads=0,currentSalt='',held=unit,wrongNetwork=false,stale=false,botAllowed=true,
+ managerAllowed=true,removed=false,failSend=false,locked=true,badToken=false,chainChanged=false;
+let duringCheck=null,restricted=null;
+const sent=[],dm=[],calls=[],verified=[],config={enabled:true,contract:wallet(17),token:wallet(4),amount:'5000000',days:0,chainId:4663,url:'https://gempad.app/create/lock'};
+let expires=time+3*86400000;
+const lock={config,async find({owner}){
+ assert.equal(owner,wallet(1));
+ return [{lockId:'10',amount:config.amount,unlockAt:expires,lockedAt:time-120000},{lockId:'9',unlockAt:time-1}];
+},async verify({owner,lockId}){
+ verified.push({owner,lockId});
+ check(locked&&owner===wallet(1)&&['10','12'].includes(lockId),'Invalid GemPad owner',403);
+ if(duringCheck){const f=duringCheck;duringCheck=null;f();}
+ return {lockId,amount:config.amount,unlockAt:expires,lockedAt:expires-5*86400000,checkedAt:now()};
+}};
+async function mock(url,init){
+ const data=JSON.parse(init.body);
+ if(url.startsWith('https://api.telegram.org/')){
+  const method=url.split('/').pop();
+  let result;
+  if(method==='getMe'){botReads++;result={id:99,is_bot:true,username:'AxoTestBot'};}
+  else if(method==='getChat'){
+   const which=data.chat_id==='@AxoCrew'?chat:Number(data.chat_id);
+   assert.ok([chat,other].includes(which));
+   result={id:which,type:which===chat?'channel':'supergroup',title:'Private crew',username:'AxoCrew'};
+  }else if(method==='getChatMember'){
+   const uid=data.user_id;
+   const bot=uid===99,admin=uid===1;
+   result={user:{id:uid,is_bot:bot},status:bot||admin?'administrator':uid===3||removed?'left':'member',
+    can_post_messages:bot?botAllowed:admin&&managerAllowed};
+   if(uid===2&&restricted!==null)Object.assign(result,{status:'restricted',is_member:true,can_send_messages:restricted});
+  }else if(method==='sendMessage'){
+   if(Number(data.chat_id)>0)dm.push(data);
+   else{sent.push(data);if(failSend)throw Error('response lost');}
+   result={message_id:sent.length+dm.length,chat:{id:Number(data.chat_id)}};
+  }else throw Error('Unexpected bot method');
+  return Response.json({ok:true,result});
+ }
+ assert.equal(url,'https://mainnet.base.org');
+ calls.push(data);
+ const {id,method,params}=data;
+ let result;
+ if(method==='eth_chainId')result=wrongNetwork?'0x1':'0x2105';
+ else if(method==='eth_getBlockByNumber'){
+  assert.ok(['latest','0xa'].includes(params[0]));
+  result={number:'0xa',hash:word(chainChanged&&params[0]!=='latest'?4:3),timestamp:'0x'+Math.floor(now()/1000-(stale?180:1)).toString(16)};
+ }else if(method==='eth_getCode')result=badToken?'0x':'0x6080';
+ else if(method==='eth_call'){
+  assert.equal(params[0].to,wallet(7));
+  assert.equal(params[1],'0xa');
+  const selector=params[0].data.slice(0,10);
+  result={'0x18160ddd':word(unit*20n),'0x313ce567':word(18),'0x95d89b41':AbiCoder.defaultAbiCoder().encode(['string'],['FISH']),'0x70a08231':word(held)}[selector];
+  assert.ok(result);
+ }else throw Error('Unexpected RPC method');
+ return Response.json({id,jsonrpc:'2.0',result});
+}
+const auth={verifiedSession(req){
+ const n=Number(req.headers['x-player']);
+ if(!n)throw Error();
+ return {address:wallet(n),id:'s'+n+currentSalt,expiresAt:now()+7200000};
+}};
+const options={file,auth,env,projectLock:lock,now,fetchImpl:mock};
+let room=createRaidRoom(options);
+const server=http.createServer((req,res)=>room.handle(req,res,new URL(req.url,'http://localhost')));
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const base='http://127.0.0.1:'+server.address().port+'/api/raids',cookies={};
+const forward=createRaidForwarder({env,fetchImpl:(url,data)=>fetch(base+'/telegram',data)});
+async function request(who,route='',d,status=200,extra={}){
+ const r=await fetch(base+'/projects'+route,{method:d?'POST':'GET',headers:{origin:publicOrigin(),'x-axo-request':'1',cookie:cookies[who]||'',
+  'content-type':'application/json','x-player':String(who),...extra},body:d&&JSON.stringify({owner:wallet(who),...d})});
+ const j=await r.json();if(status)assert.equal(r.status,status,JSON.stringify(j).slice(0,200));
+ assert.equal(r.headers.get('cache-control'),'private, no-store');
+ if(r.headers.get('set-cookie'))cookies[who]=r.headers.get('set-cookie').split(';')[0];
+ return status?j:r.status;
+}
+async function link(who){
+ const {url}=await request(who,'/link',{});
+ assert.match(url,/^https:\/\/t\.me\/AxoTestBot\?start=pr_[\w-]{24}$/);
+ const msg={message:{from:{id:who},chat:{id:who,type:'private'},date:Math.floor(time/1000),text:'/start '+new URL(url).searchParams.get('start')}};
+ assert.ok(await forward({update_id:update++,...msg}));
+ const message=dm.at(-1);assert.equal(message.chat_id,who);
+ await forward({update_id:update++,...msg});assert.equal(dm.at(-1),message);
+ const code=message.text.match(/\d{6}/)[0];
+ await request(who,'/verify',{},401);
+ await request(who,'/verify',{code:'000000'},401);
+ await request(who,'/verify',{code});
+ await request(who,'/verify',{code},401);
+ assert.ok((await request(who)).linked);
+}
+const draft={chatId:'@AxoCrew',chain:'base',token:wallet(7),threshold:'1',name:'Fish Tank'};
+try{
+ assert.equal((await request(0)).enabled,true);
+ assert.equal((await request(0)).signed,false);
+ assert.equal(botReads,0);
+ await request(0,'/prepare',draft,401);
+ await request(1,'/prepare',draft,401);
+ await request(1,'/link',{},403,{origin:'https://example.com'});
+ await request(1,'/link',{owner:wallet(2)},401);
+ assert.equal(await forward({message:{chat:{type:'private'},text:'unrelated'}}),false);
+ assert.equal((await fetch(base+'/telegram',{method:'POST',headers:{'content-type':'application/json'},body:'{}'})).status,403);
+ await link(1);await link(2);await link(3);
+ assert.equal((await request(1)).username,'AxoTestBot');assert.equal(botReads,1);
+ currentSalt='changed';assert.equal((await request(1)).linked,false);currentSalt='';
+ await request(2,'/prepare',draft,403);
+ botAllowed=false;await request(1,'/prepare',draft,403);botAllowed=true;
+ managerAllowed=false;await request(1,'/prepare',draft,403);managerAllowed=true;
+ wrongNetwork=true;await request(1,'/prepare',draft,503);wrongNetwork=false;
+ stale=true;await request(1,'/prepare',draft,503);stale=false;
+ badToken=true;await request(1,'/prepare',draft,503);badToken=false;
+ chainChanged=true;await request(1,'/prepare',draft,503);chainChanged=false;
+ await request(1,'/prepare',{...draft,threshold:'1e2'},400);
+ await request(1,'/prepare',{...draft,threshold:'20'},422);
+ await request(1,'/prepare',{...draft,chatId:'https://example.com'},400);
+ const prepared=(await request(1,'/prepare',draft)).draft;
+ assert.equal(prepared.chatTitle,'Private crew');
+ assert.equal(prepared.symbol,'FISH');
+ const {id}=prepared;
+ assert.equal((await request(2)).draft,null);
+ assert.equal((await request(1)).draft.id,id);
+ assert.deepEqual((await request(1,'/locks',{})).locks.map(p=>p.lockId),['10']);
+ await request(2,'/locks',{},409);
+ await request(1,'/register',{id,lockId:'11'},403);
+ await request(2,'/register',{id,lockId:'10'},409);
+ assert.ok((await request(1,'/register',{id,lockId:'10'})).project.managed);
+ assert.equal((await request(1)).draft,null);
+ assert.equal((await request(1)).projects[0].lock.lockId,'10');
+ await request(1,'/prepare',draft,409);
+ const duplicate=(await request(1,'/prepare',{...draft,chatId:String(other)})).draft;
+ assert.deepEqual((await request(1,'/locks',{})).locks,[]);
+ await request(1,'/register',{id:duplicate.id,lockId:'10'},409);
+ await request(2,'/pause',{id,paused:true},403);
+ await request(1,'/pause',{id,paused:true});
+ await request(2,'/eligibility',{id},409);
+ await request(1,'/pause',{id,paused:false});
+ await request(3,'/eligibility',{id},403);
+ const post={id,link:'https://twitter.com/fish/status/12345?tracking=yes'};
+ await request(2,'/post',{id,link:'https://example.org/fish/status/12345'},400);
+ await request(2,'/post',{id,link:'https://x.com.evil.example/fish/status/12345'},400);
+ assert.equal((await request(2,'/eligibility',{id})).eligible,false);
+ await request(2,'/post',post,403);
+ held=unit+1n;
+ const approved=await request(2,'/eligibility',{id});
+ assert.equal(approved.balance,'1.000000000000000001');assert.ok(approved.eligible);
+ assert.equal(approved.chatTitle,'Private crew');
+ held=0n;await request(2,'/post',post,403);held=unit+1n;
+ stale=true;
+ const failed=await request(2,'/post',post,503);
+ assert.equal(failed.delivery,'not_sent');
+ assert.match(failed.error,/fresh project token/);
+ stale=false;
+ locked=false;await request(2,'/post',post,403);locked=true;
+ removed=true;await request(2,'/post',post,403);removed=false;
+ restricted=false;
+ await request(2,'/eligibility',{id},403);
+ await request(2,'/post',post,403);
+ restricted=true;assert.ok((await request(2,'/eligibility',{id})).eligible);
+ restricted=null;
+ managerAllowed=false;await request(2,'/post',post,403);managerAllowed=true;
+ botAllowed=false;await request(2,'/post',post,403);botAllowed=true;
+ duringCheck=()=>{currentSalt='expired';};await request(2,'/post',post,401);currentSalt='';
+ assert.equal(sent.length,0);
+ const receipts=await Promise.all([request(2,'/post',post,null),request(2,'/post',post,null)]);
+ assert.deepEqual(receipts.sort(),[200,409]);
+ assert.equal(sent.length,1);
+ const first=sent[0];
+ assert.equal(first.chat_id,String(chat));
+ assert.equal(first.reply_markup.inline_keyboard[0][0].url,'https://x.com/fish/status/12345');
+ assert.match(first.reply_markup.inline_keyboard[0][1].url,new RegExp(id+'$'));
+ assert.ok(!JSON.stringify(first).includes(wallet(2)));
+ const guest=JSON.stringify(await request(0));
+ for(const hidden of [wallet(1),wallet(2),'Private crew',String(chat),'lockId','12345'])assert.ok(!guest.includes(hidden),hidden);
+ await request(2,'/post',{id,link:'https://x.com/alias/status/12345'},409);
+ const second={id,link:'https://x.com/i/status/11223344'};
+ await request(2,'/post',second,429);time+=61*60000;
+ failSend=true;
+ const uncertain=await request(2,'/post',second);
+ assert.equal(uncertain.status,'unconfirmed');
+ assert.equal(uncertain.delivery,undefined);
+ failSend=false;
+ room=createRaidRoom(options);await link(2);
+ await request(2,'/post',second,409);
+ assert.equal((await request(2,'/eligibility',{id})).posts[0].status,'unconfirmed');
+ assert.equal(sent.length,2);
+ assert.ok(verified.length>=6&&calls.length>20);
+ await request(2,'/logout',{});assert.equal((await request(2)).linked,false);
+ await link(2);time=expires;
+ await request(2,'/post',post,401);await link(2);
+ await request(2,'/post',post,403);
+ assert.equal((await request(0)).projects.length,0);
+ await link(1);
+ await request(1,'/renew',{id},403);
+ expires+=86400000;
+ await request(2,'/renew',{id},403);
+ await request(1,'/renew',{id});
+ assert.equal((await request(1)).projects[0].lock.unlockAt,expires);
+ assert.equal((await request(0)).projects.length,1);
+ // A replacement registration cannot reset the original chat's delivery
+ // limits, even though no history is copied into its project directory.
+ time=expires-60000;
+ await link(1);await link(2);
+ const beforeExpiry='https://x.com/fox/status/7733';
+ assert.equal((await request(2,'/post',{id,link:beforeExpiry})).status,'posted');
+ time=expires;expires+=86400000;
+ const nextDraft=(await request(1,'/prepare',{...draft,chatId:String(chat)})).draft;
+ const replacement=(await request(1,'/register',{id:nextDraft.id,lockId:'12'})).project;
+ assert.deepEqual(replacement.posts,[]);
+ const fresh={id:replacement.id,link:'https://x.com/fish/status/7788'};
+ await request(1,'/post',{...fresh,link:beforeExpiry},409);
+ await request(1,'/post',fresh,429);
+ time+=11*60000;
+ await request(2,'/post',fresh,429);
+ await request(2,'/post',{...fresh,link:second.link},409);
+ assert.equal((await request(1,'/post',fresh)).status,'posted');
+ assert.deepEqual((await request(2,'/eligibility',{id:fresh.id})).posts.map(p=>p.link),[fresh.link]);
+ room=createRaidRoom({...options,env:{}});
+ assert.equal((await request(1)).enabled,false);
+ assert.equal((await request(1)).projects[0].lock.lockId,'12');
+ assert.equal(sent.length,4);
+ const state=await fs.readFile(file+'.projects.json','utf8');
+ for(const hidden of [env.AXO_RAID_WEBHOOK_SECRET,cookies[1],cookies[2],wallet(2)])assert.ok(!state.includes(hidden));
+ console.log('Project Raids passed • signed manager, Telegram admin and membership, lock replay, exact balance gates, moderation, single dispatch, privacy, expiry and restart.');
+}finally{
+ server.close();await fs.rm(dir,{recursive:true,force:true});
+}

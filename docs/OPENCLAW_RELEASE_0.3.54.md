@@ -1,6 +1,6 @@
 # Streams 0.3.54 · Scout Rush leaderboard and AXO.pet XP
 
-The rankings work independently. Native rewards require the corresponding [AXO.pet implementation](https://github.com/supah-based/axo-pet/commit/${load('p54')}) and an authenticated host integration. [Draft PR #33](https://github.com/supah-based/axo-pet/pull/33) stacks on the Solana work. See the [Hatchery operator runbook](https://github.com/supah-based/axo-pet/blob/${load('p54')}/docs/runbooks/scout-rush.md). The live wallet handler and persistence layer are maintained by OpenClaw.
+The rankings work independently. Native rewards require the corresponding [AXO.pet implementation](https://github.com/supah-based/axo-pet/commit/590b35cfd3801439b236f2ab84799e524e37024d) and an authenticated host integration. [Draft PR #33](https://github.com/supah-based/axo-pet/pull/33) stacks on the Solana work. See the [Hatchery operator runbook](https://github.com/supah-based/axo-pet/blob/590b35cfd3801439b236f2ab84799e524e37024d/docs/runbooks/scout-rush.md). The live wallet handler and persistence layer are maintained by OpenClaw.
 
 ## Player flow
 

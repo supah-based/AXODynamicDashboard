@@ -1,0 +1,72 @@
+body[data-screen=league]{background:#061320;color:#f5fbff}
+#content .leagueWrap{display:grid;grid-template-columns:minmax(0,1fr);margin:0 auto;width:min(1240px,100%);gap:17px;padding:20px max(var(--safeR),3vw) 70px max(var(--safeL),3vw);font:650 15px/1.4 Geist,system-ui;color:white}
+.leagueHero{isolation:isolate;position:relative;padding:clamp(22px,3vw,45px);display:flex;align-items:center;overflow:hidden;border:1px solid #489ca888;border-radius:8px 36px;background:#082234}
+.leagueHero:before{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#031522 3%,#041a2ad9 28%,#05132000 80%),url(/pet/den-lookout.webp) center 49% / cover;z-index:-1}
+.leagueWrap small{display:block;color:#a8c8d8;font:650 12px/1.45 Space,system-ui}
+.leagueHero>div>small,.foxGame>.leagueTop small{color:#92f4ec;text-transform:uppercase;letter-spacing:.1em}
+#content .leagueHero h1{font:950 italic clamp(35px,6.6vw,86px)/1 Geist;letter-spacing:-.055em;margin:8px 0 15px;text-transform:uppercase;text-shadow:0 3px 22px #00102c99}
+.leagueHero em,.leagueRank>b,.leagueQuests b{color:var(--lime)}
+.leagueGrid{display:grid;gap:17px;grid-template-columns:1.25fr 1fr;align-items:start}
+.leagueBlock{min-width:0;background:linear-gradient(135deg,#102d40,#081828);border-radius:8px 22px;border:1px solid #508fa066;padding:clamp(14px,2vw,26px)}
+.leagueBlock h2{color:white;font:900 italic clamp(20px,2.1vw,30px)/1.1 Geist;letter-spacing:-.03em;text-transform:uppercase;margin:0}
+.leagueBlock p{color:#bed4e1;font:550 14px/1.45 Geist,system-ui;margin:10px 0 0}
+.leaguePlayer,.leagueActions,.leagueTop,.foxTrail,.foxLead,.foxMeta{display:flex;align-items:center;gap:12px}
+.leagueTop,.foxMeta{justify-content:space-between;flex-wrap:wrap}
+.leaguePlayer{font-size:18px;overflow-wrap:anywhere}
+.leaguePlayer img{width:62px;height:62px;object-fit:contain;background:#0a2b3cd9;border:1px solid #6be1e6;border-radius:50%;filter:drop-shadow(0 3px 10px #061826)}
+.leagueHero>div{min-width:0}
+.leagueActions{margin-top:22px;gap:8px;flex-wrap:wrap}
+#content .leagueWrap button{width:auto;min-height:44px;background:#072030;border:1px solid #4797a2aa;color:white;cursor:pointer;font:750 14px/1.3 Geist,system-ui;padding:10px 17px;border-radius:9px}
+#content .leagueActions button:first-child,#content .foxGame>button{color:#152311;background:var(--lime);font-weight:900;border-radius:5px 13px;border:0;box-shadow:0 3px #739347}
+#content .leagueWrap button:is(:hover,:focus-visible){color:#071524;background:#8effec}
+.foxTrail i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:#142b36;color:#acd0ed;border:1px solid #51808a;font-size:12px;font-style:normal}
+.foxTrail .live{border-color:var(--lime);box-shadow:0 0 13px #d4ff7455;color:var(--lime)}
+.foxTrail .hit{background:var(--lime);color:#082621}
+.foxTrail .miss{background:#ff9367;color:#210420}
+.foxMark{width:65px;flex:0 0 65px;filter:drop-shadow(0 5px 14px #f3985a44);animation:foxPeak 3.2s ease-in-out infinite}
+@keyframes foxPeak{50%{transform:translateY(-4px) rotate(4deg)}}
+@media(prefers-reduced-motion:reduce){.foxMark{animation:none}}
+.foxGame{background:radial-gradient(ellipse at top left,#6533316b,transparent 65%),#121f2b;min-height:100%}
+.foxLead{margin:21px 0;gap:17px}
+.foxLead p{margin-top:5px}
+.foxPicks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+#content .leagueWrap .foxPicks button{text-align:left;padding:12px 9px;min-width:0}
+.foxPicks strong{display:block;font:800 17px Geist;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:5px 0}
+.foxPicks span,.foxLast,.foxMeta{font-size:12px}
+.foxPicks span{display:block}
+.foxPicks b{display:block;color:#ffcb88}
+#content .leagueWrap button:is(:hover,:focus-visible) :is(small,b){color:#112737}
+.foxMeta{margin-top:12px;color:#90d3d8}
+.foxLast{display:block;margin:10px 0;color:#ffcf97}
+#content .leagueQuests button{margin-top:9px;border-width:1px 0 0;display:grid;align-items:center;gap:12px;grid-template-columns:27px 1fr auto;width:100%;text-align:left;background:transparent;border-radius:0;padding:10px 0 1px}
+#content .leagueQuests button:is(:hover,:focus-visible){background:#174558;color:#fff}
+#content .leagueQuests button:is(:hover,:focus-visible) :is(small,b){color:#adffce}
+.leagueQuests i{color:#6ad7d8;font:850 italic 19px Geist}
+.leagueQuests small{margin-top:3px}
+.leagueRank{display:grid;grid-template-columns:32px 38px 1fr auto;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #689aab35}
+.leagueRank img{width:38px;height:38px;object-fit:contain}
+.leagueRank.mine{background:#4f8d3b38}
+.leagueRows{max-height:430px;overflow:auto;margin:10px 0}
+.leagueBlock summary,.leagueFind a{color:#92ffe8;cursor:pointer}
+.leagueFind{margin:15px 0;border-top:1px solid #699aac42;padding-top:12px}
+.leagueFind b{display:block;font-size:13px;margin:6px 0;color:#c5ff76}
+.leagueFind a{overflow-wrap:anywhere}
+@media(max-width:850px){
+ .leagueGrid{grid-template-columns:minmax(0,1fr)}
+ #content .leagueWrap{gap:12px;padding-top:10px}
+ .leagueHero:before{background-position:63% 50%;box-shadow:inset 105px 0 135px #021322cc}.leaguePlayer{background:#041828c9;width:max-content;max-width:100%;border-radius:24px;padding-right:10px}
+ .leagueHero{padding:18px}
+ .leagueWrap small{font-size:11px}
+ #content .leagueWrap button{font-size:13px;padding:9px 10px}
+ .leagueHero>div>small{font-size:10px}
+ .leaguePlayer{font-size:16px}
+ .foxPicks small{font-size:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .foxPicks strong{font-size:14px}
+ .foxPicks span{font-size:11px}
+ .foxTrail{gap:5px}
+ .foxMark{width:45px;flex-basis:45px}
+ .leagueRank{font-size:13px;gap:5px}
+}
+@media(max-width:390px){#gameShell .consoleBar nav button{gap:1px;padding:0 1px;font-size:clamp(9px,2.56vw,10px)}.leagueHero{padding:14px}.leaguePlayer img{width:42px;height:42px}.foxGame>.leagueTop small{font-size:10px}.foxTrail{gap:2px}.foxTrail i{width:18px;height:18px}.foxPicks{gap:4px}#content .leagueWrap .foxPicks button{padding:11px 5px}}
+@media(min-width:851px) and (max-width:1180px){#gameShell .consoleBar nav button{padding-inline:6px;font-size:12px;gap:3px}#gameShell .consoleBar nav button svg{display:none}}
+@media(min-width:851px){#gameShell .consoleBar nav{padding-inline:10px}#gameShell .consoleBar nav button[aria-pressed=true]:before{inset-inline:6px;transform:skewX(-9deg)}}

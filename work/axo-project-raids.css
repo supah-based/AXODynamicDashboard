@@ -1,0 +1,91 @@
+.pr{position:relative;overflow-wrap:anywhere;min-width:0;padding-bottom:10px}
+.prHeader,.prAccount,.prOptions,.prAccount span,.prHeader b,.prPost,.prSteps,.prSteps li,.prSelect{display:flex;align-items:center;gap:8px}
+.prHeader{justify-content:space-between;margin-bottom:16px;flex-wrap:wrap}
+.prOptions{border-radius:13px;border:1px solid var(--border);background:#080e11;padding:4px;gap:2px}
+.prOptions button{border:0;background:transparent;color:var(--mute)}
+.prOptions button[aria-pressed=true]{color:var(--lime);background:#1b2e25;box-shadow:inset 0 0 0 1px #b3fa5c35}
+.prAccount{color:var(--mute);font-size:12px;flex-wrap:wrap;gap:12px}
+.prAccount span{gap:4px}
+.prAccount span svg{color:var(--mint);width:15px}
+.prAccount span+span svg{color:var(--blue)}
+.prGrid{display:grid;grid-template-columns:minmax(0,1.42fr) minmax(0,1fr);align-items:start;gap:16px}
+.prGrid>.box,.prGrid .box{padding:clamp(16px,2.4cqw,26px)}
+.prGrid .box{background:linear-gradient(125deg,#152329,#0e181e 70%)}
+.prGrid .prComposer{background:linear-gradient(130deg,#14282b,#101b23 60%);border-color:#2a484a}
+.pr h3{font-size:20px;letter-spacing:-.03em}
+.pr h2{font-size:26px}
+.pr p:not(.hint){margin-top:7px;color:var(--mute);line-height:1.55}
+.pr :is(.row,.prMetrics){margin-top:16px}
+.pr .prLockCaption{display:block;margin-top:12px}
+.pr label{display:block;color:#e3edf3;font-size:13px;font-weight:650;min-width:0;margin-top:16px}
+.pr :is(input,select){display:block;font-weight:480;width:100%;margin-top:6px;min-height:44px;background:#091318}
+.pr label small{font-weight:500;display:block;margin-top:5px}
+.pr form>button[type=submit]{margin-top:17px}
+.pr button,.pr .btn{min-height:41px}
+.pr .prAccount button,.pr button.inline{min-height:28px}
+.pr .tiny{font-weight:500}
+.pr button.primary{text-transform:none}
+.pr .prBlue{color:#8ed6ff;background:#172f40;border-color:#376279}
+.pr .prBlue:hover{border-color:var(--blue)}
+.pr .prBlue svg{width:15px}
+.pr .prArt{isolation:isolate;position:relative;min-height:232px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:12px;background:#10191d}
+.pr .prArt:before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#030d12f5,#0611189c 55%,#01070d21),linear-gradient(0deg,#020a0b99,transparent 58%),url(/community/relay.jpg) 60% center /cover}
+.pr .prArt h2{font-weight:750;font-size:clamp(25px,3.3cqw,37px);letter-spacing:-.045em;line-height:1.04}
+.pr .prArt p{max-width:72%;font-size:13px;line-height:1.45;color:#e4edf0;text-shadow:0 1px 5px #03080c;margin:0}
+.pr .prArt .tag{background:#112e40eb;color:#addefe}
+.prSteps{list-style:none;padding:0 0 17px;margin:0 0 18px;gap:7px;border-bottom:1px solid var(--border)}
+.prSteps li{flex:auto;font-size:12px;font-weight:680;gap:7px;color:var(--mute)}
+.prSteps li span{display:inline-grid;flex:0 0 24px;min-width:24px;place-items:center;height:24px;border-radius:22px;border:1px solid var(--border);background:#071115}
+.prSteps .isCurrent{color:var(--lime)}
+.prSteps .isCurrent span{color:#101800;background:var(--lime);border-color:var(--lime)}
+.prSteps .isDone span{background:#13332f;color:var(--mint);border-color:#235950}
+.prSteps span svg{width:15px}
+.prFields,.prMetrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.prMetrics>div{background:#081317;border:1px solid var(--border);border-radius:12px;padding:12px}
+.prMetrics b{display:block;color:var(--lime);font:730 clamp(16px,1.9cqw,21px)/1.25 Space,system-ui,sans-serif;letter-spacing:-.04em;margin-top:4px;font-variant-numeric:tabular-nums}
+.prMetrics>div+div b{color:#ecf4f6}
+.prSelect{align-items:flex-end;gap:10px}
+.prSelect label{flex:1;margin:0}
+.pr code,.pr .prURL{display:block;color:var(--blue);font:500 12px/1.6 ui-monospace,monospace;overflow-wrap:anywhere;word-break:break-all;margin:6px 0 12px;user-select:all}
+.pr .prURL{margin-top:12px;padding:12px;background:#071317;border-radius:12px;border:1px solid #22455a;font-size:13px}
+.pr .prURL:hover{text-decoration:underline}
+.pr .between+h3,.pr .between+h2{margin-top:15px}
+.prRecent,.prManage{margin-top:20px;padding-top:16px;border-top:1px solid var(--border)}
+.prRecent h3,.prManage h3{font-size:17px}
+.prPost{margin-top:10px;justify-content:flex-start;flex-wrap:wrap}
+.prPost small{margin-left:auto}
+.prPost a{font-size:13px;color:var(--blue)}
+.pr .hint{margin:0 0 14px}
+.prAlert:empty,.prStatus:empty{display:none}
+.prAlert,.prStatus{font-size:13px;font-weight:560;background:#2c1f17;color:#ffd2af;border-radius:10px;margin-top:12px;padding:12px 15px}
+.prStatus{color:var(--mint);background:#102a29}
+@container(max-width:900px){
+ .prGrid{grid-template-columns:minmax(0,1fr);gap:12px}
+ .pr .prArt{min-height:180px}
+ .prHeader{margin-bottom:12px}
+}
+@container(max-width:570px){
+ .prOptions{width:100%}
+ .prOptions button{padding:9px 5px;flex:1}
+ .prAccount{gap:9px}
+ .prFields{grid-template-columns:minmax(0,1fr);gap:0}
+ .prSteps li{flex-direction:column;gap:4px;font-size:11px}
+ .prSteps{gap:4px}
+ .prMetrics{gap:7px}
+ .prMetrics>div{padding:10px}
+ .prMetrics b{font-size:16px}
+ .pr .prMetrics small{font-size:11px}
+ .prSelect button{font-size:12px;padding:10px 8px;gap:5px}
+ .pr .prArt p{max-width:85%}
+ .pr :is(input,select){padding-inline:10px}
+ .pr form .prBlue{font-size:12px;padding-inline:10px}
+ .pr form .row{gap:8px}
+}
+@container(max-width:390px){
+ .pr .prOptions button{font-size:12px}
+ .pr .prOptions svg{display:none}
+ .pr .prBlue{flex:1;text-align:center}
+ .pr .prSteps li{font-size:10px}
+ .pr .prGrid>.box{padding:13px}
+ .prAccount{font-size:11px;gap:7px}
+}

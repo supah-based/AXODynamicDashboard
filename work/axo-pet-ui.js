@@ -1,3 +1,4 @@
+import {leagueScreen,mountLeague} from './league.js';
 import {createHatchery} from './hatchery.js';
 import {createContractScout} from './scout.js';
 import {openRanks} from './ranks.js';
@@ -33,7 +34,7 @@ const pick=(k,label,v,current)=>'<button data-'+k+'="'+esc(v)+'" aria-pressed="'
 const embedded=window.parent!==window;
 document.body.classList.toggle('embedded',embedded);$('expand').hidden=!embedded;
 let s,p,chain='',key='',metric='liquidity',call='',share=false,busy=false,timer;
-let tab=['battle','log','gear','passport'].includes(location.hash.slice(1))?location.hash.slice(1):'den';
+let tab=['battle','log','gear','passport','league'].includes(location.hash.slice(1))?location.hash.slice(1):'den';
 const access=createAccess(()=>s,refresh,notice);
 const hatchery=createHatchery({read:()=>s,esc,link,access,draw,notice});
 if(location.search.includes('state='))tab='battle';
@@ -150,7 +151,7 @@ function cast(){
 function quests(){
  const rows=[['hunt','Fox Hunt','Bring an X thread and a question, or help with an answer.'],['raid','Raid Room','Submit a team draft or help a teammate in your Telegram group.']];
  const reset=s.questsEnabled?s.owner?'Claim once per quest each UTC day. Your Telegram membership is checked on claim.':'Sign in and link Telegram in the Raid Room to claim play XP.':'Community quests are offline. Feeding and training are available.';
- return '<section class="questboard"><div class="between"><b>Community quests</b><span class="kicker">Daily</span></div>'+
+ return '<section class="questboard"><button class="rushEntry" data-nav="league"><b>Scout League</b> · Play Fox Hunt →</button><div class="between"><b>Community quests</b><span class="kicker">Daily</span></div>'+
   rows.map(([kind,name,help])=>{
    const done=p.quests?.[kind]===day(s.now);
    return '<div class="task"><div>'+link('/?view=compact-intel&stream=home&room=raid&quest='+kind,name)+'<p>'+help+'</p></div>'+
@@ -251,6 +252,7 @@ function mount(){
   display($('habitat'),'solo',[look()]);
   if(tab==='den')den.mount();else dressLocker({pet:p,owner:s.owner,now:s.now});
  }
+ else if(tab==='league')mountLeague(clockOffset);
  else if(tab==='log'){if(rushDuel.active)rushDuel.mount();else rush.watch();}
  else if(tab==='battle'){
   if(!fightRoom){
@@ -419,7 +421,7 @@ function draw(){
  $('audioDock').innerHTML=tab==='live'?'':soundButton();
  const previous=tab==='den'&&$('nest')?$('habitat'):null;
  const scroll=$('denPanel')?.querySelector('.denScroll')?.scrollTop;
- $('content').innerHTML=tab==='den'?den.screen():tab==='live'?'<div id="reef"></div>':tab==='battle'?fightRoom?'<div class="lockerTop"><button data-action="toPlay">‹ &nbsp;Back to play</button><button data-action="expand" class="expandFight" aria-label="Exit fullscreen">⛶</button><b>Fighter select &nbsp; / &nbsp; Daily duel</b></div>'+arena():lobby():tab==='log'?(rushDuel.active?rushDuel.screen():rush.screen()+'<div class="layout" id="rushLog">'+journal()+calls()+'</div>'):'<div class="layout">'+habitat(tab==='gear')+(tab==='gear'?wardrobe():collection())+'</div>';
+ $('content').innerHTML=tab==='league'?leagueScreen({s,p,esc,chains,deep,name:petName()}):tab==='den'?den.screen():tab==='live'?'<div id="reef"></div>':tab==='battle'?fightRoom?'<div class="lockerTop"><button data-action="toPlay">‹ &nbsp;Back to play</button><button data-action="expand" class="expandFight" aria-label="Exit fullscreen">⛶</button><b>Fighter select &nbsp; / &nbsp; Daily duel</b></div>'+arena():lobby():tab==='log'?(rushDuel.active?rushDuel.screen():rush.screen()+'<div class="layout" id="rushLog">'+journal()+calls()+'</div>'):'<div class="layout">'+habitat(tab==='gear')+(tab==='gear'?wardrobe():collection())+'</div>';
  if(previous&&previous.querySelector('canvas')&&previous.inert===$('habitat').inert)$('habitat').replaceWith(previous);
  if(scroll&&$('denPanel'))$('denPanel').querySelector('.denScroll').scrollTop=scroll;
  if(stage&&$('duel')&&!stage.dataset.fallback&&!stage.dataset.loading)$('duel').replaceWith(stage);
@@ -483,6 +485,16 @@ document.addEventListener('keydown',e=>{
  if(button&&!button.disabled){e.preventDefault();button.click();}
 });
 async function click(d){
+ if(tab==='league'&&d.fox!==undefined){
+  if(!s.owner)return access.open();
+  const start=d.fox==='start';
+  await update(start?{action:'huntStart'}:{action:'huntPick',id:d.id,step:Number(d.step),pick:Number(d.fox)});
+  const last=s.league?.mine?.hunt?.moves?.at(-1);
+  denSound(start?'open':last?.pick===last?.best?'train':'miss',formOf(p.gear));
+  $('foxGame')?.querySelector('h2')?.focus({preventScroll:true});
+  $('foxGame')?.scrollIntoView({block:'nearest'});
+  return;
+ }
  if(tab==='log'&&d.duel==='ranks')return openRanks({esc});
  if(tab==='log'&&d.duel==='rewards')return openRewards({read:()=>s,now:()=>Date.now()+clockOffset,esc,hatchery,refresh,login:()=>access.open(),game:d.game});
  if(tab==='log'&&d.duel)return rushDuel.handle(d.duel);
@@ -532,6 +544,7 @@ async function click(d){
  if(d.action==='expand')return toggleScreen();
  if(d.nav){
   if(tab==='log'&&!rushDuel.guard(d.nav))return;
+  if(d.nav==='league')$('denPanel')?.close?.();
   if(d.nav==='log'){
    rushMode=d.training?challenge:'';
    rush.reset(rushMode);
@@ -547,9 +560,9 @@ async function click(d){
   if(!duelCode)history.replaceState(null,'',tab==='log'?rushURL():location.pathname+'#'+tab);
   if(tab==='passport')await hatchery.resume();
   // Only expose the new controls when the state they act on is ready.
-  if(tab==='log'||tab==='den'||(tab==='battle'&&s.owner))await refresh(true);
+  if(tab==='league'||tab==='log'||tab==='den'||(tab==='battle'&&s.owner))await refresh(true);
   else draw();
-  if(tab==='log')window.scrollTo(0,0);
+  if(tab==='league'||tab==='log')window.scrollTo(0,0);
   return;
  }
  if(d.action==='name'){
@@ -676,7 +689,7 @@ if(embedded){
  // Doing so would enlarge the parent, and in turn the game, on every frame.
  const sizeFrame=()=>{
   if(document.fullscreenElement)return;
-  const fixed=['den','battle','live','log'].includes(document.body.dataset.screen);
+  const fixed=['den','battle','live','log','league'].includes(document.body.dataset.screen);
   const height=fixed?Math.min(parent.innerHeight,Math.max(420,Math.min(990,Math.round(parent.innerHeight*.92)))):Math.ceil($('gameShell').getBoundingClientRect().height)+8;
   parent.postMessage({kind:'axo-pet-height',height},location.origin);
  };
@@ -689,3 +702,11 @@ if(embedded){
 }
 window.addEventListener('pageshow',e=>{if(e.persisted&&!busy&&!playing()){if(tab==='live')tab='battle';refresh(true);}});
 await refresh();await access.init();
+// A Radar handoff is only a selection. The player still reviews and submits.
+if(location.hash==='#scout'&&tab==='den'&&!duelCode&&s){
+ const query=new URLSearchParams(location.search);
+ const selected=s.candidates.find(p=>p.chain===query.get('chain')&&p.address===query.get('address')&&p.pool===query.get('pool'));
+ history.replaceState(null,'',location.pathname+'#den');
+ if(selected){chain=selected.chain;key=selected.key;den.enter('scout');}
+ else notice('That exact pool is no longer available. Refresh Alpha Radar.');
+}

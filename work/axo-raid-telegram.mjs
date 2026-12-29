@@ -5,12 +5,14 @@ import {check,id} from './axo-community-store.mjs';
 export function raidBot({env=process.env,now=Date.now,fetchImpl=fetch}={}){
  const token=env.AXO_TELEGRAM_BOT_TOKEN||'',chat=String(env.AXO_RAID_CHAT_ID||'').trim();
  const secret=env.AXO_RAID_WEBHOOK_SECRET||'';
- const enabled=env.AXO_RAIDS_ENABLED==='1'&&!!token&&/^-\d{5,18}$/.test(chat)&&/^[\w-]{32,256}$/.test(secret);
+ const configured=!!token&&/^[\w-]{32,256}$/.test(secret);
+ const enabled=configured&&env.AXO_RAIDS_ENABLED==='1'&&/^-\d{5,18}$/.test(chat);
+ const projectEnabled=configured&&env.AXO_PROJECT_RAIDS_ENABLED==='1';
  const members=new Map(),links=new Map(),seen=new Map();
  const alias=n=>createHmac('sha256',token).update('room:'+chat+':'+n).digest('hex').slice(0,20);
  let ready;
  async function call(method,data={}){
-  check(enabled,'Community pilot is offline.',503);
+  check(enabled||projectEnabled,'Community bot is offline.',503);
   let result;
   try{
    const r=await fetchImpl('https://api.telegram.org/bot'+token+'/'+method,{method:'POST',redirect:'error',
@@ -38,7 +40,7 @@ export function raidBot({env=process.env,now=Date.now,fetchImpl=fetch}={}){
  }
  function authorize(req){
   const key=Buffer.from(req.headers['x-telegram-bot-api-secret-token']||''),expected=Buffer.from(secret);
-  check(enabled&&key.length===expected.length&&timingSafeEqual(key,expected),'Invalid relay.',403);
+  check((enabled||projectEnabled)&&key.length===expected.length&&timingSafeEqual(key,expected),'Invalid relay.',403);
  }
  function cookie(req,res,key,seconds){
   res.setHeader('Set-Cookie','axo-raid='+key+'; Path=/api/raids/; HttpOnly; SameSite=Lax; Max-Age='+seconds+(isSecureAxoRequest(req)?'; Secure':''));
@@ -129,7 +131,7 @@ export function raidBot({env=process.env,now=Date.now,fetchImpl=fetch}={}){
   await call('sendMessage',{chat_id:chat,text:'AXO · '+({raid:'Set up a raid',foxhunt:'Set up a Fox Hunt',room:'Community rounds'})[command],
    reply_markup:{inline_keyboard:[[open('Open in Streams',action?'&create='+action:'')]]}});
  }
- return {enabled,setup,authorize,link,verify,member,logout,card,receive,scope:alias('community')};
+ return {enabled,projectEnabled,call,setup,authorize,link,verify,member,logout,card,receive,scope:alias('community')};
 }
 
 if(import.meta.main){

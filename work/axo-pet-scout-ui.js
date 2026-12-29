@@ -57,9 +57,9 @@ export function createContractScout({read,esc,chains,link,deep,draw,access,hatch
    '<p>AXO.pet sets the reward. A submission can use your daily quest and may earn zero XP.</p>';
   const mintInfo=nativeMint?'<p>Solana · Finalized slot '+esc(r.slot)+'</p>':'';
   const buttons=receipt?`<p>${r.share?'Shared in Pet scouts for 24 hours.':'Private receipt.'} ${link(deep(r),'Open project')}</p>
-    <button class="go" data-nav="log">Scout log <span>→</span></button><button class="minor" data-den="back">Done</button>`:
+    <button class="go" data-nav="log">Scout log <span>→</span></button><button class="minor" data-nav="league">Scout League ↗</button><button class="minor" data-den="back">Done</button>`:
    `<p>After confirmation, Streams will research this token when a matching market is available.</p>
-    <label class="opt"><input id="shareScout" type="checkbox"> Also list this token in Pet scouts for 24 hours. Your wallet and XP stay private.</label>
+    <label class="opt"><input id="shareScout" type="checkbox"> Share with Pet scouts and Alpha Radar for 24h. Your wallet and XP stay private.</label>
     <button class="go" data-scout="send">${sol?'Send mint to Streams':'Feed on AXO.pet'} <span>→</span></button><button class="minor" data-scout="cancel">Edit selection</button>`;
   return `<section class="scoutReview" aria-live="polite">
    <div class="scoutHead">${jewel}<div><h2>${label}</h2><p>${intro}</p></div></div>
@@ -104,7 +104,7 @@ export function createContractScout({read,esc,chains,link,deep,draw,access,hatch
    }
    if(action!=='send'||!review)return;
    const {offer}=review;
-   const next=await hatchery.scout('/scout',{id:offer.id,share:$('shareScout').checked});
+   const next=await hatchery.scout('/scout',{id:offer.id,share:$('shareScout').checked,...($('shareScout').checked?{radar:true}:{})});
    const r=next.receipt;
    if(!r||r.id!==offer.id||r.address!==offer.address||r.chain!==offer.chain||r.source!==offer.source||r.status!=='confirmed')
     throw Error('Check Scout log for the receipt before retrying.');

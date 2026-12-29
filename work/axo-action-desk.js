@@ -102,7 +102,7 @@
   };
  }
  function overview(){
-  if(['pet','raids'].includes(deskPage))return '<div class="axo-desk-marketline">'+signalBoard.tabs(deskPage)+'</div>';
+  if(['pet','raids','radar'].includes(deskPage))return '<div class="axo-desk-marketline">'+signalBoard.tabs(deskPage)+'</div>';
   if(!sample)return window.AxoMarkets&&error?'<div class="axo-desk-marketline">'+signalBoard.tabs(deskPage)+
    '<small>Market data unavailable</small><button type="button" class="btn" data-desk-refresh>Retry</button></div>':'';
   const bar=breadth(Date.now());
@@ -353,7 +353,7 @@
  }
  function paintBoard(view,now){
   const board=view.querySelector('[data-signal-board]'),browser=view.querySelector('[data-pool-browser]');
-  const visible=['pet','raids'].includes(deskPage)||!!sample?.signals&&deskPage!=='pools'||deskPage==='positions'&&!!window.AxoPositions||deskPage==='personal'&&!!window.AxoForYou;
+  const visible=['pet','raids','radar'].includes(deskPage)||!!sample?.signals&&deskPage!=='pools'||deskPage==='positions'&&!!window.AxoPositions||deskPage==='personal'&&!!window.AxoForYou;
   view.dataset.activeDesk=visible?deskPage:'pools';
   browser.hidden=visible;board.hidden=!visible;
   if(!visible){if(board.childElementCount)patchContent(board,'');return;}
@@ -361,7 +361,8 @@
   const oldLead=board.querySelector('[data-signal-lead]')?.dataset.signalLead;
   const openDetails=board.querySelector('[data-signal-detail]')?.open;
   const openHeat=new Set([...board.querySelectorAll('[data-crew-heat][open]')].map(n=>n.dataset.crewHeat));
-  const material=deskPage==='raids'?'<axo-raid-room style="display:block;width:100%;grid-column:1/-1"></axo-raid-room>':
+  if(deskPage==='radar'&&!customElements.get('axo-alpha-radar'))void import('/pet/radar.js').catch(()=>{});
+  const material=deskPage==='radar'?'<axo-alpha-radar style="display:block;width:100%;grid-column:1/-1"><a href="/pet/#league">Open Scout League and Alpha Radar ↗</a></axo-alpha-radar>':deskPage==='raids'?'<axo-raid-room style="display:block;width:100%;grid-column:1/-1"></axo-raid-room>':
    deskPage==='pet'?'<axo-pet-host style="display:block;width:100%;grid-column:1/-1"></axo-pet-host>':
    deskPage==='markets'&&window.AxoMarkets?AxoMarkets.view(sample,filters.chain):
    deskPage==='personal'&&window.AxoForYou?AxoForYou.view(sample,filters.chain):
@@ -725,9 +726,9 @@
    axoResetBoardGeometry();
    deskPage=button.dataset.deskPage;
    const dest=new URL(location.href);
-   if(dest.searchParams.has('room')||['pet','raids'].includes(deskPage)){
-    for(const k of ['room','round','create'])dest.searchParams.delete(k);
-    if(['pet','raids'].includes(deskPage))dest.searchParams.set('room',deskPage==='pet'?'pet':'raid');
+   if(dest.searchParams.has('room')||['pet','raids','radar'].includes(deskPage)){
+    for(const k of ['room','round','create','projectRaid'])dest.searchParams.delete(k);
+    if(['pet','raids','radar'].includes(deskPage))dest.searchParams.set('room',deskPage==='radar'?'radar':deskPage==='pet'?'pet':'raid');
     if(dest.hash.startsWith('#invite=')||dest.hash==='#passport')dest.hash='';
     history.replaceState(history.state,'',dest);
    }

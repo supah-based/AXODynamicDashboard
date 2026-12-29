@@ -14,7 +14,23 @@ const block=(h,c='')=>'<section class="box '+c+'">'+h+'</section>';
 
 const name=i=>'Scout '+i.slice(0,5).toUpperCase(),avatar=i=>'<span class="person" title="'+name(i)+'" style="--color:'+['#bff86a','#ffa5b7','#78d7ff','#e5b7ff','#ffc884'][parseInt(i[0],16)%5]+'">'+i.slice(0,2).toUpperCase()+'</span>',fmt=n=>String(n).padStart(2,'0');
 let me,mode=params.get('quest')==='hunt'?'hunt':'raid',rooms=[],current={},timer,offset=0,state={},previous='',loading=false,working=false,detached=false;
-let target=params.get('round'),intent=params.get('create');
+let target=params.get('round'),intent=params.get('create'),projectMount;
+let projectTarget=params.get('projectRaid')||'';
+if(params.has('projectRaid'))mode='projects';
+function mountProjects(){
+ if(projectMount)return;
+ const host=document.createElement('div');
+ projectMount=host;
+ $('app').replaceChildren(host);
+ host.textContent='Loading projects…';
+ import('/project-raids-ui.js').then(({mountProjectRaids})=>{
+  if(detached||projectMount!==host)return;
+  host.dispose=mountProjectRaids({host,esc,icon,target:projectTarget,choose:id=>{projectTarget=id}});
+ }).catch(()=>{
+  if(projectMount===host)host.innerHTML=block('<p>Couldn’t load projects. Refresh the page to try again.</p>');
+ });
+}
+function releaseProjects(){projectMount?.dispose?.();projectMount=null}
 const now=()=>Date.now()+offset;
 const active=()=>rooms.find(r=>r.id===current[mode]),isLive=r=>!r.done&&r.end>now();
 const doneCount=r=>r.items.filter(i=>i.out).length;
@@ -64,8 +80,14 @@ const grid=(left,right)=>'<div class="grid"><div class="stack">'+left+'</div><di
 function draw(){
  const closed=mode==='end',hunt=mode==='hunt',enabled=state.enabled;
  $('permission').textContent=me?state.title+' · '+name(me)+(state.mod?' · Admin':''):enabled?'AXO community · Members only':'AXO community · Pilot offline';
- $('start').innerHTML=me&&!state.paused?btn('new','Call a raid','primary','horn','raid')+btn('new','Start Fox Hunt','','fox','hunt'):'';
- $('tabs').innerHTML=[['raid','Raids','horn'],['hunt','Fox Hunt','fox'],['end','Recaps','recap']].map(([k,t,i])=>btn('tab',t,k===mode?'on':'',i,k)).join('');
+ $('start').innerHTML=me&&!state.paused?btn('new','Call a raid','primary','horn','raid')+btn('new','Start Fox Hunt','','fox','hunt'):btn('setup-project','Add a project','','plus');
+ $('tabs').innerHTML=[['raid','Raids','horn'],['hunt','Fox Hunt','fox'],['end','Recaps','recap'],['projects','Projects','tg']].map(([k,t,i])=>btn('tab',t,k===mode?'on':'',i,k)).join('');
+ if(mode==='projects'){
+  $('permission').textContent='Telegram · Project communities';
+  $('start').innerHTML='';$('foot').innerHTML='';
+  mountProjects();return;
+ }
+ releaseProjects();
  $('foot').innerHTML=me?'<span>Linked for up to 8 hours</span><div class="row">'+(state.mod?btn(state.paused?'resume':'pause',state.paused?'Resume room':'Pause room','quiet'):'')+btn('logout','Unlink Telegram','quiet')+'</div>':'<span>AXO pilot · No automated posts to X or rewards for engagement.</span>';
  const group=rooms.filter(r=>closed?r.done:r.type===mode&&!r.done);
  const r=group.find(j=>j.id===current[mode])||group[0];if(r)current[mode]=r.id;
@@ -109,10 +131,10 @@ function apply({now:at,...s}){
  }
 }
 async function refresh(){
- if(loading||detached)return;loading=true;
+ if(loading||detached||mode==='projects')return;loading=true;
  const gen=generation;
  try{const s=await request('state');if(gen===generation)apply(s);}
- catch(e){previous='';$('permission').textContent='Offline · Retrying';$('app').innerHTML=block('<p>'+esc(e.message)+'</p>'+btn('refresh','Retry','pad'));if(modal.open)modal.close();}
+ catch(e){if(detached||mode==='projects')return;previous='';$('permission').textContent='Offline · Retrying';$('app').innerHTML=block('<p>'+esc(e.message)+'</p>'+btn('refresh','Retry','pad'));if(modal.open)modal.close();}
  finally{loading=false;}
 }
 async function act(action,props={},r=active()){
@@ -147,7 +169,14 @@ function start(type){
 async function handle(a,id){
  if(a==='dismiss'){intent=null;modal.close();return;}
  if(a==='refresh')return refresh();
- if(a==='tab'){mode=id;draw();return;}
+ if(a==='setup-project'){projectTarget='new';mode='projects';++generation;draw();return;}
+ if(a==='tab'){
+  const left=mode==='projects'&&id!=='projects';
+  if(id==='projects')++generation;
+  mode=id;draw();
+  if(left){previous='';await refresh();}
+  return;
+ }
  if(a==='link')return link();
  if(a==='logout'){await request('logout',{});++generation;apply({enabled:true});return;}
  if(a==='wallet'){
@@ -174,7 +203,8 @@ const watch=setInterval(()=>{if(!document.hidden&&!working)refresh()},5500);
 const clockTick=setInterval(()=>{
  const r=active();if(r&&!r.done)root.querySelectorAll('[data-time]').forEach(n=>n.textContent=clock(r));
 },1000);
-this.cleanup=()=>{detached=true;clearTimeout(timer);clearInterval(watch);clearInterval(clockTick);root.removeEventListener('click',click);modal.close();};
+this.cleanup=()=>{detached=true;clearTimeout(timer);clearInterval(watch);clearInterval(clockTick);root.removeEventListener('click',click);modal.close();releaseProjects();};
+draw();
 refresh();
  }
  disconnectedCallback(){this.cleanup?.();this.cleanup=null;}
@@ -188,7 +218,7 @@ class AxoPetHost extends HTMLElement {
   frame.title='AXO Pet · Habitat and Arena';frame.style.cssText='display:block;width:100%;height:880px;border:0;border-radius:16px';
   const invite=location.hash.match(/^#(?:invite|rush)=([\w-]{24})$/);
   const focus=location.hash==='#log'&&params.get('chain');
-  frame.src='/pet/'+(focus?'?chain='+encodeURIComponent(focus):'')+(invite||['#passport','#battle','#log','#gear'].includes(location.hash)?location.hash:'');
+  frame.src='/pet/'+(focus?'?chain='+encodeURIComponent(focus):'')+(invite||['#passport','#battle','#log','#gear','#league'].includes(location.hash)?location.hash:'');
   this.listen=e=>{
    if(e.origin!==location.origin||e.source!==frame.contentWindow||e.data?.kind!=='axo-pet-height')return;
    const h=e.data.height;if(Number.isFinite(h))frame.style.height=Math.min(9000,Math.max(420,h))+'px';
@@ -232,8 +262,8 @@ class ScoutCalls extends HTMLElement {
  disconnectedCallback(){clearInterval(this.timer);}
 }
 customElements.define('axo-scout-calls',ScoutCalls);
-if(['pet','raid'].includes(params.get('room'))){
- const page=params.get('room')==='pet'?'pet':'raids';
+if(['pet','raid','radar'].includes(params.get('room'))){
+ const page=params.get('room')==='raid'?'raids':params.get('room');
  window.axoDeskShowPage(page);
 }
 })();

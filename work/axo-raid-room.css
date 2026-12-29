@@ -196,4 +196,7 @@ dialog{color:var(--txt);font:14px/1.53 Geist,system-ui,sans-serif}
 .grid,.stack{min-width:0}
 .faces{max-width:125px}
 :host [hidden]{display:none}
+#foot:empty{display:none}
+@container(max-width:475px){nav button svg{display:none}}
+@container(max-width:330px){nav button{font-size:11px;padding-inline:4px}}
 @container(max-width:570px){.shell{padding:0 6px 6px}.hero p{max-width:100%}.hero h1{max-width:95%}.hero:after{background:linear-gradient(0deg,#030d12fb 0%,#030d12aa 65%,#030d1233)}.entry{flex-wrap:wrap}.entry .info{min-width:60%}.title h2{font-size:26px}}
