@@ -333,30 +333,6 @@ function grotto(k,rng,index){
   lamp(cyan,.25,1.46,.57,.116);
  }
 }
-function gallery(k,rng,sea){
- const {piece:p,bar,lamp}=k;
- for(const x of [-1.52,1.52]){
-  p('box',iron,x,-3.65,0,.31,6.42,.34);
-  p('box',gold,x,.02,0,.62,.074,.62);
-  lamp(amber,x,.24,0,.155);
- }
- p('box',iron,0,-.57,0,4.82,.33,1.29);
- p('box',sea?cyan:amber,0,-.65,.661,4.81,.061,.084,0,0,0,1.78);
- for(let i=0;i<13;i++){
-  const x=(i-6)*.354,h=rng()*.18;
-  p('rock',i%3?0x736cb5:0xb65560,x,-.16+h,0,.21,.23,.22,i);
-  const face=i%2?0xe3a255:0xe9a4a2;
-  p('stone',face,x,.06+h,0,.174,.168,.184,i,0,0,0,1);
-  for(const s of [-1,1]){
-   p('cone',face,x+s*.112,.224+h,0,.064,.125,.076,0,s*-.237,0,0,1);
-   p('rock',0x101833,x+s*.055,.08+h,.163,.024,.037,.023,0,0,0,0,1);
-  }
-  if(i%4===0){
-   bar(gold,[x,.04,0],[x-.22,.99,.02],.017);
-   p('box',i%3?red:cyan,x+.02,.86,0,.46,.31,.033,0,.126,0,0,2);
-  }
- }
-}
 // A curved sky carries distant clouds and painted skyline only. All nearer
 // scenery is geometry and can be seen from any angle on the arena tour.
 const artPaths={vault:'/pet/venue-vault.webp',rugfall:'/pet/venue-rugfall.webp',whale:'/pet/venue-whale.webp',gate:'/pet/gate.webp',reef:'/pet/tidefall.png',tank:'/pet/venue-tank.webp',launch:'/pet/venue-launch.webp'};
@@ -713,9 +689,8 @@ function make(parent,name,skyline){
    else if(pad&&i%2)terminal(k,rng);
    else if(pad)city(k,rng,i);
    else shrine(k,rng,!main);
-   k.anchor(11.42*sin(i*tau/8),-2.46,-10.51*cos(i*tau/8),-i*tau/8,.95);
-   if(!sea)gallery(k,rng,false);
-   else{
+   if(sea){
+    k.anchor(11.42*sin(i*tau/8),-2.46,-10.51*cos(i*tau/8),-i*tau/8,.95);
     island(k,rng,0x113854,0x156578,1.32);
     for(let n=0;n<3;n++)fan(k,rng,n-.9,0,n*.26,n%2?0xff8a30:0xee5188,.74+.24*n);
    }

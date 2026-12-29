@@ -2,15 +2,15 @@
 // accept hit targets, form, damage, cooldowns or combo counters from clients.
 import {throwGem,hostile} from './axo-pet-heists.mjs';
 import {blocked,crack,hasShield,launchPower} from './axo-pet-field.mjs';
-import {kits,formOf,kitFor,formMove,canLink,readyToStrike,defense,stunt,airborne,stageOf} from './axo-pet-combat.mjs';
+import {kits,formOf,kitFor,formMove,canLink,linkGap,readyToStrike,defense,stunt,airborne,stageOf} from './axo-pet-combat.mjs';
 
 export function resetFight(p){
- Object.assign(p,{chain:0,follow:0,opponent:-1,tossCool:0,smashCool:0,diving:false,petCool:0,cast:0,echo:0,freeze:0,
+ Object.assign(p,{chain:0,pursuit:0,follow:0,opponent:-1,tossCool:0,smashCool:0,diving:false,petCool:0,cast:0,echo:0,freeze:0,
   airChain:false,blocking:false,guardHP:defense.max,guardRest:0,perfect:0,evade:0,
-  calm:0,springJump:false,traitAt:-120,guardHeld:false,brace:0,techAt:-120,stuntTap:0,
+  calm:0,springJump:false,traitAt:-120,guardHeld:false,attackHeld:false,brace:0,techAt:-120,stuntTap:0,
   counter:0,countering:-1,swing:0,struckAt:-1,queued:0,buffer:0,hooked:false,guard:0,aimX:p.x>0?-1:1,aimZ:0});
 }
-function clearChain(p){p.chain=0;p.follow=0;p.opponent=-1;p.hooked=false;p.airChain=false;}
+function clearChain(p){p.pursuit=0;p.chain=0;p.follow=0;p.opponent=-1;p.hooked=false;p.airChain=false;}
 function aim(g,p,x,z){
  const nearby=g.players.filter(q=>hostile(p,q)&&q.lives).sort((a,b)=>
   Math.hypot(a.x-p.x,a.z-p.z)-Math.hypot(b.x-p.x,b.z-p.z));
@@ -36,12 +36,14 @@ function defend(p){
 // 6 the second cut. 7–9 juggle, then spike. 10 is a targeted counter.
 // Each link leaves a gap in which to jump, dodge, guard or interrupt.
 export function actions(g,p,i,u,x,z,strikes,skill,recovery){
- for(const key of ['dash','pulse','stun','inv','cool','burst','petCool','queued','counter','perfect','guardRest','evade','tossCool','smashCool','drop'])if(p[key])p[key]--;
+ for(const key of ['dash','pulse','stun','inv','cool','burst','petCool','queued','pursuit','counter','perfect','guardRest','evade','tossCool','smashCool','drop'])if(p[key])p[key]--;
  const kit=kitFor(p),form=formOf(p.gear);
  if(!p.pulse)p.hooked=false;
  if(p.follow&&!--p.follow)clearChain(p);
  if(p.airChain&&!airborne(p))clearChain(p);
  const jump=p.jumpBuffer>0;
+ const tapped=u.pulse&&!p.attackHeld;
+ p.attackHeld=!!u.pulse;
  const down=g.sky&&u.z>.5&&!p.downHeld;
  p.downHeld=!!(g.sky&&u.z>.5);
  if(p.stun){p.diving=false;lower(p);clearChain(p);p.stuntTap=p.queued=p.buffer=p.counter=0;return;}
@@ -52,7 +54,7 @@ export function actions(g,p,i,u,x,z,strikes,skill,recovery){
  else if(u.toss&&!p.tossCool)p.stuntTap=-4;
  if(!u.block&&!p.blocking&&!p.guardRest)p.guardHP=Math.min(defense.max,p.guardHP+2);
  function strike(move){
-  p.pulse=21;p.struckAt=g.frame;p.swing=move;p.stuntTap=p.queued=p.buffer=p.counter=0;
+  p.pursuit=0;p.pulse=21;p.struckAt=g.frame;p.swing=move;p.stuntTap=p.queued=p.buffer=p.counter=0;
   strikes.push({i,move,skill:move===5?skill:formMove(kit,move)});
  }
  if(p.diving){
@@ -103,7 +105,9 @@ export function actions(g,p,i,u,x,z,strikes,skill,recovery){
   p.ignore=p.deck;p.deck=-1;p.drop=6;p.vy=-.175;p.ledge=p.jumpBuffer=0;
  }else if(jump&&(grounded||p.ledge)){
   p.jumpBuffer=p.ledge=0;
-  p.vy=p.springJump?.52:p.buff==='moon'?.458:g.sky?.411:.34;p.springJump=false;
+  // A confirmed launcher opens one manual pursuit. Jump early to meet
+  // the rising target. Horizontal direction remains under player control.
+  p.vy=p.springJump?.52:p.pursuit?.46:p.buff==='moon'?.458:g.sky?.411:.34;p.springJump=false;
  }else if(jump&&p.airUsed<(p.buff==='moon'?2:1)){
   p.jumpBuffer=0;p.airUsed++;p.vy=p.buff==='moon'?.447:.377;
   p.vx=p.vx*.57+.12*x;p.vz=p.vz*.57+.12*z;
@@ -125,17 +129,24 @@ export function actions(g,p,i,u,x,z,strikes,skill,recovery){
  }
  // Let a quick skill tap just before a link take priority over a held jab.
  if(p.buffer)p.buffer-=Math.sign(p.buffer);
- if(u.special&&!p.cool)p.buffer=5;
- else if(u.pet&&!p.petCool)p.buffer=-5;
- if(u.pulse)p.queued=5;
+ // One queued input per confirmed link. Long wind-downs on misses,
+ // blocked strikes and finishers keep the normal four-tick grace.
+ const age=21-p.pulse;
+ const keep=canLink(p)||p.hooked?Math.max(5,linkGap(p)-age+1):5;
+ const chasing=p.pursuit&&(airborne(p)||p.vy>0);
+ if(u.special&&!p.cool)p.buffer=keep;
+ else if(u.pet&&!p.petCool)p.buffer=-keep;
+ // One ordinary tap often spans two snapshots. Only a new press
+ // receives the full link window. Sustained attack still chains normally.
+ if(u.pulse)p.queued=Math.max(p.queued,chasing?Math.max(5,10-age):tapped?keep:5);
  const available=readyToStrike(p);
  if(p.buffer>0&&available){
-  clearChain(p);p.charge=skill.windup;p.cool=recovery;p.queued=p.buffer=0;
+  clearChain(p);p.pulse=0;p.charge=skill.windup;p.cool=recovery;p.queued=p.buffer=0;
   aim(g,p,x,z);
   if(skill.shield)p.inv=Math.max(p.inv,skill.shield);
   if(p.species===1){p.vx=.44*x/mag;p.vz=.44*z/mag;}
  }else if(p.buffer<0&&available){
-  clearChain(p);p.cast=kit.super.windup;p.petCool=kit.super.cool;p.queued=p.buffer=0;
+  clearChain(p);p.pulse=0;p.cast=kit.super.windup;p.petCool=kit.super.cool;p.queued=p.buffer=0;
   aim(g,p,x,z);
   if(form===5){
    // The tuck protects the start of the slide. The last three ticks
@@ -144,7 +155,7 @@ export function actions(g,p,i,u,x,z,strikes,skill,recovery){
   }else if(form===1){
    p.vx=.58*p.aimX;p.vz=.58*p.aimZ;p.inv=Math.max(p.inv,4);
   }else if(form===3){p.guard=1;p.vx*=.25;p.vz*=.25;}
- }else if(p.queued&&available){
+ }else if(p.queued&&(available||chasing&&age>=9)){
   aim(g,p,x,z);p.hooked=false;
   const aerial=airborne(p)||p.vy>0;
   strike((aerial?6:0)+(canLink(p)?p.chain+1:1));
@@ -160,6 +171,8 @@ export function event(g,kind,i,j,move,damage=0){
  if(kind==='tech')p.saves++;
  const e={id:++g.serial,at:g.frame,kind,i,j,move,damage,x:q.x,y:q.h,z:q.z,
   dx:dx/d,dz:dz/d};
+ // Contact anchors precede the launch step and survive snapshot interpolation.
+ if(kind==='hit'&&move!==11){e.ax=p.x;e.ay=p.h;e.az=p.z;}
  g.impacts.push(e);
  if(g.impacts.length>16)g.impacts.shift();
 }
@@ -271,9 +284,7 @@ export function resolveMelee(g,strikes){
   }
   if(light){
    p.chain=stage;p.airChain=air;p.follow=air?15:24;p.opponent=j;
-   // A small step carries the attacker into the second and third strikes.
-   p.vx+=dx*.116;p.vz+=dz*.116;
-  }else if(move!==11)clearChain(p);
+  }else if(move!==11){clearChain(p);if(move===12)p.pursuit=14;}
   if(move!==11&&Math.abs(dx)>.01){p.aimX=dx;p.aimZ=dz;}
   // Let damage amplify launchers without making setup jabs impossible
   // to follow. The tongue stops pulling once opponents are toe-to-toe.
@@ -291,8 +302,16 @@ export function resolveMelee(g,strikes){
    // Shorten ascent at height so jump jets cannot create endless airtime.
    const lift=Math.min(skill.launch,Math.max(.055,.34-.112*p.h));
    p.vy=lift;q.vy=lift+(p.h-q.h)*.14;
-   p.vx=p.vx*.48+dx*.032;p.vz=p.vz*.48+dz*.032;
+   p.vx*=.48;p.vz*=.48;
   }else if(move===9)p.vy=-.235;
+  if(light){
+   // A planted foot (or an aerial push) carries the swing through the
+   // target. No homing, range inflation or follow-up after the initial step.
+   const along=p.vx*dx+p.vz*dz;
+   const pace=boost>1?.116:Math.min(.267,shove*1.48+.014);
+   const step=Math.max(0,pace-Math.abs(along));
+   p.vx+=dx*step;p.vz+=dz*step;
+  }
   if(move===10){p.vx+=dx*.18;p.vz+=dz*.18;}
   if(q.charge){q.charge=0;q.cool=60;}
   if(q.cast){q.cast=0;q.petCool=34;}

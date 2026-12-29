@@ -219,7 +219,7 @@ function anchors(world){
   for(const a of [gems,sockets,lamp])a.instanceMatrix.needsUpdate=true;
  };
 }
-// Wind-driven confetti in the stands or a trail of bubbles below the reef.
+// Wind-driven confetti at the rim or a trail of bubbles below the reef.
 // Two instanced draws. Keep effects outside the collision area.
 function atmosphere(parent){
  const groupRoot=group(parent),dummy=new T.Object3D();

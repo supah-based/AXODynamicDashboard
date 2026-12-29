@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import {acting,expression,reception,routine,strides} from './axo-pet-acting.mjs';
+import {acting,expression,routine,strides} from './axo-pet-acting.mjs';
 import {animation,exposure,liveGesture} from './axo-pet-animation.mjs';
-import {fighter,reef,modes} from './axo-pet-reef.mjs';
+import {fighter,reef} from './axo-pet-reef.mjs';
 import {kits} from './axo-pet-combat.mjs';
 
 const signatures=new Set(),wins=new Set(),gaits=new Set();
@@ -45,27 +45,4 @@ for(const form of kits.keys()){
  assert.equal(acting(form,{...loss,clock:18.66}).show,0);
 }
 for(const distinct of [signatures,wins,gaits])assert.equal(distinct.size,kits.length);
-for(const mode of Object.keys(modes)){
- const g=reef(Array.from({length:mode==='duel'?2:4},(_,i)=>fighter(i,{form:i})),mode);
- g.frame=0;assert.equal(reception(g).energy,0);
- g.frame=42;
- g.impacts.push({at:43,x:4,kind:'out'},{at:42,x:-3,kind:'hit',move:4});
- const before=JSON.stringify(g);
- const r=reception(g);
- assert(r.energy>.7&&r.source===-3);assert.deepEqual(reception(g),r);
- assert.equal(JSON.stringify(g),before);
- g.frame++;assert.equal(reception(g).energy,1);assert.equal(reception(g).source,4);
- g.frame=104;assert.equal(reception(g).energy,0);
- g.over=true;
- assert.deepEqual(reception(g),{energy:1,source:0,age:1});
- g.over=false;
- if(g.vault){
-  g.vault.scored=g.frame;g.vault.target=4;
-  assert.equal(reception(g).source,g.sky.pads[3].x);assert.equal(reception(g).energy,1);
- }
- if(g.sky?.ball){
-  g.sky.ball.goal=g.frame;g.sky.ball.side=-1;
-  assert.equal(reception(g).energy,1);assert(reception(g).source<0);
- }
-}
-console.log('Eight unique entrances, strides and victories. Combat priority, replay, reduced motion and eleven audience timelines passed.');
+console.log('Eight unique entrances, strides and victories. Combat priority, replay and reduced motion passed.');

@@ -327,3 +327,11 @@ body[data-screen=live] #reef>.matchHud.live[data-input=touch] #verdict{bottom:ca
 @media(min-height:551px) and (max-width:1240px) and (min-width:856px){
  #reef .matchHud #roster .balance+b{font-size:clamp(15px,1.66vw,20px)}
 }
+/* The lift hint and queued skill share the existing compact control strip. */
+#reef .matchHud .chainMeter.branch b{color:#caff63}
+#reef .matchHud .chainMeter.branch i{background:#caff63}
+#reef .matchHud .chainMeter.finish{border-color:var(--fighter)}
+@media(prefers-reduced-motion:no-preference){
+ #reef .matchHud .chainMeter.finish b{animation:landedLink .24s cubic-bezier(.15,.83,.31,1.15)}
+ @keyframes landedLink{from{transform:scale(1.38) skewX(-9deg)}to{transform:none}}
+}

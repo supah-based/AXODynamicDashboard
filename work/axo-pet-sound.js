@@ -2,7 +2,6 @@
 // remains playable if a browser has no audio device or denies playback.
 import {ticks,modes} from './reef.js';
 import {formOf} from './axo-pet-combat.mjs';
-import {reception} from './axo-pet-acting.mjs';
 const cuts={air:[0,.307],tap:[.357,.235],hit:[.642,.549],water:[1.241,.514],
  spring:[1.805,.94],coin:[2.795,.455],zip:[3.3,.877],boom:[4.227,1.324],cut:[5.601,.42]};
 // Each original is 2.4 s. Sync the actual impact in each take, not its start.
@@ -119,6 +118,24 @@ function schedule(key,when,volume,rate,pan,skip){
  sources.add(s);s.onended=()=>sources.delete(s);
  s.start(context.currentTime+when,offset,length);
 }
+// A short pitch drop under the recorded transient gives each link a
+// different weight. The extra low end shares the SFX limiter and mute path.
+function thump(delay,gain,depth){
+ if(!context||context.state!=='running'||muted||document.hidden||sources.size>=28)return;
+ const time=context.currentTime+delay,span=.091+depth*.133;
+ const punch=context.createOscillator(),amp=context.createGain();
+ const hz=punch.frequency,env=amp.gain;
+ hz.setValueAtTime(255-depth*66,time);
+ hz.exponentialRampToValueAtTime(106-depth*37,time+.024);
+ hz.exponentialRampToValueAtTime(73-depth*26,time+span);
+ env.setValueAtTime(.0001,time);
+ env.linearRampToValueAtTime(gain,time+.004);
+ env.exponentialRampToValueAtTime(gain*.38,time+span*.43);
+ env.exponentialRampToValueAtTime(.0001,time+span);
+ punch.connect(amp).connect(master);sources.add(punch);
+ punch.onended=()=>{sources.delete(punch);punch.disconnect();amp.disconnect();};
+ punch.start(time);punch.stop(time+span+.01);
+}
 export function accent(kind,move,form,style,pan=0,volume=1,delay=0){
  const add=(key,gain,rate=1,after=0)=>play(key,delay+after,volume*gain,rate,pan);
  if(kind==='dodge'){add('air',.62,.86);add('zip',.25,1.56);return;}
@@ -134,11 +151,16 @@ export function accent(kind,move,form,style,pan=0,volume=1,delay=0){
  if(move===12)add('spring',.56,1.27);
  if(move===13){add('boom',.71,.89);add('cut',.4,.74,.052);}
  const light=move===1||move===2||move===7||move===8;
+ const second=move===2||move===8;
+ if(kind==='hit')thump(delay+.004,volume*(light?second?.37:.265:.54),light?second?.48:.12:1);
  add('tap',light?.74:.49,[1,1.29,.94,.71,.82,.68,1.12][move]||1);
- add('hit',light?.48:.93,move===1?1.32:move===2?1.05:.86,.007);
+ add('hit',light?.48:.86,light?second?1.07:1.34:.86,.007);
  if(!light){
   add(move===5?['water','boom','cut','zip','coin','air'][style]:voices[form],.53,move===4?1.15:.96);
-  if(move===3||move===5||move===9||move===10)add('boom',.34,1.32);
+  if(move===3||move===5||move===9||move===10){
+   add('boom',.36,1.32,.031);
+   add('air',.46,.69,.059);
+  }
  }
 }
 // A single layered cue per attack even if one strike catches three players.
@@ -192,7 +214,6 @@ export function turnSound(b,timing){
 function stopAir(){
  if(!wind)return;
  wind.source.stop();wind.source.disconnect();wind.filter.disconnect();wind.gain.disconnect();
- wind.gallery.disconnect();for(const voice of wind.voices)voice.disconnect();
  wind=null;
 }
 const acoustics={
@@ -214,21 +235,9 @@ function air(g){
   const [hz,q,strength]=acoustics[g.mode]||acoustics[modes[g.mode].venue];
   gain.gain.value=0;filter.Q.value=q;filter.type='lowpass';filter.frequency.value=hz;
   source.buffer=fieldNoise;source.loop=true;source.connect(filter).connect(gain).connect(environment);
-  // Three resonant bands turn the existing stereo ambience into a soft
-  // distant crowd swell. One bus, independent of the number of seats.
-  const gallery=context.createGain();gallery.gain.value=0;gallery.connect(environment);
-  const voices=[432,727,1210].map((center,j)=>{
-   const voice=context.createBiquadFilter();voice.type='bandpass';
-   voice.Q.value=3.12+j*.8;voice.frequency.value=center;
-   source.connect(voice).connect(gallery);return voice;
-  });
-  source.start();wind={source,filter,gain,hz,strength,gallery,voices};
+  source.start();wind={source,filter,gain,hz,strength};
  }
  const time=context.currentTime;
- const {energy}=reception(g);
- const power=energy*energy;
- wind.gallery.gain.setTargetAtTime(.148*power,time,.13);
- wind.voices.forEach((v,i)=>v.frequency.setTargetAtTime([432,727,1210][i]*(1+.17*energy+.049*Math.sin(time*(4.6+i))),time,.085));
  const rise=g.hunt?.wave||g.sky?.storm||g.field?.wave||g.mode==='rug'&&g.event;
  wind.filter.frequency.setTargetAtTime(wind.hz*(1+.26*Math.sin(time*.75)+.16*Math.sin(time*1.73)+(rise?.45:0)),time,.12);
  wind.gain.gain.setTargetAtTime(wind.strength*(rise?1.38:.91),time,.16);
@@ -343,16 +352,20 @@ export function matchSound(game,you){
    charging.delete(i);
   }else if(!charging.has(i))charging.set(i,windup(p,i===you));
  });
- const played=new Set();
+ // Prefer local contact when a single sweep hits several rivals.
+ // Emit one transient per swing, including the low end.
+ const played=new Map();
  for(const e of game.impacts||[]){
   if(e.id<=last||game.frame-e.at>5)continue;
+  const key=e.kind==='hit'?e.at+'-'+e.i+'-'+e.move:e.id;
+  if(!played.has(key)||e.j===you)played.set(key,e);
+ }
+ for(const e of played.values()){
   const p=game.players[e.i];
   const local=e.i===you||e.j===you;
   if(e.kind==='miss'&&!local)continue;
   if(e.kind==='hit'&&(e.move===5||e.move===4)){
-   const key=e.at*4+e.i;
-   if(!played.has(key))spotlight(formOf(p.gear),0,e.move===5,e.x/11,local?.85:.41);
-   played.add(key);
+   spotlight(formOf(p.gear),0,e.move===5,e.x/11,local?.85:.41);
   }
   accent(e.kind,e.move,formOf(p.gear),p.species,e.x/11,local?1:.49);
  }
@@ -360,11 +373,15 @@ export function matchSound(game,you){
 }
 
 // Reuse the local effects with a slower envelope for the last contact.
-export function finishSound(hit){
+export function finishSound(hit,side=1){
  if(hit){
-  play('air',0,.57,.53,0);play('hit',0,.74,.56,.14);
-  play('boom',.023,.54,.79,-.08);
+  thump(.006,.73,1.3);
+  play('tap',0,.67,.91,-.22*side);play('hit',.007,.82,.54,.14*side);
+  play('boom',.054,.58,.79,-.08*side);
+  play('air',.31,.53,.52,-.35*side);
+  play('zip',.55,.47,.68,.48*side);
  }else{
-  play('cut',0,.68,.85,.18);play('boom',.012,.74,1.22,0);
+  thump(.01,.56,1);
+  play('cut',0,.68,.85,.18);play('boom',.019,.72,1.22,0);
  }
 }

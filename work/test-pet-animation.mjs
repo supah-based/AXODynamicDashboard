@@ -51,6 +51,24 @@ assert.equal(liveFrame(get(10)),0);
 assert.equal(liveFrame(get(11,{pulse:21})),2);
 assert.equal(liveFrame(get(17,{pulse:15})),10);
 assert.equal(liveFrame(get(18,{stun:7})),4);
+{
+ // Contact and the next rendered frame can share the same playback time.
+ const hurt={...p,stun:8,hitAt:10,vx:.48,vy:.15,last:1};
+ const track=animation({},p,9,.3,10);
+ const pose=animation(track,hurt,10,.3,10,false,false,false,{ms:380});
+ assert.equal(liveFrame(pose),4);
+ assert(pose.snap>0&&pose.torque===0);
+ const reduced=animation({},hurt,10,.3,10,true);
+ assert.equal(reduced.snap,0);assert.equal(reduced.roll,0);
+}
+for(const [form,k] of kits.entries()){
+ const waiting={...p,gear:{form},chain:1,follow:14,pulse:21-k.gap+1,swing:1,buffer:-2};
+ const queued=animation({},waiting,9,.3,10);
+ assert(queued.wind>.76&&queued.strike<.3);
+ assert.equal(liveFrame(queued,0,form),1);
+ const free=animation({},{...waiting,buffer:0},9,.3,10);
+ assert.equal(free.wind,0);
+}
 get(19);get(20);get(21);
 assert.equal(liveFrame(get(22,{dash:defense.cool,evade:defense.dodge})),14);
 assert.equal(liveFrame(get(22,{blocking:true})),5);

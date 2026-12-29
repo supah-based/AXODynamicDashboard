@@ -412,6 +412,8 @@ export function poseLive(f,x,k,m,still){
  const feature=m.feature;
  const p=feature?flourish(f.form,feature.q,feature.ult):style(f.kind,q,attack?(21-x.pulse)*.025:0,x.burst?1.12:.76);
  const strike=m.strike*(1-stagger);
+ const shift=m.extend*face+.128*m.snap;
+ const torque=m.torque*face-.218*m.snap;
  if(m.pose&&!feature){
   p.turn=(m.pose==='jab'?.4:-.32)*strike;
   p.lean=(m.pose==='dash'?.57:m.pose==='rise'?-.32:.18)*strike;
@@ -436,21 +438,25 @@ export function poseLive(f,x,k,m,still){
   f.paint(n,frame,face);
   const height=f.painted?.91*f.model.scale.x:.514;
   f.model.position.y+=height+.056*stepUp+(role.pose?0:.243*cheer)-.046*coiled+.04*stagger+.24*p.lift-.14*dash-.065*guard;
-  f.model.position.x+=face*(.19*riposte-.16*dash+.12*turn);
+  f.model.position.x+=face*(.19*riposte-.16*dash+.12*turn)+shift;
+  f.model.position.y+=m.heave;
   f.model.rotation.z=still?0:face*(.013*bob-lean+(p.spin??p.tilt*.53)+.08*air+.053*cheer);
+  f.model.rotation.z+=torque;
   accent(f,role,face);
   return;
  }
+ f.model.position.x+=shift;
+ f.model.position.y+=m.heave;
  // Weight moves over the planted paw. The other knee bends on the
  // return stroke. Delay head, tail, gills and wrists behind the hips.
  if(feature){f.model.position.y+=p.lift*.24;f.model.rotation.y+=p.twirl;}
  const sink=.103*coiled+.086*dash+.166*down;
  f.hips.position.y+=.063*stepUp-sink+(role.pose?0:.24*cheer);
- f.hips.rotation.set(.029*run,-.124*step,.063*swing);
+ f.hips.rotation.set(.029*run,-.124*step-.13*m.cross,.063*swing);
  f.body.rotation.set(.205*run+dash*.58-brace+.28*coiled+.45*down+p.lean,
-   p.turn+.218*step-.18*wind,p.tilt+.116*stagger-.064*swing);
+   p.turn+.218*step-.18*wind-.52*m.cross,p.tilt+.116*stagger-.064*swing+torque);
  f.head.rotation.x+=-.14-.142*run+.19*stagger+.15*down+.142*land-.24*cheer;
- f.head.rotation.y+=-.173*step+.11*wind;
+ f.head.rotation.y+=-.173*step+.11*wind+.27*m.cross;
  f.head.rotation.z+=.14*dash-.086*swing+.198*down;
  f.acting.x+=stagger*14-6*strike+9*wind-5*win;
  f.acting.y-=8*stagger+7*down;
@@ -463,7 +469,8 @@ export function poseLive(f,x,k,m,still){
   f.legs[j].rotation.x-=.4*fold+tuck+kick+.13*skid;
   f.knees[j].rotation.x+=.805*fold+.66*tuck-.48*kick;
   f.feet[j].rotation.x+=-.44*fold+.54*kick+.061*stepUp;
-  const power=j?p.reach:p.offhand;
+  const swap=m.pose==='jab'||m.pose==='rise'?m.cross:0;
+  const power=(j?p.reach:p.offhand)-side*swap*(p.reach-p.offhand);
   arm.rotation.x+=-.39-.78*gait-power-.69*strike+.72*dash+.45*wind-.89*guard+.42*stagger-.58*win;
   arm.rotation.z+=side*(.14+.52*strike+.74*air+.35*stagger-.29*guard+1.86*win);
   f.elbows[j].rotation.x+=-.59-.29*run+.72*power+.31*dash+.14*air-.62*guard;
@@ -472,7 +479,7 @@ export function poseLive(f,x,k,m,still){
  });
  f.streamer.rotation.x+=.76*dash+.31*run;
  f.tail.rotation.x=.22*air+.15*swing-.28*land;
- f.tail.rotation.y+=.24*step-.18*wind;
+ f.tail.rotation.y+=.24*step-.18*wind+.41*m.cross;
  f.tip.rotation.y+=.19*swing;
  accent(f,role,face);
  if(stagger>.64||down>.31)f.eyes.forEach(eye=>eye.scale.y=.09);

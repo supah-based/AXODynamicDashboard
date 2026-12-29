@@ -96,7 +96,7 @@ const assets={
  '/pet/animation.js':'work/axo-pet-animation.mjs',
  ...Object.fromEntries(coats.map(key=>['/pet/action-'+key+'.webp','outputs/axo-pet/action-'+key+'.webp'])),
  '/pet/world.js':'work/axo-pet-world.js',
- '/pet/stands.js':'work/axo-pet-stands.js','/pet/keepsakes.js':'work/axo-pet-keepsakes.js',
+ '/pet/keepsakes.js':'work/axo-pet-keepsakes.js',
  '/pet/axo-pet-acting.mjs':'work/axo-pet-acting.mjs',
  '/pet/axo-pet-field.mjs':'work/axo-pet-field.mjs','/pet/props.js':'work/axo-pet-props.js',
  '/pet/decals.js':'work/axo-pet-decals.js','/pet/sprites.js':'work/axo-pet-sprites.js',

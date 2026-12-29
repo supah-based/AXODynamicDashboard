@@ -1,6 +1,6 @@
 import {contactMs} from './axo-pet-finish.mjs';
 import {strides} from './axo-pet-acting.mjs';
-import {formOf,kitFor,formMove,kits} from './axo-pet-combat.mjs';
+import {formOf,kitFor,formMove,kits,linkGap,canLink} from './axo-pet-combat.mjs';
 // Presentation only. The room broadcasts at 15 Hz and practice advances at
 // 30 Hz. Sample both on the render clock without pushing a character past
 // its latest authoritative position. Never retain a mutable game snapshot.
@@ -48,7 +48,7 @@ export function animation(track,p,frame,time,windup,reduced=false,over=false,won
  const sinceFinish=over?time-track.ended:0;
  const live=!over&&!reduced;
  const speed=Math.hypot(p.vx,p.vz);
- const running=live&&!p.stun&&!airborne&&!p.charge&&!p.cast?unit(speed/.146):0;
+ const running=live&&!p.stun&&!airborne&&!p.charge&&!p.cast&&p.pulse<=15?unit(speed/.146):0;
  if(running>.21)track.idleSince=time;
  let next=track.face;
  if(live){
@@ -69,7 +69,10 @@ export function animation(track,p,frame,time,windup,reduced=false,over=false,won
  track.yaw=approach(track.yaw,heading,dt,.066);
  track.run=approach(track.run,running,dt,running>track.run?.039:.078);
  track.air=approach(track.air,live&&airborne?1:0,dt,.047);
- track.stagger=approach(track.stagger,live?unit(p.stun/4):0,dt,p.stun?.019:.061);
+ // The replay clock holds on contact. Select the hurt exposure before
+ // that hold, even when no presentation time has elapsed yet.
+ const freshHit=live&&p.stun&&p.hitAt===frame;
+ track.stagger=freshHit?1:approach(track.stagger,live?unit(p.stun/4):0,dt,p.stun?.019:.061);
  const travel=Math.hypot(track.x-oldX,track.z-oldZ);
  if(live&&!p.stun&&!airborne)track.phase=(track.phase+travel/strides[formOf(p.gear)])%1;
  track.step=Math.cos(track.phase*tau)*track.run;
@@ -84,16 +87,41 @@ export function animation(track,p,frame,time,windup,reduced=false,over=false,won
  track.dash=live?soft((p.evade||0)/5):0;
  track.guard=live&&(frame-p.techAt<5||p.blocking||p.guard||p.inv>9&&!p.charge&&!p.cast&&!(p.pulse>9))?1:0;
  const kit=kitFor(p);
- track.feature=live&&p.lives?liveFeature(p,track,windup,kit,cut,blow):null;
+ track.feature=live&&p.lives&&!p.stun&&!p.evade&&!p.blocking?liveFeature(p,track,windup,kit,cut,blow):null;
  track.diving=live&&p.diving;
- track.pose=live&&p.pulse&&!p.blocking&&!p.evade?formMove(kit,p.swing)?.pose:null;
+ // Sample the follow-through between room ticks. Load the next paw only
+ // for a confirmed, queued link. Recovery never adds a new hit window.
+ const active=live&&!p.stun&&!p.blocking&&!p.evade;
  const charge=p.charge||p.cast,duration=p.cast?kit.super.windup:windup;
- track.wind=live&&charge?soft((duration-charge+1)/(.66*duration)):0;
- // The server resolves an attack on tick 21. Show the extended pose on
- // contact, then recover to a balanced stance through a second exposure.
- const age=p.pulse?21-p.pulse:Infinity;
- track.strike=live&&!p.blocking&&!p.evade?1-soft((age-2)/(p.burst?8:6)):0;
- track.recover=live?soft((age-3)/4)*(1-soft((age-7)/4)):0;
+ const fraction=Math.min(track.span*30,Math.max(0,(time-track.start)*30));
+ const age=p.pulse&&active&&!charge?21-p.pulse+(p.freeze?0:fraction):Infinity;
+ const ready=p.echo?p.echo:linkGap(p)-age;
+ const preload=p.echo||((canLink(p)||p.hooked)&&(p.queued||p.buffer));
+ const link=active&&!charge&&preload?soft(1-ready/3.65):0;
+ const stage=p.swing>=7&&p.swing<=9?p.swing-6:p.swing;
+ const end=stage===1?6.6:stage===2?6.1:9.5;
+ track.pose=age<end?formMove(kit,p.swing)?.pose:null;
+ track.wind=active&&charge?soft((duration-charge+1+fraction)/(.66*duration)):link;
+ track.strike=(1-soft((age-1.6)/(end-1.6)))*(1-link);
+ track.recover=active?soft((age-2.7)/3.4)*(1-soft((age-6.8)/3.7))*(1-link):0;
+ const cross=stage===2||p.swing===6;
+ const low=track.pose==='slam',up=track.pose==='rise',fast=track.pose==='dash';
+ const follow=track.strike*(.75+.25*soft(age/1.44));
+ const wind=track.wind*(p.cast||p.charge?1:.76);
+ track.extend=(fast?.37:low?.234:cross?.291:.211)*follow-.137*wind;
+ track.heave=(up?.19:low?-.093:cross?.069:.022)*follow-.071*wind;
+ track.torque=(low?-.3:up?.166:cross?-.159:fast?-.112:.041)*follow+.103*wind;
+ track.cross=cross?follow:0;
+ // Recoil is directional even when the victim was facing away. Never
+ // carry a reaction across a stock reset, guard or dodge.
+ const struck=live&&p.stun&&p.hitAt>=0&&p.hitAt<=frame;
+ const recoil=struck?(1-soft((frame-p.hitAt+fraction-1)/7))*unit(p.stun/2):0;
+ track.snap=recoil*Math.tanh(p.vx*4.6);
+ // Give airborne launches a rolling shoulder, then unwind before landing.
+ const flight=live&&airborne&&p.last>=0&&p.hitAt>=0&&p.hitAt<=frame?
+  soft(p.h/.8)*(1-soft((frame-p.hitAt-5)/10)):0;
+ track.roll=flight*Math.tanh(p.vx*2.7)*(.37+.19*Math.tanh(p.vy*4));
+ track.torque-=track.roll;
  track.won=won;
  track.win=won?(reduced?1:soft(sinceFinish/.28)):0;
  track.down=over&&!won?(reduced?1:soft(sinceFinish/.31)):0;
@@ -109,7 +137,7 @@ export function liveGesture(m,kind,body,k,still){
  const strike=m.strike*(1-stagger);
  const gesture={
   idle:still?0:Math.sin(k*3.47)*.42,step,phase,run,skid,land,recover,
-  upper:launch||strike>.3&&m.pose==='rise'||wind>.84&&(kind===2||kind===4),
+  upper:launch||strike>.3&&m.pose==='rise',
   blink:live&&(k+body*.61)%4.59<.105,
   wind,air:m.airborne,fall:m.falling,tuck:.58*air,rush:dash>.11,
   strike,action:m.pose,kick:m.pose?m.pose==='kick'?1.32:.19:kind===1?1.26:kind===5?.84:.24,
@@ -146,11 +174,12 @@ export function exposureForForm(state,form,q,ult){
  const active=q>.41&&q<1.38;
  const claw=form===2&&q>.48&&q<.77;
  const riseUp=(form===0&&q>.49&&q<1.07||form===3&&q>.37&&q<.81||form===6&&q>.56&&q<1.16);
- const kick=(form===1||form===2||form===5)&&ult&&q>.81;
+ const kick=ult?(form===1||form===2||form===5)&&q>.81:form===1&&q>.84;
  state.wind=wind;
  state.strike=Math.max(attack,claw?1:0);
  state.rush=active&&((form===1||form===5)&&q<.81||form===7&&q<.71||form===2&&q>.77&&q<.85);
  state.upper=riseUp;
+ if(!ult&&form===5&&q>.62&&q<1.2)state.rush=true;
  const move=ult?kits[form].ultimate:kits[form].super;
  state.action=state.rush?'dash':kick?'kick':move.pose;
  state.air=active&&q<.91&&form!==4;

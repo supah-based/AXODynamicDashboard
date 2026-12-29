@@ -34,21 +34,35 @@ export const outMs=1780;
 export function finishFrame(game,ms){
  const {a,v,start,poses,hit}=game.finish;
  const end=poses.length-1,contact=hit?hit.at-start:Math.floor(end*.28);
- const linger=contact+Math.min(2.9,(end-contact)*.45);
- const u=unit((ms-contactMs)/560),fly=unit((ms-940)/(outMs-940));
+ // Hold the true point of contact for 88 ms. Contact is recorded before
+ // physics, so even a one-tick ring-out has a launch to play back.
+ const anchored=Number.isFinite(hit?.ax);
+ const release=contactMs+(hit?88:0);
+ const freeze=anchored?1:0;
+ const tail=end-contact+freeze,linger=Math.min(3.2,tail*.48);
+ const u=unit((ms-release)/(905-release)),fly=unit((ms-905)/(outMs-905));
+ const travel=ms<905?linger*u*u:mix(linger,tail,.57*fly+.43*fly*fly);
  const frame=ms<contactMs?mix(0,contact,unit(ms/contactMs)):
-  ms<940?mix(contact,linger,u):mix(linger,end,.4*fly+.6*fly*fly);
+  ms>=outMs?end:Math.min(end,contact+Math.max(0,travel-freeze));
  const index=Math.floor(frame),left=poses[index],right=poses[Math.min(end,index+1)];
  const players=game.players.map((p,i)=>{
   if(i!==a&&i!==v)return {...p,lives:0};
   const b=i===a?0:1,body={...p,lives:1};
   keys.forEach((key,k)=>{body[key]=k<6?mix(left[b][k],right[b][k],frame-index):left[b][k];});
+  if(anchored){
+   const blend=ms<contactMs?unit(1+frame-contact):1-unit(travel);
+   if(blend){
+    body.x=mix(body.x,b?hit.x:hit.ax,blend);
+    body.h=mix(body.h,b?hit.y:hit.ay,blend);
+    body.z=mix(body.z,b?hit.z:hit.az,blend);
+   }
+  }
   return body;
  });
- const show=hit&&frame>=contact;
+ const show=hit&&ms>=contactMs;
  const t=unit(ms/cutMs);
  return {...game,frame:start+index,over:false,players,serial:show?hit.id:0,impacts:show?[hit]:[],
-  cut:{ms,t,a,v,focus:hit?mix(.49,.82,smooth(fly)):1,
+  cut:{ms,t,a,v,fly,focus:hit?mix(.49,.93,smooth(unit(fly*1.17))):1,
    close:smooth(unit(ms/310))*(1-smooth(unit((ms-outMs-130)/450))),
    time:(start+frame)/30}};
 }

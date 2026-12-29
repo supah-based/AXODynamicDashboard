@@ -94,8 +94,8 @@ function matchView(game,kit,me,challenge,place){
   <section class="moves">
   <div><b>Move</b> WASD / Left stick · J / A to jump twice. ${game.sky?'Down drops through platforms.':''}</div>
   <div><b>Guard</b> Q / LB to block. Tap before a hit to parry, then attack. Shift / B to dodge.</div>
-  <div><b>Space / X · Hold</b> ${kit.combo.map(a=>a.name).join(' → ')}. More damage means bigger knockback.</div>
-  <div><b>C / LT · Lift</b> Launch a rival. Use in the air to dive. <b>R / RB · ${kit.toss.name}</b> ${kit.toss.tip}</div>
+  <div><b>Space / X · Hold</b> ${kit.combo.map(a=>a.name).join(' → ')}. Tap a skill after hit one or two to branch.</div>
+  <div><b>C / LT · Lift</b> On hit, jump forward + attack. Lift in midair to dive. <b>R / RB · ${kit.toss.name}</b> ${kit.toss.tip}</div>
   <div><b>E / Y · ${kit.super.name}</b> ${kit.super.text}</div>
   <div><b>F / RT · ${kit.ultimate.name}</b> ${styles[me.species].ultimate} · ${techniques[me.species].text}</div>
   <div><b>Passive · ${trait}</b> ${description}</div>
@@ -313,7 +313,7 @@ function replay(game,you){
   const ms=Math.max(0,time-start);
   if(!map.isConnected||!snapshot?.game.over){endCut();return;}
   if(ms>=cutMs||still.matches){done();return;}
-  if(!struck&&ms>=contactMs){struck=true;if(hit)finishSound(true);}
+  if(!struck&&ms>=contactMs){struck=true;if(hit)finishSound(true,Math.sign(hit.dx)||1);}
   if(!ended&&ms>=outMs){ended=true;box.classList.add('out');finishSound(false);}
   box.style.setProperty('--played',ms/cutMs);
   const scene=finishFrame(game,ms);
@@ -403,8 +403,12 @@ function render(data){
  countdown(game);radar(game,you);matchSound(game,you);
  const meter=$('chainMeter'),chaining=canLink(me);
  const finisher=(me.swing===3||me.swing===9)&&game.impacts.some(e=>e.i===you&&e.move===me.swing&&e.at===me.struckAt&&e.kind==='hit');
+ const pursuit=me.pursuit&&!me.counter;
  const focus=me.charge||me.cast||me.pulse>10&&[4,5,6].includes(me.swing);
- meter.hidden=watching||game.over||!me.lives||!(chaining||finisher||me.counter||focus);
+ const branch=chaining&&me.buffer?(me.buffer>0?kit.ultimate:kit.super):null;
+ meter.hidden=watching||game.over||!me.lives||!(chaining||finisher||me.counter||focus||pursuit);
+ meter.classList.toggle('finish',!!finisher);
+ meter.classList.toggle('branch',!!(pursuit||branch));
  if(!meter.hidden&&focus&&!me.counter&&!chaining){
   const ult=me.charge||!me.cast&&me.swing===5;
   const title=ult?'F':'E',label=ult?kit.ultimate.name:kit.super.name;
@@ -416,13 +420,15 @@ function render(data){
   meter.lastChild.style.transform='scaleX('+load+')';
  }else if(!meter.hidden){
   const n=finisher?3:me.chain,air=me.airChain||me.swing===9,sequence=air?kit.air:kit.combo;
-  const title=me.counter?'↩':(air?'AIR ':'')+n+'×';
-  const label=me.counter?'Attack now · '+kit.counter.name:sequence[n-1].name+(finisher?'!':' › '+sequence[n].name);
+  const title=me.counter?'↩':pursuit?'LIFT':(air?'AIR ':'')+n+'×';
+  const label=me.counter?'Attack now · '+kit.counter.name:pursuit?
+   (airborne(me)?'Attack in midair':'Jump forward + attack'):
+   branch?'› '+branch.name:sequence[n-1].name+(finisher?'!':' › '+sequence[n].name);
   meter.classList.toggle('counter',!!me.counter);
   if(meter.firstChild.textContent!==title||meter.children[1].textContent!==label){
    meter.firstChild.textContent=title;meter.children[1].textContent=label;
   }
-  meter.lastChild.style.transform='scaleX('+(me.counter?me.counter/defense.window:finisher?1:me.follow/(air?15:24))+')';
+  meter.lastChild.style.transform='scaleX('+(me.counter?me.counter/defense.window:pursuit?me.pursuit/14:finisher?1:me.follow/(air?15:24))+')';
  }
  display($('map'),'reef',all,game,you);
  if($('map').dataset.fallback||$('map').dataset.loading){

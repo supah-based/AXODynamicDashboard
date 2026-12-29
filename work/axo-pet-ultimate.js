@@ -3,6 +3,7 @@
 import * as T from './three.module.js';
 import {glow} from './temple.js';
 import {peak,rise,clamp} from './choreography.js';
+import {contactMs,outMs} from './axo-pet-finish.mjs';
 import {kits} from './axo-pet-combat.mjs';
 
 const pi=Math.PI,tau=2*pi,sin=Math.sin,cos=Math.cos;
@@ -540,10 +541,19 @@ export function lens(scene){
  });
  const plane=part(scene,new T.PlaneGeometry(2,2),mat);
  plane.frustumCulled=false;plane.renderOrder=999;plane.visible=false;
- return (form,q)=>{
-  plane.visible=q>0&&q<1.53;
+ return (form,q,cut,direction)=>{
+  plane.visible=!!cut||q>0&&q<1.53;
   if(!plane.visible)return;
   mat.uniforms.tint.value.set(kits[form].color);
+  if(cut){
+   const dt=cut.ms-contactMs;
+   const hit=peak(dt,-285,0,500);
+   const rush=peak(cut.ms,794,outMs,outMs+431);
+   mat.uniforms.at.value=cut.t*1.72;
+   mat.uniforms.level.value=.78*hit+.59*rush+.17*cut.close;
+   mat.uniforms.hit.value=(direction<0?-1:1)*(.78*hit-.56*rush);
+   return;
+  }
   mat.uniforms.at.value=q;
   mat.uniforms.level.value=rise(q,.05,.41)*(1-rise(q,1.04,1.53));
   mat.uniforms.hit.value=peak(q,.49,1,1.46);

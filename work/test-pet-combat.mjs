@@ -13,6 +13,67 @@ const setup=(form,species=0,distance=1.89)=>{
 const tick=(g,n,u={},v={})=>{for(let i=0;i<n;++i)advance(g,[u,v]);};
 const punches=g=>g.impacts.filter(e=>e.kind==='hit');
 const attack={pulse:true};
+// A quick second tap must reach the next legal link even on
+// the slowest fighter. No movement input, no change to ranges or cadence.
+for(const [form,k] of kits.entries()){
+ for(const distance of [1.73,2.1,2.5,k.combo[0].range-.05])for(const hp of [0,50,100]){
+  const {a,b,g}=setup(form,0,distance);
+  a.x=-1;b.x=distance-1;b.damage=hp;
+  const hits=[];
+  for(let n=0;n<=2*k.gap;n++){
+   tick(g,1,{pulse:n===0||n===2||n===k.gap+1});
+   for(const e of punches(g))if(e.at===g.frame)hits.push([e.move,n]);
+  }
+  assert.deepEqual(hits,[[1,0],[2,k.gap],[3,2*k.gap]],k.name+' d='+distance+' hp='+hp);
+ }
+ {
+  const {a,g}=setup(form);
+  tick(g,3,attack);tick(g,k.gap+1);
+  assert.equal(a.hits,1,'One short press should not auto-repeat');
+ }
+ for(const button of ['pet','special']){
+  const {a,g}=setup(form);
+  tick(g,1,attack);tick(g,1,{[button]:true});
+  tick(g,k.gap-2,attack);assert(!a.cast&&!a.charge);
+  tick(g,1,attack);
+  assert.equal(a.pulse,0);
+  assert.equal(button==='pet'?a.cast:a.charge,button==='pet'?k.super.windup:techniques[0].windup);
+ }
+ const {g}=setup(form);
+ const sequence=[];
+ for(let n=0;n<26;n++){
+  tick(g,1,{smash:n===0,x:n>0&&n<=9?1:0,jump:n===1,pulse:n===1||n===12||n===19});
+  for(const e of punches(g))if(e.at===g.frame)sequence.push([e.move,n]);
+ }
+ assert.deepEqual(sequence,[[12,0],[7,10],[8,17],[9,24]]);
+}
+{
+ const {a,b,g}=setup(3);
+ tick(g,1,attack);tick(g,1,{pet:true});tick(g,1,{dash:true});tick(g,15);
+ assert.equal(a.cast,0);assert.equal(a.buffer,0);assert.equal(b.damage,kits[3].combo[0].hit);
+}
+for(const state of ['guard','miss','noJump','escape']){
+ const {a,b,g}=setup(0,0,state==='miss'?4:1.9);
+ if(state==='guard')b.guard=1;
+ tick(g,1,{smash:true});
+ assert.equal(!!a.pursuit,['noJump','escape'].includes(state));
+ for(let n=1;n<14;n++)tick(g,1,{jump:state!=='noJump'&&n===1,x:1,pulse:true},{dash:state==='escape'&&n===9});
+ assert(!punches(g).some(e=>e.move===7));
+ if(state==='escape')assert(g.impacts.some(e=>e.kind==='dodge'));
+}
+{
+ // Knockout on the contact tick still has distinct freeze and release positions.
+ const {a,b,g}=setup(0);b.lives=1;
+ tick(g,4);
+ b.x=g.stretch*(g.radius+.17);a.x=b.x-2;
+ tick(g,1,attack);
+ assert(g.over&&g.finish?.hit);
+ const before=finishFrame(g,contactMs-1),hit=finishFrame(g,contactMs),pause=finishFrame(g,contactMs+65);
+ assert(!before.impacts.length);
+ assert.equal(hit.players[1].x,g.finish.hit.x);
+ assert.equal(pause.players[1].x,hit.players[1].x);
+ assert(finishFrame(g,outMs).players[1].x>pause.players[1].x);
+}
 // A fresh defensive input may break a landing, but never undo an out.
 for(const scenario of ['timed','held','low','early','old','edge','diving']){
  const {a,g}=setup(0,0,4);

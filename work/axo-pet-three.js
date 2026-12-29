@@ -22,7 +22,6 @@ import {skyline} from './skyline.js';
 import {installations} from './props.js';
 import {routine} from './axo-pet-acting.mjs';
 import {keepsake} from './keepsakes.js';
-import {stands} from './stands.js';
 
 export const district=mode=>['vault','rugfall','whale'].includes(mode)?mode:modes[mode].venue;
 export const stageArt=mode=>backdropPath(district(mode));
@@ -133,7 +132,7 @@ function boot(){
  const point=new T.Vector3();
  let bounds,flag;
  let width,height,host,figures=[],mode,action=-Infinity,spin=0,drag,targets,pulses=[],marks=[];
- let seat=0,localPush=0,tracking={},landscape,audience,selectedAt=0;
+ let seat=0,localPush=0,tracking={},landscape,selectedAt=0;
  let impacts,markers,objects,roster='',zoom=1,lastFrame=-100,quality=2,slow=0,samples=0,arrival=-Infinity;
  function setResolution(){
   const density=quality===2?Math.min(1.7,Math.max(1.16,devicePixelRatio)):quality===1?Math.min(1.36,devicePixelRatio):.94;
@@ -243,23 +242,28 @@ function boot(){
     const hit=targets.finish.hit;
     const axis=hit?-Math.atan2(hit.dz*Math.sign(hit.dx||1),Math.abs(hit.dx)):0;
     const f=cut.focus;
-    const punch=Math.exp(-Math.abs(cut.ms-contactMs)/173);
+    const punch=hit?Math.exp(-Math.abs(cut.ms-contactMs)/146):0;
     cx=(a.x+(b.x-a.x)*f)*s;cz=(a.z+(b.z-a.z)*f)*s;
     cy=(.85+a.h*(1-f)+b.h*f)*s;
-    pitch+=(.225+.148*cut.t-pitch)*s;
-    yaw=(axis-.27+.6*cut.t)*s;
+    pitch+=(.176+.157*cut.t-pitch)*s;
+    yaw=(axis-.21+.45*cut.t)*s;
     if(hit?.move===5||hit?.move===4||hit?.move===6){
      const [orbit,lift]=replayAngle(formOf(a.gear),cut.t);
      yaw+=orbit*s;pitch+=lift*s;
     }
     const gap=Math.hypot(b.x-a.x,b.z-a.z);
-    const wide=Math.max(0,gap-2.7)*1.12*(1-cut.t);
-    distance+=(Math.max(7.42+wide+cut.t*1.35-.89*punch,(gap+3.75)/(.55*camera.aspect))-distance)*s;
+    // Start with both fighters in frame, then hand the camera to the
+    // launched fighter. Make room for portrait screens and vertical spikes.
+    const span=2*Math.min(f,1-f);
+    const wide=(3.15+span*gap)/(.55*camera.aspect);
+    const tall=(2.88+span*Math.abs(a.h-b.h))/.48;
+    const dolly=7.65-.96*punch+1.23*Math.sin(cut.fly*Math.PI);
+    distance+=(Math.max(dolly,wide,tall)-distance)*s;
    }
    camera.position.set(cx+distance*Math.cos(pitch)*Math.sin(yaw),cy+distance*Math.sin(pitch),cz+distance*Math.cos(pitch)*Math.cos(yaw));
    camera.lookAt(cx,cy,cz);
    if(cut)camera.rotateZ((.072-.123*cut.t)*cut.close);
-   impacts(targets,camera,t,reduced.matches);
+   impacts(targets,camera,t,reduced.matches,wideView);
   }
   const progress=reduced.matches?2:since/690;
   const attack=progress>=0&&progress<1?Math.sin(progress*Math.PI):0;
@@ -304,8 +308,9 @@ function boot(){
     const q=power?(16-x.burst)/16:(21-x.pulse)/9;
     if(x.pulse&&[3,4,5,6,9,10].includes(x.swing)&&pose.swingAt!==x.struckAt){
      const result=finalBlow||targets.impacts?.find(e=>e.i===i&&e.at===x.struckAt&&e.kind==='hit');
-     pose.origin={contact:!!result,x:pose.x,y:pose.h,z:pose.z,dx:result?.dx??x.aimX,dz:result?.dz??x.aimZ,
-      reach:result?Math.hypot(result.x-pose.x,result.z-pose.z):range*.78};
+     const ox=result?.ax??pose.x,oz=result?.az??pose.z;
+     pose.origin={contact:!!result,x:ox,y:result?.ay??pose.h,z:oz,dx:result?.dx??x.aimX,dz:result?.dz??x.aimZ,
+      reach:result?Math.hypot(result.x-ox,result.z-oz):range*.78};
      pose.swingAt=x.struckAt;
     }
     const o=pose.origin;
@@ -321,15 +326,20 @@ function boot(){
      if(cut&&feature.ult){body=f.form;shot=feature.q;}
     }else f.perform(2);
     f.signature(o?.x,o?.y,o?.z,o?.dx,o?.dz,o?.reach,
-     o&&x.swing!==5&&!(f.form===4&&x.swing===4)&&active&&pose.swingAt===x.struckAt?(21-x.pulse)/12:2);
-    f.element({a:1,range,after:0,special:power,heavy:power,q:active?q:2,
+     o?.contact&&x.swing!==5&&!(f.form===4&&x.swing===4)&&active&&pose.swingAt===x.struckAt?
+      (cut?(cut.ms-contactMs)/695:(21-x.pulse)/12):2);
+    f.element({a:1,range,after:0,special:power,heavy:power,q:active&&power?q:2,
      y:pose.h,wind:0,strike:0,blocked:false},m.position.x,m.position.z,t);
-    f.fx(m.position.x,m.position.y+1,m.position.z+.45,active?(targets.frame-x.hitAt)/11:0);
+    const hitAge=cut?(cut.ms-contactMs)/457:(targets.frame-x.hitAt)/7;
+    if(cut&&i===cut.v&&targets.finish.hit){
+     const e=targets.finish.hit;
+     f.fx(e.x-e.dx*.52,e.y+.84,e.z-e.dz*.52,hitAge,.67);
+    }else f.fx(m.position.x,m.position.y+.81,m.position.z+.37,active&&!cut?hitAge:0,.74);
     f.traitEffect(x,m,targets.frame,active&&!cut);
     f.wake(x,m,k,reduced.matches,pose,cut);
-    const ring=pulses[i];ring.visible=m.visible&&!cut&&!targets.over&&(x.pulse>13||!!charged);
+    const ring=pulses[i];ring.visible=m.visible&&!cut&&!targets.over&&!!charged;
     ring.position.set(m.position.x,pose.h+.21,m.position.z);
-    ring.scale.setScalar(charged?range:range*(.22+.78*(21-x.pulse)/8));
+    ring.scale.setScalar(range);
     let ground=x.deck>=0?pose.h+.04:0;
     if(targets.sky&&x.deck<0)for(const pad of targets.sky.pads){
      if(pose.h>=pad.h&&Math.abs(pad.x-pose.x)<pad.w)ground=Math.max(ground,pad.h);
@@ -359,7 +369,6 @@ function boot(){
   }else{
    flash.intensity=0;
    if(live){markers?.(targets,t);objects?.(targets,t,reduced.matches);landscape?.(targets,t,reduced.matches);
-    audience?.(targets,t,camera,reduced.matches);
    }
    if(cut&&targets.finish.hit){
     const blow=targets.finish.hit;
@@ -369,7 +378,8 @@ function boot(){
   }
   figures.forEach(f=>{if(!f.decal)holdTool(f,duel?f.strike:attack);});
   stage.frame(renderer,camera,mode,targets?.radius||6,t,quality===2,live?targets.stretch:1,live?(targets.vault||targets.rugs||targets.hunt?targets.mode:modes[targets.mode]?.venue):null,!!(live&&targets.sky));
-  film(body,shot);
+  if(cut&&targets.finish.hit)film(figures[cut.a].form,shot,cut,targets.finish.hit.dx);
+  else film(body,shot);
   if(flag){
    const actor=targets.players[seat];
    flag.hidden=!!(cut||targets.over||!actor?.lives);
@@ -405,7 +415,6 @@ function boot(){
    impacts=kind==='reef'?impactPool(field,player):null;
    objects=kind==='reef'?installations(field,game):null;
    landscape=kind==='reef'?skyline(field,game):null;
-   audience=kind==='reef'?stands(field,game,district(game.mode)):null;
    models.forEach(({species,gear,level},i)=>{
     const f=style==='hd'?paintedFighter(field,species,gear,level,mode==='reef'):style==='ink'?createDecal(field,species,gear||{},mode==='reef',level):puppet(field,species,gear,level,mode==='reef');
     f.tint=pets[species].color;

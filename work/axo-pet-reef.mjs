@@ -159,7 +159,10 @@ export function advance(g,inputs){
   if(u.jump&&!p.jumpHeld)p.jumpBuffer=4;
   else if(p.jumpBuffer&&!p.freeze)p.jumpBuffer--;
   p.jumpHeld=!!u.jump;
-  if(p.freeze){paused.add(p);p.freeze--;continue;}
+  if(p.freeze){
+   if(p.pursuit&&p.jumpBuffer&&u.pulse)p.queued=10;
+   paused.add(p);p.freeze--;continue;
+  }
   actions(g,p,i,u,clamp(u.x),g.sky?0:clamp(u.z),strikes,techniques[p.species],recovery);
  }
  resolveMelee(g,strikes);tickTraits(g);

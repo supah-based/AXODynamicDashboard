@@ -151,29 +151,3 @@ export function expression(g,r){
   win:p==='yay'?1:0,blink:r.blink,phase:(r.u*4)%1,run:p==='feet'?1:0,
   land:p==='dip'?1:0,rush:p==='dash',upper:p==='reach',air:p==='up'||p==='fall',fall:p==='fall'};
 }
-
-// A travelling cheer originates on the side where the play happened.
-// A held score, expired event, or paused frame cannot re-trigger it.
-export function reception(g){
- let energy=0,source=0,age=0;
- const react=(at,x,strength)=>{
-  if(at==null||at<0)return;
-  const seconds=(g.frame-at)/30;
-  if(seconds<0||seconds>1.82)return;
-  const amp=strength*(1-rise(seconds,.39,1.82));
-  if(amp>=energy){energy=amp;source=x;age=seconds;}
- };
- for(const e of g.impacts||[]){
-  if(e.kind==='out')react(e.at,e.x,1);
-  if(e.kind==='parry'||e.kind==='break')react(e.at,e.x,.74);
-  if(e.kind==='hit')react(e.at,e.x,[4,5,6].includes(e.move)?.84:.36);
- }
- const deposit=g.vault?.scored;
- if(deposit>=0)react(deposit,g.sky?.pads[g.vault.target===3?4:3]?.x??0,1);
- react(g.sky?.ball?.goal,g.sky?.ball?.side*10,1);
- react(g.sky?.wallet?.burnAt,0,.9);
- if(g.frame<0)return {energy:.46,source:0,age:(90+g.frame)/30};
- // At the bell the match clock freezes. Let the whole house celebrate,
- // including on a time decision with no recent impact to seed a wave.
- return g.over?{energy:1,source,age:1}:{energy,source,age};
-}

@@ -189,7 +189,7 @@ function wake(root,color){
    ward.material.color.setHex(p.counter?0xffbe26:p.guardHP<30?0xff5331:0x55edff);
    ward.material.opacity=p.perfect||p.counter?.96:.61;
   }
-  trace.visible=!reduced&&(p.evade>0||p.swing>=7&&p.pulse>13);
+  trace.visible=!reduced&&(p.evade>0||p.swing===10&&p.pulse>13);
   if(trace.visible){
    const age=p.evade?1-p.evade/7:(21-p.pulse)/8;
    trace.position.set(-p.vx,.88-p.vy,-p.vz);
@@ -203,7 +203,7 @@ function wake(root,color){
    streak.position.x=-p.vx;streak.position.z=-p.vz;
    streak.material.opacity=p.evade>0?p.evade/7:.56;
   }
-  surge.visible=p.pulse>13&&!reduced;
+  surge.visible=(p.swing===12||p.swing===13)&&p.pulse>13&&!reduced;
   if(surge.visible){
    const u=(21-p.pulse)/8;
    surge.scale.setScalar(.54+2.146*u);surge.material.opacity=.4*(1-u);

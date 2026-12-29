@@ -87,10 +87,11 @@ export const stageOf=move=>move>=7&&move<=9?move-6:move<=3?move:0;
 export function canLink(p){
  return p.chain>0&&p.chain<3&&p.follow>0;
 }
+export const linkGap=p=>p.hooked?9:p.airChain?7:kitFor(p).gap;
 export function readyToStrike(p){
  if(!p.pulse)return true;
  const elapsed=21-p.pulse;
- return p.hooked?elapsed>=9:canLink(p)&&elapsed>=(p.airChain?7:kitFor(p).gap);
+ return (p.hooked||canLink(p))&&elapsed>=linkGap(p);
 }
 // Daily matches snapshot the fighter at entry. The same prices and hits drive the HUD and resolution.
 export const dailyKit=b=>kits[formOf(b)];
