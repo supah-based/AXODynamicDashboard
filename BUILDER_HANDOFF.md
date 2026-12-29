@@ -2,6 +2,8 @@
 
 Updated 2026-12-29
 
+[AXO 0.3.46 · The treehouse](docs/OPENCLAW_RELEASE_0.3.46.md) adds eight pet personalities, four interactive rituals, friendship tricks and a signed AXO.pet connection. AXO.vision supplies weekly standings. Keep the existing private saves and the Hatchery routes. Deploy the game, artwork and server together after matches finish. Arcade hearts and play XP stay separate from verified Hatchery progress.
+
 [AXO 0.3.45 · Arena](docs/OPENCLAW_RELEASE_0.3.45.md) adds Vault Run, Rugfall and Whale Hunt, private challenges and tournaments, eight passive abilities, fullscreen play and mobile home-screen support. Let previous matches finish before restarting. Deploy the game and server together. Entry amounts only simulate a pool. No contract or token transfer is enabled.
 
 [AXO 0.3.44 · Pet arcade](docs/OPENCLAW_RELEASE_0.3.44.md) adds Penguin, Capy and Bandit, expands all eight playfields and updates jump timing and objectives. Let active rooms finish, deploy the room server and Pet web assets together, restart Streams and refresh cached scripts. Existing pets keep their progress.

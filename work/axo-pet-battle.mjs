@@ -1,5 +1,6 @@
 // Shared, deterministic free-play rules. Server owns signed battles. Guest copies stay on device.
 import {formOf,kits,dailyPulse,dailyKit,dailySpecial} from './axo-pet-combat.mjs';
+import {befriend} from './axo-pet-friends.mjs';
 export {formOf};
 export const pets=[
  {name:'Sapphire',affinity:'Chain Courier',color:'#57efd6',talent:'Ripple',skill:'Heal 14 and deal 11'},
@@ -91,15 +92,22 @@ export function step(b,move){
  b.turn++;return b;
 }
 export function play(p,d,t){
+ if(d.action==='bond'){
+  befriend(p,d,formOf(p.gear),day(t),exercise(t).answer);
+  if(d.kind!=='snack'&&p.routine?.[d.kind]?.day!==day(t))routine(p,{action:d.kind,answer:d.answer},t);
+  return;
+ }
  if(d.action==='name'){
   const name=typeof d.name==='string'?d.name.trim():'';
   if(!/^[\p{L}\p{M}\d '’-]{1,18}$/u.test(name))throw Error('Use 1–18 letters, digits or spaces.');
+  p.nicknames??={};p.nicknames[formOf(p.gear)]=name;
   p.nickname=name;return;
  }
  if(Object.hasOwn(routines,d.action)||d.action==='gear')return routine(p,d,t);
  if(d.action==='select'){
   if(!Number.isInteger(d.species)||!pets[d.species]||p.battle&&!p.battle.result)throw Error('Finish this battle before switching pets.');
-  p.species=d.species;return;
+  if(d.companion===true)routine(p,{action:'gear',slot:'form',choice:0},t);
+  p.companion=d.companion===true;p.species=d.species;return;
  }
  if(d.action==='begin'){
   if(p.battle&&!p.battle.result)throw Error('A match is in progress.');
@@ -146,6 +154,10 @@ export function routine(p,d,t){
   if(d.slot==='form'){
    if(!Number.isInteger(d.choice)||!forms[d.choice])throw Error('Choose a play form.');
    if(p.battle&&!p.battle.result&&formOf(p.gear)!==d.choice)throw Error('Finish this duel before switching fighters.');
+   // Claim an older single-name save for the form it was last played with.
+   if(p.nickname){p.nicknames??={};p.nicknames[formOf(p.gear)]=p.nickname;}
+   if(p.nicknames?.[d.choice])p.nickname=p.nicknames[d.choice];
+   else delete p.nickname;
    p.gear??={};p.gear.form=d.choice;return;
   }
   if(!slots.some(([k])=>k===d.slot)||![0,1,2].includes(d.choice))throw Error('Choose a fitting.');

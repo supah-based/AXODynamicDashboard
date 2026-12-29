@@ -56,6 +56,13 @@ for(const type of ['pointerdown','keydown','click'])document.addEventListener(ty
  }else if(document.body.classList.contains('inArena'))arm();
 },true);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)silence();});
+export function denSound(cue,form){
+ arm();
+ const effects={splash:'water',light:'coin',yum:'coin',snack:'tap',care:'water',rest:'air',train:'coin',pulse:'tap',guard:'cut',burst:'zip',miss:'tap',open:'air'};
+ const pitch=[1.33,1.52,1.2,1.45,.95,1.28,.84,1.18][form];
+ play(effects[cue]||voices[form],0,cue==='open'?.18:.32,cue==='miss'?.64:pitch,0);
+ if(['train','yum','care'].includes(cue))play('spring',.11,.16,pitch*1.1,0);
+}
 function take(key){return typeof key==='number'?arsenal:buffer;}
 function play(key,when,volume,rate,pan,skip=0){
  if(!context||muted||document.hidden)return;

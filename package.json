@@ -1,6 +1,6 @@
 {
   "name": "axo-local-research-dashboard",
-  "version": "0.3.45",
+  "version": "0.3.46",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.34.7",
@@ -10,6 +10,7 @@
   "scripts": {
     "test:community-rooms": "node work/test-raid-room.mjs && node work/test-pet.mjs",
     "test:pet-live-browser": "node work/test-pet-live-browser.mjs",
+    "test:pet-den": "node work/test-pet-den.mjs && node work/test-pet-den-browser.mjs",
     "test:pet-rig": "node work/test-pet-rig.mjs",
     "test:pet-stickers": "node work/test-pet-stickers.mjs",
     "test:pet-cup-browser": "node work/test-pet-cup-browser.mjs",

@@ -222,7 +222,7 @@ function inkPose(f,b,p,t,still){
 }
 // A tap or a completed care action triggers a greeting. Both illustrated
 // and skinned pets share its launch, apex and settling beats.
-export function greet(f,t,spin,still,progress){
+export function greet(f,t,spin,still,progress,cue=''){
  // Every form gets a distinct signature beat between breaths. The tap
  // reaction takes priority and the physics rig stays planted at rest.
  const period=[5.7,4.2,6.1,4.9,4.1,5.4,7.3,4.6][f.form];
@@ -234,22 +234,28 @@ export function greet(f,t,spin,still,progress){
  const apex=peak(u,.214,.43,.715),reach=peak(u,.279,.44,.652);
  const idle=still?0:Math.sin(t*3+f.kind*.85);
  const axo=f.form===0,runner=f.form===1,cat=f.form===2,pup=f.form===3,frog=f.form===4;
- const lift=(auto?[.08,.15,.043,.19,.57,.055,.17,.26]:[.252,.18,.24,.21,.376,.164,.21,.343])[f.form]*leap;
+ const trick=!still&&cue==='trick',trickTurn=trick?Math.sin(2*Math.PI*u)*leap:0;
+ const eat=cue==='snack'||cue==='yum',strike=cue==='pulse'||cue==='burst'||trick&&cat,guard=cue==='guard';
+ const snuggle=cue==='splash'||cue==='care',happy=cue==='yum'||cue==='train'||cue==='care';
+ const nodBeat=leap?Math.sin(u*Math.PI*(f.form===6?4:6))*leap:0;
+ const bow=eat?.17*(1+nodBeat)*apex:guard?.14*apex:0;
+ const lift=trick?[.2*leap,.14*leap,.27*reach,.45*leap,.62*leap,.08*leap,.11*leap,.37*reach][f.form]:(guard?0:eat?.34:strike?1.14:1)*(auto?[.08,.15,.043,.19,.57,.055,.17,.26]:[.252,.18,.24,.21,.376,.164,.21,.343])[f.form]*leap;
  const penguin=f.form===5,capy=f.form===6,bandit=f.form===7;
  const lean=penguin?.26*apex:capy?-.074*reach:bandit?.227*apex:runner?-.175*apex:cat?.143*reach:pup?.111*apex:frog?.075*leap:0;
- const nod=auto?Math.sin(u*4*Math.PI)*leap:0;
- const sway=auto?(penguin?.24:bandit?.3:runner?.44:cat?-.14:0)*nod:0;
+ const nod=trick?nodBeat*.74:snuggle?nodBeat:auto?Math.sin(u*4*Math.PI)*leap:0;
+ const sway=trick?trickTurn*[.22,1.04,-.35,.17,.18,-.9,.05,.79][f.form]:auto?(penguin?.24:bandit?.3:runner?.44:cat?-.14:0)*nod:0;
  if(f.decal){
   const frame=still?0:Math.floor(t*(f.painted?60:20));
   f.paint(frame,{idle:idle*.61,flap:idle*.31+apex,wind,land,
-   win:axo||capy?apex:0,rush:(runner||penguin)&&apex>.31,air:leap>.16,fall:u>.568,
+   win:trick&&(axo||capy)?apex:happy||(!cue||cue==='hello')&&(axo||capy)?apex:0,block:guard?apex:0,action:strike?(cue==='burst'?'slam':'jab'):undefined,rush:(runner||penguin)&&apex>.31,air:leap>.16,fall:u>.568,
    lift:apex,tuck:.5*leap,upper:(cat||bandit)&&apex>.46,
-   strike:pup?reach:cat&&!f.painted?reach:0,kick:pup?1.32:0,
+   strike:strike||pup?reach:cat&&!f.painted?reach:0,kick:pup?1.32:0,
    blink:!still&&!leap&&t%5.1<.101},1);
-  f.model.position.set(sway+(penguin?.32*apex:runner?.17*apex:0),1.12+.024*idle+lift-.061*(wind+land),0);
-  f.model.rotation.set(-.085,Math.tanh(spin)*.617+(still?0:.081*Math.sin(t*.6))+.235*nod,.022*idle+lean+nod*(axo?.165:capy?.11:.055));
+  f.model.position.set(sway+(penguin?.32*apex:runner?.17*apex:0),1.12+.024*idle+lift-.061*(wind+land)-bow*.48,0);
+  f.model.rotation.set(-.085+bow,Math.tanh(spin)*.617+(still?0:.081*Math.sin(t*.6))+.235*nod,.022*idle+lean+nod*(axo?.165:capy?.11:.055));
  }else{
   standby(f,t,spin,still,0);
+  f.model.rotation.z=0;
   f.model.position.y=lift;f.model.position.x=sway;
   f.head.rotation.y+=nod*(axo?.44:bandit?.7:.21);
   f.head.rotation.z+=nod*(cat?.42:.1);
@@ -258,17 +264,27 @@ export function greet(f,t,spin,still,progress){
   f.body.rotation.x+=.29*runner*apex+.13*(wind+land);
   if(capy)f.head.rotation.z+=.24*apex;
   if(bandit)f.tail.rotation.z=.36*apex;
-  f.head.rotation.x+=.16*wind-.21*apex+.163*land;
+  f.head.rotation.x+=bow*2+.16*wind-.21*apex+.163*land;
   f.hands.forEach((arm,j)=>{
    const side=j?1:-1;
    arm.rotation.z+=side*apex*(penguin?1.21:capy?1.76:axo?1.65:frog?.97:.49);
+   if(guard||eat)arm.rotation.x-=1.65*apex;
+   if(strike&&j)arm.rotation.x-=2.2*reach;
    arm.rotation.x+=runner?.78*apex:(cat||bandit)&&j?-1.98*reach:-.41*leap;
    f.legs[j].rotation.x-=pup&&j?1.48*reach:.51*leap;
    f.knees[j].rotation.x+=pup&&j?-.613*reach:.56*leap;
   });
   f.tail.rotation.x=.21*leap-.26*land+nod*(pup?.63:.16);
  }
- f.shadow.position.set(0,.034,0);
+ if(trick){
+  if(pup)f.model.rotation[f.decal?'z':'y']+=2*Math.PI*u*u*(3-2*u);
+  if(penguin||runner||bandit)f.model.rotation.z+=trickTurn*(penguin?.39:-.23);
+  if(!f.decal){
+   f.hands.forEach((arm,j)=>{arm.rotation.x+=(j?-1:1)*nodBeat*1.35;});
+   f.head.rotation.y+=.49*trickTurn;
+  }
+ }
+ f.shadow.position.set(sway,.034,0);
  f.shadow.scale.set(2.45-.67*lift,1.32-.46*lift,1);
 }
 export function poseDuel(f,b,t,still){

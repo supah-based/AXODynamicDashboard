@@ -24,8 +24,22 @@ const upstream=async(url,options)=>{
  const address=nativeOwner(options);if(!boards.has(address))boards.set(address,makeBoard());const d=boards.get(address);
  if(route==='/api/hatchery'){
   if(mode==='unhatched')return Response.json({hatched:false,wallet:address});
+  if(mode==='ineligible')return Response.json({...d,player:{...d.player,participation:{complete:false}}});
   if(mode==='passport')return Response.json({...d,player:{participation:{complete:false}}});
   if(mode==='canonical')return Response.json({...d,canonicalAxoCorroboration:{required:true,complete:false,address:'0x'+'b'.repeat(40)}});
+  return Response.json(d);
+ }
+ if(route==='/api/hatchery/care'||route==='/api/hatchery/pet'){
+  if(mode==='drop_care')throw Error('offline');
+  if(mode==='no_receipt')return Response.json({ok:true});
+  if(route==='/api/hatchery/pet'){
+   assert.deepEqual(b,{durationMs:120,interaction:'QUICK_CUDDLE'});
+   d.player.care.petting={available:false,nextHappinessAt:new Date(clock+120000).toISOString()};
+   d.pet.vitals.happiness++;
+  }else{
+   assert.deepEqual(Object.keys(b),['action']);
+   d.player.care.actions[b.action].completedToday=true;d.pet.xp+=4;
+  }
   return Response.json(d);
  }
  if(route==='/api/hatchery/feed'){
@@ -68,5 +82,31 @@ try{
  // A new signed Streams session gets a separate native connection and uncertainty ledger.
  sessions.set('one',{id:'new-session',address:owner.address,expiresAt:clock+3600000});boards.set(owner.address,makeBoard());await login();mode='unhatched';const unhatched=await call('?refresh=1');assert.equal(unhatched.status,200);assert.equal(unhatched.data.hatched,false);assert.deepEqual(unhatched.data.projects,[]);
  mode='wrong_session';assert.equal((await call('?refresh=1')).status,401);assert.equal((await call()).data.connected,false);
+ sessions.set('one',{id:'care-session',address:owner.address,expiresAt:clock+3600000});
+ const source=makeBoard();
+ source.pet={level:2,xp:50,name:'Pip',lineage:{label:'Emerald Protocol Builder'},vitals:{happiness:72,energy:0,curiosity:101,bond:45},secret:'private'};
+ source.ledger={currentEpochId:'AXO-2026-W53',currentEpochXp:24};
+ source.player.care={petting:{available:true},streak:3,actions:{play:{completedToday:false},train:{completedToday:false},rest:{completedToday:false}}};
+ boards.set(owner.address,source);
+ const linked=(await login()).data.pet;
+ assert.equal(linked.name,'Pip');assert.equal(linked.streak,3);assert.equal(linked.epochXp,24);
+ assert.deepEqual(linked.vitals,{happiness:72,energy:0,curiosity:null,bond:45});
+ assert(!Object.hasOwn(linked,'secret'));
+ const care={owner:owner.address,action:'play',xp:4000,taskId:'forged'};
+ assert.equal((await call('/care',care,{origin:'https://example.com'})).status,403);
+ assert.equal((await call('/care',{...care,action:'transfer'})).status,400);
+ assert.equal((await call('/care',{...care,owner:other.address})).status,401);
+ mode='ineligible';assert.equal((await call('/care',care)).status,409);
+ const cuddled=await call('/care',{...care,action:'cuddle'});
+ assert.equal(cuddled.data.pet.vitals.happiness,73);assert.equal(cuddled.data.pet.xp,50);
+ mode='';const played=await call('/care',care);
+ assert.equal(played.data.careReceipt.action,'play');assert.equal(played.data.pet.xp,54);
+ assert.equal((await call('/care',care)).status,409);
+ mode='drop_care';assert.equal((await call('/care',{...care,action:'train'})).status,502);
+ mode='';assert.equal((await call('/care',{...care,action:'train'})).status,409);
+ mode='no_receipt';assert.equal((await call('/care',{...care,action:'rest'})).status,502);
+ mode='';assert.equal((await call('/care',{...care,action:'rest'})).status,409);
+ assert.equal((await call('',undefined,{'x-test-owner':'two'})).data.pet,null);
+ console.log('Private AXO.pet vitals, care locks, owner binding, confirmed receipts and uncertain retries passed.');
  console.log('PASS: native Hatchery challenge/signature/session binding, owner isolation, cold/hot judgments, passport/current AXO/task/window gates, serial votes, exact receipts, duplicate prevention, ambiguous-response lock and unhatched state.');
 }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}

@@ -232,7 +232,10 @@ function boot(){
    const k=t+i*3;
    if(!f.decal)motion(f,k,reduced.matches);
    if(mode==='solo'){
-    greet(f,t,spin,reduced.matches,progress);
+    const a=host.petAction;
+    const span=a?.cue==='trick'?1440:690;
+    const age=a?(time-a.at)/span:2;
+    greet(f,t,spin,reduced.matches,age>=0&&age<1?age:progress,age<1?a?.cue:'');
     f.fx(0,1.34,.9,progress);
    }else if(live){
     const x=targets.players[i],m=f.model,tech=techniques[f.kind];

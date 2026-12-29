@@ -11,6 +11,34 @@ export function heatJudgment(score){
  if(!Number.isInteger(score)||score<0||score>10)throw fail('invalid_heat','Choose a heat position from 0 to 10.');
  return {heatScore:score,verdict:score<5?'NOT_INTERESTING':score>5?'INTERESTING':'NEUTRAL',confidence:score===5?50:Math.abs(score-5)*20};
 }
+// Project the existing Hatchery ledger into the game. A missing reading is
+// unknown. No browser-supplied XP, cooldown, name or meter enters this path.
+const careKinds=['play','rest','train','cuddle'];
+const meters=['happiness','energy','curiosity','bond'];
+const nonnegative=x=>Number.isSafeInteger(x)&&x>=0?x:null;
+const timestamp=x=>typeof x==='string'&&Number.isFinite(Date.parse(x))?Date.parse(x):null;
+function companion(c,d,ready,now){
+ const p=d?.pet,care=d?.player?.care,ritual=care?.dailyRitual;
+ if(!c.connected||!d?.hatched||nonnegative(p?.xp)===null||
+    [0,40,100,180,280,400,550,730,940,1200].filter(x=>x<=p.xp).length!==p.level)return null;
+ const vitals=Object.fromEntries(meters.map(k=>{
+  const n=p.vitals?.[k];return [k,Number.isFinite(n)&&n>=0&&n<=100?Math.round(n):null];
+ }));
+ const actions=Object.fromEntries(careKinds.map(kind=>{
+  const cuddle=kind==='cuddle',entry=cuddle?care?.petting:care?.actions?.[kind];
+  const done=!cuddle&&entry?.completedToday===true;
+  const next=timestamp(cuddle?entry?.nextHappinessAt:entry?.nextAvailableAt||ritual?.nextResetAt);
+  const known=cuddle?entry?.available===true:entry?.completedToday===false&&entry?.available!==false;
+  const blocked=c.pendingCare?.get(kind);
+  if(done||blocked&&blocked<=now)c.pendingCare?.delete(kind);
+  const uncertain=!!c.pendingCare?.has(kind);
+  return [kind,{done,available:!uncertain&&known&&(cuddle||ready),uncertain,next}];
+ }));
+ const epoch=d.ledger?.currentEpochId;
+ return {name:String(p.name||'AXO').slice(0,40),level:p.level,xp:p.xp,lineage:String(p.lineage?.label||'').slice(0,60),
+  vitals,actions,streak:nonnegative(care?.streak),reset:timestamp(ritual?.nextResetAt),
+  epoch:/^AXO-\d{4}-W\d{2}$/.test(epoch)?epoch:null,epochXp:nonnegative(d.ledger?.currentEpochXp)};
+}
 // A separate native session per signed Streams session. Cookies and signatures never
 // enter public snapshots, logs, local storage or the community research database.
 export function createHatcheryHeat({session,fetchImpl=fetch,now=Date.now}={}){
@@ -21,7 +49,7 @@ export function createHatcheryHeat({session,fetchImpl=fetch,now=Date.now}={}){
   for(const [id,c]of clients)if(c.expiresAt<=now())clients.delete(id);
   let c=clients.get(s.id);
   if(c&&c.owner!==owner){clients.delete(s.id);c=null;}
-  if(!c){if(clients.size>=2000)throw fail('busy','Hatchery connections are busy. Try again shortly.',503);c={owner,expiresAt:s.expiresAt,cookies:new Map(),connected:false,challenge:null,busy:false,uncertain:new Set(),calls:[]};clients.set(s.id,c);}
+  if(!c){if(clients.size>=2000)throw fail('busy','Hatchery connections are busy. Try again shortly.',503);c={owner,expiresAt:s.expiresAt,cookies:new Map(),connected:false,challenge:null,busy:false,pendingCare:new Map(),uncertain:new Set(),calls:[]};clients.set(s.id,c);}
   return c;
  }
  function live(req,c){if(client(req)!==c)throw fail('wallet_changed','Your wallet session changed. Reconnect Hatchery.',401);}
@@ -55,9 +83,7 @@ export function createHatcheryHeat({session,fetchImpl=fetch,now=Date.now}={}){
  function view(c,d=c.board){
   const passport=d?.player?.participation?.complete===true||d?.dailyPromotionQuest?.prerequisitesMet===true,canonical=d?.canonicalAxoCorroboration;
   return {version:1,connected:c.connected,wallet:c.owner,checkedAt:c.checkedAt||null,hatched:d?.hatched===true,passportReady:passport,
-   pet:c.connected&&d?.hatched&&Number.isSafeInteger(d?.pet?.xp)&&d.pet.xp>=0&&Number.isInteger(d.pet.level)&&
-     [0,40,100,180,280,400,550,730,940,1200].filter(x=>x<=d.pet.xp).length===d.pet.level?
-      {name:String(d.pet.name||'AXO').slice(0,40),level:d.pet.level,xp:d.pet.xp,lineage:String(d.pet.lineage?.label||'').slice(0,60)}:null,
+   pet:companion(c,d,passport,now()),
    nominations:c.connected&&Array.isArray(d?.crossChainNominations)?d.crossChainNominations.slice(0,40).flatMap(n=>{
     const chain=Crew.resolve(n),p=Crew.exact(chain,n?.address);
     if(!p||chain==='solana')return [];
@@ -72,7 +98,7 @@ export function createHatcheryHeat({session,fetchImpl=fetch,now=Date.now}={}){
   if(!u.pathname.startsWith(prefix))return false;
   try{
    const route=u.pathname.slice(prefix.length);
-   if(!['','/challenge','/verify','/vote','/disconnect'].includes(route))throw fail('not_found','Unknown Hatchery operation.',404);
+   if(!['','/challenge','/verify','/vote','/care','/disconnect'].includes(route))throw fail('not_found','Unknown Hatchery operation.',404);
    if(req.method!==(route?'POST':'GET'))throw fail('method','Unsupported Hatchery operation.',405);
    if(route&&(!isAxoOrigin(req)||req.headers['x-axo-request']!=='1'||!(req.headers['content-type']||'').startsWith('application/json')))throw fail('origin','Use the dashboard to make a heat call.',403);
    const c=client(req);limit(c);
@@ -98,6 +124,27 @@ export function createHatcheryHeat({session,fetchImpl=fetch,now=Date.now}={}){
      const d=await native(c,'/api/wallet/verify',{address:c.owner,signature:input.signature});live(req,c);
      if(d.connected!==true||address(d.address)!==c.owner){c.cookies.clear();throw fail('wallet_mismatch','Hatchery returned a different wallet. No vote was sent.',401);}
      await board(req,c);send(res,200,view(c));return true;
+    }
+    if(route==='/care'){
+     const kind=input.action;
+     if(!c.connected||address(input.owner)!==c.owner)throw fail('wallet_changed','Reconnect the same Hatchery wallet first.',401);
+     if(!careKinds.includes(kind))throw fail('invalid_care','Choose a Hatchery care activity.');
+     const before=view(c,await board(req,c)).pet;
+     if(!before?.actions[kind].available)throw fail('care_locked','This activity is unavailable. Check your passport or reset time.',409);
+     const cuddle=kind==='cuddle';
+     // Block blind retries across a timeout, even if the request lost its response.
+     c.pendingCare.set(kind,cuddle?now()+60000:before.reset>now()?before.reset:now()+86400000);
+     try{
+      await native(c,cuddle?'/api/hatchery/pet':'/api/hatchery/care',cuddle?{durationMs:120,interaction:'QUICK_CUDDLE'}:{action:kind});
+     }catch(e){if(e.status<500)c.pendingCare.delete(kind);else c.checkedAt=0;throw e;}
+     live(req,c);c.checkedAt=0;
+     const after=view(c,await board(req,c)).pet;
+     const confirmed=after&&before.lineage===after.lineage&&(cuddle?
+      after.actions.cuddle.next>now()||meters.some(k=>before.vitals[k]!=null&&after.vitals[k]>before.vitals[k]):
+      after.actions[kind].done);
+     if(!confirmed)throw fail('care_unconfirmed','Check your AXO.pet progress. This action could not be confirmed.',502);
+     c.pendingCare.delete(kind);
+     send(res,200,{...view(c),careReceipt:{action:kind,checkedAt:c.checkedAt}});return true;
     }
     const a=address(input.address),judgment=heatJudgment(input.heatScore);if(!a||Crew.resolve(input,'robinhood')!=='robinhood')throw fail('invalid_project','Choose an exact Robinhood project.');
     if(!c.connected)throw fail('hatchery_sign_in_required','Connect Hatchery before making a heat call.',401);
