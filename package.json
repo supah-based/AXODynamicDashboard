@@ -1,6 +1,6 @@
 {
   "name": "axo-local-research-dashboard",
-  "version": "0.3.55",
+  "version": "0.3.56",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.34.7",
@@ -9,6 +9,7 @@
   },
   "scripts": {
     "test:scout-league": "node work/test-pet-league.mjs && node work/test-pet-league-browser.mjs",
+    "test:raid-services": "node work/test-project-x.mjs && node work/test-project-raids.mjs && node work/test-packt.mjs && node work/test-raid-services-browser.mjs && node work/test-x-studio-browser.mjs && node work/test-packt-browser.mjs",
     "test:project-raids": "node work/test-project-lock.mjs && node work/test-project-raids.mjs && node work/test-raid-room.mjs && node work/test-project-raids-browser.mjs",
     "test:scout-rush": "node work/test-pet-ranks.mjs && node work/test-pet-rush-server.mjs && node work/test-pet-rush-xp.mjs && node work/test-pet-rush-live.mjs",
     "test:community-rooms": "node work/test-raid-room.mjs && node work/test-pet.mjs",

@@ -1,8 +1,12 @@
 // Separate from the AXO pilot room. One signed manager and one external
-// GemPad lock per Telegram destination. No deposits, approvals, or X writes.
+// GemPad lock per Telegram destination. Only the separate manager-reviewed Studio can publish to X.
 import {createHash,randomInt} from 'node:crypto';
 import {body,check,id,line,send,store} from './axo-community-store.mjs';
 import {isSecureAxoRequest,publicOrigin} from './axo-request-origin.mjs';
+import {createProjectX} from './axo-project-x.mjs';
+import {createXStudio} from './axo-x-studio.mjs';
+import {createPackt} from './axo-packt.mjs';
+import {createProjectActivities} from './axo-raid-services.mjs';
 import {createProjectLock} from './axo-project-lock.mjs';
 import {createProjectTokenReader,normalizeProjectToken,projectChains} from './axo-project-raids-token.mjs';
 
@@ -34,11 +38,16 @@ function saveCookie(req,res,k,seconds){
 }
 const session=req=>/(?:^|; *)axo-project-raid=([\w-]+)/.exec(req.headers.cookie||'')?.[1];
 
-export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projectLock}){
+export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projectLock,projectX}){
  const lock=projectLock||createProjectLock({env,fetchImpl,now});
  const reader=createProjectTokenReader({env,fetchImpl,now});
  const db=store(file,()=>({version:1,drafts:{},projects:[]}));
  const enabled=bot.projectEnabled&&lock.config.enabled===true;
+ const x=projectX||createProjectX({env,file:file+'.x.json',now,fetchImpl});
+ const packt=createPackt({file:file+'.packt.json',env,now,fetchImpl,x,limit});
+ const features={db,now,enabled,limit,control,qualified,reader};
+ const studio=createXStudio({...features,x,file});
+ const activities=createProjectActivities(features);
  const sessions=new Map(),pending=new Map();
  let me;
  async function botIdentity(){
@@ -187,15 +196,26 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
   });
   return send(res,{project:publicProject(project,s.owner)});
  }
- async function qualified(req,s,m,p){
+ // Holding a project token cannot confer manager powers. Check both the
+ // original signed owner and the paired Telegram admin on every request.
+ async function control(req,s,m,p,allowPaused=false){
+  check(p.owner===s.owner&&p.admin===m.uid,'Only the registered wallet and Telegram admin can do that.',403);
+  check(allowPaused||!p.paused,'The project is paused.',409);
+  check(p.lock.contract===lock.config.contract&&p.lock.unlockAt>now(),'Refresh the project lock first.',403);
+  const [,proof]=await Promise.all([community(p.chatId,m.uid),verifyLock(s.owner,p.lock.lockId)]);
+  check(proof.lockId===p.lock.lockId,'Check the community lock again.',403);
+  live(req,s,m);
+  return proof;
+ }
+ async function qualified(req,s,m,p,author={owner:s.owner,uid:m.uid}){
   check(!p.paused,'The project manager paused new posts.',409);
   check(p.lock.unlockAt>now()&&p.lock.contract===lock.config.contract,'The project’s GemPad lock is unavailable or expired.',403);
-  const {chatTitle,channel,get}=await community(p.chatId,m.uid,false);
+  const {chatTitle,channel,get}=await community(p.chatId,author.uid,false);
   // An old manager losing their Telegram role also stops the bot.
   const manager=await get(p.admin);
   check(manager?.user?.id===p.admin&&!manager.user.is_bot&&admin(manager)&&
    (!channel||manager.status==='creator'||manager.can_post_messages===true),'This project’s Telegram admin must reauthorize posting.',403);
-  const [proof,holder]=await Promise.all([verifyLock(p.owner,p.lock.lockId),reader(p,s.owner)]);
+  const [proof,holder]=await Promise.all([verifyLock(p.owner,p.lock.lockId),reader(p,author.owner)]);
   check(proof.lockId===p.lock.lockId,'The verified lock does not match this community.',403);
   live(req,s,m);
   return {holder,chatTitle,proof};
@@ -242,6 +262,10 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
  }
  async function handle(req,res,route){
   const s=signed(req),m=member(req,s);
+  const actor={s,m,live:()=>{check(s,'Verify your wallet first.',401);live(req,s,m);}};
+  if(route==='/packt'||route.startsWith('/packt/'))return packt.handle(req,res,route.slice(6),actor);
+  if(route==='/x'||route.startsWith('/x/'))return studio(req,res,route.slice(2),actor);
+  if(route.startsWith('/community/'))return activities(req,res,route.slice(10),actor);
   if(req.method==='GET'&&route==='')return state(req,res,s,m);
   check(s,'Verify the wallet you want to use in Streams.',401);
   if(req.method==='GET'&&route==='/draft')return send(res,{draft:draftView((await db.read()).drafts[s.owner])});

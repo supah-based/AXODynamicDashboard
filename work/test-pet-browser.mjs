@@ -125,6 +125,7 @@ try{
  });
  await click('desk-page','raids');
  const raid=page.locator('axo-raid-room');
+ await raid.locator('[data-a=tab][data-id=raid]').first().click();
  await raid.locator('[data-a=claim]').click();await raid.locator('[data-a=submit]').click();
  await raid.locator('#work').fill('Current sources checked <b>safe</b>');
  await raid.locator('button[type=submit]').click();

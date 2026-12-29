@@ -25,9 +25,9 @@ function contributed(r,key,time){
  r.contributions[key]=time;
 }
 function close(r,time){r.done=true;r.closedAt=time;r.dirty=true;}
-export function createRaidRoom({file,auth,now=Date.now,env=process.env,fetchImpl,projectLock}){
+export function createRaidRoom({file,auth,now=Date.now,env=process.env,fetchImpl,projectLock,projectX}){
  const bot=raidBot({now,env,fetchImpl}),db=store(file,()=>({version:1,scope:bot.scope,paused:false,rooms:[]}));
- const projects=createProjectRaids({file:file+'.projects.json',auth,bot,env,fetchImpl,now,limit,projectLock});
+ const projects=createProjectRaids({file:file+'.projects.json',auth,bot,env,fetchImpl,now,limit,projectLock,projectX});
  let timer,running=false,lastSend=0;
  const limits=new Map();
  function limit(k,n){

@@ -15,9 +15,9 @@ h3{font-size:17px}
 
 button,input,textarea,select,.btn{font:inherit;color:inherit;max-width:100%;border:1px solid #364751;padding:10px 14px;border-radius:10px;background:#1a262d}
 button,.btn,select{cursor:pointer;font-size:13px;font-weight:650}
-button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;transition:background .12s,border-color .12s}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px}
 .btn{text-decoration:none}
-button:hover,.btn:hover,select:hover{border-color:var(--mint);background:#26363d}
+button:hover,.btn:hover,select:hover{transition:background-color .12s,border-color .12s;border-color:var(--mint);background:#26363d}
 input,textarea{width:100%;background:#0b1419}
 textarea{min-height:86px;resize:vertical}
 button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,.btn:focus-visible,summary:focus-visible{outline:2px solid var(--lime);outline-offset:3px}
@@ -200,3 +200,18 @@ dialog{color:var(--txt);font:14px/1.53 Geist,system-ui,sans-serif}
 @container(max-width:475px){nav button svg{display:none}}
 @container(max-width:330px){nav button{font-size:11px;padding-inline:4px}}
 @container(max-width:570px){.shell{padding:0 6px 6px}.hero p{max-width:100%}.hero h1{max-width:95%}.hero:after{background:linear-gradient(0deg,#030d12fb 0%,#030d12aa 65%,#030d1233)}.entry{flex-wrap:wrap}.entry .info{min-width:60%}.title h2{font-size:26px}}
+
+/* Service navigation is reachable without horizontal scrolling. */
+.shell>.title{align-items:center;margin:0 0 12px;gap:6px;padding:18px 4px 0}
+.shell>.title h2{font-size:26px;font-weight:720;letter-spacing:-.055em}
+.shell>.title h2 strong{font-weight:900;color:var(--lime);font-style:italic}
+.shell>.title p{margin:2px 0 0;font-size:12px}
+#start:empty{display:none}
+#tabs{display:flex;flex-wrap:wrap;gap:4px;padding:5px;background:#0a1116;border:1px solid #24333b;border-radius:14px;margin-bottom:16px;scroll-margin-top:110px}
+#tabs button{flex:1 0 auto;padding:10px 6px;font-size:12px;min-height:40px;border-radius:9px;border:1px solid transparent;letter-spacing:-.015em}
+#tabs svg{width:17px;height:17px}
+#tabs button.on{background:#20351e;color:var(--lime);border-color:#516a30}
+#tabs button:not(.on):hover{background:#17242d;color:white}
+@container(max-width:900px){#tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}#tabs:has(button:nth-child(9)){grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container(max-width:520px){.shell>.title .row{width:auto}.shell>.title h2{font-size:23px}#tabs button{font-size:12px;padding:6px 0;gap:3px}#tabs{gap:2px;padding:3px}#tabs svg{display:none}.shell>.title p{font-size:11px}}
+@container(max-width:340px){.shell>.title button{padding-inline:7px}.shell>.title button svg{display:none}#tabs button{font-size:11px}}

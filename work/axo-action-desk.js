@@ -727,7 +727,7 @@
    deskPage=button.dataset.deskPage;
    const dest=new URL(location.href);
    if(dest.searchParams.has('room')||['pet','raids','radar'].includes(deskPage)){
-    for(const k of ['room','round','create','projectRaid'])dest.searchParams.delete(k);
+    for(const k of ['room','round','create','projectRaid','raidTab','packt','xResult','communityId','activity','quest'])dest.searchParams.delete(k);
     if(['pet','raids','radar'].includes(deskPage))dest.searchParams.set('room',deskPage==='radar'?'radar':deskPage==='pet'?'pet':'raid');
     if(dest.hash.startsWith('#invite=')||dest.hash==='#passport')dest.hash='';
     history.replaceState(history.state,'',dest);

@@ -95,7 +95,7 @@ try{
   if(name&&process.env.AXO_CAPTURE_DIR)await page.screenshot({path:path.join(process.env.AXO_CAPTURE_DIR,'project-raids-'+name+'.png'),fullPage:true});
  };
  const resize=width=>page.setViewportSize({width,height:width<451?844:880});
- await page.goto(home+'/?room=raid');
+ await page.goto(home+'/?room=raid&raidTab=projects');
  await room.locator('[data-a=tab][data-id=projects]').click();
  await expect('No projects listed');
  await button('setup').first().click();await expect('Verify your wallet');

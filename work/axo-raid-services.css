@@ -1,0 +1,68 @@
+.ars{min-width:0;--stroke:#2a3d44}
+.ars .arsNotice:not(:empty){border-radius:11px;padding:12px 14px;background:#1a3030;color:#a8f4e3;margin:10px 0;overflow-wrap:anywhere}
+.ars .arsHero{display:grid;grid-template-columns:1.75fr 1fr;gap:14px}
+.ars .arsIntro,.ars .arsBand,.ars .arsChecklist,.ars .arsHelp,.ars .arsInfo{border:1px solid var(--stroke);border-radius:17px}
+.ars .arsIntro,.ars .arsBand{position:relative;isolation:isolate;overflow:hidden;padding:clamp(18px,2.1cqw,30px);display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:30px;background:#0a1a1b}
+.ars .arsIntro:before,.ars .arsBand:before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(3,14,18,.96),rgba(4,17,20,.62) 43%,#060b1222 82%),linear-gradient(0deg,#020b11bb,transparent 65%),var(--hero,url(/community/glider.jpg)) center 38%/cover}
+.ars .arsIntro:before{transform:scaleX(-1);background:linear-gradient(270deg,#031014f5,#04101762 58%,transparent),linear-gradient(0deg,#020b11ba,transparent 65%),url(/community/glider.jpg) center 38%/cover}
+.ars .arsRole{display:flex;gap:3px;padding:4px;background:#071114da;border:1px solid #536b6769;border-radius:12px}
+.ars .arsRole button{padding:7px 12px;color:#c5d5db;background:transparent;border:none;font-size:12px;border-radius:8px}
+.ars .arsRole [aria-pressed=true]{background:#263c3a;color:#c4ff7b}
+.ars h1{font-size:clamp(32px,4.6cqw,58px);letter-spacing:-.06em;line-height:1;font-weight:770;text-shadow:0 2px 6px #0005}
+.ars .arsHeroText p,.ars .arsBand p{color:#d7e3e5;max-width:320px;margin:12px 0 18px;font-size:14px;line-height:1.48}
+.ars .arsHeroText .row{gap:7px}
+.ars .arsHeroText button{min-height:44px}
+.ars .arsChecklist{background:linear-gradient(145deg,#17262b,#0d181e);padding:19px;display:grid;gap:12px}
+.ars .arsChecklist strong{font:700 19px/1.1 Space,system-ui;letter-spacing:-.045em}
+.ars .arsChecklist .between small{color:#b4d7e2;font-size:11px;background:#26404b75;border-radius:7px;padding:4px 8px}
+.ars .arsChecklist ol{padding:0;margin:0;list-style:none;display:grid;gap:13px}
+.ars .arsChecklist li{position:relative;display:flex;align-items:center;gap:11px}
+.ars .arsChecklist li:not(:last-child):before{content:'';height:calc(100% - 11px);border-left:1px solid #374b54;position:absolute;top:calc(50% + 13px);left:13px}
+.ars .arsChecklist li span{display:grid;place-items:center;flex:none;width:27px;height:27px;border:1px solid #36505a;color:#adbec6;background:#17292e;font-size:12px;font-weight:700;border-radius:50%}
+.ars .arsChecklist .next span,.ars .arsChecklist .ok span{color:var(--lime);border-color:#baff6166;background:#213622}
+.ars .arsChecklist .ok svg{width:15px}
+.ars .arsChecklist b,.ars .arsChecklist li small,.ars .arsHelp small{display:block}
+.ars .arsChecklist b{font-size:13px}
+.ars .arsChecklist li small{font-size:11.5px}
+.ars .arsBottom{border-top:1px solid var(--stroke);padding-top:10px;font-size:12px;color:#b1c8cc}
+.ars .arsBottom button{width:100%;padding:7px}
+.ars .arsCatalog{margin:24px 2px 12px}
+.ars .arsTiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.ars .arsTile{display:flex;align-items:stretch;justify-content:flex-start;flex-direction:column;gap:0;overflow:hidden;padding:0 0 14px;text-align:left;background:#101d23;border-radius:15px;border-color:#263941}
+.ars .arsTile:hover{background:#152a30;border-color:#7bc1ad}
+.ars .arsTileHead{display:flex;gap:8px;align-items:flex-end;min-height:96px;background:linear-gradient(0deg,#0b171df0,transparent 90%),linear-gradient(90deg,#08151bd1,transparent 85%),var(--art) center 39%/cover;padding:16px}
+.ars .arsTileHead b{font:700 clamp(18px,2cqw,22px)/1.08 Space,system-ui;letter-spacing:-.045em}
+.ars .arsTileHead svg{flex-shrink:0;color:var(--lime);height:21px;width:21px}
+.ars .arsTileHead svg:last-child{margin-left:auto;color:white;width:16px}
+.ars .arsTileDesc{display:block;padding:12px 16px;font-weight:450;font-size:13px;line-height:1.42;color:#c4d2d7;flex:auto}
+.ars .arsMeta{padding:0 16px;display:block;font-size:11.5px;color:#85e7d4;font-weight:610}
+.ars .arsHelp,.ars .arsInfo{margin-top:14px;padding:16px;background:#0e191f}
+.ars .arsHelp{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.ars .arsInfo summary{cursor:pointer;font-weight:650}
+.ars .arsInfo p,.ars .arsPanel p,.ars .arsItems p{color:var(--mute);margin:10px 0 14px;overflow-wrap:anywhere}
+.ars .arsBand{gap:13px;--hero:url(/community/meteor.jpg)}
+.ars .arsBand.poll{--hero:url(/community/lighthouse.jpg)}
+.ars .arsBand h1{font-size:clamp(28px,4cqw,46px)}
+.ars .arsBand p{margin:0;max-width:350px}
+.ars .arsChoose{margin:15px 0;gap:9px}
+.ars .arsChoose label{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-right:auto;max-width:100%}
+.ars .arsPanel{margin-top:14px}
+.ars .arsForm{display:grid;gap:15px}
+.ars .arsForm label{display:grid;gap:5px;font-weight:650;min-width:0;font-size:13px}
+.ars .arsForm input,.ars .arsForm textarea{min-width:0;font-weight:450}
+.ars .arsItems,.ars .arsChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.ars .arsItems h3{margin-top:9px;font-size:20px;overflow-wrap:anywhere}
+.ars .arsItems .arsFocus{border-color:var(--mint)}
+.ars .arsItems article{min-width:0}
+.ars .arsItems .row{margin-top:12px;gap:6px}
+.ars .arsItems button{font-size:12px;padding:9px}
+.ars .arsResults{display:grid;gap:5px;margin-bottom:12px}
+.ars .arsResults button{background:linear-gradient(90deg,#204741 var(--pct),#12232b var(--pct));justify-content:space-between;text-align:left}
+.ars .arsResults button[aria-pressed=true]{border-color:var(--mint)}
+.ars .arsResults button:disabled{opacity:1}
+.ars .arsResults b{flex:none;color:var(--mint)}
+.ars .arsResults span{overflow-wrap:anywhere}
+.ars [aria-busy=true]{cursor:progress}
+@container(max-width:850px){.ars .arsTiles{grid-template-columns:repeat(2,minmax(0,1fr))}.ars .arsHero{grid-template-columns:1.45fr 1fr}.ars .arsHeroText p{max-width:275px}.ars .arsChecklist{padding:15px}.ars .arsHeroText button{font-size:12px;padding:8px}}
+@container(max-width:675px){.ars .arsHero,.ars .arsItems{grid-template-columns:1fr}.ars .arsChecklist ol{grid-template-columns:1fr 1fr}.ars .arsChecklist li:before{display:none}.ars .arsChecklist li{align-items:flex-start;gap:7px}.ars .arsIntro{gap:38px}.ars .arsIntro:before{background:linear-gradient(270deg,#031014be,transparent),linear-gradient(0deg,#020b11e8,transparent 84%),url(/community/glider.jpg) 55% 40%/cover}.ars .arsChecklist li span{height:22px;width:22px}}
+@container(max-width:490px){.ars .arsTiles,.ars .arsChoices{grid-template-columns:1fr}.ars .arsChecklist ol{grid-template-columns:1fr;gap:12px}.ars .arsChecklist li{align-items:center;gap:12px}.ars .arsHeroText p{font-size:13px}.ars .arsTileHead{min-height:78px}.ars .arsTileDesc{padding-block:10px}.ars .arsHeroText button{flex:auto}.ars .arsIntro{padding:14px}.ars .arsCatalog small{max-width:56%;text-align:right}.ars .arsHeroText button svg{display:none}.ars .arsItems{gap:10px}}

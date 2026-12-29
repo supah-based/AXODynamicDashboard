@@ -15,14 +15,14 @@ export function line(raw,max,min=3) {
  check(text.length>=min&&text.length<=max&&!/[\p{Cc}\p{Cf}]/u.test(text),'Use '+min+'–'+max+' characters of plain text.');
  return text;
 }
-export async function body(req,bot=false){
+export async function body(req,bot=false,maxBytes=8192){
  check(req.method==='POST','Use POST.',405);
  if(!bot)check(isAxoOrigin(req)&&req.headers['x-axo-request']==='1','Open this page in Streams.',403);
  check(/^application\/json(?:;|$)/i.test(req.headers['content-type']||''),'Expected JSON.',415);
  const chunks=[];let size=0;
  for await(const chunk of req){
   size+=chunk.length;
-  check(size<=(bot?65536:8192),'Too large.',413);chunks.push(chunk);
+  check(size<=(bot?65536:maxBytes),'Too large.',413);chunks.push(chunk);
  }
  let data;
  try{data=JSON.parse(Buffer.concat(chunks).toString());}catch{}
@@ -131,6 +131,12 @@ const assets={
  '/pet/addons/utils/BufferGeometryUtils.js':'node_modules/three/examples/jsm/utils/BufferGeometryUtils.js',
  '/pet/addons/utils/SkeletonUtils.js':'node_modules/three/examples/jsm/utils/SkeletonUtils.js',
  '/pet/scene.js':'work/axo-pet-three.js','/pet/reef.js':'work/axo-pet-reef.mjs','/pet/arena.js':'work/axo-pet-arena.js',
+ '/raid-services.js':'work/axo-raid-services.js','/raid-services.css':'work/axo-raid-services.css',
+ '/x-studio.js':'work/axo-x-studio.js','/x-studio.css':'work/axo-x-studio.css',
+ '/packt.js':'work/axo-packt.js','/packt.css':'work/axo-packt.css',
+ '/community/beacon.jpg':'outputs/axo-telegram/beacon.jpg','/community/sail.jpg':'outputs/axo-telegram/sail.jpg',
+ '/community/glider.jpg':'outputs/axo-telegram/glider.jpg','/community/treasure.jpg':'outputs/axo-telegram/treasure.jpg',
+ '/community/lighthouse.jpg':'outputs/axo-telegram/lighthouse.jpg','/community/meteor.jpg':'outputs/axo-telegram/meteor.jpg',
  '/project-raids-ui.js':'work/axo-project-raids-ui.js','/project-raids.css':'work/axo-project-raids.css',
  '/pet/league.js':'work/axo-pet-league.js','/pet/league.css':'work/axo-pet-league.css',
  '/pet/radar.js':'work/axo-alpha-radar.js','/pet/radar.css':'work/axo-alpha-radar.css',
@@ -142,6 +148,11 @@ const assets={
 };
 export async function communityAsset(root,req,res,u){
  if(req.method!=='GET')return false;
+ if(/^\/raids\/?$/.test(u.pathname)){
+  const q=new URLSearchParams(u.search);
+  q.set('view','compact-intel');q.set('stream','home');q.set('room','raid');
+  res.writeHead(302,{location:'/?'+q.toString()});res.end();return true;
+ }
  if(u.pathname==='/pet'||u.pathname==='/raid-room'||u.pathname==='/raid-room/'){
   res.writeHead(302,{location:u.pathname==='/pet'?'/pet/'+u.search:'/?view=compact-intel&stream=home&room=raid'});res.end();return true;
  }

@@ -235,7 +235,101 @@ try{
  assert.equal(sent.length,4);
  const state=await fs.readFile(file+'.projects.json','utf8');
  for(const hidden of [env.AXO_RAID_WEBHOOK_SECRET,cookies[1],cookies[2],wallet(2)])assert.ok(!state.includes(hidden));
+ await verifyServices(replacement.id);
  console.log('Project Raids passed • signed manager, Telegram admin and membership, lock replay, exact balance gates, moderation, single dispatch, privacy, expiry and restart.');
 }finally{
  server.close();await fs.rm(dir,{recursive:true,force:true});
+}
+
+async function verifyServices(id){
+ const writes=[],account={key:'fish',userId:'555',username:'FishTeam'};
+ let linked=true,uncertain=false,duringUpload=null;
+ const projectX={
+  enabled:true,shared:true,selfServe:true,
+  apps:async owner=>owner===wallet(1)?[{key:'fish',label:'Fish Tank'}]:[],
+  accounts:async owner=>owner===wallet(1)&&linked?[account]:[],
+  begin:async ({session})=>({url:'https://x.com/i/oauth2/authorize?session='+session}),
+  finish:async ({session,state,code})=>check(session==='s1'&&state==='nonce'&&code==='response','Check login.',403),
+  verify:async ({owner,userId})=>{assert.equal(owner,wallet(1));assert.equal(userId,account.userId);return account;},
+  publish:async payload=>{
+   if(duringUpload)await duringUpload();
+   try{await payload.beforeSend(account.username);}catch(e){e.delivery='not_sent';throw e;}
+   writes.push(payload);if(uncertain)throw Error('response lost');return {url:'https://x.com/FishTeam/status/554321',postId:'554321'};},
+  disconnect:async()=>{linked=false;}
+ };
+ room=createRaidRoom({...options,projectX});await link(1);await link(2);await link(4);
+ const body={id,key:account.key,threshold:'3'},holder={id,username:account.username,threshold:'3'};
+ const image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFgAI/ScL1WQAAAABJRU5ErkJggg==';
+ const submission={...holder,text:'A new community build 🐟',image,alt:'A mark'};
+ const callback=await fetch(base+'/projects/x/callback?state=sensitive&code=secret');
+ assert.equal(callback.status,200);assert.equal(callback.headers.get('referrer-policy'),'no-referrer');
+ assert.doesNotMatch(await callback.text(),/secret|sensitive/);
+ await request(2,'/x/complete',{state:'nonce',code:'response'},403);
+ await request(1,'/x/complete',{state:'nonce',code:'response'});
+ assert.equal((await request(0,'/x')).accounts.length,0);
+ assert.equal((await request(1,'/x')).shared,true);
+ assert.equal((await request(1,'/x')).selfServe,false);
+ await request(1,'/x/add-app',{},403,{origin:'https://unrelated.example'});
+ await request(2,'/x/configure',body,403);
+ await request(1,'/x/configure',{...body,threshold:'1'},400);
+ await request(1,'/x/configure',body);
+ assert.equal((await request(2,'/x')).projects[0].studio.key,undefined);
+ held=unit*3n;
+ assert.equal((await request(2,'/x/desk',{id})).eligible,false);
+ await request(2,'/x/submit',submission,403);
+ held++;
+ await request(2,'/x/submit',{...submission,image:'data:text/html;base64,YQ=='},400);
+ await request(2,'/x/submit',{...submission,threshold:'2'},409);
+ await request(2,'/x/submit',{...submission,text:'🐟'.repeat(141)},400);
+ await request(2,'/x/submit',submission);
+ await request(2,'/x/submit',submission,409);
+ const first=(await request(1,'/x/desk',{id})).drafts[0],review={id,draft:first.id};
+ assert.equal(first.status,'pending');assert.equal(first.mine,false);assert.equal(first.image,true);
+ assert.equal((await request(1,'/x/image',review)).image,image);
+ assert.equal((await request(4,'/x/desk',{id})).drafts.length,0);
+ await request(4,'/x/image',review,403);
+ await request(2,'/x/publish',review,403);
+ held=0n;await request(1,'/x/publish',review,403);held=unit*4n;
+ restricted=false;await request(1,'/x/publish',review,403);restricted=null;
+ locked=false;await request(1,'/x/publish',review,403);locked=true;
+ duringUpload=()=>request(1,'/pause',{id,paused:true});
+ assert.equal((await request(1,'/x/publish',review,409)).delivery,'not_sent');
+ duringUpload=null;
+ await request(1,'/pause',{id,paused:false});
+ assert.equal(writes.length,0);
+ const attempt=()=>request(1,'/x/publish',{...review,text:'tampered'},0);
+ const pair=await Promise.all([attempt(),attempt()]);
+ assert.deepEqual(pair.sort(),[200,409]);assert.equal(writes.length,1);
+ assert.equal(writes[0].text,submission.text);assert.equal(writes[0].image,image);
+ assert.equal(writes[0].owner,wallet(1));assert.equal(writes[0].userId,account.userId);
+ assert.equal((await request(2,'/x/desk',{id})).drafts[0].status,'posted');
+ time+=61000;
+ await request(2,'/x/submit',{...submission,text:'Second update',image:null,alt:''});
+ const second={id,draft:(await request(1,'/x/desk',{id})).drafts[0].id};
+ uncertain=true;assert.equal((await request(1,'/x/publish',second)).status,'unconfirmed');
+ await request(1,'/x/publish',second,409);assert.equal(writes.length,2);
+ await request(2,'/x/submit',{...submission,text:'Another draft'});
+ await request(1,'/x/disconnect',account);
+ assert.equal((await request(2,'/x')).projects[0].studio,null);
+ const poll={id,kind:'poll',title:'Which game?',when:time+3600000,options:['Scout Rush','Fox Hunt']};
+ await request(2,'/community/create',poll,403);
+ await request(1,'/community/create',{...poll,options:['A','a']},400);
+ await request(1,'/community/create',poll);
+ const a={id,item:(await request(2,'/community/list',{id})).items[0].id};
+ await request(2,'/community/respond',{...a,choice:0});
+ await request(2,'/community/respond',{...a,choice:1});
+ const counts=(await request(1,'/community/list',{id})).items[0];
+ assert.equal(counts.choice,null);assert.deepEqual(counts.counts,[0,1]);assert.equal(counts.responses,undefined);
+ await request(1,'/community/close',a);
+ await request(2,'/community/respond',{...a,choice:0},409);
+ await request(1,'/community/create',{id,kind:'event',title:'Launch AMA',when:time+7200000});
+ const event={id,item:(await request(2,'/community/list',{id})).items[0].id};
+ await request(2,'/community/respond',{...event,choice:true});
+ assert.equal((await request(1,'/community/list',{id})).items[0].count,1);
+ await request(2,'/community/respond',{...event,choice:false});
+ held=unit;
+ await request(2,'/community/respond',{...event,choice:true},403);
+ assert.equal((await request(1,'/community/list',{id})).items[0].count,0);
+ assert.equal(sent.length,4);
+ console.log('Community services passed • X approval, exact payload, author recheck, uncertain delivery, polls and event permissions.');
 }
