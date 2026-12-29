@@ -23,6 +23,7 @@ page.setDefaultTimeout(40000);
 await page.addInitScript(audioStarts);
 const button=(key,value)=>page.locator('button[data-'+key+'="'+value+'"]').first();
 const click=async(k,v)=>{
+ if(k==='mode'&&await page.locator('#browse').isVisible())k='browse-stage';
  if(['mode','launch','stage'].includes(k)&&!await button(k,v).isVisible())await button('action','allGames').click();
  await button(k,v).click();
 };

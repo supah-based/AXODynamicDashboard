@@ -1,0 +1,124 @@
+/* Shared navigation and stage selection. Keep the viewport used for combat clear. */
+#gameShell .consoleBar nav button{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;letter-spacing:-.02em}
+#gameShell .consoleBar nav button svg{height:19px;width:19px;flex-shrink:0}
+#gameShell .consoleBar nav button[aria-pressed=true]:after{background:var(--lime);height:3px;box-shadow:0 0 15px #cbff38}
+#gameShell :is(button,input,select,a):focus-visible{outline:2px solid #f6ff9a;outline-offset:3px}
+#gameShell .consoleBar nav button:focus-visible{outline-offset:-3px}
+@media(min-width:1040px){
+ #gameShell .consoleBar nav{gap:clamp(4px,.75vw,20px)}
+ #gameShell .consoleBar nav button{font-size:clamp(13px,1.08vw,19px);padding:0 clamp(8px,1.2vw,24px)}
+ #gameShell .consoleBar nav button[aria-pressed=true]{background:none;isolation:isolate;color:#e8ff9b}
+ #gameShell .consoleBar nav button[aria-pressed=true]:before{content:'';position:absolute;inset:0;transform:skewX(-11deg);background:linear-gradient(to top,#bcff4942,#bcff4908 89%);box-shadow:inset 1px 0 #c9fc562b,inset -1px 0 #c9fc562b;z-index:-1}
+}
+@media(max-width:1039px){
+ #gameShell .consoleBar nav button svg{display:none}
+}
+@media(min-width:430px) and (max-width:828px) and (orientation:portrait){
+ #gameShell .consoleBar nav button svg{display:block;width:15px;height:15px}
+ #gameShell .consoleBar nav button{gap:5px}
+}
+#content .selectIntro h1{transform:skewX(-3deg);transform-origin:left bottom;letter-spacing:-.045em;line-height:.95;text-shadow:0 4px 0 #06101a8c,0 13px 36px #07111c80}
+#content .selectIntro h1 em{color:var(--tone);font-style:inherit}
+.selectIntro .region span{background:#03121bcc;border:1px solid #ebfeff49;letter-spacing:.045em}
+.infoKeys button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding-inline:12px;background:#06111bd4}
+.infoKeys button svg{width:1.16em;height:1.16em;color:var(--tone)}
+.infoKeys [data-action=lab]{color:var(--tone);border-color:color-mix(in srgb,var(--tone) 65%,transparent)}
+#gameShell .armory button{border-radius:1px 11px 1px 11px}
+.armory .rushKey{background:linear-gradient(90deg,#02141e,#052134d6 51%,transparent 93%),url(/pet/scout-rush.webp) right 48% / cover;border-left-color:#71f3ff}
+.armory .rushKey:after{content:'';position:absolute;right:0;inset-block:0;width:48%;background:url(/pet/scout-rush.webp) left 41% / 216% auto;mask-image:linear-gradient(90deg,transparent 1%,black 55%);z-index:0}
+.armory .rushKey :is(small,b){position:relative;z-index:1;text-shadow:0 1px 4px #010e17}
+.armory .rushKey small{color:#71f3ff}
+.armory .duelKey{background:linear-gradient(90deg,#0f0918,#1f102825),url(/pet/gate.webp) 50% 42% /cover}
+.armory .fighterKey{flex-wrap:nowrap}
+.arenaHome .fighterBadge{border-bottom:2px solid var(--tone);background:linear-gradient(120deg,#0b2534,#040c1b 50%,#132833);box-shadow:0 8px 26px #05081866}
+.arenaHome .fighterBadge .fighterArrows{color:var(--tone)}
+.arenaHome .gameRow{gap:clamp(8px,1.5vw,25px);margin-bottom:5px;line-height:1}
+.arenaHome .gameRow b{white-space:nowrap}
+.stepStage{display:flex;gap:8px;align-items:center;margin-left:auto}
+.stepStage button{background:#05121fe0;border-radius:4px;padding:0 0 3px;width:33px;height:29px;font:700 22px/.9 Geist;transform:skew(-6deg);color:#eafcfe}
+.stepStage output{font:800 12px Space;font-variant-numeric:tabular-nums;letter-spacing:.03em;color:#d5e0e9;white-space:nowrap}
+.mapRail{min-width:0}
+.mapRail .districts{--spaceX:10px;display:grid;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:calc((100% - var(--spaceX) * 2) / 3);gap:var(--spaceX);position:relative;overflow:auto hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;padding:4px 3px;isolation:isolate}
+.mapRail .districts::-webkit-scrollbar{display:none}
+.mapRail .districts button{scroll-snap-align:center;transform:none;border-radius:3px 11px 3px 11px;background:#041727;box-shadow:none;border-color:#a3bacc85}
+.mapRail .districts button[aria-pressed=true]{border-color:var(--scene-tone)}
+.mapRail .districts button:after{background:linear-gradient(0deg,#020817fa,#0313211f 65%),linear-gradient(110deg,#01132082,transparent 50%);z-index:0}
+.mapRail .districts button img{position:absolute;height:106%;width:67%;object-fit:contain;right:-5%;bottom:-17%;z-index:0;filter:drop-shadow(0 1px 5px #06131e)}
+.mapRail .districts button :is(b,span){position:relative;z-index:1}
+#gameShell .districts button:focus-visible{outline-offset:-4px}
+.mapRail .districts b{font-size:clamp(13px,1.42vw,25px);text-wrap:balance;line-height:1}
+.mapRail .districts span{color:#eefffb}
+.mapRail .districts button[aria-pressed=true] span{background:var(--scene-tone);color:#031520}
+.mapRail .districts button[aria-pressed=false]:not(:hover):before{filter:saturate(.89) brightness(.77)}
+.mapRail .districts button[aria-pressed=true]:after{border-bottom-width:3px}
+#gameShell .goRow .playPractice{background:linear-gradient(115deg,#dbff78 0 8%,transparent 8% 93%,#86cd2b85 93% 96%,transparent 96%),linear-gradient(160deg,#dbff7f,#acfb44)}
+#gameShell .goRow button{letter-spacing:-.005em}
+#gameShell .hostBtn{background:#0d1b2cec;border-color:#6e8aa3}
+#reef .matchHud.finished #verdict button.drill{color:#8efaff;border-color:#5ceeff69;background:#132932}
+@media(min-width:1121px) and (min-height:680px){
+ .arenaHome .armory{transform:translateY(-49%)}
+ .arenaHome .hudBase{background:linear-gradient(0deg,#020917 8%,#050a16b8 72%,transparent)}
+ .arenaHome .fighterStand{bottom:calc(var(--bottom) + 12px)}
+ .arenaHome .selectIntro{width:41%}
+}
+@media(max-width:1120px){
+ .infoKeys button{padding:9px;min-height:33px;font-size:12px;gap:6px}
+ .arenaHome .armory button{padding:9px}
+ .mapRail .districts{--spaceX:7px}
+ .goRow button{font-size:clamp(12px,1.32vw,16px)}
+}
+@media(min-width:831px) and (max-width:950px){
+ .infoKeys [data-action=allGames] svg,.infoKeys [data-action=tour] svg{display:none}
+}
+@media(max-width:830px) and (orientation:portrait),(max-width:640px) and (min-height:541px){
+ .arenaHome .gameRow{gap:8px;justify-content:start}
+ .stepStage{gap:5px}
+ .stepStage button{height:28px;width:29px}
+ .stepStage output{font-size:11px}
+ .gameRow label{font-size:10px}
+ .arenaHome .armory{max-width:43vw;gap:6px}
+ #gameShell .armory .rushKey{padding:9px 10px}
+ .armory .rushKey small{display:none}
+ .armory .rushKey b{margin:0}
+ .infoKeys button{padding:7px 8px;font-size:11px}
+ .infoKeys [data-action=tour] svg{display:none}
+ .infoKeys [data-action=allGames]{padding-inline:7px}
+ .mapRail .districts{--spaceX:6px;padding:2px 0}
+ .mapRail .districts b{font-size:clamp(12px,3.55vw,19px)}
+ .mapRail .districts button{padding:5px 5px 8px}
+ .mapRail .districts span{letter-spacing:.01em;font-size:9px}
+}
+@media(max-width:375px){
+ .gameRow b{font-size:10px}
+ .stepStage output{display:none}
+ .arenaHome .armory .rushKey:after{display:none}
+ .mapRail .districts button span svg{width:12px;height:12px}
+ .infoKeys button{font-size:10px;padding-inline:6px}
+}
+@media(max-width:830px) and (max-height:745px){
+ .arenaHome .armory .rushKey{display:none}
+ .arenaHome .infoKeys [data-action=allGames] svg{display:none}
+ .mapRail .districts button{height:clamp(56px,8.35dvh,75px)}
+}
+@media(max-height:550px) and (orientation:landscape),(max-width:830px) and (orientation:landscape){
+ .infoKeys button{font-size:10px;padding:6px;min-height:27px}
+ .infoKeys button svg,.stepStage output{display:none}
+ .stepStage{gap:5px}
+ .stepStage button{height:22px;width:26px;font-size:17px}
+ .arenaHome .armory button{padding:6px}
+ .arenaHome .gameRow{margin-bottom:0}
+ .mapRail .districts{padding:2px}
+ .mapRail .districts button{height:clamp(46px,15dvh,77px)}
+ .mapRail .districts b{font-size:12px}
+ .mapRail .districts button span{font-size:8px;padding:2px}
+ .goRow button{font-size:11px}
+}
+@media(max-width:720px) and (orientation:landscape){
+ .gameRow b,.arenaHome .armory .rushKey{display:none}
+}
+@media(prefers-reduced-motion:no-preference) and (hover:hover){
+ .districts img,.denRoster .roster img{transition:translate .2s ease-out}
+ .districts button:hover img{translate:-3% -5%}
+ .arenaHome .playPractice{transition:filter .21s,translate .21s}
+ .arenaHome .playPractice:hover{translate:0 -2px}
+}

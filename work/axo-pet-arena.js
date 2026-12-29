@@ -11,6 +11,7 @@ import {display,getLook,toggleCamera,isWide,warmStage,stageArt} from './scene.js
 import {pets,styles,formOf,portraitPath} from './battle.js';
 import {finishFrame,contactMs,outMs,cutMs} from './axo-pet-finish.mjs';
 const $=id=>document.getElementById(id);
+const scoutDrill='<button class="minor drill" data-nav="log" data-training="match">Scout Rush ↗</button>';
 const colors=['#ffc16c','#ff7184','#66c8ff','#da8aff'];
 let ws,interval,snapshot,stamp='',local=false,preview,invite='';
 let reel=0,watched=false,rotation=0;
@@ -468,13 +469,13 @@ function render(data){
   if(series){
    const champion=series.winner;
    const title=series.finished?(champion==null?'No champion':champion===data.seat?'You win the '+formats[series.style].name+'!':'P'+(champion+1)+' · '+kitFor(series.lineup[champion]).name+' wins the '+formats[series.style].name):game.winner==null?'Draw · Replay incoming':kitFor(all[game.winner]).name+' takes the round';
-   $('verdict').innerHTML='<h2>'+title+'</h2><p>'+(series.finished?(xp?' +10 play XP · ':'')+'Free play · No payout':'Next bout in '+series.next+'s')+'</p>'+recap+(series.finished?'<button class="go" data-nav="battle">Back to arena →</button>':'');
+   $('verdict').innerHTML='<h2>'+title+'</h2><p>'+(series.finished?(xp?' +10 play XP · ':'')+'Free play · No payout':'Next bout in '+series.next+'s')+'</p>'+recap+(series.finished?scoutDrill+'<button class="go" data-nav="battle">Back to arena →</button>':'');
    return;
   }
   const votes=data.votes||[];
   const replay=local?'<button class="go" data-action="practice">Play again</button>':
     '<button class="go" id="rematch" '+(votes[you]?'disabled':'')+'>'+(votes[you]?'Waiting for rivals':'Vote for rematch')+' · '+votes.filter(Boolean).length+'/'+all.length+'</button>';
-  $('verdict').innerHTML=podium(game)+'<h2>'+(game.winner===null?'Draw':game.vault?teamNames[game.vault.winner]+' wins!':wins(game,you)?'You won!':kitFor(all[game.winner]).name+' wins')+'</h2>'+(game.vault?'<strong class="teamResult">Mint '+game.vault.score.join(' – ')+' Rose</strong>':'')+'<p>You · '+all[you].ko+(all[you].ko===1?' knockout':' knockouts')+(game.hunt?' · '+(game.hunt.survival[you]/ticks).toFixed(1)+'s as whale · '+game.hunt.dealt[you]+' damage dealt':game.vault?' · '+me.bags+' deposits':game.mode==='bags'?' · '+me.bags+' coins':game.mode==='ball'?' · '+me.bags+' goals':diamond||game.sky?.beacon?' · '+(me.held/ticks).toFixed(1)+'s held':'')+(xp?' · +10 play XP':local?' · Practice match':'')+'</p>'+recap+replay+'<button class="minor" data-nav="battle">Back to arena →</button>';
+  $('verdict').innerHTML=podium(game)+'<h2>'+(game.winner===null?'Draw':game.vault?teamNames[game.vault.winner]+' wins!':wins(game,you)?'You won!':kitFor(all[game.winner]).name+' wins')+'</h2>'+(game.vault?'<strong class="teamResult">Mint '+game.vault.score.join(' – ')+' Rose</strong>':'')+'<p>You · '+all[you].ko+(all[you].ko===1?' knockout':' knockouts')+(game.hunt?' · '+(game.hunt.survival[you]/ticks).toFixed(1)+'s as whale · '+game.hunt.dealt[you]+' damage dealt':game.vault?' · '+me.bags+' deposits':game.mode==='bags'?' · '+me.bags+' coins':game.mode==='ball'?' · '+me.bags+' goals':diamond||game.sky?.beacon?' · '+(me.held/ticks).toFixed(1)+'s held':'')+(xp?' · +10 play XP':local?' · Practice match':'')+'</p>'+recap+replay+scoutDrill+'<button class="minor" data-nav="battle">Back to arena →</button>';
   if($('rematch'))$('rematch').onclick=()=>{if(ws?.readyState===1)ws.send('{"action":"rematch"}');};
  }else{
   $('controls').hidden=watching;$('reactions').hidden=watching;

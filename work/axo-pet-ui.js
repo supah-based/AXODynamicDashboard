@@ -1,13 +1,15 @@
 import {createHatchery} from './hatchery.js';
 import {createContractScout} from './scout.js';
+import {scoutRush} from './rush.js';
+import {dressLocker} from './locker.js';
 import {createDen} from './den.js';
 import {createAccess} from './access.js';
 import {traits} from './axo-pet-traits.mjs';
-import {districts,eventControls,practice,updateFormat,readAnte,venue} from './lounge.js';
+import {districts,games,showStage,eventControls,practice,updateFormat,readAnte,venue} from './lounge.js';
 import {settings} from './axo-pet-club.mjs';
 import {kitFor,dailyKit,dailyPulse,dailySpecial,formMove} from './axo-pet-combat.mjs';
 import {duelClock} from './axo-pet-finish.mjs';
-import {soundButton,turnSound,silence} from './sound.js';
+import {soundButton,turnSound,silence,denSound} from './sound.js';
 import {modes,techniques,venues,capacity,powers,terrain} from './reef.js';
 import {forms,formOf,portraitPath,styles,timing,step,pets,lineageKeys,levels,level,slots,previewXP,day,createPet,play,feed,intent,moves,begin} from './battle.js';
 import {display,bounce,getLook,selectLook} from './scene.js';
@@ -45,7 +47,8 @@ async function api(action){
 let clockOffset=0;
 function apply(next,paint=true){
  clockOffset=next.now-Date.now();
- if(s?.owner!==next.owner){den.reset();share=false;call='';hatchery.reset();stopArena(false);if(tab==='live')tab='battle';}
+ if(s?.owner!==next.owner)rush.reset(rushMode);
+ if(s?.owner!==next.owner){den.reset();share=false;call='';hatchery.reset();leaveLab();stopArena(false);if(tab==='live')tab='battle';}
  // A refreshed market observation must be reviewed before a new feed.
  if(key&&s?.candidates.find(c=>c.key===key)?.seenAt!==next.candidates.find(c=>c.key===key)?.seenAt){call='';share=false;}
  s=next;p=s.pet||guest;
@@ -91,6 +94,22 @@ const shownBattle=()=>(activeDuel()||p.battle?.species===p.species&&p.battle.for
 const lvl=()=>level(previewXP(p));
 const scout=createContractScout({read:()=>({owner:s?.owner,chain,selected:active(),entries:p?.scouts}),esc,chains,link,deep,draw,access,hatchery,refresh,notice});
 const den=createDen({hatchery,scout,read:()=>({p,s,name:petName(),rank:lvl(),now:Date.now()+clockOffset}),esc,draw,update,pantry,quests,renderSetting,styleButtons,locked:()=>busy});
+let rushMode='',stopLab=null;
+function leaveLab(){stopLab?.();stopLab=null;}
+window.addEventListener('pagehide',leaveLab);
+const rush=scoutRush({
+ read:()=>s,now:()=>Date.now()+clockOffset,esc,chains,deep,
+ initialChain:tab==='log'?new URLSearchParams(location.search).get('chain'):'',
+ pet:()=>({name:petName(),image:portraitPath(p.species,p.gear)}),
+ action:cue=>cue==='refresh'?refresh(true):denSound(cue==='hit'?'train':'miss',formOf(p.gear)),
+ open:(pool,k)=>{
+  key=pool.key;chain=pool.chain;metric=k==='liquidity'?'liquidity':'volume1';
+  call='';share=false;tab='den';
+  if(!duelCode)history.replaceState(null,'',location.pathname+'#den');
+  den.enter('scout');
+ }
+});
+const rushURL=()=>'/pet/'+(rush.filter?'?chain='+encodeURIComponent(rush.filter):'')+'#log';
 const look=()=>({species:p.species,gear:p.gear,level:tab==='gear'?tryLevel:tab==='den'?hatchery.active(p)?.level||lvl():lvl()});
 const tier=i=>i===10?'Awakened':i>=9?'Adept':i>=6?'Pathfinder':i>=3?'Scout':'Baby';
 const btn=(action,txt,cls='minor')=>'<button class="'+cls+'" data-action="'+action+'">'+txt+'</button>';
@@ -171,7 +190,7 @@ function arcade(){
  return '<section class="arcade" aria-label="Community arcade"><div class="between"><h2>More games</h2><span class="kicker">Instant switch</span></div>'+
   '<div class="games">'+['climb','wallet','ball','classic','duel','rug','bags','diamond'].map(k=>{
    const m=modes[k];
-   return '<button data-mode="'+k+'" data-venue="'+m.venue+'" aria-pressed="'+(k===challenge)+'"><img loading="lazy" src="/pet/arena-'+art[k]+'-idle.webp" alt=""><small>'+(m.title?'Platform · ':'')+(capacity(k)===2?'1 vs 1':'2–4 pets')+'</small><b>'+m.name+'</b><span>'+tag[k]+'</span></button>';
+   return '<button data-browse-stage="'+k+'" data-venue="'+m.venue+'" aria-pressed="'+(k===challenge)+'"><img loading="lazy" src="/pet/arena-'+art[k]+'-idle.webp" alt=""><small>'+(m.title?'Platform · ':'')+(capacity(k)===2?'1 vs 1':'2–4 pets')+'</small><b>'+m.name+'</b><span>'+tag[k]+'</span></button>';
   }).join('')+'</div><details class="quickFight"><summary>Arcade moves <span>Jump · Throw · Slam · Counter</span></summary>'+
   '<div><p><b>J twice · Double jump</b> Save the second tap for recovery. In platform games, tap ↓ to drop one level or fall faster after the apex.</p>'+
   '<p><b>R · '+kitFor(p).toss.name+'</b> '+kitFor(p).toss.tip+' A timed parry sends it back.</p>'+
@@ -192,22 +211,23 @@ function chooseMode(key){
  $('goal').textContent=modes[key].goal;
  $('fieldTip').textContent=fieldTip();
  $('mission').textContent=venueLabel()+' · '+modes[key].goal;
- for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===key));
- $('playName').textContent=modes[key].name;
+ for(const b of document.querySelectorAll('[data-mode],[data-browse-stage]'))b.setAttribute('aria-pressed',String((b.dataset.mode||b.dataset.browseStage)===key));
+ showStage(key);
 }
 function lobby(){
  const kit=kitFor(p),f=kit.name,passive=traits[formOf(p.gear)],rank=lvl();
  const prev='<button class="fighterArrows" aria-label="Previous fighter" data-cycle="-1">‹</button>',next='<button class="fighterArrows" aria-label="Next fighter" data-cycle="1">›</button>';
  const intro='<div class="selectIntro"><div class="region"><i></i><b id="venue">'+venueLabel()+'</b> <span id="sizeTag"></span></div>'+
   '<h1 id="playName">'+modes[challenge].name+'</h1><h3 id="tagline"></h3><p id="goal" role="status">'+modes[challenge].goal+'</p>'+
-  '<div class="infoKeys"><button data-action="tour">◎ &nbsp;Tour</button><button data-action="allGames">☷ &nbsp;Rules &amp; stages</button></div></div>';
+  '<div class="infoKeys"><button data-action="lab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l4 1 11 11-3 3L4 7zM14 19l5-5m-2 3 4 4M3 21l6-6m-4-1 5 5m4-11 4-4 3-1-1 4-3 3"/></svg>Move lab</button><button data-action="tour"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12v16H6zM2 9a13 6 0 1 0 20 0M18 7l4 2-1 5"/></svg>Tour</button><button data-action="allGames"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>Rules &amp; stages</button></div></div>';
  const hero='<div class="fighterStand"><div id="champ" title="Drag to turn · Tap to replay entrance" aria-label="Replay fighter entrance" role="button" tabindex="0">'+portrait(p.species,p.gear,getLook())+'</div>'+
   '<div class="fighterBadge">'+prev+'<button data-action="changePet" title="Open fighter selection"><small>LV '+rank+' &nbsp; / &nbsp; '+pets[p.species].name+'</small><b>'+esc(petName())+'</b></button>'+next+'</div></div>';
  const moves='<div class="armory"><button class="traitChip" data-action="changePet" title="'+passive[1]+'"><small>✦ &nbsp;Passive</small><b>'+passive[0]+'</b><span>'+passive[1]+'</span></button>'+
   '<button class="fighterKey" data-action="changePet"><img alt="" src="'+portraitPath(p.species,p.gear,getLook())+'"><span><small>'+f+' · Fighter</small><b>Loadout ›</b></span></button>'+
+  '<button class="rushKey" data-nav="log" data-training="stage"><small>Streams · Drills</small><b>Scout Rush ›</b></button>'+
   '<button class="duelKey" data-action="changePet"><small>Moon Gate</small><b>'+(activeDuel()?'Resume duel':'Daily duel')+' ›</b></button></div>';
  const footer='<div class="hudBase"><div class="mapRail"><div class="gameRow"><b>Stage select</b><label>All 11 games &nbsp; ⌄ <select id="challenge" aria-label="Community game">'+
-  Object.entries(modes).map(([k,m])=>'<option value="'+k+'" '+(k===challenge?'selected':'')+'>'+m.name+'</option>').join('')+'</select></label></div>'+districts(challenge)+'</div>'+
+  Object.entries(modes).map(([k,m])=>'<option value="'+k+'" '+(k===challenge?'selected':'')+'>'+m.name+'</option>').join('')+'</select></label><div class="stepStage"><button data-step-stage="-1" aria-label="Previous stage">‹</button><output id="stageIndex"></output><button data-step-stage="1" aria-label="Next stage">›</button></div></div>'+districts(challenge)+'</div>'+
   '<div class="playArea">'+eventControls({format,ante,signed:!!s.owner,invite:duelCode})+
   '<div class="goRow">'+btn('practice',practiceLabel(),'playPractice')+btn(s.owner?'host':'wallet',s.owner?'Host match':'Sign in to host','hostBtn')+'</div></div></div>';
  return '<div class="arenaHome">'+intro+hero+moves+footer+'</div>'+
@@ -221,11 +241,12 @@ function changePanel(locker){
 function mount(){
  if(tab==='den'||tab==='gear'||tab==='passport'){
   display($('habitat'),'solo',[look()]);
-  if(tab==='den')den.mount();
+  if(tab==='den')den.mount();else dressLocker();
  }
+ else if(tab==='log')rush.watch();
  else if(tab==='battle'){
   if(!fightRoom){
-   updateFormat(challenge,format,s.owner);display($('champ'),'solo',[look()]);return;
+   updateFormat(challenge,format,s.owner);showStage(challenge);display($('champ'),'solo',[look()]);return;
   }
   const b=shownBattle();
   display($('duel'),'duel',[{species:b.species,gear:p.gear,level:b.stage},{species:b.foe,gear:rivalGear(),level:6}],b);
@@ -263,7 +284,8 @@ function pantry(){
  const header='<div class="between"><h2>Scout a project</h2><button class="minor" data-action="refresh">Refresh ↻</button></div>'+
   '<div class="chains">'+Object.entries(chains).map(([v,n])=>pick('chain',n,v,chain)).join('')+'</div>'+
   '<form class="feedSearch" id="feedSearch"><input required type="search" maxlength="500" spellcheck="false" autocomplete="off" aria-label="Token contract or mint" placeholder="Paste contract or mint" value="'+esc(scout.draft)+'"><button type="submit">Find</button></form><div id="feedMatches" role="status"></div>';
- const start='<article class="card pantry" data-typed="'+!!scout.draft.trim()+'">'+header;
+ const start='<article class="card pantry" data-typed="'+!!scout.draft.trim()+'">'+header+
+  '<button class="rushEntry" data-nav="log"><b>Scout Rush</b><span>3 quick market drills →</span></button>';
  const empty='<div class="quiet">'+crystal(0)+'<h3>'+(s.offline?'Offline training':'Waiting for a fresh pool')+'</h3><p>No eligible '+chains[chain]+' pools in the last ten minutes. Try another chain or practice in the arena.</p><button data-nav="battle">Try a battle →</button></div>';
  if(!c)return start+scout.controls()+'<div class="scoutMarket">'+empty+'</div></article>';
  if(!c[metric])metric='price';
@@ -376,12 +398,12 @@ function journal(){
  const count=result=>p.history.filter(h=>h.result===result).length;
  return '<article class="card">'+scout.journal(p.scouts)+'<div class="between"><h2>My readings</h2><button class="minor" data-action="refresh">Refresh ↻</button></div><p>'+(s.owner?'Same pool, first reading 60–70 minutes later. Missing data stays ungraded.':'Private practice log. Sign in for automatic one-hour reviews.')+'</p>'+
  '<div class="tally"><b>'+count('matched')+' matched</b><b>'+count('missed')+' missed</b><b>'+count('flat')+' flat</b><b>'+count('missing')+' missing</b></div>'+
- (p.history.map((h,i)=>'<div class="entry"><div>'+link(deep(h),esc(h.symbol))+' · '+chains[h.chain]+' · '+esc(h.call)+'<p>'+metrics[h.metric]+' '+money(h.value)+' · '+new Date(h.at).toLocaleString()+'</p></div><div><b>'+(h.result?esc(h.result)+(h.mark?' · '+money(h.mark):''):s.owner?'Review from '+stamp(h.at+3600000):'Practice')+'</b>'+(h.share?'<button class="minor" data-hide="'+i+'">Unshare</button>':'')+'</div></div>').join('')||'<div class="quiet"><h3>Feed your pet to start a log.</h3><button data-nav="den">Choose a pool →</button></div>')+'</article>';
+ (p.history.map((h,i)=>'<div class="entry"><div>'+link(deep(h),esc(h.symbol))+' · '+chains[h.chain]+' · '+esc(h.call)+'<p>'+metrics[h.metric]+' '+money(h.value)+' · '+new Date(h.at).toLocaleString()+'</p></div><div><b>'+(h.result?esc(h.result)+(h.mark?' · '+money(h.mark):''):s.owner?'Review from '+stamp(h.at+3600000):'Practice')+'</b>'+(h.share?'<button class="minor" data-hide="'+i+'">Unshare</button>':'')+'</div></div>').join('')||'<div class="quiet"><h3>Feed your pet to start a log.</h3><button data-action="pickScout">Choose a pool →</button></div>')+'</article>';
 }
 function draw(){
  $('content').setAttribute('aria-busy','false');
  document.body.classList.toggle('inArena',tab==='live'||tab==='battle');
- $('expand').href=tab==='battle'?'/pet/#battle':'/pet/';
+ $('expand').href=tab==='log'?rushURL():tab==='live'?'/pet/#battle':'/pet/#'+tab;
  access.account();
  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.nav===(tab==='live'?'battle':tab))));
  const stage=tab==='battle'&&fightRoom&&$('duel');
@@ -389,7 +411,7 @@ function draw(){
  $('audioDock').innerHTML=tab==='live'?'':soundButton();
  const previous=tab==='den'&&$('nest')?$('habitat'):null;
  const scroll=$('denPanel')?.querySelector('.denScroll')?.scrollTop;
- $('content').innerHTML=tab==='den'?den.screen():tab==='live'?'<div id="reef"></div>':tab==='battle'?fightRoom?'<div class="lockerTop"><button data-action="toPlay">‹ &nbsp;Back to play</button><button data-action="expand" class="expandFight" aria-label="Exit fullscreen">⛶</button><b>Fighter select &nbsp; / &nbsp; Daily duel</b></div>'+arena():lobby():tab==='log'?'<div class="layout">'+journal()+calls()+'</div>':'<div class="layout">'+habitat(tab==='gear')+(tab==='gear'?wardrobe():collection())+'</div>';
+ $('content').innerHTML=tab==='den'?den.screen():tab==='live'?'<div id="reef"></div>':tab==='battle'?fightRoom?'<div class="lockerTop"><button data-action="toPlay">‹ &nbsp;Back to play</button><button data-action="expand" class="expandFight" aria-label="Exit fullscreen">⛶</button><b>Fighter select &nbsp; / &nbsp; Daily duel</b></div>'+arena():lobby():tab==='log'?rush.screen()+'<div class="layout" id="rushLog">'+journal()+calls()+'</div>':'<div class="layout">'+habitat(tab==='gear')+(tab==='gear'?wardrobe():collection())+'</div>';
  if(previous&&previous.querySelector('canvas')&&previous.inert===$('habitat').inert)$('habitat').replaceWith(previous);
  if(scroll&&$('denPanel'))$('denPanel').querySelector('.denScroll').scrollTop=scroll;
  if(stage&&$('duel')&&!stage.dataset.fallback&&!stage.dataset.loading)$('duel').replaceWith(stage);
@@ -409,6 +431,13 @@ async function update(d,paint=true){
 const content=$('content');
 content.addEventListener('keydown',event=>{
  if(tab==='den')den.key(event);
+ if(tab==='battle'&&event.target.matches('.districts button')&&['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){
+  event.preventDefault();
+  const offset=event.key==='ArrowRight'?1:-1;
+  const i=event.key==='Home'?0:event.key==='End'?games.length-1:(games.indexOf(event.target.dataset.mode)+offset+games.length)%games.length;
+  const stage=document.querySelector('[data-mode="'+games[i]+'"]');
+  stage?.focus({preventScroll:true});stage?.click();return;
+ }
  if(['habitat','champ'].includes(event.target.id)&&['Enter',' '].includes(event.key)){
   event.preventDefault();
   if(!event.repeat)tab==='den'?den.greet():bounce();
@@ -446,6 +475,11 @@ document.addEventListener('keydown',e=>{
  if(button&&!button.disabled){e.preventDefault();button.click();}
 });
 async function click(d){
+ if(d.rush&&tab==='log')return rush.handle(d.rush);
+ if(d.action==='pickScout'){
+  tab='den';if(!duelCode)history.replaceState(null,'',location.pathname+'#den');
+  den.enter('scout');return;
+ }
  if(d.scout)return scout.handle(d.scout);
  if(d.hideScout)return update({action:'hideScout',id:d.hideScout});
  if(d.stage){
@@ -472,7 +506,10 @@ async function click(d){
   }
   format=d.format;chooseMode(challenge);return;
  }
- if(d.mode){chooseMode(d.mode);$('browse')?.close();return;}
+ if(d.stepStage||d.mode||d.browseStage){
+  const next=games[(games.indexOf(challenge)+Number(d.stepStage||0)+games.length)%games.length];
+  chooseMode(d.mode||d.browseStage||next);$('browse')?.close();denSound('open',formOf(p.gear));return;
+ }
  if(d.launch)return click({action:d.launch});
  if(d.render){selectLook(d.render);draw();return;}
  if(d.action==='demo'||d.action==='demoPet'||d.action==='demoChain'){preview(d.action);return;}
@@ -482,18 +519,24 @@ async function click(d){
  }
  if(d.action==='expand')return toggleScreen();
  if(d.nav){
+  if(d.nav==='log'){
+   rushMode=d.training?challenge:'';
+   rush.reset(rushMode);
+   $('denPanel')?.close();
+  }
   den.reset();silence();
   if(tab==='live'){
-   stopArena();duelCode='';sessionStorage.removeItem('axo-reef-room');
+   leaveLab();stopArena();duelCode='';sessionStorage.removeItem('axo-reef-room');
    if(location.hash.startsWith('#invite='))history.replaceState(null,'',location.pathname);
   }
   fightRoom=false;
   tab=d.nav;
-  if(!duelCode)history.replaceState(null,'',location.pathname+'#'+tab);
+  if(!duelCode)history.replaceState(null,'',tab==='log'?rushURL():location.pathname+'#'+tab);
   if(tab==='passport')await hatchery.resume();
   // Only expose the new controls when the state they act on is ready.
   if(tab==='log'||tab==='den'||(tab==='battle'&&s.owner))await refresh(true);
   else draw();
+  if(tab==='log')window.scrollTo(0,0);
   return;
  }
  if(d.action==='name'){
@@ -525,6 +568,11 @@ async function click(d){
  if(d.saveRitual&&hatchery.active(p)){
   notice('Checking the AXO.pet record…');
   await hatchery.save(d.saveRitual);return;
+ }
+ if(d.action==='lab'){
+  const {moveLab}=await import('./lab.js');
+  clearTimeout(timer);$('notice').textContent='';
+  tab='live';stopArena();draw();stopLab=moveLab(p);return;
  }
  if(d.action==='tour'){
   clearTimeout(timer);$('notice').textContent='';tab='live';draw();tourArena(p,challenge,stageType!=='plain');return;
@@ -589,6 +637,11 @@ document.addEventListener('input',e=>{
  }
 });
 document.addEventListener('change',e=>{
+ if(e.target.id==='rushChain'){
+  rush.change(e.target.value);
+  $('expand').href=rushURL();
+  if(!duelCode)history.replaceState(null,'',rushURL());
+ }
  if(e.target.id==='challenge')chooseMode(e.target.value);
  if(e.target.id==='level'){tryLevel=Number(e.target.value);if(getLook()==='hd')selectLook('model');draw();}
  if(e.target.id==='pool'){scout.reset();key=e.target.value;call='';share=false;draw();}
@@ -610,7 +663,7 @@ if(embedded){
  // Doing so would enlarge the parent, and in turn the game, on every frame.
  const sizeFrame=()=>{
   if(document.fullscreenElement)return;
-  const fixed=['den','battle','live'].includes(document.body.dataset.screen);
+  const fixed=['den','battle','live','log'].includes(document.body.dataset.screen);
   const height=fixed?Math.min(parent.innerHeight,Math.max(420,Math.min(990,Math.round(parent.innerHeight*.92)))):Math.ceil($('gameShell').getBoundingClientRect().height)+8;
   parent.postMessage({kind:'axo-pet-height',height},location.origin);
  };
@@ -619,7 +672,7 @@ if(embedded){
  document.addEventListener('fullscreenchange',sizeFrame);
  parent.addEventListener('resize',sizeFrame);
  window.addEventListener('pagehide',()=>parent.removeEventListener('resize',sizeFrame));
- window.addEventListener('message',e=>{if(e.origin===location.origin&&e.source===parent&&e.data==='axo-pet-wallet'&&!busy&&!playing())refresh();});
+ window.addEventListener('message',e=>{if(e.origin===location.origin&&e.source===parent&&e.data==='axo-pet-wallet'&&!busy&&!playing()&&!stopLab)refresh();});
 }
-window.addEventListener('pageshow',e=>{if(e.persisted&&!busy&&!playing())refresh();});
+window.addEventListener('pageshow',e=>{if(e.persisted&&!busy&&!playing()){if(tab==='live')tab='battle';refresh(true);}});
 await refresh();await access.init();

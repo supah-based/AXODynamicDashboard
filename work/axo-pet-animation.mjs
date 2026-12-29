@@ -26,6 +26,7 @@ export function animation(track,p,frame,time,windup,reduced=false,over=false,won
    x0:p.x,z0:p.z,h0:p.h,tx:p.x,tz:p.z,th:p.h,x:p.x,z:p.z,h:p.h,
    phase:0,run:0,face:inward,yaw:inward*.73,turn:-Infinity,
    landed:-Infinity,braked:-Infinity,lifted:-Infinity,ground:!airborne,
+   drop:0,velocity:0,travelX:0,brakeX:0,
    idleSince:time,stagger:0,air:0,ended:null,swingAt:-1,origin:null});
  }
  const dt=reset?0:elapsed;
@@ -61,9 +62,14 @@ export function animation(track,p,frame,time,windup,reduced=false,over=false,won
    if(!airborne)track.braked=time;
   }
   if(track.ground&&airborne)track.lifted=time;
-  if(!track.ground&&!airborne)track.landed=time;
+  if(!track.ground&&!airborne){
+   track.landed=time;
+   track.drop=unit(-track.velocity/.48);
+  }
   if(track.run>.59&&running<.28&&!airborne&&!p.stun)track.braked=time;
  }
+ if(track.braked===time)track.brakeX=Math.tanh(track.travelX*6);
+ track.velocity=p.vy;track.travelX=p.vx;
  track.ground=!airborne;
  const heading=running>.38?Math.atan2(p.vx,Math.abs(p.vz)+.035):track.face*.73;
  track.yaw=approach(track.yaw,heading,dt,.066);
@@ -122,6 +128,15 @@ export function animation(track,p,frame,time,windup,reduced=false,over=false,won
   soft(p.h/.8)*(1-soft((frame-p.hitAt-5)/10)):0;
  track.roll=flight*Math.tanh(p.vx*2.7)*(.37+.19*Math.tanh(p.vy*4));
  track.torque-=track.roll;
+ // Let the legs catch a fall and the ears and paws follow. Use the
+ // incoming vertical velocity because the room zeros it on landing.
+ // Recovery never delays a move or survives an interruption.
+ const grounded=active&&!cut&&!track.guard&&!airborne&&!track.wind&&!track.strike&&!track.recover;
+ const load=grounded?track.drop*(1-soft(track.landAge/.15)):0;
+ const lift=grounded?track.drop*soft((track.landAge-.044)/.1)*(1-soft((track.landAge-.145)/.12)):0;
+ track.compression=load-.37*lift;
+ track.residual=lift;
+ track.brake=grounded?track.skid*track.brakeX:0;
  track.won=won;
  track.win=won?(reduced?1:soft(sinceFinish/.28)):0;
  track.down=over&&!won?(reduced?1:soft(sinceFinish/.31)):0;

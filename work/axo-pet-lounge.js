@@ -14,9 +14,39 @@ const badge={
 const mark=k=>'<svg width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" viewBox="0 0 24 24"><path d="'+badge[k]+'"/></svg>';
 export const venue=k=>modes[k].title||venues[k]||venues[modes[k].venue];
 export const practice=(k,style)=>style==='cup'?'Practice tournament':style==='challenge'?'Practice challenge':settings(k).max===2?'Practice vs 1 bot':'Practice vs 3 bots';
+export const games=['vault','rugfall','whale','climb','duel','ball','wallet','diamond','rug','classic','bags'];
+const lead={climb:'axo',wallet:'penguin',ball:'pup',duel:'cat',classic:'frog',rug:'capy',bags:'bandit',diamond:'runner'};
+const shade={reef:'#6cfad7',tank:'#91cfff',launch:'#ffc364'};
+const number=i=>String(i+1).padStart(2,'0');
 export function districts(key){
- return '<div class="districts">'+Object.entries(premium).map(([k,[tag,saying,color]])=>
-  '<button class="scene-'+k+'" style="--scene-tone:'+color+'" aria-pressed="'+(k===key)+'" data-mode="'+k+'" title="'+saying+'"><span>'+mark(k)+tag+'</span><b>'+modes[k].name+'</b></button>').join('')+'</div>';
+ return '<div class="districts" role="group" aria-label="Choose a stage">'+games.map((k,i)=>{
+  const m=modes[k],extra=!premium[k];
+  const [tag,saying,color]=premium[k]||[m.title?'Platform':k==='duel'?'Duel':'Brawl',m.goal,shade[m.venue]];
+  const art=m.venue==='reef'?'/pet/tidefall.png':'/pet/venue-'+m.venue+'.webp';
+  return `<button type="button" class="scene-${k}" style="--scene-tone:${color};${extra?'--art:url('+art+')':''}" aria-pressed="${k===key}" data-mode="${k}" title="${saying}">
+   ${extra?'<img alt="" loading="lazy" src="/pet/arena-'+lead[k]+'-idle.webp">':''}
+   <span>${extra?number(i):mark(k)} ${tag}</span><b>${m.name}</b></button>`;
+ }).join('')+'</div>';
+}
+export function showStage(key){
+ const rail=document.querySelector('.districts'),i=games.indexOf(key);
+ if(!rail||i===-1)return;
+ const item=rail.children[i];
+ const motion=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const jump=rail.dataset.ready;
+ rail.dataset.ready='true';
+ const left=item.offsetLeft+item.offsetWidth/2-rail.clientWidth/2;
+ rail.scrollTo({left,behavior:jump&&motion?'smooth':'instant'});
+ $('stageIndex').textContent=number(i)+' / '+games.length;
+ const title=$('playName'),words=modes[key].name.split(' ');
+ title.replaceChildren();
+ if(words.length>1){
+  const ending=document.createElement('em');ending.textContent=words.pop();
+  title.append(words.join(' ')+' ',ending);
+ }else title.textContent=modes[key].name;
+ if(jump&&motion){
+  document.querySelector('.selectIntro').animate([{opacity:.55,translate:'-13px 0'},{opacity:1,translate:'0 0'}],{duration:270,easing:'ease-out'});
+ }
 }
 export function eventControls({format,ante,signed,invite}){
  return '<section class="queue">'+

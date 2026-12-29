@@ -1,0 +1,68 @@
+/* Training uses the same camera bounds and input deck as a live room. */
+#reef .moveLab.matchHud{--br:0px;--upper:125px;--lower:149px;--coach:71px}
+#reef .moveLab.matchHud[data-input=touch]{--coach:calc(var(--dia)*2 + 19px);--lower:calc(var(--coach) + 71px)}
+#reef .moveLab .liveTop{justify-content:space-between}
+#reef .moveLab .liveTop strong small span{display:inline}
+#reef .moveLab .labModes,#reef .moveLab .labCoach,#reef .moveLab .labReading{position:absolute;left:50%;transform:translateX(-50%);z-index:3;max-width:96vw;color:white}
+#reef .moveLab .labModes,#reef .moveLab .labTransport{display:flex;align-items:stretch;gap:4px}
+#reef .moveLab .labModes{top:var(--top)}
+#reef .moveLab :is(.labModes,.labTransport) button{
+ display:flex;align-items:center;justify-content:center;gap:7px;min-height:39px;background:linear-gradient(118deg,#142438f5,#061020f2);
+ color:#e4edf4;padding:6px clamp(8px,1vw,18px);font:730 13px/1.1 Geist,system-ui;white-space:nowrap;letter-spacing:-.02em;
+ border:1px solid #e4faff50;border-radius:6px 6px 12px 6px;box-shadow:0 3px 9px #0005;cursor:pointer
+}
+#reef .moveLab .labModes button b{font:italic 700 15px/1 Space,system-ui;color:var(--a)}
+#reef .moveLab :is(.labModes,.labTransport) button:hover{border-color:var(--a)}
+#reef .moveLab :is(.labModes,.labTransport) button[aria-pressed=true],#reef .moveLab.labDone .labTransport button:last-child{background:var(--a);border-color:#e4ffa6;color:#102008}
+#reef .moveLab .labModes button[aria-pressed=true] b{color:#365300}
+#reef .moveLab .labReading{
+ top:calc(var(--top) + 51px);display:grid;grid-template-columns:auto auto;gap:6px 12px;align-items:center;
+ padding:7px 17px 9px;background:linear-gradient(97deg,#040b15f2,#10243aef);border:1px solid #ddfaff45;
+ border-radius:7px 7px 19px 7px;min-width:215px;pointer-events:none;box-shadow:0 6px 20px #0003
+}
+#labCount{color:var(--fighter);font:italic 700 24px/1 Space,system-ui;letter-spacing:-.04em}
+#labHit{font:700 13px/1.15 Geist,system-ui;text-align:right}
+#labTrack{grid-column:1/-1;display:flex;gap:4px;transform:skewX(-19deg)}
+#labTrack i{flex:1;background:#ffffff30;height:4px}
+#labTrack .landed{background:var(--fighter);box-shadow:0 0 8px var(--fighter)}
+#reef .moveLab .labCoach{bottom:calc(var(--foot) + var(--coach));display:grid;gap:8px;justify-items:center;width:max-content}
+#labHint{font:700 clamp(14px,1.3vw,20px)/1.22 Space,system-ui;text-align:center;letter-spacing:-.015em;text-shadow:0 2px 6px #000,0 0 20px #000;padding:3px 16px;background:linear-gradient(90deg,transparent,#030a16c7 12% 88%,transparent)}
+#reef .moveLab #labWatch{background:#e8f4ff;color:#081526}
+#reef .moveLab.labDone #labHint{color:var(--a)}
+#reef .moveLab #controls .skillDeck button.prompted{outline:2px solid #e4ff91;outline-offset:1px;box-shadow:0 0 13px #b3fe4473}
+#reef .moveLab .labToken{position:absolute;transform:translate(-50%,-50%);width:10%;min-width:40px}
+#reef .moveLab .labToken+img{transform:translate(-50%,-50%) scaleX(-1)}
+@media(max-width:1000px){
+ #reef .moveLab.matchHud{--upper:164px}
+ #reef .moveLab .labModes{top:calc(var(--top) + 46px)}
+ #reef .moveLab .labReading{top:calc(var(--top) + 94px)}
+}
+@media(max-width:680px){
+ #reef .moveLab.matchHud:not([data-input=touch]){--coach:101px;--lower:175px}
+ #reef .moveLab .labModes{width:95vw}
+ #reef .moveLab :is(.labModes,.labTransport) button{padding:5px 8px;font-size:clamp(10px,2.77vw,13px)}
+ #reef .moveLab .labModes button{flex:1;flex-direction:column;gap:2px;padding:4px 1px}
+ #reef .moveLab .labModes button b{font-size:12px}
+ #reef .moveLab .labReading{padding:6px 12px;min-width:170px}
+ #labCount{font-size:19px}
+ #labHit{font-size:11px}
+ #labHint{font-size:13px;padding:3px 6px}
+}
+@media(orientation:landscape) and (max-height:550px){
+ #reef .moveLab.matchHud,#reef .moveLab.matchHud[data-input=touch]{--upper:83px;--lower:103px;--coach:53px}
+ #reef .moveLab .labModes{width:100%;max-width:calc(100vw - 325px);top:var(--top)}
+ #reef .moveLab .labModes button{flex:1}
+ #reef .moveLab .labModes button b{display:none}
+ #reef .moveLab .labReading{top:calc(var(--top) + 36px);padding:4px 12px;min-width:150px;gap:3px 8px}
+ #labHit{font-size:11px}
+ #labCount{font-size:16px}
+ #reef .moveLab .labCoach{gap:3px}
+ #reef .moveLab[data-input=touch] .labCoach{bottom:var(--foot)}
+ #reef .moveLab :is(.labModes,.labTransport) button{min-height:30px;font-size:11px;padding:4px 7px}
+ #labHint{font-size:12px;padding:2px 6px}
+}
+@media(orientation:landscape) and (max-width:736px) and (max-height:550px){
+ #reef .moveLab .labModes button{white-space:normal;padding:2px 3px;font-size:10px}
+ #reef .moveLab[data-input=touch] .labCoach{bottom:calc(var(--foot) + 2 * var(--dia) + 4px)}
+ #reef .moveLab.matchHud[data-input=touch]{--lower:136px}
+}

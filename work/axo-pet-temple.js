@@ -31,6 +31,76 @@ export function glow(parent,tint,size,x,y,z,opacity=1){
  s.position.set(x,y,z);s.scale.setScalar(size);parent.add(s);return s;
 }
 
+// Mirror a single quadrant of the inlay. R is brushed brass, G is cut
+// glass, B is the recessed groove. Hardware mipmaps preserve the thin
+// engraving when the camera pulls out. One cached mask per floor finish.
+const dies=new Map();
+function engraving(name){
+ if(dies.has(name))return dies.get(name);
+ const tile=document.createElement('canvas');
+ tile.width=tile.height=512;
+ const c=tile.getContext('2d');
+ c.fillStyle='#000';c.fillRect(0,0,512,512);
+ const gold='#f00',glass='#0f0',cut='#00f';
+ const stroke=(color,w)=>{c.strokeStyle=color;c.lineWidth=w;c.stroke();};
+ function arc(r,a,b,w,col){
+  c.beginPath();c.arc(0,0,r,a,b);stroke(col,w);
+ }
+ function mark(path,col,w=0){
+  const p=new Path2D(path);
+  if(w){c.lineWidth=w;c.strokeStyle=col;c.stroke(p);}
+  else{c.fillStyle=col;c.fill(p);}
+ }
+ function repeat(n,f){
+  c.save();
+  for(let i=0;i<n;++i){
+   c.save();c.rotate(Math.PI*.5*(i+.5)/n);f(i);c.restore();
+  }
+  c.restore();
+ }
+ arc(480,0,Math.PI*.5,37,cut);
+ arc(453,0,Math.PI*.5,4,gold);
+ arc(504,0,Math.PI*.5,3,glass);
+ repeat(25,i=>{
+  const color=i%5===2?glass:gold;
+  mark('M463 -2 L489 -7 L489 -2 L463 3Z',color);
+ });
+ if(name==='launch'){
+  repeat(5,i=>{
+   arc(423,-.149,.149,46,cut);
+   arc(423,-.144,.144,37,gold);
+   arc(424,-.139,.139,34,cut);
+   for(let j=-2;j<=2;j++){
+    c.save();c.rotate(j*.051);
+    mark('M409 -1L437 -8L437 3L409 10Z',i%2?glass:gold);c.restore();
+   }
+   mark('M395 -57L375 -37L375 37L395 57',cut,9);
+   mark('M386 -43L377 -33L377 33L386 43',gold,2);
+   mark('M392 -22L382 -15L382 15L392 22Z',glass);
+   mark('M350 -7L383 -7M350 7L383 7',cut,4);
+  });
+ }else if(name==='reef'){
+  // Overlapping cloisonné petals.
+  repeat(6,i=>{
+   const petal='M445 -46Q383 -54 '+(i%2?311:348)+' 0Q383 54 445 46Q421 0 445 -46Z';
+   mark(petal,cut);mark(petal,gold,2.4);
+   mark('M429 -26Q398 -26 355 0Q398 26 429 26Q411 0 429 -26Z',gold,2.1);
+   mark('M375 0L396 -7L412 0L396 7Z',glass);
+  });
+ }else{
+  repeat(name==='whale'?4:7,()=>{
+   const r=name==='whale'?305:357;
+   const fan='M442 -40 Q408 -54 '+r+' 0 Q408 54 442 40 Q406 0 442 -40Z';
+   mark(fan,cut);mark(fan,glass,3);
+   mark('M428 -24 Q401 -26 '+(r+20)+' 0 Q401 26 428 24',gold,2);
+   mark('M382 0L417 -6L407 0L417 6Z',glass);
+  });
+ }
+ const map=new T.CanvasTexture(tile);
+ map.flipY=false;map.anisotropy=4;dies.set(name,map);
+ return map;
+}
+
 // Render only the fighters from beneath the paving. Mirrors use a smaller
 // linear target, so the floor roughness blurs small details at low cost.
 function wetStone(root){
@@ -38,14 +108,14 @@ function wetStone(root){
  texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=8;
  texture.repeat.set(.977,.977);texture.offset.set(.0115,.0115);
  const rt=new T.WebGLRenderTarget(1,1),vp=new T.Matrix4(),reflect=new T.PerspectiveCamera();
- const mirror={value:0},water={value:0},deck={value:0};
+ const mirror={value:0},water={value:0},deck={value:0},inlay={value:null};
  const mat=new T.MeshStandardMaterial({map:texture,metalness:.32,roughness:.48,
   bumpMap:texture,bumpScale:.0045,roughnessMap:texture});
  mat.onBeforeCompile=shader=>{
-  Object.assign(shader.uniforms,{moonVP:{value:vp},floorMirror:{value:rt.texture},wet:mirror,flow:water,venue:deck});
+  Object.assign(shader.uniforms,{moonVP:{value:vp},floorMirror:{value:rt.texture},wet:mirror,flow:water,venue:deck,inlay});
   shader.vertexShader='varying vec3 stone;\n'+shader.vertexShader.replace('#include <project_vertex>',
    '#include <project_vertex>\n stone = (modelMatrix * vec4(transformed, 1.)).xyz;');
-  shader.fragmentShader='varying vec3 stone; uniform mat4 moonVP; uniform sampler2D floorMirror; uniform float wet,flow,venue;\n'+shader.fragmentShader
+  shader.fragmentShader='varying vec3 stone; uniform mat4 moonVP; uniform sampler2D floorMirror,inlay; uniform float wet,flow,venue;\n'+shader.fragmentShader
    .replace('#include <roughnessmap_fragment>','float roughnessFactor = 0.32 + min(0.37, diffuseColor.g * 0.8);')
    .replace('#include <opaque_fragment>',`
     // Compress the specular hotspot without dimming the gilded motif.
@@ -58,25 +128,43 @@ function wetStone(root){
      vec2 local=(vMapUv-.5)*2.047;
      float d=length(local);
      float phase=atan(local.y,local.x+.00001);
-     if(venue>1.5){
+     float shoulder=smoothstep(.35,.91,d);
+     float polish=clamp(.17+.86*diffuseColor.g,0.,1.);
+     // The central crest is part of the original texture. Preserve its
+     // warm metal while giving each venue a different base material.
+     float crest=smoothstep(.01,.136,diffuseColor.r-diffuseColor.b);
+     vec3 metal=vec3(.99,.48,.13);
+     vec3 trim;
+     vec3 bed;
+     if(venue>2.5){
+      bool hunt=venue>3.5;
+      trim=hunt?vec3(.66,.36,1.):vec3(.12,.79,.92);
+      bed=hunt?vec3(.39,.24,.87):vec3(.14,.46,.73);
+      metal=hunt?vec3(.33,.86,.92):vec3(.45,.87,1.);
       vec2 p=stone.xz;
       float w=sin(.81*flow+p.x*1.25+p.y);
       vec2 bend=vec2(sin(p.y*1.83+w+flow*.51),cos(p.x*1.4+w-flow*.47));
       vec2 tide=sin(3.35*p+bend*1.52+flow*.47);
       float ray=1.-smoothstep(.0,.32,abs(tide.x+tide.y));
-      outgoingLight*=vec3(.27,.75,1.08);
-      outgoingLight+=vec3(.018,.28,.39)*(.09+(.09+.26*smoothstep(.15,.83,d))*ray);
-      float fleck=pow(.5+.5*cos(phase*6.-flow*.94),7.);
-      outgoingLight+=vec3(.12,.58,.98)*fleck*smoothstep(.76,.97,d);
+      outgoingLight*=mix(bed,vec3(.86,.95,1.),crest);
+      outgoingLight+=trim*(.015+(.028+.086*shoulder)*ray);
      }else{
-      outgoingLight*=vec3(.73,.65,.69);
-      float sweep=.5+.5*sin(phase*3.+flow*1.45);
-      float band=smoothstep(.812,.819,d)*(1.-smoothstep(.875,.879,d));
-      float caution=smoothstep(-.1,.12,sin(phase*64.+d*35.));
-      vec3 stripes=mix(vec3(.006,.011,.021),vec3(.65,.24,.028),caution);
-      outgoingLight=mix(outgoingLight,stripes,band*.84);
-      outgoingLight+=vec3(.68,.16,.012)*pow(sweep,6.)*smoothstep(.88,.975,d);
+      bool ignition=venue>1.5;
+      trim=ignition?vec3(.11,.63,1.):vec3(.035,.98,.69);
+      bed=ignition?vec3(.29,.375,.63):vec3(.18,.445,.495);
+      vec2 sweep=local*vec2(4.5,2.1)+vec2(.15,.43)*sin(flow*.52);
+      float pool=pow(.5+.5*cos(sweep.x-sweep.y),4.);
+      outgoingLight*=mix(bed,vec3(.91,.82,.67),crest);
+      outgoingLight+=mix(trim,metal,smoothstep(-1.6,1.6,stone.x))*pool*shoulder*.067;
      }
+     vec3 die=texture2D(inlay,abs(local)).rgb;
+     float glint=pow(.5+.5*cos(phase*4.-flow*.67),7.);
+     float seam=smoothstep(.59,.89,d);
+     outgoingLight=mix(outgoingLight,outgoingLight*.34+bed*.015,die.b);
+     outgoingLight=mix(outgoingLight,metal*(.065+.18*glint+.31*polish),die.r*(.36+.56*seam));
+     outgoingLight=mix(outgoingLight,trim*(.22+.26*glint+.4*polish),die.g*(.25+.71*seam));
+     outgoingLight+=mix(trim,metal,smoothstep(-.4,.4,sin(phase*4.)))*glint*seam*.093;
+     outgoingLight+=trim*(.036+.29*glint)*smoothstep(.84,1.,d);
     }
     if(wet>0.) {
      vec4 coord=moonVP*vec4(stone,1.);
@@ -101,7 +189,8 @@ function wetStone(root){
  return {
   resize(w,h){rt.setSize(Math.min(720,Math.ceil(w*.62)),Math.min(460,Math.ceil(h*.62)));},
   update(renderer,scene,camera,world,t,enabled,venue){
-   deck.value=venue==='tank'?2:venue==='launch'?1:0;
+   deck.value=venue==='whale'?4:venue==='tank'?3:venue==='launch'?2:venue==='reef'?1:0;
+   if(deck.value)inlay.value=engraving(venue);
    water.value=t;mirror.value=enabled?1:0;
    if(!enabled)return;
    reflect.projectionMatrix.copy(camera.projectionMatrix);
@@ -356,6 +445,7 @@ export function temple(scene){
   const duel=mode==='duel',reef=mode==='reef';
   const r=reef?radius:duel?4.7:1.75;
   horizon(mode,venue,r,stretch,camera,t,skyline);
+  const finish=venue;
   if(venue==='whale')venue='tank';
   stage.visible=!skyline;lane.visible=reef;flags.visible=duel;
   flags.rotation.y=.013*Math.sin(t*1.86);
@@ -363,6 +453,6 @@ export function temple(scene){
   rim.visible=reef;rim.material.color.setHex(radius<4.2?0xff6253:venue==='launch'?0xffc763:venue==='tank'?0x75edff:0x73ffe0);
   lamps.visible=duel;parts.forEach((s,i)=>s.material.opacity=.86+.094*Math.sin(t*3+i*8));
   gust(t,mode);drift(t,r,reef&&!skyline,stretch,venue);ambient(t,reef?venue:null);
-  stone.update(renderer,scene,camera,world,t,duel&&reflections,venue);
+  stone.update(renderer,scene,camera,world,t,duel&&reflections,skyline?null:finish);
  }};
 }

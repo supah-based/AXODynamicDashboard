@@ -173,6 +173,8 @@ export function createDen({hatchery,scout,read,esc,draw,update,pantry,quests,ren
   scout.reset(draft);
   mode='';
   const c=state();
+  // Scout Rush may open the lab directly, before the first Den visit.
+  petKey=[c.s.owner,c.form].join('|');
   pending='';combo=[];popped=0;started=c.today;reward='';line='';pane='';
   if(['scout','quests','styles','bonds','hatchery'].includes(key))pane=key;
   else{

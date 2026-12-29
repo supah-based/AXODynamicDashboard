@@ -39,6 +39,22 @@ for(const hz of [30,60,120]){
 for(const stream of [15,30])for(const x of timing.filter(x=>x[1]===stream))tolerance(x[2],timing.find(y=>y[1]===stream)[2]);
 
 const a={},p={...fighter(0),deck:-1};
+{
+ const land=(speed,t,overrides={},still=false)=>{
+  const track=animation({},{...p,h:.35,vy:speed},5,.1,10);
+  animation(track,p,6,.133,10);
+  return animation(track,{...p,...overrides},7,.133+t,10,still);
+ };
+ assert(land(-.54,.02).compression>land(-.18,.02).compression);
+ assert(land(-.45,.16).residual>.5);
+ assert.equal(land(-.45,.21,{pulse:21,swing:1}).residual,0);
+ assert.equal(land(-.45,.03,{stun:7}).compression,0);
+ assert.equal(land(-.45,.03,{},true).compression,0);
+ assert.equal(land(-.45,.4).compression,0);
+ const turn=animation({},{...p,x:1,vx:-.19},7,1,10);
+ assert(animation(turn,{...p,vx:.19},8,1.033,10).brake<0);
+ assert.equal(animation(turn,{...p,vx:.19},9,1.047,10,true).brake,0);
+}
 const get=(frame,delta={},end=false,won=false,still=false)=>animation(a,{...p,...delta},frame,frame/30,10,still,end,won);
 get(0);
 assert.equal(liveFrame(get(1,{h:.32,vy:.306})),15);

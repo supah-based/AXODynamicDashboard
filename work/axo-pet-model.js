@@ -392,16 +392,21 @@ const poses=[
  [.422,.143,.18,-.46,-1.65,.399],
  [-.247,-.073,-.107,-1.16,-.487,.341]
 ];
-export function standby(f,t,spin,still,attack){
+export function standby(f,t,spin,still,attack,gesture=null){
  const [turn,tilt,step,left,right,width]=poses[f.kind];
- foot(f,0,-.116,step,-.28);
- foot(f,1,.116,-step,.28);
- f.model.rotation.y=spin+turn+Math.sin(t*.64)*.195;
+ const yaw=spin+turn+Math.sin(t*.64)*.195;
+ // Shift weight inside the stance before solving the ankles. The planted
+ // foot stays over the same point during a lean, even on a turned podium.
+ const slide=gesture?gesture.x*(1-Math.min(1,gesture.y*7)):0;
+ if(gesture)f.hips.position.y-=gesture.sink;
+ foot(f,0,-.116-slide*Math.cos(yaw),step-slide*Math.sin(yaw),-.28);
+ foot(f,1,.116-slide*Math.cos(yaw),-step-slide*Math.sin(yaw),.28);
+ f.model.rotation.y=yaw;
  f.head.rotation.x=Math.sin(t*1.1)*.067;
  f.head.rotation.z+=tilt;
  f.head.rotation.y-=turn*.34;
  f.body.rotation.y=turn*.25;
- const wave=still?0:Math.pow(Math.max(0,Math.cos(t*.76)),10);
+ const wave=still||gesture?0:Math.pow(Math.max(0,Math.cos(t*.76)),10);
  f.hands.forEach((arm,j)=>{
   const side=j?1:-1,free=j||!f.tool;
   arm.rotation.z+=side*(width-.315);

@@ -1,0 +1,153 @@
+[data-screen=log] #gameShell .shell{width:100%;max-width:none;padding-inline:0}
+#rushLog{width:min(94%,1220px);margin:0 auto;padding-block:28px;scroll-margin-top:12px}
+#rushLog>.card{border-radius:16px;border-top:2px solid #65dcc685}
+.rushStage{position:relative;isolation:isolate;display:grid;grid-template-columns:45fr 55fr;align-items:center;padding:clamp(22px,5vh,64px) max(var(--pad),var(--safeR)) clamp(30px,5vh,80px) max(var(--pad),var(--safeL));min-height:clamp(586px,calc(100svh - var(--bar) - var(--safeT)),980px);background:#031321;overflow:hidden}
+.rushStage:before,.rushStage:after{content:'';position:absolute;inset:0;pointer-events:none;z-index:-1}
+.rushStage:before{background:url(/pet/scout-rush.webp) 13% 48% / cover}
+.rushStage:after{background:linear-gradient(90deg,transparent 28%,#05132814 41%,#02141ed6 59%,#03141bb5),linear-gradient(0deg,#050e18 0%,#051223a4 12%,transparent 42%)}
+.rushStage .rushTitle{display:block;position:relative;align-self:end;color:white;border:0;text-shadow:0 6px 12px #020a12b5;margin-bottom:1vh}
+.rushTitle span,.rushSource,.rushSteps,.rushQuestion small,.rushCoach b{font:800 12px/1.3 Space,system-ui;letter-spacing:.1em;text-transform:uppercase}
+.rushTitle span{color:#7dffe7;letter-spacing:.21em}
+.rushTitle span:before,.rushSource:before{content:'';display:inline-block;width:6px;height:12px;margin:0 14px 0 3px;box-shadow:8px 0 #faffff;background:currentColor;transform:skewX(-19deg)}
+#content .rushTitle h1{font:1000 italic clamp(55px,6.3vw,117px)/.87 Geist;letter-spacing:-.06em;text-transform:uppercase;text-wrap:balance;margin:11px 0 0 -.03em}
+.rushTitle em{color:var(--lime)}
+#rush{width:min(100%,760px);justify-self:center;display:grid;gap:clamp(13px,2.1vh,28px);min-width:0}
+#rush :where(button,select){border-radius:7px;line-height:1.2}
+.rushStripe,.rushEnd,.rushTake,.rushCoach,.rushToken,.rushMeasure{display:flex;align-items:center;gap:10px}
+.rushStripe{margin-bottom:5px}
+.rushStripe .rushSource{margin-right:auto;color:#6bffe1}
+.rushStripe :is(select,button){width:auto;background:#031524af;border-color:#95d1ef61;font-size:13px;font-weight:650;cursor:pointer}
+.rushStripe button{white-space:nowrap}
+.rushSteps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;letter-spacing:.07em;color:#a6bbc9}
+.rushSteps span{border-top:4px solid #dfeeff35;padding-top:8px}
+.rushSteps .current{color:var(--lime);border-color:currentColor}
+.rushSteps .passed{color:#75ffe2;border-color:currentColor}
+.rushSteps .reviewed{color:#ffb876;border-color:currentColor}
+.rushQuestion small{color:#89fff0}
+.rushStage h2{color:white;font:900 italic clamp(24px,2.75vw,45px)/1.07 Geist;letter-spacing:-.039em;margin:5px 0 0;max-width:23em;text-wrap:balance;text-shadow:0 4px 10px #020e1a61;outline:none}
+.rushDuel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(14px,1.5vw,25px);position:relative}
+.rushSide{--signal:#65f4ff;display:flex;flex-direction:column;min-width:0;position:relative}
+.rushSide.sideB{--signal:#ffba5d}
+#rush .rushPick{width:100%;color:#f5fbff;position:relative;padding:clamp(13px,1.5vw,25px);border:1px solid color-mix(in srgb,var(--signal),transparent 40%);border-top-width:3px;border-radius:4px 14px;display:grid;grid-template-columns:1fr 1fr;gap:0 6px;min-width:0;text-align:left;background:linear-gradient(125deg,color-mix(in srgb,var(--signal) 18%,#091727),#071825f5 66%),#061728;box-shadow:0 9px 28px #01081754}
+#rush button.rushPick:is(:hover,:focus-visible){transform:translateY(-3px);border-color:var(--signal);box-shadow:0 0 26px color-mix(in srgb,var(--signal),transparent 76%)}
+#rush button.rushPick:active{transform:translateY(1px)}
+.rushToken,.rushAddress,.rushVote,.rushGauge,.rushMeasure{grid-column:1/-1}
+.rushToken{min-width:0}
+.rushToken i,.rushVs{color:#061324;display:grid;place-items:center;flex:none;width:36px;height:36px;background:var(--signal);font:950 italic 21px/1 Geist;border-radius:5px;transform:skewX(-7deg)}
+.rushToken b{font:900 italic clamp(19px,2.1vw,36px)/1.14 Geist;letter-spacing:-.04em;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.rushAddress,.rushSide small{color:#adc3d2;font-size:12px;font-weight:500;line-height:1.35}
+.rushAddress{margin:8px 0 15px;border-bottom:1px solid #aacfd52e;padding-bottom:13px}
+.rushSide small{color:#bdd6e9;text-align:center;padding:9px 0 1px;text-wrap:balance;text-shadow:0 2px 6px #02131d}
+.rushValue{font-size:clamp(11px,.88vw,14px);color:#c3d1db;font-weight:600;min-width:0}
+.rushValue svg{width:1em;height:1em;color:var(--signal);vertical-align:-2px;margin-right:4px}
+.rushValue strong,.rushMeasure strong{display:block;font:800 clamp(16px,1.45vw,26px)/1.23 Space;letter-spacing:-.04em;color:white;margin-top:3px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.rushVote,.rushMeasure,.rushNext{font:880 italic 16px/1.2 Geist;text-transform:uppercase}
+.rushVote{margin-top:20px;display:block;padding:11px;background:var(--signal);color:#071322;text-align:center;border-radius:6px;transform:skewX(-6deg)}
+.rushMeasure{justify-content:space-between;margin-top:16px;color:var(--signal);font-size:12px}
+.rushGauge{background:#ffffff24;height:6px;border-radius:6px;overflow:hidden;margin-top:6px}
+.rushGauge i{width:var(--pct);display:block;height:100%;background:var(--signal)}
+.higher .rushGauge i{background:var(--lime)}
+.higher .rushMeasure{color:var(--lime)}
+#rush .higher .rushPick{border-color:var(--lime)}
+.rushTake{justify-content:center;flex-wrap:wrap;font-size:13px;margin-top:9px}
+.rushTake a{font-weight:680;color:#7affdd}
+.rushTake button{background:#0e2230;border-color:#94c8ed75}
+.rushVs{position:absolute;top:calc(50% - 37px);left:50%;width:43px;height:43px;transform:translateX(-50%) rotate(-7deg);color:white;background:#091425;border:1px solid #7192ab;font-size:18px;border-radius:50%;letter-spacing:-.08em}
+.rushCoach{gap:15px;min-width:0;align-items:center;text-shadow:0 3px 4px #071427}
+.rushCoach img{height:60px;width:60px;object-fit:contain;filter:drop-shadow(0 6px 8px #0006)}
+#rush .rushCoach p,#rush .rushQuiet p{color:#eef8fc;line-height:1.4;margin:0;font:500 clamp(13px,1vw,16px)/1.38 Geist}
+.rushCoach b{color:#8cfde7;display:block;margin-bottom:3px;overflow-wrap:anywhere}
+.rushEnd{justify-content:flex-end}
+#rush button.rushNext{background:var(--lime);color:#06121b;border:0;box-shadow:0 3px #789f2d;padding:13px 25px;transform:skewX(-5deg)}
+#rush button.rushNext:hover{background:#e2ff99}
+#rush .rushQuiet p{margin:14px 0 24px}
+.rushEntry{display:flex;align-items:center;justify-content:space-between;background:linear-gradient(90deg,#061522af,#081a26ed),url(/pet/scout-rush.webp) 12% 45%/cover;color:#c3ff58;margin:10px 0;width:100%}
+.rushEntry span{color:#e6fcff;font-size:12px}
+@media(min-width:851px) and (max-width:1150px){
+ .rushStage{grid-template-columns:40fr 60fr}
+ .rushValue svg{display:none}
+}
+@media(max-width:850px){
+ .rushStage{padding:0 var(--safeR) 25px var(--safeL);display:block;min-height:0}
+ .rushStage:before{bottom:auto;height:clamp(230px,48vw,365px);background-position:0 36%}
+ .rushStage:after{bottom:auto;height:clamp(231px,48vw,366px);background:linear-gradient(0deg,#031321 3%,transparent 43%)}
+ .rushStage .rushTitle{height:clamp(168px,37vw,292px);margin:0;display:flex;flex-direction:column;justify-content:center;padding-left:52%;align-items:flex-start}
+ .rushTitle span{font-size:9px;letter-spacing:.04em}
+ .rushTitle span:before{display:none}
+ #content .rushTitle h1{font-size:clamp(38px,10vw,76px)}
+ #rush{gap:15px;margin:auto}
+ .rushSteps,.rushSource,.rushQuestion small{font-size:11px;letter-spacing:.04em}
+ .rushStripe{gap:6px;margin:0}
+ .rushStripe :is(select,button){font-size:12px;padding:10px 7px}
+ .rushToken i{height:26px;width:24px;font-size:15px}
+ .rushToken{gap:7px}
+ .rushDuel{gap:14px}
+ .rushVs{width:29px;height:29px;font-size:12px}
+ .rushTake{font-size:12px;gap:9px}
+ .rushTake button{padding:9px}
+ #rush .rushQuiet p{margin:12px 0}
+ .rushCoach{gap:9px}
+ .rushCoach img{width:48px;height:48px}
+}
+@media(max-width:580px){
+ .rushSide small{font-size:10px}
+ .rushValue{grid-column:1/-1;font-size:12px}
+ .rushValue strong{font-size:19px}
+ .rushValue+.rushValue{margin-top:9px}
+ .rushAddress{margin:6px 0 10px;padding-bottom:7px;font-size:11px}
+ .rushVote{font-size:13px;margin-top:13px}
+ .rushMeasure{display:block;font-size:10px}
+ .rushMeasure strong{font-size:17px}
+}
+@media(max-width:365px){
+ .rushSteps,.rushSource{font-size:10px}
+ .rushSource:before{display:none}
+ .rushToken b{font-size:17px}
+ .rushSide .rushTake{flex-direction:column}
+ #rush .rushPick{padding:11px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .rushGauge i{transform-origin:0 0;animation:rushRead .38s ease-out}
+ @keyframes rushRead{from{transform:scaleX(0)}}
+ .rushSide{animation:rushDeal .25s ease-out}
+ @keyframes rushDeal{from{opacity:.52;transform:translateY(9px)}}
+}
+/* A short masthead keeps the next action on screen once scores are revealed. */
+@media(max-width:580px){
+ .rushStage:has(.rushEnd) .rushTitle{height:clamp(98px,13svh,148px)}
+ .rushStage:has(.rushEnd):before,.rushStage:has(.rushEnd):after{height:clamp(154px,21svh,210px)}
+ .rushStage:has(.rushEnd):before{background-position:0 40%}
+ .rushStage:has(.rushEnd) #rush{gap:11px}
+ .rushStage:has(.rushEnd) .rushMeasure{margin-top:11px}
+}
+@media(min-width:581px) and (max-height:520px){
+ .rushStage{display:grid;grid-template-columns:30fr 70fr;min-height:calc(100svh - var(--bar));padding:10px var(--safeR) 14px var(--safeL)}
+ .rushStage:before{height:100%;background-position:36% center}
+ .rushStage:after{height:100%;background:linear-gradient(90deg,transparent 11%,#001221cb 37%,#001324bc),linear-gradient(0deg,#001222 0%,transparent 42%)}
+ .rushStage .rushTitle{display:block;height:auto;padding:0 10px 5px 0}
+ #content .rushTitle h1{font-size:clamp(30px,5.5vw,64px);margin-top:3px}
+ #rush{gap:7px}
+ .rushStripe{margin:0}
+ .rushStripe :is(select,button){padding:6px 8px;min-height:33px;font-size:12px}
+ .rushSteps span{padding-top:4px;border-width:2px}
+ .rushStage .rushQuestion{display:flex;align-items:center;gap:12px}
+ .rushQuestion small{font-size:10px;max-width:90px;line-height:1.2}
+ .rushStage h2{font-size:clamp(16px,2.25vw,23px);margin:0}
+ .rushToken i{height:22px;width:22px;font-size:13px}
+ .rushToken b{font-size:17px}
+ #rush .rushPick{padding:9px 11px}
+ .rushAddress{margin:3px 0 6px;padding:0;border:0;font-size:10px}
+ .rushValue svg{display:none}
+ .rushValue strong,.rushMeasure strong{margin:0;font-size:clamp(13px,1.8vw,16px)}
+ .rushVote{font-size:13px;padding:7px;margin-top:8px}
+ .rushCoach img{height:34px;width:34px}
+ #rush .rushCoach p,.rushCoach b{font-size:11px;margin:0}
+ .rushSide small{padding-top:4px;font-size:10px}
+ .rushTake,.rushMeasure{margin-top:5px;font-size:11px}
+ .rushTake button,#rush button.rushNext,.rushEnd button{padding:6px 8px;min-height:33px;font-size:12px}
+ .rushGauge{height:3px;margin-top:4px}
+ .rushStage:has(.rushEnd) #rush{grid-template-columns:1fr auto}
+ #rush:has(.rushEnd)>:not(.rushEnd,.rushCoach){grid-column:1/-1}
+ .rushEnd{gap:4px;flex-wrap:wrap}
+ .rushEnd [data-nav=battle]{display:none}
+}

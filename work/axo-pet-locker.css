@@ -1,0 +1,197 @@
+/* Fighter fittings and passport. Scope every rule to these two screens. */
+:is([data-screen=gear],[data-screen=passport]) #gameShell .shell{
+ width:96%;max-width:1290px;padding-block:clamp(12px,2.4dvh,26px) 22px
+}
+.petLocker{
+ --edge:#39536b9c;--inset:clamp(16px,1.55vw,24px);
+ --glass:linear-gradient(125deg,#142c40cc,#0a1422e6 50%,#081423 80%),#05111e;
+ grid-template-columns:minmax(0, .94fr) minmax(0,1.06fr);
+ gap:clamp(14px,1.55vw,22px);align-items:stretch
+}
+.petLocker .card{
+ border-color:var(--edge);background:var(--glass);padding:var(--inset);
+ border-radius:17px 5px 17px 5px;box-shadow:0 12px 40px #01061366,inset 0 1px #e6ffff0c
+}
+.petLocker .card.den{padding:0;display:flex;flex-direction:column;min-width:0}
+.petLocker .kitStage{position:relative;isolation:isolate;display:grid;flex:1;padding-top:40px;background:#0b1725 url(/pet/tidefall.png) center 53%/cover}
+.petLocker .kitStage>.between{
+ position:absolute;z-index:2;inset:0 0 auto;align-items:flex-start;flex-wrap:nowrap;
+ padding:var(--inset);padding-bottom:30px;pointer-events:none;
+ background:linear-gradient(#040918ed,#070f26a8 39%,transparent)
+}
+.petLocker .kitStage>.between button{pointer-events:auto;font-size:12px}
+.petLocker .kitStage .tag{border-radius:4px;flex-shrink:0;font:800 11px/1.35 Geist}
+.petLocker h2{font:italic 940 clamp(29px,2.85vw,42px)/1 Geist;letter-spacing:-.05em;text-transform:uppercase}
+.petLocker .kitStage h2{max-width:17ch;font-size:clamp(25px,2.3vw,34px)}
+.petLocker .kitStage .solo{height:100%;margin:0;background:transparent;box-shadow:none;padding:0;min-height:clamp(276px,calc(100dvh - 487px),510px);border-bottom:1px solid var(--edge)}
+.petLocker .kitControls{padding:11px var(--inset) 14px}
+.petLocker .kitControls>.between{font-size:13px;font-weight:680;min-height:24px}
+.petLocker .kitControls>.between span{font-size:12px;color:var(--glow)}
+.petLocker .kitControls>.small{display:none}
+.petLocker .renderSetting button{min-height:28px;padding:4px 12px;font-size:12px}
+.petLocker .lineup,.petLocker .schools{gap:5px;margin:6px 0 11px}
+.petLocker .kitControls .lineup{grid-template-columns:repeat(8,minmax(0,1fr))}
+.petLocker .kitControls :is(.schools,.lineup) button{
+ font:660 clamp(9px,.8vw,11px)/1.1 Geist;grid-template-rows:41px minmax(12px,auto);gap:4px;min-height:0;
+ padding:4px 0 6px;border-radius:8px 3px 8px 3px
+}
+.petLocker .lineup img{width:44px;height:44px;max-width:100%}
+.petLocker .kitControls .schools button{grid-template-rows:29px auto}
+.petLocker .schools b{width:27px;height:27px;font-size:20px}
+.petLocker .growth{margin:8px 0 0}
+.petLocker .growth input{cursor:pointer;display:block;margin:2px 0;background:none;border:0}
+.petLocker .growth p{margin:0}
+.petLocker .den .go{margin-top:8px;padding-block:10px}
+.petLocker>.card:last-child{
+ position:relative;align-self:stretch;
+ background:linear-gradient(128deg,#35dcd710 8%,transparent 25%,#93e4ff07 25%,transparent 50%),var(--glass)
+}
+.petLocker>.card:last-child>.kicker{color:#7feee4;gap:7px;letter-spacing:1.75px}
+.petLocker>.card:last-child>.kicker:before{content:"";width:15px;height:10px;transform:skewX(-19deg);background:repeating-linear-gradient(90deg,currentColor 0 3px,transparent 3px 5px)}
+.petLocker>.card:last-child>p{font-size:13px;color:#b1c6d6;line-height:1.42}
+.petLocker .loadoutCount{
+ position:absolute;top:calc(var(--inset) + 22px);right:var(--inset);
+ padding:7px 10px 6px;background:#b9ff4110;border:1px solid #bcff4a42;
+ font:780 11px/1.18 Geist;text-transform:uppercase;letter-spacing:.55px;color:var(--lime);
+ border-radius:6px 2px 6px 2px
+}
+.petLocker .closet{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:clamp(12px,1.3vw,23px)}
+.petLocker .closet>div{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:clamp(10px,1.6dvh,18px) 0 0}
+.petLocker .closet label{
+ grid-column:1/-1;font:760 11px/1.1 Geist;letter-spacing:1.2px;text-transform:uppercase;
+ color:#adc4d7;display:flex;align-items:center;gap:10px
+}
+.petLocker .closet label:after{content:"";height:1px;flex:1;background:linear-gradient(90deg,var(--edge),transparent)}
+.petLocker .closet button{
+ --paint:color-mix(in srgb,var(--enamel) 23%,transparent);position:relative;min-width:0;
+ background:linear-gradient(132deg,#fff1,transparent 14%,transparent 28%,#fff1 28%,transparent 31%),
+ radial-gradient(ellipse at 50% 33%,var(--paint),transparent 72%),linear-gradient(150deg,#183046,#0c1929);
+ border-color:color-mix(in srgb,var(--enamel) 23%,#1e2c43);
+ box-shadow:inset 0 1px #e9faff10,inset 0 -3px #010d2285;
+ border-radius:9px 3px 9px 3px;text-align:center;padding:5px 2px 9px;
+ font:670 clamp(11px,.94vw,13px)/1.22 Geist;letter-spacing:-.012em;
+ display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px
+}
+.petLocker .closet button:before{
+ position:absolute;content:"";top:4px;left:5px;width:7px;height:7px;
+ border:solid var(--enamel);border-width:2px 0 0 2px;opacity:.72;border-radius:2px 0 0
+}
+.petLocker .closet svg{
+ width:100%;height:clamp(52px,calc(20dvh - 98px),92px);max-width:94%;
+ filter:drop-shadow(0 3px 2px #0307139c) drop-shadow(0 0 9px var(--paint));pointer-events:none
+}
+.petLocker .closet>div:has([aria-pressed=true]) label{color:var(--lime)}
+.petLocker .closet button[aria-pressed=true]{
+ color:#e4ffb7;background:radial-gradient(ellipse at 50% 35%,#9fff4338,transparent 74%),linear-gradient(150deg,#224134,#0e252a);
+ border-color:var(--lime);box-shadow:inset 0 -3px var(--lime),0 0 14px #baff4114
+}
+.petLocker .closet button[aria-pressed=true]:after{
+ content:"";position:absolute;right:4px;top:6px;width:11px;height:6px;
+ transform:rotate(-45deg);border:solid var(--lime);border-width:0 0 3px 3px
+}
+.petLocker .closet+p,.petLocker .steps+p{margin-top:16px}
+.petLocker .closet+p a{display:inline-block}
+.petLocker .plate{
+ position:relative;isolation:isolate;overflow:hidden;padding:0 14px 0 0;gap:18px;
+ border-radius:10px 4px 10px 4px;border-color:#ffc4695e;
+ background:linear-gradient(125deg,#493114c2,#37271c99 50%,#181e29);
+ grid-template-columns:minmax(124px,36%) 1fr
+}
+.petLocker .plate:after{
+ content:"";position:absolute;z-index:-1;background:linear-gradient(135deg,#fff2,transparent 18%,transparent 45%,#ffc55418 45%,transparent 70%);
+ inset:0;pointer-events:none
+}
+.petLocker .plate img{border-radius:0;aspect-ratio:1;object-fit:cover}
+.petLocker .plate a{display:block;position:relative}
+.petLocker .plate a:after{content:"↗";position:absolute;bottom:0;right:0;font:800 16px/1 Geist;padding:6px;background:#0a101bbf;color:white;border-radius:6px 0 0 0}
+.petLocker .plate>div{padding-block:12px}
+.petLocker .plate .kicker{color:#ffce6b}
+.petLocker .plate strong{font:italic 880 clamp(19px,2vw,28px)/1.06 Geist;text-transform:uppercase;letter-spacing:-.04em}
+.petLocker .plate p{color:#d9cebb;margin-top:8px}
+.petLocker .rankHeading{font:italic 820 18px/1.2 Geist;letter-spacing:-.025em;margin:23px 0 10px;display:flex;align-items:center;justify-content:space-between}
+.petLocker .rankHeading span{color:#adc4d7;font:590 12px/1.2 Geist;letter-spacing:0}
+.petLocker .steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:0}
+.petLocker .steps>div{
+ --grade:#92acc3;position:relative;gap:6px;flex-direction:column;border:1px solid #6280a23a;
+ border-radius:7px 2px 7px 2px;background:#112235;padding:13px 0;line-height:1.18
+}
+.petLocker .steps>div:nth-child(n+3){--grade:#6ce3da}
+.petLocker .steps>div:nth-child(n+6){--grade:#b8afff}
+.petLocker .steps>div:nth-child(n+9){--grade:#ffcd6c}
+.petLocker .steps>div.reached{background:#173932;--grade:var(--lime);border-color:#baff533b}
+.petLocker .steps>div[aria-current]{border-color:var(--lime);box-shadow:inset 0 -3px var(--lime)}
+.petLocker .steps b{
+ display:grid;place-items:center;position:relative;width:43px;height:47px;font:italic 900 18px/1 Geist;isolation:isolate;
+ color:var(--grade);clip-path:polygon(50% 0,97% 19%,89% 75%,50% 100%,11% 75%,3% 19%);background:currentColor
+}
+.petLocker .steps b:before{content:"";position:absolute;z-index:-1;inset:2px;clip-path:inherit;background:linear-gradient(135deg,color-mix(in srgb,currentColor 26%,#122333),#050c1b 66%,currentColor)}
+.petLocker .steps span{font-weight:680;color:#f1f8ff;text-align:center}
+.petLocker .steps span:last-child{margin:0;color:var(--grade);font-weight:590;font-size:12px}
+.petLocker .links{padding-top:12px;border-top:1px solid var(--edge);gap:22px}
+.petLocker .go{border-radius:8px 3px 8px 3px}
+.petLocker .pad .go:after{content:"→";font:770 20px/1 Geist}
+@media (hover:hover) and (prefers-reduced-motion:no-preference){
+ .petLocker .closet svg,.petLocker .plate img{transition:transform .21s ease-out}
+ .petLocker .closet button:hover{border-color:var(--enamel)}
+ .petLocker .closet button:hover svg{transform:translateY(-2px) scale(1.09) rotate(-4deg)}
+ .petLocker .plate a:hover img{transform:scale(1.04)}
+}
+@media(max-width:1050px){
+ .petLocker .kitControls .lineup{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .petLocker .steps span{font-size:11px}
+ .petLocker .steps span:last-child{font-size:10px}
+}
+@media(max-width:850px){
+ :is([data-screen=gear],[data-screen=passport]) #gameShell .shell{max-width:660px}
+ .petLocker{--inset:14px;grid-template-columns:minmax(0,1fr);gap:12px}
+ .petLocker .card.den{display:contents}
+ .petLocker .kitStage,.petLocker .kitControls{border-radius:12px 4px;border:1px solid var(--edge);overflow:hidden}
+ .petLocker .kitStage{position:sticky;top:0;padding-top:33px;z-index:3;box-shadow:0 8px 20px #020b18aa}
+ .petLocker .kitStage .solo{min-height:0;height:clamp(157px,calc(33dvh - 33px),312px)}
+ .petLocker .kitControls{order:2;background:var(--glass)}
+ .petLocker .kitStage>.between{padding:8px 11px}
+ .petLocker .kitStage h2{font-size:22px}
+ .petLocker .kitStage .kicker{font-size:9px;letter-spacing:.86px}
+ .petLocker .kitStage .tag{font-size:10px;padding:5px;margin-top:3px}
+ .petLocker .kitStage button{padding-block:2px}
+ .petLocker .closet svg{height:clamp(48px,12vw,70px)}
+ .petLocker .closet button{min-height:85px}
+ .petLocker .kitControls .lineup{grid-template-columns:repeat(8,minmax(0,1fr))}
+ .petLocker .kitStage~.kitControls{padding-block:13px}
+}
+@media(max-width:520px){
+ .petLocker{--inset:12px;gap:8px}
+ .petLocker .kitControls .lineup{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .petLocker .kitControls .schools{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .petLocker .kitControls .schools button{grid-template-columns:27px auto;grid-template-rows:auto;padding:6px 3px;gap:3px;font-size:11px}
+ .petLocker .kitControls .lineup button{font-size:11px}
+ .petLocker .loadoutCount{top:calc(var(--inset) + 5px);font-size:10px}
+ .petLocker .closet{column-gap:10px}
+ .petLocker .closet>div{gap:5px;align-items:stretch}
+ .petLocker .closet label{font-size:10px;letter-spacing:.7px;gap:4px}
+ .petLocker .closet button{line-height:1.09;padding:4px 2px 7px;font-size:11px;gap:1px}
+ .petLocker .plate{gap:11px;padding-right:6px;grid-template-columns:36% 1fr}
+ .petLocker .plate img{height:100%;position:absolute}
+ .petLocker .plate a{height:100%}
+ .petLocker .plate .kicker{font-size:9px}
+ .petLocker .plate p{margin:4px 0 0;font-size:11px}
+ .petLocker .rankHeading{margin-top:16px;font-size:16px}
+ .petLocker .steps{gap:4px}
+ .petLocker .steps>div{padding:9px 2px;gap:5px}
+ .petLocker .steps span{font-size:clamp(8px,2.5vw,11px)}
+ .petLocker .steps b{width:32px;height:35px;font-size:15px}
+ .petLocker .steps span:last-child{font-size:10px}
+ .petLocker .links{justify-content:space-between;gap:4px}
+}
+@media(max-height:530px){.petLocker .kitStage{position:relative}}
+/* The embedded parent sizes itself from this page, so an embedded
+   locker must not grow again whenever it receives a taller iframe. */
+@media(min-width:851px){
+ .embedded .petLocker .kitStage .solo{min-height:clamp(276px,29vw,412px)}
+ .embedded .petLocker .closet svg{height:clamp(52px,5.25vw,80px)}
+}
+@media(max-width:850px){
+ .embedded .petLocker .kitStage .solo{height:clamp(157px,64vw,312px)}
+}
+.embedded .petLocker .closet>div{margin-top:13px}
+.embedded:is([data-screen=gear],[data-screen=passport]) #gameShell .shell{padding-top:12px}

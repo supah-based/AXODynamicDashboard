@@ -174,6 +174,7 @@ function axoSignalBoard({rowFor,money,pct,tone,share,stamp,asOf,chainMark,watchL
   const feed=sample.hatchery,epoch=feed?.epoch;
   const fresh=feed?.status==='available'&&Desk.fresh(feed.at,now,900000);
   const scope=AxoHatcheryScout.scope,crew=(feed?.projects||[]).filter(p=>!scope||p.chain===scope);
+  const rush='/pet/'+(scope?'?chain='+encodeURIComponent(scope):'')+'#log';
   const live=Desk.rankedSignals(sample.signals,scope,1,now);
   const amount=v=>Number.isSafeInteger(v)?v.toLocaleString():'—';
   const brief=v=>esc((v||'Unknown').replaceAll('_',' ').toLowerCase());
@@ -218,7 +219,7 @@ function axoSignalBoard({rowFor,money,pct,tone,share,stamp,asOf,chainMark,watchL
    label('Crew / verified XP',amount(epoch?.participants)+' / '+amount(epoch?.xp))+
    label('Prize pool',brief(epoch?.poolStatus))+label('Calls scored / filed',amount(feed?.scored)+' / '+amount(feed?.calls))+'</dl>'+
    '<p>Robinhood · '+(feed?'Snapshot '+esc(asOf(feed.at)):'Public queue unavailable')+' · '+(current&&epoch.claimsEnabled===false?'Claims disabled':'Check claims in Hatchery')+'</p>'+
-   '<div class="sb-crew-actions"><button class="btn" type="button" data-desk-page="pet">AXO Pet · Arena</button><button class="btn" type="button" data-desk-page="raids">Raid Room</button><a href="https://axo.pet/hatchery" target="_blank" rel="noopener noreferrer">Pet &amp; quests ↗</a>'+
+   '<div class="sb-crew-actions"><button class="btn" type="button" data-desk-page="pet">AXO Pet · Arena</button><a href="'+esc(rush)+'" title="Compare fresh pools in three short rounds" target="_blank" rel="noopener noreferrer">Play Scout Rush ↗</a><button class="btn" type="button" data-desk-page="raids">Raid Room</button><a href="https://axo.pet/hatchery" target="_blank" rel="noopener noreferrer">Pet &amp; quests ↗</a>'+
    '<a href="https://axo.pet/hatchery?view=quests#contracts-title" target="_blank" rel="noopener noreferrer">Feed a project ↗</a></div></div></div>'+
    '<axo-scout-calls></axo-scout-calls>'+(window.AxoHatcheryHeat?.passport?.()||'')+
    AxoHatcheryScout.form(sample,now)+

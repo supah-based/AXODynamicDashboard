@@ -16,7 +16,63 @@ function random(seed){
  return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
 }
 function group(parent){const g=new T.Group();parent.add(g);return g;}
+// Give fixed light fixtures a soft, depth-tested pool of light. One batch
+// per visible district, no scene blur and no duplicate fixtures on the rig.
+function fixtureBloom(root,batches,material){
+ const bulbs=[];
+ for(const [name,items] of batches){
+  if(name!=='globe'&&name!=='box')continue;
+  for(const item of items){
+   if(item.motion||item.glow<1||(item.cx===0&&item.cz===0))continue;
+   const m=item.mat.elements;
+   const w=Math.hypot(m[0],m[1],m[2]);
+   const h=Math.hypot(m[4],m[5],m[6]);
+   if(name==='box'&&(w>1||h>.31))continue;
+   const radius=name==='box'?.66+Math.min(.6,w):.74+Math.min(1.97,w*5.5);
+   bulbs.push({item,radius});
+  }
+ }
+ if(!bulbs.length)return;
+ const fog=new T.ShaderMaterial({
+  uniforms:{clock:material.uniforms.clock},
+  transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+  vertexShader:`
+   uniform float clock;
+   varying vec2 offset;
+   varying vec3 hue;
+   void main(){
+    vec3 loc=instanceMatrix[3].xyz;
+    float facing=dot(normalize(loc.xz),normalize(cameraPosition.xz));
+    vec4 projected=viewMatrix*modelMatrix*vec4(loc,1.);
+    offset=position.xy*2.;
+    projected.xy+=offset*instanceMatrix[0].x;
+    projected.z+=.14;
+    float intensity=.91+.09*sin(clock*3.1+loc.x*.8);
+    hue=instanceColor*(1.-smoothstep(-.1,.04,facing))*intensity;
+    gl_Position=projectionMatrix*projected;
+   }`,
+  fragmentShader:`
+   varying vec2 offset;
+   varying vec3 hue;
+   void main(){
+    float q=dot(offset,offset);
+    float bright=max(0.,1.-q);
+    // Warm narrow core with a smooth falloff. Transparent depth testing
+    // lets the floor and the fighters mask the lights behind them.
+    gl_FragColor=vec4(hue,bright*bright*(.053+.26*exp(-q*13.)));
+    #include <colorspace_fragment>
+   }`
+ });
+ const inst=new T.InstancedMesh(new T.PlaneGeometry(1,1),fog,bulbs.length);
+ const temp=new T.Matrix4(),rgb=new T.Color();
+ bulbs.forEach(({item,radius},i)=>{
+  temp.makeScale(radius,radius,radius);temp.copyPosition(item.mat);
+  inst.setMatrixAt(i,temp);inst.setColorAt(i,rgb.copy(item.color).multiplyScalar(Math.min(1,item.glow*.435)));
+ });
+ inst.frustumCulled=false;inst.renderOrder=-2;root.add(inst);
+}
 function finish(root,batches,material){
+ fixtureBloom(root,batches,material);
  for(const [name,items] of batches){
   const geo=shapes[name].clone();
   const extra=[];
@@ -72,10 +128,24 @@ function lighting(tone){
     if(detail.w==9.)local.y+=.14*(.5+.5*sin(clock*5.61));
     if(detail.w==10.)local.y+=.25*sin(clock*2.+(instanceMatrix[3].x+.138)*4.);
     if(detail.w==11.)local.y+=mod(clock*.68+instanceMatrix[3].y*7.,5.2)-3.4;
+    if(detail.w==12.){
+     float a=clock*.15*sign(detail.x);
+     mat2 rot=mat2(cos(a),sin(a),-sin(a),cos(a));
+     vec2 hub=vec2(detail.x,3.8);
+     local.xy=hub+rot*(local.xy-hub);n.xy=rot*n.xy;
+    }
+    if(detail.w==13.)local.x+=.34*sin(clock*1.17+local.y*.62+local.z)*smoothstep(-1.,4.,local.y);
+    if(detail.w==14.){
+     float bell=clock*1.42+local.x*.82;
+     local.x+=.185*sin(local.y*1.7-clock*1.41+local.z);
+     local.y+=.31*sin(bell);
+    }
     vec4 world=modelMatrix*local;
     float facing=dot(detail.xy/max(length(detail.xy),.01),normalize(cameraPosition.xz));
     float nearSide=smoothstep(.04,.59,facing)*step(1.,length(detail.xy));
-    world.y-=nearSide*12.5;
+    // Tall portrait framing sees considerably farther down into the
+    // scene. Clear the close side fully to avoid an upside-down skyline.
+    world.y-=nearSide*mix(12.5,42.,smoothstep(2.,4.5,projectionMatrix[0][0]));
     if(detail.w==1.)world.y+=.16*sin(clock*1.6+world.z*.8+world.x*.6);
     if(detail.w==2.)world.x+=.12*cos(clock*2.7+world.y*4.+world.z);
     if(detail.w==3.)world.y+=.25*sin(clock*2.+instanceMatrix[3].x*4.);
@@ -97,7 +167,7 @@ function lighting(tone){
     vec3 grain=texture2D(patina,uv*.163).rgb;
     float blotch=texture2D(patina,uv*.023).b;
     float edgeLight=dot(N,V);
-    if(leaf>.5&&edgeLight<.57*grain.g-.21)discard;
+    if(leaf>.5&&edgeLight<.86*grain.g-.22)discard;
     N=normalize(N+(grain-.5)*(.17+.24*leaf));
     vec3 L=normalize(vec3(-.5,1.,.52));
     float warm=max(0.,dot(N,L));
@@ -115,13 +185,24 @@ function lighting(tone){
     rgb+=goldStrip*vec3(.058,.024,.004)*(.5+warm);
     rgb+=vec3(.027,.073,.091)*pow(blue,4.);
     rgb*=1.-.33*clamp((length(point.xz)-9.)*.23,0.,1.);
-    rgb+=leaf*smoothstep(.71,.95,grain.r)*vec3(.26,.12,.14);
-    rgb*=mix(1.,.69+blotch*.59,leaf);
-    if(bulb>.0)rgb=base*(.74*bulb+.117*sin(clock*3.1+point.x*.8));
+    if(leaf>.5){
+     vec3 petals=texture2D(patina,uv*.034).rgb;
+     float buds=smoothstep(.34,.83,petals.r*.68+.41*petals.b);
+     rgb*=.48+blotch*.66+buds*.28;
+     rgb+=buds*smoothstep(.52,.88,grain.r)*vec3(.48,.23,.27);
+     rgb+=pow(1.-clamp(dot(N,V),0.,1.),1.8)*vec3(.28,.11,.08);
+    }
+    if(bulb>.0){
+     float flicker=.74*bulb+.085*sin(clock*2.+point.x*.8);
+     rgb=base*flicker*(.72+.29*warm+.14*blue)+edge*vec3(.11,.18,.23);
+    }
     float ao=1.-.34*exp(-abs(point.y+3.7)*1.5);
     rgb*=ao;
     float fog=clamp(smoothstep(14.,42.,length(point.xz))*.94+smoothstep(1.6,13.,-point.y)*.61+fade*.45,0.,.97);
-    gl_FragColor=vec4(mix(rgb,mist,fog),1.);
+    // Separate the distant props from the faster readable play plane.
+    float veil=smoothstep(8.,16.,length(point.xz))*(1.-smoothstep(-1.,7.,point.y));
+    vec3 haze=mix(mist,vec3(.11,.18,.27),.25);
+    gl_FragColor=vec4(mix(rgb,haze,clamp(fog+veil*.32,0.,.97)),1.);
     #include <colorspace_fragment>
    }`
  });
@@ -534,6 +615,104 @@ function courier(parent,mat,name){
  }
  k.build();return view;
 }
+// Stage wings sit one depth layer behind the jump platforms. Keep the
+// middle open for players and pickups and sink the foreground on the tour.
+function wings(k,name){
+ const {piece:p,bar,lamp}=k;
+ for(const s of [-1,1]){
+  const x=s*13.4;
+  k.anchor(x,0,-8.4);
+  if(name==='vault'){
+   // Slowly counter-rotating escapements sit in stationary brass frames.
+   for(const [r,m] of [[3.52,iron],[3.3,bronze],[3.07,gold],[2.46,bronze],[1.24,gold],[.9,iron],[.69,amber]]){
+    p('hoop',m,0,3.8,0,r,r,.93,0,0,0,m===amber?.88:0);
+   }
+   for(let j=0;j<28;j++){
+    const a=tau*j/28;
+    p('box',gold,Math.sin(a)*2.71,3.8+Math.cos(a)*2.71,0,.31,.48,.28,0,-a,0,0,12);
+    p('rock',amber,Math.sin(a)*3.31,3.8+Math.cos(a)*3.31,.13,.106,.106,.116,0,0,0,.64);
+    if(j%4===0){
+     p('box',bronze,Math.sin(a)*1.76,3.8+Math.cos(a)*1.76,0,.28,1.52,.38,0,-a,0,0,12);
+     p('box',amber,Math.sin(a)*1.92,3.8+Math.cos(a)*1.92,.201,.072,.77,.09,0,-a,0,.56,12);
+    }
+   }
+   p('tube',iron,0,3.8,-.4,3.49,.422,3.49,0,0,pi/2);
+   p('box',gold,0,3.8,.22,.79,.79,.25,0,.785);
+   p('box',0x85eaa0,0,3.8,.37,.524,.524,.136,0,.785,0,.87);
+   for(const v of [-1,1]){
+    p('box',iron,v*1.98,-.92,-.24,.74,5.69,.55);
+    p('box',gold,v*1.98,-.92,.079,.12,5.69,.11);
+   }
+  }else if(name==='rugfall'||name==='reef'){
+   // Silk awnings, lacquered poles and warm lanterns on long weighted
+   // cords. The lowest lanterns are safely behind the outer platforms.
+   const rug=name==='rugfall',h=rug?5.39:4.7;
+   const fabric=rug?0xa03262:0x155655;
+   p('rod',iron,0,.37,0,.28,13,.28);
+   for(const z of [-1.53,1.53]){
+    bar(gold,[0,h-2,z*.22],[2.01*s,h,z],.086);
+    bar(bronze,[-s*.48,h,z],[2.05*s,h,z],.097);
+   }
+   p('hip',fabric,0,h+.64,0,3.43,1.44,2.25,pi/4);
+   p('hip',bronze,0,h-.045,0,3.53,.125,2.34,pi/4);
+   p('hip',gold,0,h+1.356,0,.59,.131,.48,pi/4);
+   for(let j=-3;j<=3;j++){
+    const dx=j*.81;
+    bar(j%3===0?gold:bronze,[dx,h,1.58],[dx*.19,h+1.36,.33],.042);
+   }
+   for(let j=-2;j<3;j++){
+    const x=j*1.04,y=h-.78-Math.abs(j)*.41,c=j%2?(rug?0xff72b7:0xff6177):0xffaf52;
+    bar(gold,[x,h,1.55],[x,y,1.55],.024);
+    p('globe',c,x,y,1.55,.305,.467,.305,0,0,0,1.17);
+    for(const v of [-1,1]){
+     p('tube',gold,x,y+v*.39,1.55,.21,.091,.21);
+     p('ring',bronze,x,y+v*.167,1.55,.302,.302,.3,0,0,pi/2);
+    }
+    p('cone',fabric,x,y-.73,1.55,.14,.53,.14);
+    lamp(amber,x,y-1.08,1.55,.067);
+   }
+   p('cone',bronze,0,h+1.79,0,.172,1.14,.172);
+   lamp(amber,0,h+2.51,0,.091);
+  }else if(name==='launch'){
+   // Triangular trusses with a bank of cool apronside floodlights.
+   for(const v of [-1,1]){
+    p('rod',iron,v*.82,.32,0,.142,11.4,.15);
+    p('rod',gold,v*.82,.32,.153,.045,10.81,.06);
+    for(let i=0;i<6;i++)bar(0x4c5775,[v*.82,i*1.4-2.5,0],[-v*.82,i*1.4-1.1,0],.067);
+   }
+   p('box',iron,0,5.56,0,3.19,1.22,.39,0,s*.14);
+   for(let i=-2;i<3;i++)for(const v of [-1,1]){
+    p('box',0x9adde8,i*.584,5.56+v*.255+i*s*.081,.25,.426,.28,.21,0,s*.14,0,1.41);
+   }
+   for(let j=0;j<3;j++)p('box',amber,0,4.32-j*1.4,.22,1.74,.073,.06,0,0,0,1.24);
+   lamp(red,0,6.45,0,.13);
+  }else{
+   // Kelp fans and drifting bell jellies.
+   for(let j=-2;j<=2;j++){
+    for(let i=0;i<11;i++){
+     const a=i/10,tilt=Math.sin(a*7+j)*.31;
+     p('rock',j%2?0x179694:0x186c9e,j*.61+tilt,-2.14+i*(.62-.062*Math.abs(j)),j*.34,
+      (.19+.067*Math.sin(a*pi))*(1-a*.41),.525,.11,0,tilt,0,0,13);
+    }
+   }
+   for(let j=0;j<3;j++){
+    const x=-s*(j*1.51-.18),y=6.28+.87*Math.sin(j*3.86+1)+.67*s,z=-j*1.34;
+    p('globe',0x705ff7,x,y,z,.606,.54,.601,0,0,0,.74,14);
+    for(let i=0;i<8;i++){
+     const a=tau*i/8;
+     p('globe',0xaec3ff,x+.497*sin(a),y+.188,z+.497*cos(a),.067,.154,.067,a,0,.78,1.02,14);
+    }
+    p('globe',0xe8c5fc,x,y-.29,z,.638,.27,.616,0,0,0,.92,14);
+    p('ring',cyan,x,y-.36,z,.637,.637,.61,0,0,pi/2,.87,14);
+    for(let n=-2;n<=2;n++){
+     const span=.385-.048*Math.abs(n);
+     for(let q=0;q<4;q++)p('rod',n%2?0xff92f2:cyan,x+n*.182,y-.42-(q+.5)*span,z,
+      .028-q*.004,span+.025,.026-q*.004,0,0,0,.82,14);
+    }
+   }
+  }
+ }
+}
 function arcadeDistrict(parent,name){
  const root=group(parent),rng=random(2026),safe=name==='vault',sea=name==='whale';
  const mat=lighting(sea?0x07549b:safe?0x2a5535:0x511f65),k=kit(root,mat),p=k.piece;
@@ -627,6 +806,7 @@ function arcadeDistrict(parent,name){
    }
   }
  }
+ if(!sea)wings(k,name);
  k.build();
  const prop=courier(root,mat,name);
  prop.scale.setScalar(sea?1.22:safe?1.23:1.14);
@@ -707,6 +887,7 @@ function make(parent,name,skyline){
    }
   }
  }
+ if(skyline)wings(k,name);
  k.build();
  const giant=sea?whale(root,mat):null,school=sea?swimmers(root,mat):null;
  const rockets=pad?Array.from({length:3},()=>flare(root,mat)):[];

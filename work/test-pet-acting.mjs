@@ -1,11 +1,28 @@
 import assert from 'node:assert/strict';
-import {acting,expression,routine,strides} from './axo-pet-acting.mjs';
+import {acting,companion,expression,routine,strides} from './axo-pet-acting.mjs';
 import {animation,exposure,liveGesture} from './axo-pet-animation.mjs';
 import {fighter,reef} from './axo-pet-reef.mjs';
 import {kits} from './axo-pet-combat.mjs';
 
-const signatures=new Set(),wins=new Set(),gaits=new Set();
+const signatures=new Set(),wins=new Set(),gaits=new Set(),hellos=new Set();
 for(const form of kits.keys()){
+ for(const cue of ['hello','train','care','splash','light','rest','yum','snack']){
+  const sequence=[];
+  assert.equal(companion(form,cue,-.01),null);
+  assert.equal(companion(form,cue,1),null);
+  for(let n=0;n<40;n++){
+   const r=companion(form,cue,n/40),state=expression({},r);
+   for(const key of ['x','y','tilt','focus','sink','turn','open','ears','wag','smile'])assert(Number.isFinite(r[key]));
+   assert(r.y>=0&&r.y<.34&&r.sink>=0&&r.sink<.25);
+   if(cue==='snack')assert.equal(r.y,0);
+   sequence.push([exposure(state,0,true,true),r.y,r.tilt]);
+  }
+  if(cue==='hello')hellos.add(JSON.stringify(sequence));
+  if(cue==='yum')assert(sequence.some(([slot])=>slot===11));
+  if(cue==='light')assert(sequence.some(([slot])=>slot===15));
+  if(cue==='splash')assert(sequence.some(([slot])=>slot===6));
+ }
+ assert.equal(companion(form,'trick',.48),null);
  const actor=fighter(0,{form});
  const g=reef([actor,fighter(1)],'duel');
  const original=JSON.stringify(g);
@@ -44,5 +61,5 @@ for(const form of kits.keys()){
  const loss=animation({},actor,500,18,8,false,true,false);
  assert.equal(acting(form,{...loss,clock:18.66}).show,0);
 }
-for(const distinct of [signatures,wins,gaits])assert.equal(distinct.size,kits.length);
-console.log('Eight unique entrances, strides and victories. Combat priority, replay and reduced motion passed.');
+for(const distinct of [signatures,wins,gaits,hellos])assert.equal(distinct.size,kits.length);
+console.log('Eight greetings, care reactions, entrances, strides and victories. Combat priority, replay and reduced motion passed.');

@@ -12,6 +12,77 @@ export const strides=[1.76,1.43,1.98,1.62,2.26,1.54,2.04,1.86];
 const breath=[3.55,5.9,2.31,4.76,2.82,3.8,1.89,3.22];
 const tempo=[2.6,1.72,3.1,2.16,2.78,2.24,3.48,2.39];
 const neutral=Object.freeze({x:0,y:0,tilt:0,turn:0,nod:0,ears:0,wag:0,paw:0,open:0,blink:false,show:0,pose:null});
+// In the Den the eyes lead the head and the ears keep moving briefly
+// after the body stops. Notice, respond, then settle.
+// The same samples drive the painted exposures and the skeleton.
+const habits=[
+ // gaze, greeting, jump height, delayed tilt, bites, shake cycles
+ [.53,'reach',.085,-.16,2,1.5], // AXO checks the visitor
+ [-.28,'feet',.114,-.17,3,2],   // Runner shuffles ahead
+ [.46,'rest',0,.19,1,1],         // Cat accepts a scratch
+ [-.47,'yay',.16,.16,3,2.5],    // Shiba offers a high paw
+ [.21,'up',.31,-.08,1,1.5],     // Frog springs from a crouch
+ [-.33,'feet',.045,.24,2,2],    // Penguin balances on one foot
+ [.16,'rest',0,-.116,1,.5],     // Capy leans into the touch
+ [-.54,'reach',.13,.18,2,2]     // Bandit checks both sides
+];
+export function companion(form,cue,u){
+ if(!(u>=0&&u<1))return null;
+ const [look,hello,lift,tilt,bites,cycles]=habits[form];
+ const preload=beat(u,0,.138,.31),settle=beat(u,.6,.734,.968);
+ const response=gate(u,.12,.333,.54,.82),lag=gate(u,.27,.5,.645,.97);
+ const gaze=beat(u,0,.218,.622),sway=Math.sin(u*tau*cycles);
+ const r={...neutral,pose:'rest',u,turn:look*gaze,tilt:tilt*response,
+  ears:-.31*preload+.35*lag-.16*settle,nod:.21*preload-.2*response+.18*settle,
+  wag:lag*sway*(form===3?1.38:.48),focus:look*beat(u,0,.09,.43),
+  sink:.086*preload+.063*settle,smile:0};
+ switch(cue){
+  case 'hello':case 'train':{
+   const leap=arc(u,.195,.673);
+   r.y=lift*leap;
+   r.x=(form===5?.21*sway:form===1?.203:form===7?-.153:.048)*response;
+   r.paw=(form===0||form===7?1.63:1.04)*response;
+   r.open=(form===5?1.25:.43)*response;
+   r.smile=9*response;
+   if(preload>.56||settle>.63&&lift>.13)r.pose='dip';
+   if(response>.3)r.pose=cue==='train'?'yay':hello;
+   if(form===4&&u>.458&&leap>.18&&cue==='hello')r.pose='fall';
+   r.blink=(form===2||form===6)&&response>.67;
+   break;
+  }
+  case 'snack':case 'yum':{
+   const chew=gate(u,.082,.186,.52,.684);
+   const bite=chew*(.5-.5*Math.cos(tau*bites*unit((u-.1)/.54)));
+   const savor=beat(u,.49,.728,.972);
+   r.focus=-.24*chew;r.turn*=.24;r.tilt=tilt*savor+.042*bite;
+   r.nod=.24*chew+.35*bite-.31*savor;
+   r.smile=8*savor-5*bite;r.sink=.059*bite;
+   r.paw=1.39*chew;r.open=-.22*chew;
+   r.blink=chew>.73&&bite>.36||cue==='snack'&&savor>.53;
+   if(gaze>.7)r.pose='dip';
+   if(cue==='yum'&&savor>.37){r.pose='yay';r.open=.97*savor;r.y=.104*arc(u,.55,.909);}
+   break;
+  }
+  case 'splash':case 'care':{
+   const happy=cue==='care',shake=sway*response;
+   r.turn+=shake*.42;r.tilt+=shake*(form===3?.274:.145);
+   r.ears-=.57*shake;r.wag+=.82*shake;r.open=response*(happy?.85:.57);
+   r.blink=preload>.28||response>.55;r.smile=6*lag;
+   if(happy&&lag>.71)r.pose='yay';
+   break;
+  }
+  case 'light':case 'rest':{
+   const sleepy=cue==='rest';
+   r.nod+=(sleepy?.52:-.31)*response;
+   r.blink=(sleepy?lag:settle)>.41;
+   if(!sleepy){r.paw=1.8*response;if(response>.3)r.pose='reach';}
+   else r.sink+=.14*response;
+   break;
+  }
+  default:return null;
+ }
+ return r;
+}
 export function routine(form,u,win=false){
  const r={...neutral,show:gate(u,.03,.13,.86,.968),u,pose:'rest'};
  const up=beat(u,.06,.17,.27),down=beat(u,.65,.76,.9),moment=gate(u,.16,.32,.6,.81);

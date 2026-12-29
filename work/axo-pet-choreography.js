@@ -1,6 +1,6 @@
 // Pose curves are sampled from the settled match clock. A missed render
 // frame cannot change a hit, a cooldown, or the progression of a round.
-import {acting,expression} from './axo-pet-acting.mjs';
+import {acting,companion,expression} from './axo-pet-acting.mjs';
 import {foot,standby} from './model.js';
 import {liveGesture,exposureForForm} from './animation.js';
 import {formMove,dailyKit} from './axo-pet-combat.mjs';
@@ -224,6 +224,36 @@ function inkPose(f,b,p,t,still){
 // A tap or a completed care action triggers a greeting. Both illustrated
 // and skinned pets share its launch, apex and settling beats.
 export function greet(f,t,spin,still,progress,cue=''){
+ const response=!still&&cue&&companion(f.form,cue,progress);
+ if(response){
+  if(f.decal){
+   f.paint(Math.floor(t*(f.painted?60:22)),expression({},response),1);
+   f.model.position.set(0,1.12-.13*response.sink,0);
+   f.model.rotation.set(-.085+.24*response.nod,Math.tanh(spin)*.617+.19*response.turn,0);
+  }else{
+   standby(f,t,spin,false,0,response);
+   f.model.position.set(0,0,0);
+   f.model.rotation.z=0;
+   f.glance.x+=12*response.focus;
+   f.acting.x-=response.smile;
+   f.hands.forEach((arm,j)=>{
+    if(cue==='yum'||cue==='snack'){
+     if(!j&&!f.tool)arm.rotation.x-=response.paw;
+     f.elbows[j].rotation.x-=.4*response.paw;
+    }
+    if(response.y>0){
+     const squash=Math.min(1,response.y*3);
+     f.legs[j].rotation.x-=.38*squash;
+     f.knees[j].rotation.x+=.66*squash;
+     f.feet[j].rotation.x+=.24*squash;
+    }
+   });
+  }
+  accent(f,response,1);
+  f.shadow.position.set(response.x,.034,0);
+  f.shadow.scale.set(2.45-.83*response.y,1.32-.55*response.y,1);
+  return;
+ }
  // Every form gets a distinct signature beat between breaths. The tap
  // reaction takes priority and the physics rig stays planted at rest.
  const period=[5.7,4.2,6.1,4.9,4.1,5.4,7.3,4.6][f.form];
@@ -236,19 +266,20 @@ export function greet(f,t,spin,still,progress,cue=''){
  const idle=still?0:Math.sin(t*3+f.kind*.85);
  const axo=f.form===0,runner=f.form===1,cat=f.form===2,pup=f.form===3,frog=f.form===4;
  const trick=!still&&cue==='trick',trickTurn=trick?Math.sin(2*Math.PI*u)*leap:0;
- const eat=cue==='snack'||cue==='yum',strike=cue==='pulse'||cue==='burst'||trick&&cat,guard=cue==='guard';
- const snuggle=cue==='splash'||cue==='care',happy=cue==='yum'||cue==='train'||cue==='care';
+ const strike=cue==='pulse'||cue==='burst'||trick&&cat,guard=cue==='guard';
  const nodBeat=leap?Math.sin(u*Math.PI*(f.form===6?4:6))*leap:0;
- const bow=eat?.17*(1+nodBeat)*apex:guard?.14*apex:0;
- const lift=trick?[.2*leap,.14*leap,.27*reach,.45*leap,.62*leap,.08*leap,.11*leap,.37*reach][f.form]:(guard?0:eat?.34:strike?1.14:1)*(auto?[.08,.15,.043,.19,.57,.055,.17,.26]:[.252,.18,.24,.21,.376,.164,.21,.343])[f.form]*leap;
+ const bow=guard?.14*apex:0;
+ // Reserve room above long ears and under Shiba's turning feet.
+ const lift=trick?[.2*leap,.14*leap,.14*reach,.45*leap,.4*leap,.08*leap,.11*leap,.17*reach][f.form]:
+  (guard?0:strike?1.14:1)*(auto?[.08,.15,.043,.19,.38,.055,.17,.18]:[.232,.166,.122,.16,.228,.164,.21,.128])[f.form]*leap;
  const penguin=f.form===5,capy=f.form===6,bandit=f.form===7;
  const lean=penguin?.26*apex:capy?-.074*reach:bandit?.227*apex:runner?-.175*apex:cat?.143*reach:pup?.111*apex:frog?.075*leap:0;
- const nod=trick?nodBeat*.74:snuggle?nodBeat:auto?Math.sin(u*4*Math.PI)*leap:0;
+ const nod=trick?nodBeat*.74:auto?Math.sin(u*4*Math.PI)*leap:0;
  const sway=trick?trickTurn*[.22,1.04,-.35,.17,.18,-.9,.05,.79][f.form]:auto?(penguin?.24:bandit?.3:runner?.44:cat?-.14:0)*nod:0;
  if(f.decal){
   const frame=still?0:Math.floor(t*(f.painted?60:20));
   f.paint(frame,{idle:idle*.61,flap:idle*.31+apex,wind,land,
-   win:trick&&(axo||capy)?apex:happy||(!cue||cue==='hello')&&(axo||capy)?apex:0,block:guard?apex:0,action:strike?(cue==='burst'?'slam':'jab'):undefined,rush:(runner||penguin)&&apex>.31,air:leap>.16,fall:u>.568,
+   win:(trick||!cue)&&(axo||capy)?apex:0,block:guard?apex:0,action:strike?(cue==='burst'?'slam':'jab'):undefined,rush:(runner||penguin)&&apex>.31,air:leap>.16,fall:u>.568,
    lift:apex,tuck:.5*leap,upper:(cat||bandit)&&apex>.46,
    strike:strike||pup?reach:cat&&!f.painted?reach:0,kick:pup?1.32:0,
    blink:!still&&!leap&&t%5.1<.101},1);
@@ -269,7 +300,7 @@ export function greet(f,t,spin,still,progress,cue=''){
   f.hands.forEach((arm,j)=>{
    const side=j?1:-1;
    arm.rotation.z+=side*apex*(penguin?1.21:capy?1.76:axo?1.65:frog?.97:.49);
-   if(guard||eat)arm.rotation.x-=1.65*apex;
+   if(guard)arm.rotation.x-=1.65*apex;
    if(strike&&j)arm.rotation.x-=2.2*reach;
    arm.rotation.x+=runner?.78*apex:(cat||bandit)&&j?-1.98*reach:-.41*leap;
    f.legs[j].rotation.x-=pup&&j?1.48*reach:.51*leap;
@@ -278,7 +309,11 @@ export function greet(f,t,spin,still,progress,cue=''){
   f.tail.rotation.x=.21*leap-.26*land+nod*(pup?.63:.16);
  }
  if(trick){
-  if(pup)f.model.rotation[f.decal?'z':'y']+=2*Math.PI*u*u*(3-2*u);
+  if(pup){
+   const rotation=tau*rise(u,.138,.778);
+   f.model.rotation[f.decal?'z':'y']+=rotation;
+   if(f.painted)f.model.position.y+=.152*(1-Math.cos(rotation));
+  }
   if(penguin||runner||bandit)f.model.rotation.z+=trickTurn*(penguin?.39:-.23);
   if(!f.decal){
    f.hands.forEach((arm,j)=>{arm.rotation.x+=(j?-1:1)*nodBeat*1.35;});
@@ -412,8 +447,8 @@ export function poseLive(f,x,k,m,still){
  const feature=m.feature;
  const p=feature?flourish(f.form,feature.q,feature.ult):style(f.kind,q,attack?(21-x.pulse)*.025:0,x.burst?1.12:.76);
  const strike=m.strike*(1-stagger);
- const shift=m.extend*face+.128*m.snap;
- const torque=m.torque*face-.218*m.snap;
+ const shift=m.extend*face+.128*m.snap+.089*m.brake;
+ const torque=m.torque*face-.218*m.snap-.153*m.brake-.087*face*m.compression;
  if(m.pose&&!feature){
   p.turn=(m.pose==='jab'?.4:-.32)*strike;
   p.lean=(m.pose==='dash'?.57:m.pose==='rise'?-.32:.18)*strike;
@@ -439,7 +474,7 @@ export function poseLive(f,x,k,m,still){
   const height=f.painted?.91*f.model.scale.x:.514;
   f.model.position.y+=height+.056*stepUp+(role.pose?0:.243*cheer)-.046*coiled+.04*stagger+.24*p.lift-.14*dash-.065*guard;
   f.model.position.x+=face*(.19*riposte-.16*dash+.12*turn)+shift;
-  f.model.position.y+=m.heave;
+  f.model.position.y+=m.heave-.044*m.compression+.015*m.residual;
   f.model.rotation.z=still?0:face*(.013*bob-lean+(p.spin??p.tilt*.53)+.08*air+.053*cheer);
   f.model.rotation.z+=torque;
   accent(f,role,face);
@@ -450,12 +485,12 @@ export function poseLive(f,x,k,m,still){
  // Weight moves over the planted paw. The other knee bends on the
  // return stroke. Delay head, tail, gills and wrists behind the hips.
  if(feature){f.model.position.y+=p.lift*.24;f.model.rotation.y+=p.twirl;}
- const sink=.103*coiled+.086*dash+.166*down;
+ const sink=.103*coiled+.086*dash+.166*down+.113*m.compression;
  f.hips.position.y+=.063*stepUp-sink+(role.pose?0:.24*cheer);
  f.hips.rotation.set(.029*run,-.124*step-.13*m.cross,.063*swing);
  f.body.rotation.set(.205*run+dash*.58-brace+.28*coiled+.45*down+p.lean,
    p.turn+.218*step-.18*wind-.52*m.cross,p.tilt+.116*stagger-.064*swing+torque);
- f.head.rotation.x+=-.14-.142*run+.19*stagger+.15*down+.142*land-.24*cheer;
+ f.head.rotation.x+=-.14-.142*run+.19*stagger+.15*down+.142*land-.24*cheer+.145*m.residual;
  f.head.rotation.y+=-.173*step+.11*wind+.27*m.cross;
  f.head.rotation.z+=.14*dash-.086*swing+.198*down;
  f.acting.x+=stagger*14-6*strike+9*wind-5*win;
@@ -472,13 +507,13 @@ export function poseLive(f,x,k,m,still){
   const swap=m.pose==='jab'||m.pose==='rise'?m.cross:0;
   const power=(j?p.reach:p.offhand)-side*swap*(p.reach-p.offhand);
   arm.rotation.x+=-.39-.78*gait-power-.69*strike+.72*dash+.45*wind-.89*guard+.42*stagger-.58*win;
-  arm.rotation.z+=side*(.14+.52*strike+.74*air+.35*stagger-.29*guard+1.86*win);
+  arm.rotation.z+=side*(.14+.52*strike+.74*air+.35*stagger-.29*guard+1.86*win+.36*m.compression);
   f.elbows[j].rotation.x+=-.59-.29*run+.72*power+.31*dash+.14*air-.62*guard;
   f.paws[j].rotation.z=side*(.18+.18*step+.21*wind);
-  f.fins[j].rotation.z+=side*(.15*wind-.28*strike-.19*stagger-.13*land);
+  f.fins[j].rotation.z+=side*(.15*wind-.28*strike-.19*stagger-.13*land+.31*m.residual);
  });
- f.streamer.rotation.x+=.76*dash+.31*run;
- f.tail.rotation.x=.22*air+.15*swing-.28*land;
+ f.streamer.rotation.x+=.76*dash+.31*run+.28*m.residual;
+ f.tail.rotation.x=.22*air+.15*swing-.28*land+.4*m.residual;
  f.tail.rotation.y+=.24*step-.18*wind+.41*m.cross;
  f.tip.rotation.y+=.19*swing;
  accent(f,role,face);
