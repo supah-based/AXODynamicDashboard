@@ -36,27 +36,50 @@ export function batch(draw){
  for(const [name,arr] of [['position',vertices],['normal',normals],['color',colors]])geo.setAttribute(name,new T.Float32BufferAttribute(arr,3));
  return geo;
 }
-const chest=batch((add,ring)=>{
- ring(1.19,.023,.04,iron);
- add(box,0xb05e22,0,.49,0,1.56,.84,1.56);
- add(box,0xffbb33,0,.9,0,1.68,.16,1.68);
- for(const side of [-1,1]){
-  add(box,iron,side*.54,.5,0,.16,1.025,1.71);
-  for(const z of [-1,1])add(box,edge,side*.65,.55,z*.72,.35,.25,.29);
-  add(box,iron,0,.51,side*.81,1.65,.115,.1);
+const stud=new T.IcosahedronGeometry(1,0),stone=new T.OctahedronGeometry();
+// Curved, strapped cargo lids and light leaking between the planks.
+// Preserve the footprint, damage indicator and cutaway on every piece.
+const chest=batch((add,ring,band)=>{
+ ring(1.17,.026,.046,iron);
+ band(12,1.132,.059,.203,.045,.093,0x9b6946);
+ for(let i=0;i<3;i++)add(box,[0x723724,0x974126,0xbd5f30][i],0,.178+i*.18,0,1.56,.177,1.454);
+ for(const y of [.109,.611])add(box,iron,0,y,0,1.658,.128,1.557);
+ for(let j=0;j<7;j++){
+  const q=(j-3)*Math.PI/7.6,dy=.407*Math.cos(q),dz=.716*Math.sin(q);
+  const a=Math.atan2(.407*Math.sin(q),.716*Math.cos(q));
+  add(box,j%2?0xa65228:0xca7138,0,.671+dy,dz,1.57,.097,.337,0,a);
+  for(const s of [-1,1]){
+   add(box,iron,s*.554,.731+dy,dz*1.042,.223,.118,.368,0,a);
+   add(box,brass,s*.554,.771+dy,dz*1.069,.144,.09,.392,0,a);
+   if(j%2)add(stud,0xffdb83,s*.554,.848+dy,dz*1.117,.048,.056,.046);
+  }
  }
- add(box,0x522746,0,.82,.863,.51,.38,.096);
- add(box,iron,0,1.006,0,.67,.035,.67,Math.PI/4);
+ for(const s of [-1,1]){
+  add(disc,0x75351e,s*.75,.678,0,.402,.132,.717,0,0,Math.PI*.5);
+  add(box,brass,s*.777,.454,0,.1,.76,.147);
+  for(const z of [-1,1]){
+   add(box,iron,s*.555,.427,z*.766,.23,.704,.08);
+   add(box,brass,s*.555,.439,z*.812,.144,.754,.06);
+   for(const y of [.2,.534])add(stud,0xffe795,s*.555,y,z*.861,.049,.044,.035);
+  }
+ }
+ add(box,brass,0,.599,.803,.523,.513,.121,0,0,.785);
+ add(box,0x252031,0,.599,.874,.412,.412,.083,0,0,.785);
+ add(box,0x3c2330,0,1.122,0,.583,.119,.598,Math.PI/4);
 });
 const latch=batch(add=>{
- add(box,0xfff090,0,.79,.92,.212,.21,.03);
- add(box,0xfff79b,0,1.039,0,.39,.04,.39,Math.PI/4);
+ add(stone,0x83ffdd,0,.61,.931,.172,.181,.074);
+ add(stone,0xffed94,0,1.195,0,.316,.158,.326);
+ for(const s of [-1,1])add(box,0xffba57,0,.691,s*.743,1.64,.045,.043);
 });
 const lift=batch((add,ring,band)=>{
  ring(.73,.38,.75,iron);ring(.96,.105,.15,brass);band(12,.75,.47,.23,.7,.13,edge);
  ring(.96,.78,.13,iron);ring(1,.944,.2,brass);ring(.94,1.037,.074,iron);
  band(20,.84,1.08,.16,.022,.18,[brass,edge]);
  ring(.61,1.079,.024,0x455975);
+ band(20,.961,.82,.081,.271,.068,iron);
+ band(12,.747,.851,.14,.12,.171,brass);
+ ring(.976,.213,.082,iron);
 });
 const top=batch((add,ring,band)=>{
  band(12,.889,.884,.3,.06,.12,0xffd376);
@@ -64,7 +87,10 @@ const top=batch((add,ring,band)=>{
 });
 const thruster=batch((add,ring,band)=>{
  ring(1,.05,.1,iron);ring(.94,.126,.06,edge);ring(.84,.16,.04,0x132732);
- band(12,.91,.16,.228,.07,.165,[iron,brass]);
+ band(16,.912,.16,.186,.076,.166,[iron,brass]);
+ band(12,.596,.179,.077,.013,.162,0x337e66,.31);
+ ring(.498,.181,.016,0x205045);
+ ring(.455,.192,.019,0x162c34);
 });
 const arrow=batch((add,ring,band)=>{
  band(16,.736,.19,.235,.034,.07,0x7dffb4);
@@ -73,7 +99,10 @@ const arrow=batch((add,ring,band)=>{
 const buoy=batch((add,ring,band)=>{
  ring(.78,.16,.32,iron);ring(.965,.36,.15,brass);ring(.99,.53,.2,0xe93153);
  ring(.95,.754,.21,iron);ring(.71,.84,.16,0xdb2052);ring(.53,.92,.064,0x501033);
- band(10,.94,.7,.21,.2,.13,edge);
+ band(16,.93,.704,.162,.26,.15,[iron,edge],.36);
+ band(16,.802,.879,.146,.069,.178,[iron,0xc13e49]);
+ band(12,.766,.203,.087,.243,.113,edge);
+ ring(.414,.956,.019,0x351228);
 });
 const danger=batch((add,ring,band)=>{
  band(16,.969,.49,.3,.092,.08,0xff5d64);
@@ -98,12 +127,17 @@ function shadow(parent,size){
 const ledge=batch((add,ring,band)=>{
  ring(.978,-.122,.18,iron);ring(.89,-.259,.16,edge);
  ring(.725,-.31,.119,iron);ring(.938,-.016,.031,0x366273);
+ ring(.79,-.009,.033,0x173b4b);ring(.731,.009,.017,0x245364);
+ ring(.551,.006,.02,0x123644);
+ band(12,.646,.022,.035,.029,.167,0x44717f);
+ band(24,.888,-.257,.082,.166,.101,[iron,edge]);
+ band(8,.743,-.316,.133,.122,.128,brass);
  band(12,.87,-.015,.207,.04,.113,0x5ca29f);
  band(4,.95,-.14,.287,.28,.138,brass);
 });
 const neon=batch((add,ring,band)=>{
  band(30,.976,-.069,.183,.068,.063,0xbaff47);
- band(6,.613,.013,.235,.026,.057,0x65ece6);
+ band(6,.608,.025,.225,.028,.052,0x65ece6);
  for(let i=0;i<2;i++)add(box,0xc0fff6,(i-.5)*.216,.024,0,.298,.032,.069,i?.622:-.622);
 });
 function terrace(root){

@@ -36,6 +36,8 @@ try{
  await page.route('**/pet/arena-penguin.webp',async route=>{await art;await route.continue();});
  await page.goto(home+'/pet/#battle');
  await page.locator('#champ canvas').waitFor();
+ await page.getByRole('button',{name:'Replay fighter entrance'}).press('Enter');
+ assert(await page.locator('#champ canvas').isVisible());
  await tap('.playPractice');await page.locator('.arenaLoader').waitFor();
  assert.equal(await page.evaluate(()=>typeof window.bout),'undefined','No simulation before loading');
  release();await page.locator('#map canvas').waitFor();
@@ -104,6 +106,12 @@ try{
  assert(await page.locator('[data-input=keyboard]').count());
  await page.emulateMedia({reducedMotion:'reduce'});await tick(2750);
  assert.equal(await page.locator('#verdict .matchStats b').count(),4);
+ const winners=await page.locator('[data-podium]').count();
+ assert.equal(await page.locator('[data-podium] img').count(),winners);
+ if(winners){
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.waitForFunction(count=>document.querySelectorAll('[data-podium] canvas').length===count,winners);
+ }
  await tap('#verdict [data-action=practice]');await page.locator('#map canvas').waitFor();
  assert.equal(await text('#clock'),'Ready · 3');
  await tap('.liveTop [data-nav=battle]');await page.locator('#champ canvas').waitFor();

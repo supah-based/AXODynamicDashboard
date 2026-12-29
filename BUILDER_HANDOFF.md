@@ -2,6 +2,8 @@
 
 Updated 2026-12-29
 
+[AXO 0.3.50 · Arena crowds and pet personalities](docs/OPENCLAW_RELEASE_0.3.50.md) adds expressive entrances, individual movement and victory poses for all eight fighters. The eleven real-time modes gain reactive spectator stands and richer stage props. Restart Streams with the complete Pet asset bundle for the new module routes. Match rules and rewards are unchanged.
+
 [AXO 0.3.49 · Arena controls and presentation](docs/OPENCLAW_RELEASE_0.3.49.md) fills the screen across the eleven real-time modes. Deploy the new Pet assets and the shared breakfall and input rules together after active rooms have finished. The practice settings only affect bots. Wallet access, XP and token handling are unchanged.
 
 [AXO 0.3.48 · Solana discovery XP](docs/OPENCLAW_RELEASE_0.3.48.md) adds signed Solana mint feeds to the game alongside [AXO Pet PR #31](https://github.com/supah-based/axo-pet/pull/31). Install the host adapter and verify staging before enabling Solana XP. Until the signed Hatchery advertises support, mints continue to use Streams research only.

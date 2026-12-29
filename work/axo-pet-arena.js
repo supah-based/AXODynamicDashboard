@@ -1,4 +1,5 @@
 import {kitFor,formMove,canLink,readyToStrike,defense,airborne,stunt} from './axo-pet-combat.mjs';
+import {friends} from './axo-pet-friends.mjs';
 import {traits} from './axo-pet-traits.mjs';
 import {formats,settings,stepRoom,startBout,eventState} from './axo-pet-club.mjs';
 import {wins,teamNames,teamColors,warning,hole,segments,floorSlot,whaleLimit,waveRadius} from './axo-pet-heists.mjs';
@@ -106,9 +107,15 @@ function matchView(game,kit,me,challenge,place){
  </dialog></article>`;
 }
 function podium(g){
- const winners=g.players.filter((p,i)=>wins(g,i));
- if(!winners.length)return '';
- return '<div class="podium">'+winners.map(p=>'<img alt="'+kitFor(p).name+'" src="'+portraitPath(p.species,p.gear,getLook())+'">').join('')+'</div>';
+ const victors=g.players.flatMap((p,i)=>wins(g,i)?[i]:[]);
+ if(!victors.length)return '';
+ const lead=g.players[victors[0]];
+ const portraits=victors.map(i=>{
+  const p=g.players[i],name=kitFor(p).name;
+  return '<span data-podium="'+i+'" role="img" aria-label="'+name+'"><img alt="" src="'+portraitPath(p.species,p.gear,getLook())+'"></span>';
+ }).join('');
+ const words=victors.length===1?'<div class="lastWord">“'+friends[formOf(lead.gear)].win+'”</div>':'';
+ return '<div class="podium">'+portraits+'</div>'+words;
 }
 function fighterHUD(g,you){
  const full=$('roster');

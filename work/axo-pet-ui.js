@@ -201,7 +201,7 @@ function lobby(){
  const intro='<div class="selectIntro"><div class="region"><i></i><b id="venue">'+venueLabel()+'</b> <span id="sizeTag"></span></div>'+
   '<h1 id="playName">'+modes[challenge].name+'</h1><h3 id="tagline"></h3><p id="goal" role="status">'+modes[challenge].goal+'</p>'+
   '<div class="infoKeys"><button data-action="tour">◎ &nbsp;Tour</button><button data-action="allGames">☷ &nbsp;Rules &amp; stages</button></div></div>';
- const hero='<div class="fighterStand"><div id="champ" title="Drag to turn · Tap to greet" aria-label="Greet your fighter" role="button" tabindex="0">'+portrait(p.species,p.gear,getLook())+'</div>'+
+ const hero='<div class="fighterStand"><div id="champ" title="Drag to turn · Tap to replay entrance" aria-label="Replay fighter entrance" role="button" tabindex="0">'+portrait(p.species,p.gear,getLook())+'</div>'+
   '<div class="fighterBadge">'+prev+'<button data-action="changePet" title="Open fighter selection"><small>LV '+rank+' &nbsp; / &nbsp; '+pets[p.species].name+'</small><b>'+esc(petName())+'</b></button>'+next+'</div></div>';
  const moves='<div class="armory"><button class="traitChip" data-action="changePet" title="'+passive[1]+'"><small>✦ &nbsp;Passive</small><b>'+passive[0]+'</b><span>'+passive[1]+'</span></button>'+
   '<button class="fighterKey" data-action="changePet"><img alt="" src="'+portraitPath(p.species,p.gear,getLook())+'"><span><small>'+f+' · Fighter</small><b>Loadout ›</b></span></button>'+

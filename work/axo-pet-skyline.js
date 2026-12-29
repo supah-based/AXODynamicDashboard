@@ -29,6 +29,8 @@ const skins={
  ball:[0x322137,0x8b4937,0xffbc41,0x79f6fc]
 };
 const cache=new Map();
+const vent=new T.CylinderGeometry(.76,1,1,10);
+const rivet=new T.IcosahedronGeometry(1,0);
 function platform(mode,width,floor){
  const key=mode+':'+width;
  if(cache.has(key))return cache.get(key);
@@ -50,6 +52,23 @@ function platform(mode,width,floor){
    plate(ridge,side*(w-.144),-.176,0,.24,.31,2*d+.082);
    plate(0x061924,side*(w-.52),-.31,d+.034,.948,.301,.076,side*.11);
    plate(0x1d152c,side*(w-.31),-.39,0,.35,.29,d*1.65,-side*.67);
+   if(!floor){
+    // Recessed suspension links, ceramic heat shields and paired vector
+    // nozzles. All the working parts live under the actual walkable top.
+    const x=side*(w-.54);
+    for(const z of [-.57,.57]){
+     plate(0x151f33,x,-.36,z,.662,.204,.637);
+     a(vent,ridge,x,-.468,z,.217,.234,.217);
+     a(vent,0x243145,x,-.546,z,.243,.107,.243);
+     a(vent,ridge,x,-.62,z,.218,.065,.218);
+     for(const pivot of [-1,1])a(box,ridge,x+pivot*.27,-.434,z,.105,.287,.151,0,0,pivot*.47);
+    }
+    for(const z of [-1,1]){
+     plate(0x233d47,x,-.308,z*.874,.847,.159,.178);
+     for(const dx of [-.25,.25])a(rivet,aux,x+dx,-.31,z*.976,.065,.062,.032);
+    }
+    for(let n=0;n<3;n++)plate(0x364052,side*(.157+.27*n),-.393,.625,.116,.226,.312,side*.556);
+   }
    if(mode==='wallet'){
     a(disc,base,side*(w-.413),-.376,0,.277,.323,.277);
     a(disc,hue,side*(w-.413),-.564,0,.192,.087,.192);
@@ -61,6 +80,7 @@ function platform(mode,width,floor){
    }
    if(floor){
     for(let j=0;j<4;j++){
+     for(const k of [-1,1])plate(0x40525d,side*(3.74+1.6*j),-.562,1.964,.085,.78,.163,k*.81);
      const x=side*(2.93+1.6*j);
      plate(ridge,x,-1.13,0,1.16,.62,d*1.37);
      a(disc,base,x,-1.52,0,.54,.67,.54);
@@ -79,6 +99,10 @@ function platform(mode,width,floor){
    a(box,i%2?hue:aux,x,-.203,d+.047,floor?.514:.19,.048,.045);
   }
   for(const sign of [-1,1]){
+   if(!floor){
+    for(const z of [-.57,.57])a(vent,hue,sign*(w-.54),-.654,z,.172,.051,.172);
+    a(box,hue,sign*(w-.54),-.494,.779,.229,.054,.068);
+   }
    // Gill-shaped vents sit below the surface, clear of landing edges.
    for(let j=0;j<3;j++)a(box,[0xe66895,0xffa4af,0xbbfa4a][j],sign*(w-.34-.194*j),-.282,d+.089,.086,.238,.046,0,0,sign*-.53);
    a(box,aux,sign*(w-.068),-.014,0,.063,.06,2*d+.07);
@@ -190,17 +214,20 @@ function pads(parent,g){
  if(!g.rugs)construct(floor,skyWidth,true);
 
  const tiles=g.sky.pads.map(p=>{
-  const root=group(parent);construct(root,p.w,false);
+  const root=group(parent),height=p.h;construct(root,p.w,false);
   const halo=glow(root,hue,1.66,0,-.39,0,.63);
   halo.scale.set(p.w*2,.81,1);
-  const engines=[-1,1].map(side=>glow(root,hue,.76,side*(p.w-.47),-.389,0,.79));
+  const engines=[-1,1].map(side=>glow(root,hue,.72,side*(p.w-.54),-.665,.599,.75));
   const arrow=[-1,1].map(side=>part(root,gem,bright(0xffdf36),side*(p.w-.179),.316,.952,.12,.33,.13));
   const cap=part(root,box,bright(0xffdb53),0,-.051,0,p.w*2,.17,2.23);
   return (a,i,t,b)=>{
    root.position.set(a.x,a.h,-1.34);cap.visible=b?.pad===i;
    arrow.forEach(v=>{v.visible=cap.visible;v.position.y=.38+.1*Math.sin(t*5.2);});
    cap.material=bright(b?.contested?0xff773f:0xffdd41);
-   engines.forEach((v,j)=>v.scale.y=1+.22*Math.sin(t*7.4+i+j));
+   engines.forEach((v,j)=>{
+    const pushing=(a.h-height)*1.1;
+    v.scale.y=.652+.15*Math.sin(t*7.4+i+j)+Math.max(-.14,Math.min(.29,pushing));
+   });
   };
  });
  const wall=group(parent);
@@ -418,10 +445,27 @@ function rugMarket(root){
  const wool=enamel('cashmere',512,288,(c,W,H)=>{
   c.fillStyle='#6b1752';c.fillRect(0,0,W,H);
   for(let i=0;i<5;i++){c.strokeStyle=i%2?'#f8b25b':'#d83691';c.lineWidth=7;c.strokeRect(7+i*10,8+i*8,W-14-i*20,H-16-i*16);}
+  for(let i=0;i<32;i++){
+   c.fillStyle=i%2?'#fbad68':'#ffb4eb';
+   c.fillRect(18+i*15,18,8,7);c.fillRect(18+i*15,H-25,8,7);
+  }
+  for(const s of [-1,1])for(const v of [-1,1]){
+   c.save();c.translate(W/2+166*s,H/2+64*v);
+   c.rotate(Math.PI/4);c.fillStyle='#ffae4f';c.fillRect(-21,-21,42,42);
+   c.fillStyle='#b62268';c.fillRect(-14,-14,28,28);c.restore();
+  }
   c.save();c.translate(W/2,H/2);c.scale(1.8,1);c.rotate(pi/4);
   for(let i=66;i>9;i-=14){c.fillStyle=i%4?'#ffbf6a':'#d22483';c.fillRect(-i,-i,i*2,i*2);}
   c.restore();
  });
+ if(!cache.has('loom'))cache.set('loom',batch(add=>{
+  for(let i=-5;i<=5;i++){
+   const x=i*.189,dip=Math.cos(i*.719)*.064;
+   add(box,0xb34184,x,-.189,1.906,.137,.187,.055,0,0,.77);
+   add(rivet,0xffbb60,x,-.27,1.973,.087,.089,.059);
+   add(vent,Math.abs(i)%2?0xa2397d:0xd08b4a,x,-.437+dip,1.932,.062,.266,.062);
+  }
+ }));
  const pads=Array.from({length:segments},(_,i)=>{
   const tile=group(root),width=w-.044;
   part(tile,box,bright(0x451644),0,-.24,0,width,.46,3.8);
@@ -430,6 +474,7 @@ function rugMarket(root){
    part(tile,box,bright(0xfaa644),s*width*.47,-.142,1.961,.11,.44,.16);
    part(tile,box,bright(0xfca754),s*width*.47,-.406,1.961,.087,.166,.11);
   }
+  const fringe=part(tile,cache.get('loom'),core);
   const lamp=part(tile,box,bright(0xfc7fce),0,-.033,1.92,width,.101,.1);
   const burn=part(tile,box,bright(0xff3934),0,.017,.19,width,.04,3.46);
   const alert=sign(tile,'!  RUG  !','#ffbf6f',width*.98,0,-.311,2.074);
@@ -441,6 +486,7 @@ function rugMarket(root){
    tile.rotation.z=broken?q*(i%2?.83:-.83):0;
    tile.visible=!broken||(!still&&q<1);
    ghost.visible=broken;ghost.scale.x=width*(1-(a.returnAt-g.frame)/150);
+   fringe.visible=!warn;
    alert.visible=warn;burn.visible=warn&&(still||g.frame%10<6);
    lamp.material=bright(warn?0xff3934:0xff7dce);
   };

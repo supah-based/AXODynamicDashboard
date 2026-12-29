@@ -364,6 +364,7 @@ export function motion(f,k,still){
  f.pendant.rotation.z=.12*Math.sin(k*2.56);
  if(f.buddy)f.buddy.position.y=1.04+.05*Math.sin(k*2.64);
  f.body.rotation.x=.022*beat;
+ f.body.rotation.z=0;
  f.head.rotation.set(.038*beat,.11*Math.sin(k*.8),.055*Math.sin(k*1.56));
  f.glance.set(Math.sin(k*1.17)*3,1+Math.cos(k*.9));
  const blink=Math.abs((k+2+f.kind*.22)%5-.115);
@@ -376,6 +377,7 @@ export function motion(f,k,still){
   arm.rotation.set(.15,0,side*(.316+.052*Math.sin(k*2.15+j)));
   f.elbows[j].rotation.set(-.37-.056*beat,0,-side*.046);
   f.paws[j].rotation.y=-side*.47;
+  f.paws[j].rotation.z=0;
  });
  f.hips.position.y=(f.pal ? .907:1.161)+.014*beat;
 }

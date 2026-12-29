@@ -1,5 +1,6 @@
 import {contactMs} from './axo-pet-finish.mjs';
-import {kitFor,formMove,kits} from './axo-pet-combat.mjs';
+import {strides} from './axo-pet-acting.mjs';
+import {formOf,kitFor,formMove,kits} from './axo-pet-combat.mjs';
 // Presentation only. The room broadcasts at 15 Hz and practice advances at
 // 30 Hz. Sample both on the render clock without pushing a character past
 // its latest authoritative position. Never retain a mutable game snapshot.
@@ -41,6 +42,7 @@ export function animation(track,p,frame,time,windup,reduced=false,over=false,won
   sample(track,time);
  }
  track.clock=time;
+ track.replay=!!cut;
  if(reduced){track.x=p.x;track.z=p.z;track.h=p.h;}
  if(over&&track.ended==null)track.ended=time;
  const sinceFinish=over?time-track.ended:0;
@@ -69,7 +71,7 @@ export function animation(track,p,frame,time,windup,reduced=false,over=false,won
  track.air=approach(track.air,live&&airborne?1:0,dt,.047);
  track.stagger=approach(track.stagger,live?unit(p.stun/4):0,dt,p.stun?.019:.061);
  const travel=Math.hypot(track.x-oldX,track.z-oldZ);
- if(live&&!p.stun&&!airborne)track.phase=(track.phase+travel/1.76)%1;
+ if(live&&!p.stun&&!airborne)track.phase=(track.phase+travel/strides[formOf(p.gear)])%1;
  track.step=Math.cos(track.phase*tau)*track.run;
  track.swing=Math.sin(track.phase*tau)*track.run;
  track.stepUp=track.run*(.5-.5*Math.cos(track.phase*tau*2));
@@ -92,6 +94,7 @@ export function animation(track,p,frame,time,windup,reduced=false,over=false,won
  const age=p.pulse?21-p.pulse:Infinity;
  track.strike=live&&!p.blocking&&!p.evade?1-soft((age-2)/(p.burst?8:6)):0;
  track.recover=live?soft((age-3)/4)*(1-soft((age-7)/4)):0;
+ track.won=won;
  track.win=won?(reduced?1:soft(sinceFinish/.28)):0;
  track.down=over&&!won?(reduced?1:soft(sinceFinish/.31)):0;
  track.cheer=track.win&&!reduced?Math.max(0,Math.sin(sinceFinish*6.86))**2:0;

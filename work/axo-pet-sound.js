@@ -2,6 +2,7 @@
 // remains playable if a browser has no audio device or denies playback.
 import {ticks,modes} from './reef.js';
 import {formOf} from './axo-pet-combat.mjs';
+import {reception} from './axo-pet-acting.mjs';
 const cuts={air:[0,.307],tap:[.357,.235],hit:[.642,.549],water:[1.241,.514],
  spring:[1.805,.94],coin:[2.795,.455],zip:[3.3,.877],boom:[4.227,1.324],cut:[5.601,.42]};
 // Each original is 2.4 s. Sync the actual impact in each take, not its start.
@@ -191,6 +192,7 @@ export function turnSound(b,timing){
 function stopAir(){
  if(!wind)return;
  wind.source.stop();wind.source.disconnect();wind.filter.disconnect();wind.gain.disconnect();
+ wind.gallery.disconnect();for(const voice of wind.voices)voice.disconnect();
  wind=null;
 }
 const acoustics={
@@ -212,9 +214,21 @@ function air(g){
   const [hz,q,strength]=acoustics[g.mode]||acoustics[modes[g.mode].venue];
   gain.gain.value=0;filter.Q.value=q;filter.type='lowpass';filter.frequency.value=hz;
   source.buffer=fieldNoise;source.loop=true;source.connect(filter).connect(gain).connect(environment);
-  source.start();wind={source,filter,gain,hz,strength};
+  // Three resonant bands turn the existing stereo ambience into a soft
+  // distant crowd swell. One bus, independent of the number of seats.
+  const gallery=context.createGain();gallery.gain.value=0;gallery.connect(environment);
+  const voices=[432,727,1210].map((center,j)=>{
+   const voice=context.createBiquadFilter();voice.type='bandpass';
+   voice.Q.value=3.12+j*.8;voice.frequency.value=center;
+   source.connect(voice).connect(gallery);return voice;
+  });
+  source.start();wind={source,filter,gain,hz,strength,gallery,voices};
  }
  const time=context.currentTime;
+ const {energy}=reception(g);
+ const power=energy*energy;
+ wind.gallery.gain.setTargetAtTime(.148*power,time,.13);
+ wind.voices.forEach((v,i)=>v.frequency.setTargetAtTime([432,727,1210][i]*(1+.17*energy+.049*Math.sin(time*(4.6+i))),time,.085));
  const rise=g.hunt?.wave||g.sky?.storm||g.field?.wave||g.mode==='rug'&&g.event;
  wind.filter.frequency.setTargetAtTime(wind.hz*(1+.26*Math.sin(time*.75)+.16*Math.sin(time*1.73)+(rise?.45:0)),time,.12);
  wind.gain.gain.setTargetAtTime(wind.strength*(rise?1.38:.91),time,.16);

@@ -6,10 +6,11 @@ import {temple} from './temple.js';
 import {backdrop,backdropPath} from './world.js';
 import {playTurn,attachFX,clearFX} from './fx.js';
 
-import {sheet,paintedFighter} from './sprites.js';
+import {denSound} from './sound.js';
+import {sheet,paintedFighter,portraitFrame} from './sprites.js';
 import {createDecal,disposeDecals} from './decals.js';
 import {lens,replayAngle,liveLens,cameraAccent} from './ultimate.js';
-import {poseLive,greet,directCamera,featureCamera} from './choreography.js';
+import {introduction,poseLive,greet,directCamera,featureCamera} from './choreography.js';
 import {impactPool} from './impacts.js';
 import {formMove,kitFor} from './axo-pet-combat.mjs';
 import {animation} from './animation.js';
@@ -19,6 +20,9 @@ import {framing} from './axo-pet-tracking.mjs';
 import {wins,teamColors} from './axo-pet-heists.mjs';
 import {skyline} from './skyline.js';
 import {installations} from './props.js';
+import {routine} from './axo-pet-acting.mjs';
+import {keepsake} from './keepsakes.js';
+import {stands} from './stands.js';
 
 export const district=mode=>['vault','rugfall','whale'].includes(mode)?mode:modes[mode].venue;
 export const stageArt=mode=>backdropPath(district(mode));
@@ -129,7 +133,7 @@ function boot(){
  const point=new T.Vector3();
  let bounds,flag;
  let width,height,host,figures=[],mode,action=-Infinity,spin=0,drag,targets,pulses=[],marks=[];
- let seat=0,localPush=0,tracking={},landscape;
+ let seat=0,localPush=0,tracking={},landscape,audience,selectedAt=0;
  let impacts,markers,objects,roster='',zoom=1,lastFrame=-100,quality=2,slow=0,samples=0,arrival=-Infinity;
  function setResolution(){
   const density=quality===2?Math.min(1.7,Math.max(1.16,devicePixelRatio)):quality===1?Math.min(1.36,devicePixelRatio):.94;
@@ -155,6 +159,11 @@ function boot(){
   camera.up.set(0,1,0);
   camera.lookAt(0,free?0:duel?1.52:1.614,0);
   zoom=free?1:duel?Math.min(1.213,camera.aspect*.682):Math.min(1.054,camera.aspect*.94);
+  // Reserve space for the tosses and leaps without moving the lens on
+  // every beat. Keep the den and daily duel compositions unchanged.
+  if(host.id==='champ'){
+   camera.position.y+=.286;zoom*=.855;
+  }
   camera.zoom=zoom;camera.updateProjectionMatrix();
  }
  const obs=new ResizeObserver(size);
@@ -261,7 +270,13 @@ function boot(){
     const a=host.petAction;
     const span=a?.cue==='trick'?1440:690;
     const age=a?(time-a.at)/span:2;
-    greet(f,t,spin,reduced.matches,age>=0&&age<1?age:progress,age<1?a?.cue:'');
+    const u=((time-selectedAt)%8800)/2450;
+    const show=host.id==='champ'&&!reduced.matches&&!drag&&age>=1&&progress>=1&&u>=0&&u<1;
+    const act=show?routine(f.form,u):null;
+    if(host.id==='champ')camera.position.y=2.646+.35*Math.max(0,act?.y||0);
+    if(show)introduction(f,t,spin,act);
+    else greet(f,t,spin,reduced.matches,age>=0&&age<1?age:progress,age<1?a?.cue:'');
+    f.keepsake(act,f.model,camera,1,true);
     f.fx(0,1.34,.9,progress);
    }else if(live){
     const x=targets.players[i],m=f.model,tech=techniques[f.kind];
@@ -279,6 +294,11 @@ function boot(){
     poseLive(f,x,k,pose,reduced.matches);
     if(f.decal)m.rotation.set(-pitch,yaw,m.rotation.z,'YXZ');
     else m.rotation.y+=yaw;
+    f.keepsake(f.role,m,camera,pose.face);
+    if(targets.over&&f.painted&&wins(targets,i)&&!reduced.matches){
+     const podium=host.closest('.matchHud')?.querySelector('[data-podium="'+i+'"]');
+     if(podium)portraitFrame(podium,f);
+    }
     const power=x.burst>0,kit=kitFor(x),charged=x.charge||x.cast;
     const range=x.cast?kit.super.range:power||x.charge?tech.range:formMove(kit,x.swing)?.range||2.7;
     const q=power?(16-x.burst)/16:(21-x.pulse)/9;
@@ -338,7 +358,9 @@ function boot(){
    }
   }else{
    flash.intensity=0;
-   if(live){markers?.(targets,t);objects?.(targets,t,reduced.matches);landscape?.(targets,t,reduced.matches);}
+   if(live){markers?.(targets,t);objects?.(targets,t,reduced.matches);landscape?.(targets,t,reduced.matches);
+    audience?.(targets,t,camera,reduced.matches);
+   }
    if(cut&&targets.finish.hit){
     const blow=targets.finish.hit;
     flash.intensity=8*Math.max(0,1-Math.abs(cut.ms-contactMs)/206);
@@ -370,7 +392,7 @@ function boot(){
   const style=el.dataset.ink?'ink':look;
   const hash=JSON.stringify([style,kind,kind==='reef'?game.mode:null,!!game?.field,player,models.map(m=>[m.species,m.gear,m.level])]);
   if(el===host&&hash===roster){targets=game;return;}
-  seat=player;localPush=0;tracking={};
+  seat=player;localPush=0;tracking={};selectedAt=performance.now();
   obs.disconnect();lastFrame=-100;host=el;mode=kind;spin=0;action=-Infinity;targets=game;drag=undefined;
   const hue=models[0].gear?.habitat===2?'#ff965a':pets[models[0].species].color;
   el.style.setProperty('--glow',hue);el.replaceChildren(canvas);
@@ -383,9 +405,11 @@ function boot(){
    impacts=kind==='reef'?impactPool(field,player):null;
    objects=kind==='reef'?installations(field,game):null;
    landscape=kind==='reef'?skyline(field,game):null;
+   audience=kind==='reef'?stands(field,game,district(game.mode)):null;
    models.forEach(({species,gear,level},i)=>{
     const f=style==='hd'?paintedFighter(field,species,gear,level,mode==='reef'):style==='ink'?createDecal(field,species,gear||{},mode==='reef',level):puppet(field,species,gear,level,mode==='reef');
     f.tint=pets[species].color;
+    if(kind!=='duel')f.keepsake=keepsake(field,f.form);
     attachFX(field,f,f.tint,mode==='duel',i,mode==='reef'?player===i:undefined);figures.push(f);
     if(mode==='reef'){
      f.model.scale.setScalar(game.mode==='duel'?.638:.551);f.model.position.set(game.players[i].x,0,game.players[i].z);
@@ -401,7 +425,15 @@ function boot(){
   flag=bounds&&el.parentNode.querySelector('#playerFlag');
   size();obs.observe(el);if(bounds)obs.observe(bounds);animate(performance.now());
  }
- return {show,animateMove:()=>{action=performance.now();arrival=-Infinity;}};
+ return {show,animateMove:()=>{
+  if(mode==='solo'&&host?.id==='champ'){
+   // Clicking the fighter or pressing Enter replays its own introduction.
+   selectedAt=performance.now();action=-Infinity;
+   denSound('entrance',figures[0].form);
+   return;
+  }
+  action=performance.now();arrival=-Infinity;
+ }};
 }
 const pending=new WeakMap();
 let activeHost;

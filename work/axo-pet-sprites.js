@@ -127,7 +127,7 @@ export function paintedFighter(parent,kind,gear,level,small){
   if(atlas.action&&!maps[2])maps[2]=atlas.action.clone();
   const next=exposure(state,kind,!!maps[1],!!maps[2]);
   if(next!==current){
-   current=next;
+   current=next;card.userData.exposure=next;
    const set=Math.floor(next/6),pose=next%6,map=maps[set];
    material.map=map;
    const {x0,x1,y0,y1}=region(set,form,pose);
@@ -144,4 +144,30 @@ export function paintedFighter(parent,kind,gear,level,small){
    .7+.27*Math.sin(frame*.194+kind),state.hurt||0);
  }
  return {kind,form,model,shadow,card,anchor,paint,decal:true,painted:true,tint:pets[kind].color};
+}
+
+// Reuse the current hand-painted animation in the results dialog. No second
+// WebGL renderer, art downloads, animation timer or independent victory loop.
+export function portraitFrame(slot,f){
+ const index=f.card.userData.exposure;
+ if(index==null||slot.clientHeight===0)return;
+ const page=Math.floor(index/6),pose=index%6;
+ const image=f.card.material.map.image;
+ if(!image)return;
+ const lift=Math.round(32*(f.role?.y||0));
+ const key=index+':'+lift;
+ if(slot.dataset.frame===key)return;
+ let layer=slot.querySelector('canvas');
+ if(!layer){
+  layer=document.createElement('canvas');
+  layer.width=layer.height=288;
+  slot.replaceChildren(layer);
+ }
+ const ctx=layer.getContext('2d');
+ const rect=region(page,f.form,pose);
+ const bottom=feet[page][f.form][pose]+(pose>=3?512:0);
+ const w=rect.x1-rect.x0,h=rect.y1-rect.y0;
+ ctx.clearRect(0,0,288,288);
+ ctx.drawImage(image,rect.x0,rect.y0,w,h,144-w*.26,279-(bottom-rect.y0)*.52-lift,w*.52,h*.52);
+ slot.dataset.frame=key;
 }

@@ -317,9 +317,12 @@ body[data-screen=live] #reef>.matchHud.live[data-input=touch] #verdict{bottom:ca
 }
 
 .podium{display:flex;justify-content:center;align-items:end;width:100%;height:clamp(72px,14dvh,126px);margin:-5px 0 6px;background:radial-gradient(closest-side,var(--champion,#90f7d340),transparent)}
-.podium img{height:100%;max-width:45%;object-fit:contain;filter:drop-shadow(0 5px 5px #030918ad)}
-.podium img:nth-child(2){transform:scaleX(-1)}
-@media(max-height:610px){.podium{display:none}}
+.podium span{display:flex;align-items:end;justify-content:center;height:100%;aspect-ratio:1;max-width:45%;filter:drop-shadow(0 5px 5px #030918ad)}
+.podium span :is(img,canvas){display:block;width:100%;height:100%;object-fit:contain}
+.podium span:nth-child(2){transform:scaleX(-1)}
+.lastWord{margin:0 auto 6px;font:italic 600 13px/1.26 Geist;color:#d0f9f1}
+@media(max-height:610px){.podium,.lastWord{display:none}}
+@media(max-height:740px){.lastWord{display:none}}
 #reef .matchHud #map[data-loading]:after{content:'Loading fighters…';color:#baff59;display:flex;justify-content:center;align-items:end;padding-bottom:calc(var(--lower) + var(--foot) + 10px);font:800 12px Geist;text-shadow:0 1px 5px #000}
 @media(min-height:551px) and (max-width:1240px) and (min-width:856px){
  #reef .matchHud #roster .balance+b{font-size:clamp(15px,1.66vw,20px)}
