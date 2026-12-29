@@ -86,7 +86,7 @@ export function poolCard(p,i,round,answer,{esc,deep,expired=false,duel=false,loc
   </article>`;
  }
 
-export function scoutRush({read,now,esc,chains,deep,action,open,pet,initialChain}){
+export function scoutRush({read,now,esc,chains,deep,action,open,pet,scoutControls,initialChain}){
  let round,history=[],filter=Object.hasOwn(chains,initialChain)?initialChain:'',order=orderFor(),expired=false,timeout;
  const used=new Set();
  const root=()=>document.getElementById('rush');
@@ -106,7 +106,7 @@ export function scoutRush({read,now,esc,chains,deep,action,open,pet,initialChain
   const done=history.length===3,score=history.filter(r=>r.correct).length;
   const guide=pet();
   const options=Object.entries(chains).map(([v,n])=>`<option value="${v}" ${filter===v?'selected':''}>${n}</option>`).join('');
-  return `<div class="rushStripe"><button class="rushChallenge" data-duel="host" title="Challenge a friend to three rounds for pet play XP"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 3l5 1 11 11-4 4L4 8zM21 3l-5 1-3 3M8 12l-4 4 4 4 3-4m-9 5 4-4m12 0 4 4M3 12l8 9m2 0 8-9"/></svg><span>Challenge <i>a friend</i><small>1v1 · Pet XP</small></span></button>
+  return `<div class="rushStripe"><button class="rushChallenge" data-duel="host" title="Challenge a friend to three rounds for pet play XP"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 3l5 1 11 11-4 4L4 8zM21 3l-5 1-3 3M8 12l-4 4 4 4 3-4m-9 5 4-4m12 0 4 4M3 12l8 9m2 0 8-9"/></svg><span>Challenge <i>a friend</i><small>1v1 · Play XP</small></span></button>
    <select aria-label="Scout Rush chain" id="rushChain"><option value="">All chains</option>${options}</select>
    <button data-rush="readings">My log ↓</button></div>
    <div class="rushSteps">${order.map((k,i)=>`<span class="${i===step?'current':''} ${history[i]?(history[i].correct?'passed':'reviewed'):''}">${history[i]?.correct?'✓':history[i]?'×':'0'+(i+1)} ${lessons[k][0]}</span>`).join('')}</div>
@@ -142,7 +142,7 @@ export function scoutRush({read,now,esc,chains,deep,action,open,pet,initialChain
  function screen(){
   if(!expired&&!round)deal();
   return `<section class="rushStage" aria-label="Scout Rush">
-    <header class="rushTitle"><span>Solo training</span><h1>Scout <em>Rush</em></h1></header>
+    <header class="rushTitle"><span>Solo training</span><h1>Scout <em>Rush</em></h1>${scoutControls(read())}</header>
     <div id="rush">${render()}</div></section>`;
  }
  async function handle(key){

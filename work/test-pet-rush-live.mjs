@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import {randomBytes} from 'node:crypto';
 import {chromium} from 'playwright';
 import {Wallet} from 'ethers';
 import {createHolderAuth} from './axo-holder-auth.mjs';
@@ -28,7 +29,7 @@ const rows=snapshot?JSON.parse(await fs.readFile(snapshot,'utf8')).map(p=>({
  chain,address:addr(100*c+i+1),pair:addr(100*c+i+21),seenAt:Date.now()-4000,price:2,
  liquidity:10000*(i+1),volume1:3000*(7-i),observationStatus:'available',symbol:chain.toUpperCase()+i,provider:'Fixture'
 }})));
-const api=createPetService({auth,file,snapshot:()=>({rows})});
+const api=createPetService({auth,file,rushSecret:randomBytes(32).toString('hex'),snapshot:()=>({rows})});
 const server=http.createServer(async(req,res)=>{
  const u=new URL(req.url,home);
  if(['/type/geist-latin-wght-normal.woff2','/type/space-grotesk-latin-wght-normal.woff2'].includes(u.pathname)){
@@ -69,6 +70,23 @@ async function player(width,height,signInOnInvite=false){
   const {message}=await post('challenge',{address:wallet.address,chainId:AXO.chainId});
   assert.equal((await post('verify',{message,signature:await wallet.signMessage(message)})).authenticated,true);
  }
+ // Only the native account is simulated here. test-pet-rush-xp covers the real
+ // HTTP bridge, proof and private receipt reconciliation with both repositories.
+ const owner=wallet.address.toLowerCase(),claims=[];
+ await page.route('**/api/hatchery-heat**',async route=>{
+  const request=route.request(),post=request.method()==='POST';
+  let receipt;
+  if(post){
+   const {gameId}=frames.at(-1);
+   assert.ok(request.url().endsWith('/scout-rush'));
+   assert.deepEqual(request.postDataJSON(),{owner,gameId});
+   claims.push(gameId);
+   if(claims.length===1)return route.fulfill({status:502,json:{code:'rush_unconfirmed',error:'Check the same duel again.'}});
+   receipt={owner,gameId,epochId:'AXO-2026-W48',petXp:2,epochXp:2};
+  }
+  await route.fulfill({json:{wallet:owner,connected:true,hatched:true,passportReady:true,
+   scoutRush:{eligible:true,version:1,epochId:'AXO-2026-W48'},pet:{name:'Pixel',xp:receipt?106:104,epochXp:receipt?30:28},receipt}});
+ });
  page.setDefaultTimeout(12000);
  page.on('pageerror',err=>errors.push(err.message));
  page.on('websocket',socket=>{
@@ -79,7 +97,7 @@ async function player(width,height,signInOnInvite=false){
    if(state.phase)frames.push(state);
   });
  });
- return {page,frames,owner:wallet.address.toLowerCase(),state:()=>frames.at(-1)};
+ return {page,frames,owner,claims,state:()=>frames.at(-1)};
 }
 const duel=(p,key)=>p.page.locator('[data-duel="'+key+'"]');
 const panel=(p,phase)=>p.page.locator('#rushMatch[data-phase="'+phase+'"]');
@@ -114,7 +132,14 @@ try{
   data:{owner:host.owner,action:'gear',slot:'form',choice:3}});
  assert.ok(equip.ok());
  await host.page.goto(home+'/pet/#log');
+ await duel(host,'host').waitFor();
  await capture(host,'solo');
+ await duel(host,'ranks').click();
+ await host.page.locator('#scoutRanks .scoutVacant h3').waitFor();
+ await host.page.locator('#scoutRanks .scoutClose').click();
+ await duel(host,'rewards').click();
+ await host.page.locator('#scoutRewards .awardEmpty').waitFor();
+ await host.page.locator('#scoutRewards [data-claim=close]').click();
  await host.page.selectOption('#rushChain','base');
  await duel(host,'host').click();
  const invite=await host.page.locator('#rushInvite').inputValue();
@@ -205,7 +230,9 @@ try{
   assert.match(await p.page.locator('#duelXP').innerText(),new RegExp('\\b'+xp+'\\b'));
   const saved=(await p.page.context().request.get(home+'/api/pet/state'));
   assert.ok(saved.ok());
-  const {pet}=await saved.json();
+  const {pet,rushAwards}=await saved.json();
+  assert.equal(rushAwards.enabled,true);
+  assert.deepEqual(rushAwards.games.map(g=>g.gameId),[final.gameId]);
   assert.equal(pet.playXP,xp);
   assert.equal(previewXP(pet),xp);
   assert.equal(pet.rush.day,day(final.now));
@@ -224,6 +251,29 @@ try{
   }
   await p.page.waitForTimeout(510);
   await capture(p,seat===0?'result':'mobile-result');
+  await duel(p,'ranks').click();
+  await p.page.locator('#scoutRanks .scoutPodium').waitFor();
+  assert.equal(await p.page.locator('#scoutRanks .scoutPlinth').count(),2);
+  assert.match(await p.page.locator('#scoutRanks .scoutPlinth').first().textContent(),/4 pts/);
+  await capture(p,seat?'mobile-ranks':'ranks');
+  await p.page.locator('#scoutRanks [data-period=career]').click();
+  assert.equal(await p.page.locator('#scoutRanks .scoutPlinth').count(),2);
+  await p.page.locator('#scoutRanks .scoutClose').click();
+  await duel(p,'rewards').click();
+  const awards=p.page.locator('#scoutRewards');
+  const claim=awards.locator('[data-claim=claim]:enabled');
+  await claim.waitFor();
+  await awards.getByText(/Claim by/).waitFor();
+  assert.equal(p.claims.length,0);
+  await claim.click();
+  await awards.getByText('Check again').waitFor();
+  await claim.click();
+  await awards.locator('.awardGot').waitFor();
+  assert.match(await awards.innerText(),/2 pet XP.*2 epoch XP/i);
+  assert.deepEqual(p.claims,[final.gameId,final.gameId]);
+  assert.ok(await awards.evaluate(n=>n.scrollWidth<=n.clientWidth));
+  await capture(p,seat?'mobile-rewards':'rewards');
+  await awards.locator('[data-claim=close]').click();
  }
  await duel(host,'rematch').click();
  await waitForState(friend,s=>s?.phase==='result'&&s.players[0].vote);

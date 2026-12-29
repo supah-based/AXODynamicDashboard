@@ -14,10 +14,10 @@ function readInput(s,at){
  s.pending=null;
  return at-s.last>320?{}:packet;
 }
-export function attachPetArena(server,{db,identity,now=Date.now,pools}){
+export function attachPetArena(server,{db,identity,now=Date.now,pools,rushAwards}){
  const wss=new WebSocketServer({noServer:true,maxPayload:1024,perMessageDeflate:false});
  const rooms=new Map(),connected=new Map();
- const rush=createRushRooms({db,verify,now,pools});
+ const rush=createRushRooms({db,verify,now,pools,rushAwards});
  function broadcast(r){
   for(const [i,p] of r.seats.entries()){
    if(p.socket?.readyState!==1||p.socket.bufferedAmount>32000)continue;

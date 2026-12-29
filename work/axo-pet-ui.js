@@ -1,5 +1,7 @@
 import {createHatchery} from './hatchery.js';
 import {createContractScout} from './scout.js';
+import {openRanks} from './ranks.js';
+import {openRewards,scoutControls} from './rewards.js';
 import {scoutRush} from './rush.js';
 import {createRushDuel,rushInvite} from './duel.js';
 import {dressLocker} from './locker.js';
@@ -48,7 +50,7 @@ async function api(action){
 let clockOffset=0;
 function apply(next,paint=true){
  clockOffset=next.now-Date.now();
- if(s?.owner!==next.owner){rush.reset(rushMode);rushDuel.ownerChanged(next.owner);}
+ if(s?.owner!==next.owner){$('scoutRewards')?.close();$('scoutRanks')?.close();rush.reset(rushMode);rushDuel.ownerChanged(next.owner);}
  if(s?.owner!==next.owner){den.reset();share=false;call='';hatchery.reset();leaveLab();stopArena(false);if(tab==='live')tab='battle';}
  // A refreshed market observation must be reviewed before a new feed.
  if(key&&s?.candidates.find(c=>c.key===key)?.seenAt!==next.candidates.find(c=>c.key===key)?.seenAt){call='';share=false;}
@@ -99,7 +101,7 @@ const den=createDen({hatchery,scout,read:()=>({p,s,name:petName(),rank:lvl(),now
 let rushMode='',stopLab=null;
 function leaveLab(){stopLab?.();stopLab=null;}
 window.addEventListener('pagehide',leaveLab);
-const rush=scoutRush({
+const rush=scoutRush({scoutControls,
  read:()=>s,now:()=>Date.now()+clockOffset,esc,chains,deep,
  initialChain:tab==='log'?new URLSearchParams(location.search).get('chain'):'',
  pet:()=>({name:petName(),image:portraitPath(p.species,p.gear)}),
@@ -481,6 +483,8 @@ document.addEventListener('keydown',e=>{
  if(button&&!button.disabled){e.preventDefault();button.click();}
 });
 async function click(d){
+ if(tab==='log'&&d.duel==='ranks')return openRanks({esc});
+ if(tab==='log'&&d.duel==='rewards')return openRewards({read:()=>s,now:()=>Date.now()+clockOffset,esc,hatchery,refresh,login:()=>access.open(),game:d.game});
  if(tab==='log'&&d.duel)return rushDuel.handle(d.duel);
  if(tab==='log'&&d.duelPick!==undefined)return rushDuel.pick(Number(d.duelPick));
  if(d.rush&&tab==='log')return rush.handle(d.rush);

@@ -2,6 +2,7 @@
 // answer or updates a pet. No wallet address is sent to the other player.
 import {id} from './axo-community-store.mjs';
 import {createPet,day,formOf} from './axo-pet-battle.mjs';
+import {recordRushRank} from './axo-pet-ranks.mjs';
 import {drawRound} from './axo-pet-rush.js';
 
 const metrics=['liquidity','volume1','turnover'];
@@ -33,7 +34,7 @@ function deck(pools,at,chain){
  return rounds;
 }
 
-export function createRushRooms({db,verify,now,pools}){
+export function createRushRooms({db,verify,now,pools,rushAwards}){
  const rooms=new Map();
  function occupied(owner,except){
   for(const room of rooms.values()){
@@ -99,7 +100,8 @@ export function createRushRooms({db,verify,now,pools}){
  async function settle(r){
   r.phase='settling';r.until=0;
   publish(r);
-  const eligible=r.seats.every((_,i)=>r.history.filter(h=>h.answers[i]!==null).length>=2);
+  const answered=r.seats.map((_,i)=>r.history.filter(h=>h.answers[i]!==null).length);
+  const eligible=answered.every(n=>n>=2);
   if(!eligible){
    for(const s of r.seats)s.reason='participation';
   }else{
@@ -117,6 +119,10 @@ export function createRushRooms({db,verify,now,pools}){
       p.rush={day:day(time),earned:before+award,games:(prior?.games||0)+1,
        wins:(prior?.wins||0)+Number(won),correct:(prior?.correct||0)+s.score,
        last:r.gameId,award,capped:award<points||before>=dailyLimit};
+      const rival=r.seats[1-i];
+      recordRushRank(data,s.owner,rival.owner,p,{now:time,correct:s.score,won,draw:s.score===rival.score,award,gameId:r.gameId});
+      if(award>0)rushAwards?.record(data,s.owner,{gameId:r.gameId,finishedAt:time,correct:s.score,
+       rivalCorrect:rival.score,answered:answered[i],rivalAnswered:answered[1-i]});
       return p.rush;
      });
     });

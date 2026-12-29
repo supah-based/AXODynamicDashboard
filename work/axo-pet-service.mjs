@@ -1,4 +1,6 @@
 import {createScoutLedger,sharedScouts} from './axo-pet-scout.mjs';
+import {createRushAwards} from './axo-pet-rush-awards.mjs';
+import {prepareRushRanks,rushRanks} from './axo-pet-ranks.mjs';
 import {xLinker} from './axo-pet-social.mjs';
 import {attachPetArena} from './axo-pet-socket.mjs';
 import Stream from './axo-stream-schema.cjs';
@@ -49,7 +51,7 @@ export function publicCalls(db,t){
  }
  return [...groups.values()].sort((a,b)=>b.hour-a.hour||(b.higher+b.lower)-(a.higher+a.lower)).slice(0,24);
 }
-export function createPetService({file,auth,snapshot,communityQuest,token,research,now=Date.now}){
+export function createPetService({file,auth,snapshot,communityQuest,token,research,now=Date.now,rushSecret=process.env.AXO_SCOUT_RUSH_SECRET}){
  const db=store(file,()=>({version:1,players:{}})),rates=new Map();
  let timer;
  function identity(req){
@@ -58,6 +60,7 @@ export function createPetService({file,auth,snapshot,communityQuest,token,resear
   check(/^0x[\da-f]{40}$/i.test(s?.address),'Wallet verification failed.',401);
   return s.address.toLowerCase();
  }
+ const rushAwards=createRushAwards({db,now,secret:rushSecret});
  const scouts=createScoutLedger({db,now,pools:()=>petPools(snapshot(),now()),token,research});
  const social=xLinker({db,identity,now});
  async function review(){
@@ -75,13 +78,15 @@ export function createPetService({file,auth,snapshot,communityQuest,token,resear
   });
  }
  function start(){
-  if(!timer){timer=setInterval(()=>review().catch(()=>console.warn('Pet review unavailable.')),60000);timer.unref();}
+  if(!timer){
+   void prepareRushRanks(db).catch(()=>console.warn('Scout rankings unavailable.'));
+   timer=setInterval(()=>review().catch(()=>console.warn('Pet review unavailable.')),60000);timer.unref();}
  }
  function stop(){clearInterval(timer);timer=null;}
  async function view(owner){
   const time=now(),data=await db.read();
   const candidates=[...petPools(snapshot(),time).values()].filter(p=>!p.excluded);
-  return {now:time,owner,x:social.view(data,owner),questsEnabled:!!communityQuest,pet:owner?data.players[owner]||createPet():null,candidates,calls:publicCalls(data,time)};
+  return {now:time,owner,rushAwards:rushAwards.view(data,owner,time),x:social.view(data,owner),questsEnabled:!!communityQuest,pet:owner?data.players[owner]||createPet():null,candidates,calls:publicCalls(data,time)};
  }
  async function handle(req,res,u){
   if(!u.pathname.startsWith('/api/pet/'))return false;
@@ -91,6 +96,7 @@ export function createPetService({file,auth,snapshot,communityQuest,token,resear
     return send(res,{calls:publicCalls(data,now()),scouts:sharedScouts(data,now())});
    }
    const owner=identity(req);
+   if(u.pathname==='/api/pet/ranks'&&req.method==='GET')return send(res,rushRanks(await db.read(),owner,now()));
    if(u.pathname==='/api/pet/state'&&req.method==='GET')return send(res,await view(owner));
    check(['/api/pet/action','/api/pet/social'].includes(u.pathname),'Not found.',404);
    const d=await body(req);
@@ -136,5 +142,5 @@ export function createPetService({file,auth,snapshot,communityQuest,token,resear
   }catch(e){return fail(res,e);}
  }
  const pools=()=>petPools(snapshot(),now());
- return {handle,review,start,stop,scouts,attach:server=>attachPetArena(server,{db,identity,now,pools})};
+ return {handle,review,start,stop,scouts,rushAwards,attach:server=>attachPetArena(server,{db,identity,now,pools,rushAwards})};
 }

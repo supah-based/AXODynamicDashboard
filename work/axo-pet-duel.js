@@ -1,3 +1,4 @@
+import {scoutControls} from './rewards.js';
 // The page only submits a side. The room server deals, keeps time and saves XP.
 import {poolCard,lessons,format,measure} from './rush.js';
 import {forms,portraitPath,previewXP,level} from './battle.js';
@@ -21,7 +22,7 @@ function remember(id,owner,seat){
  try{if(id)sessionStorage.setItem(codeKey,id+'|'+owner+'|'+seat);else sessionStorage.removeItem(codeKey);}catch{}
 }
 const rules=`<div class="duelRules"><b>3 rounds</b><span>18s to pick</span><span>Most correct wins</span></div>
- <p class="duelNote">Earn 2 pet play XP per correct pick and 2 more for a win. Both players must answer at least two rounds. Limit 24 XP per UTC day.</p>`;
+ <p class="duelNote">Earn 2 pet play XP per correct pick and 2 more for a win. Both players must answer at least two rounds. Limit 24 XP per UTC day. Check Rewards after the duel to claim eligible AXO.pet XP.</p>`;
 export function createRushDuel({read,esc,chains,deep,openLogin,draw,refresh,chain,soloURL,sound}){
  let code=rushInvite,state,ws,active=!!code,retry,wakeup,timer,attempt=0,offset=0;
  let warning='',connecting=false,session='',closed=false,exitTo='',pending=null,prompted=false;
@@ -102,7 +103,7 @@ export function createRushDuel({read,esc,chains,deep,openLogin,draw,refresh,chai
     <div><small>${chains[token.chain]} · ${lessons[key][0]}</small><b>${name(h.winner)} · ${esc(token.symbol)} · ${format(measure(token,key),key)}</b></div>
     ${h.pair.map((p,i)=>`<a class="${h.winner===i?'topRead':''}" href="${esc(deep(p))}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(p.symbol)} in Streams" title="${esc(p.symbol)} · ${esc(p.pool)}">${name(i)} ↗</a>`).join('')}</div>`;
   }).join('');
-  return `<div class="duelVerdict">${tag(resultTag)}<h2>${headline}</h2><strong id="duelXP">${mark}+${r.xp} pet XP</strong></div>
+  return `<div class="duelVerdict">${tag(resultTag)}<h2>${headline}</h2><strong id="duelXP">${mark}+${r.xp} play XP</strong></div>
    ${roster(r)}
    <div class="duelTotal"><span>${reason||'Scout Rush · Pet play XP today'}</span><b>${r.daily} / 24</b></div>
    <div class="duelProgress"><i style="width:${100*r.daily/24}%"></i></div>
@@ -117,7 +118,7 @@ export function createRushDuel({read,esc,chains,deep,openLogin,draw,refresh,chai
   else if(r.phase==='settling')markup=`${roster(r)}<h2>Saving scores…</h2>`;
   else if(r.phase==='question'||r.phase==='reveal')markup=live(r);
   else markup=finish(r);
-  return `<div class="duelTop">${title}${r?.phase==='result'?'':button('leave','Leave ×','duelExit',r?.phase==='settling')}</div>
+  return `<div class="duelTop">${title}${r?.phase==='result'?scoutControls(read(),r.gameId):button('leave','Leave ×','duelExit',r?.phase==='settling')}</div>
    ${markup}
    <div role="status" id="duelMsg" ${!warning?'hidden':''}>${esc(warning)}</div>
    ${exitTo?`<div class="duelConfirm"><div><h2>Leave this duel?</h2><p>Leaving ends the game for both pets. Neither pet earns XP.</p>${button('stay','Keep playing','duelPrimary')}${button('confirm','End duel')}</div></div>`:''}`;
@@ -159,6 +160,7 @@ export function createRushDuel({read,esc,chains,deep,openLogin,draw,refresh,chai
   const rosterOnly=!phaseChange&&!connecting&&r.phase==='question'&&r.players[r.you].locked===state.players[state.you].locked;
   if(phaseChange||r.players[r.you].locked)pending=null;
   if(phaseChange&&r.phase==='reveal')sound(r.answers[r.you]===r.winner?'train':'miss');
+  if(phaseChange&&r.phase==='countdown'){$('scoutRanks')?.close();$('scoutRewards')?.close();}
   if(phaseChange&&r.phase==='question')sound('open');
   code=r.id;attempt=0;connecting=false;state=r;warning='';closed=false;
   if(r.phase==='result'||r.phase==='settling')exitTo='';

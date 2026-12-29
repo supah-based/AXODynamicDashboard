@@ -1,4 +1,5 @@
 import {scoutGate,readScoutReceipt,solanaScout} from './axo-pet-scout.mjs';
+import {rushCapability} from './axo-pet-rush-awards.mjs';
 import Crew from './axo-hatchery-networks.cjs';
 import {SiweMessage} from 'siwe';
 import {verifyMessage} from 'ethers';
@@ -42,7 +43,7 @@ function companion(c,d,ready,now){
 }
 // A separate native session per signed Streams session. Cookies and signatures never
 // enter public snapshots, logs, local storage or the community research database.
-export function createHatcheryHeat({session,scouts,fetchImpl=fetch,now=Date.now}={}){
+export function createHatcheryHeat({session,scouts,rushAwards,fetchImpl=fetch,now=Date.now}={}){
  const clients=new Map();
  function client(req){
   const s=session(req),owner=address(s.address);
@@ -85,6 +86,7 @@ export function createHatcheryHeat({session,scouts,fetchImpl=fetch,now=Date.now}
   const passport=d?.player?.participation?.complete===true||d?.dailyPromotionQuest?.prerequisitesMet===true,canonical=d?.canonicalAxoCorroboration;
   return {version:1,connected:c.connected,wallet:c.owner,checkedAt:c.checkedAt||null,hatched:d?.hatched===true,passportReady:passport,
    pet:companion(c,d,passport,now()),
+   scoutRush:c.connected&&rushAwards?.enabled?rushCapability(d):null,
    scout:c.connected&&d?scoutGate(d,now()):null,
    solanaScout:c.connected&&solanaScout(d)?{...solanaScout(d),gate:scoutGate(d,now(),true)}:null,
    nominations:c.connected&&Array.isArray(d?.crossChainNominations)?d.crossChainNominations.slice(0,40).flatMap(n=>{
@@ -101,7 +103,7 @@ export function createHatcheryHeat({session,scouts,fetchImpl=fetch,now=Date.now}
   if(!u.pathname.startsWith(prefix))return false;
   try{
    const route=u.pathname.slice(prefix.length);
-   if(!['','/challenge','/verify','/vote','/care','/scout-preview','/scout','/disconnect'].includes(route))throw fail('not_found','Unknown Hatchery operation.',404);
+   if(!['','/challenge','/verify','/vote','/care','/scout-preview','/scout','/scout-rush','/disconnect'].includes(route))throw fail('not_found','Unknown Hatchery operation.',404);
    if(req.method!==(route?'POST':'GET'))throw fail('method','Unsupported Hatchery operation.',405);
    if(route&&(!isAxoOrigin(req)||req.headers['x-axo-request']!=='1'||!(req.headers['content-type']||'').startsWith('application/json')))throw fail('origin','Use the dashboard to make a heat call.',403);
    const c=client(req);limit(c);
@@ -127,6 +129,15 @@ export function createHatcheryHeat({session,scouts,fetchImpl=fetch,now=Date.now}
      const d=await native(c,'/api/wallet/verify',{address:c.owner,signature:input.signature});live(req,c);
      if(d.connected!==true||address(d.address)!==c.owner){c.cookies.clear();throw fail('wallet_mismatch','Hatchery returned a different wallet. No vote was sent.',401);}
      await board(req,c);send(res,200,view(c));return true;
+    }
+    if(route==='/scout-rush'){
+     if(!rushAwards?.enabled)throw fail('rush_disabled','This host has not enabled Hatchery duel awards.',503);
+     if(address(input.owner)!==c.owner)throw fail('wallet_changed','Reconnect the same wallet.',401);
+     if(!c.connected)throw fail('hatchery_sign_in_required','Sign in to AXO.pet before claiming.',401);
+     if(Object.keys(input).some(k=>k!=='owner'&&k!=='gameId'))throw fail('invalid_request','Only a duel ID can be submitted.',400);
+     const receipt=await rushAwards.claim({owner:c.owner,gameId:input.gameId,live:()=>live(req,c),
+      board:()=>board(req,c),submit:proof=>native(c,'/api/hatchery/scout-rush',proof)});
+     live(req,c);send(res,200,{...view(c),receipt});return true;
     }
     if(route==='/scout-preview'||route==='/scout'){
      if(!scouts)throw fail('scout_offline','Scouting is unavailable.',503);

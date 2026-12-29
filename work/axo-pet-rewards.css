@@ -1,0 +1,51 @@
+.scoutTools{display:flex;align-items:center;gap:7px;min-width:0}
+.rushTitle .scoutTools{margin-top:20px}
+#content .scoutTools button,#scoutRewards button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:42px;width:auto;cursor:pointer;background:#041927e8;border:1px solid #6cc5db70;color:#85fce9;border-radius:10px;font:750 13px/1.15 Geist,Arial;padding:9px 13px;white-space:nowrap;position:relative}
+#content .scoutTools button:first-child{color:#ffda8b;border-color:#ffc86275}
+#content .scoutTools button:hover,#scoutRewards button:hover{background:#16425b}
+#content .scoutTools i{font:800 11px/18px Geist;color:#10310a;background:var(--lime);padding:0 6px;border-radius:10px}
+#scoutRewards{margin:auto;color:#f6fcff;border:1px solid #76e3eb61;border-radius:8px 26px;background:radial-gradient(ellipse at 10% 0,#1b5264,transparent 58%),#061624;padding:0;width:min(480px,94vw);max-height:90svh;box-shadow:0 30px 110px #000b;font:600 14px/1.45 Geist,Arial,sans-serif;overscroll-behavior:contain}
+#scoutRewards::backdrop{background:#010610cc;backdrop-filter:blur(8px)}
+#scoutRewards :is(.awardHead,.awardGame,.awardStats){display:flex;justify-content:space-between;align-items:center;gap:10px}
+.awardHead{padding:21px 5%}
+#scoutRewards small{display:block;color:#a6cde0;font:700 11px/1.5 Space,Arial,sans-serif;letter-spacing:.04em}
+#scoutRewards .awardHead small{letter-spacing:.14em;text-transform:uppercase;color:#92fff1}
+#scoutRewards h2{color:white;font:900 italic clamp(23px,6.8vw,38px)/1 Geist,Arial;letter-spacing:-.04em;text-transform:uppercase;margin:4px 0 0}
+#scoutRewards em{color:var(--lime)}
+#scoutRewards button[data-claim=close]{padding:10px;border-radius:50%}
+.awardBody{padding:0 5%}
+.awardInfo,.awardEmpty{padding:14px;background:#082031;border-radius:12px;overflow-wrap:anywhere}
+.awardEmpty{margin-top:14px;color:#c2d6e8}
+#scoutRewards .awardInfo button{margin-top:8px;display:flex}
+#scoutRewards .awardInfo a{color:var(--lime)}
+.awardStats>div:first-child{flex:1;min-width:0}
+.awardStats b{font-size:19px;color:#a3fff7;letter-spacing:-.02em}
+.awardStats>div:first-child b{display:block;color:white;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.awardGame{padding:14px 0;border-bottom:1px solid #70abc636}
+.awardGame b{font-size:17px}
+.awardGot{text-align:right;font-size:13px;color:#9bffcc}
+#scoutRewards button[data-claim=claim]{background:var(--lime);color:#152604;border-color:transparent;font-weight:850}
+#scoutRewards button:disabled{opacity:.55;cursor:progress}
+.awardNote,.awardRules{padding:15px 5% 0;color:#ffdd92}
+.awardNote:empty{display:none}
+.awardRules{color:#adc9d9;font-size:12px;font-weight:550;padding-bottom:22px}
+@media(max-width:1100px){
+ #content .duelTop .scoutTools b{display:none}
+ #content .duelTop .scoutTools button{padding:8px 10px}
+}
+@media(max-width:860px),(max-height:520px){
+ .rushTitle .scoutTools{margin-top:10px}
+ #content .scoutTools button{padding:7px 10px}
+ #content .scoutTools b{display:none}
+ #content .scoutTools i{position:absolute;top:-6px;right:-5px}
+ .rushStage:has(.rushEnd) .rushTitle{height:auto;min-height:143px}
+}
+@media(max-width:370px){
+ #scoutRewards .awardGame{flex-wrap:wrap}
+ .awardStats b{font-size:16px}
+ .awardGot{text-align:left}
+ #scoutRewards .awardStats{gap:7px}
+}
+@media(max-height:520px) and (min-width:581px){
+ .rushStage:has(.rushEnd) .rushTitle{min-height:0}
+}
