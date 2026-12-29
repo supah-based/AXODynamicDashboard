@@ -11,7 +11,7 @@ export function framing(state,g,aspect,dt,fixed=false){
  const add=(x,h,z,r=0)=>{pts.push([x-r,h-r,z],[x+r,h+r,z]);};
  const useStatic=fixed;
  for(const p of g.players)if(p.lives&&!useStatic){
-  add(p.x,p.h+.89,p.z,1.32);
+  add(p.x,p.h+(g.hunt&&p.side?1.52:.89),p.z,g.hunt&&p.side?2.02:1.32);
   add(p.x+p.vx*2.9,p.h+Math.max(p.vy,0)*3+1.6,p.z+p.vz*2.9,.55);
  }
  if(wide||!pts.length){
@@ -23,6 +23,10 @@ export function framing(state,g,aspect,dt,fixed=false){
  }else{
   const {ball,beacon,pads}=g.sky||{};
   if(g.sky?.wallet?.owner!=null){const p=g.players[g.sky.wallet.owner];add(p.x,p.h+2.39,.45,.83);}
+  if(g.vault){
+   const v=g.vault,d=pads[v.target];add(v.x,v.h,0,.72);add(d.x,d.h+1,0,1.36);
+  }
+  if(g.rugs){add(-skyWidth,-.2,0,.36);add(skyWidth,-.2,0,.36);}
   if(ball){
    add(ball.x,ball.h,0,.73);
    // Leave the scoring lanes in frame. Pull in gently on an active drive.

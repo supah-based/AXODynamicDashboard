@@ -1,16 +1,26 @@
 <!doctype html>
 <html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AXO Pet · Streams</title><meta name="theme-color" content="#081314">
-<link rel="icon" href="/community/logo.png"><link rel="stylesheet" href="/pet/pet.css"><link rel="stylesheet" href="/pet/combat.css">
+<meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AXO Pet · Arena</title><link rel="manifest" href="/pet/app.webmanifest"><link rel="apple-touch-icon" href="/pet/axo-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="application-name" content="AXO Arena"><meta name="theme-color" content="#081314">
+<link rel="icon" href="/community/logo.png"><link rel="stylesheet" href="/pet/pet.css"><link rel="stylesheet" href="/pet/combat.css"><link rel="stylesheet" href="/pet/lounge.css">
 </head><body>
-<header><div class="shell between"><a href="/?view=compact-intel" class="brand" target="_top"><img src="/community/logo.png" width="36" height="36" alt=""> AXO <span>/</span> Streams</a><a href="/?view=compact-intel&amp;room=raid" target="_top">Raid Room ↗</a></div></header>
+<div id="gameShell">
+<div class="consoleBar">
+<button type="button" class="gameMark" data-nav="battle" aria-label="AXO Arena home"><img src="/pet/axo-192.png" alt=""><b>AXO<span>ARENA</span></b></button>
+<nav aria-label="AXO Pet"><button data-nav="battle">Play</button><button data-nav="den">My pet</button><button data-nav="gear">Gear</button><button data-nav="passport">Passport</button><button data-nav="log">Scout log</button></nav>
+<div class="device"><div id="account"></div><span id="audioDock"></span>
+<button class="viewKey" data-action="expand" title="Fullscreen (F11)" aria-label="Toggle fullscreen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6"/></svg></button>
+<button data-action="system" class="viewKey" title="Menu" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button></div></div>
 <main class="shell">
-<div class="between heading"><h1>AXO Pet <small>Preview</small></h1><div id="account"></div></div>
-<div class="between bar"><nav aria-label="AXO Pet"><button data-nav="den">My pet</button><button data-nav="battle">Arena</button><button data-nav="gear">Gear</button><button data-nav="passport">Passport</button><button data-nav="log">Scout log</button></nav><a href="/pet/" id="expand" target="_blank" rel="noopener">Full page ↗</a></div>
 <div id="content" aria-busy="true"><div class="card">Opening your habitat…</div></div>
-<footer>Streams preview · Pet progress is separate from the original <a href="https://axo.pet/hatchery" target="_blank" rel="noopener">Hatchery ↗</a> and <a href="https://axo.pet/arena/" target="_blank" rel="noopener">Arena ↗</a>. Free play with no stakes or token rewards.</footer>
-</main><div role="status" id="notice"></div>
+</main></div>
+<dialog id="systemMenu"><div class="between"><h2>Game menu</h2><button data-action="dismiss">Close</button></div>
+<button data-action="install" id="install">Install on this device</button>
+<p id="installHint"></p>
+<a href="/pet/#battle" id="expand" target="_blank" rel="noopener">Open full game ↗</a>
+<a href="/?view=compact-intel&amp;room=raid" target="_top">Raid Room ↗</a>
+<a href="/?view=compact-intel" target="_top">Back to AXO Streams ↗</a>
+<p>Free play. Any AXO amount shown is a preview. No entry payments or payouts. Progress here is separate from the original Hatchery.</p></dialog><div role="status" id="notice"></div>
 <dialog id="rename"><form id="naming"><h2>Name your companion</h2><p>Only your Streams preview will change.</p><label for="nickname">Pet name</label><input id="nickname" autocomplete="off" required maxlength="18"><p role="alert" id="name-error"></p><div class="row"><button id="cancel" type="button">Cancel</button><button type="submit" class="primary">Save</button></div></form></dialog>
 <script type="module" src="/pet/pet.js"></script>
 </body></html>

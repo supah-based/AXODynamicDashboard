@@ -223,15 +223,22 @@ function inkPose(f,b,p,t,still){
 // A tap or a completed care action triggers a greeting. Both illustrated
 // and skinned pets share its launch, apex and settling beats.
 export function greet(f,t,spin,still,progress){
- const u=still?2:progress;
+ // Every form gets a distinct signature beat between breaths. The tap
+ // reaction takes priority and the physics rig stays planted at rest.
+ const period=[5.7,4.2,6.1,4.9,4.1,5.4,7.3,4.6][f.form];
+ const beat=(t+f.form*.61)%period;
+ const auto=progress>=1&&beat<1.17&&!still;
+ const u=still?2:auto?beat/1.17:progress;
  const wind=peak(u,.004,.098,.225),land=peak(u,.707,.811,.982);
  const leap=flight(u,.148,.774);
  const apex=peak(u,.214,.43,.715),reach=peak(u,.279,.44,.652);
  const idle=still?0:Math.sin(t*3+f.kind*.85);
  const axo=f.form===0,runner=f.form===1,cat=f.form===2,pup=f.form===3,frog=f.form===4;
- const lift=[.252,.18,.24,.21,.376,.164,.21,.343][f.form]*leap;
+ const lift=(auto?[.08,.15,.043,.19,.57,.055,.17,.26]:[.252,.18,.24,.21,.376,.164,.21,.343])[f.form]*leap;
  const penguin=f.form===5,capy=f.form===6,bandit=f.form===7;
  const lean=penguin?.26*apex:capy?-.074*reach:bandit?.227*apex:runner?-.175*apex:cat?.143*reach:pup?.111*apex:frog?.075*leap:0;
+ const nod=auto?Math.sin(u*4*Math.PI)*leap:0;
+ const sway=auto?(penguin?.24:bandit?.3:runner?.44:cat?-.14:0)*nod:0;
  if(f.decal){
   const frame=still?0:Math.floor(t*(f.painted?60:20));
   f.paint(frame,{idle:idle*.61,flap:idle*.31+apex,wind,land,
@@ -239,11 +246,13 @@ export function greet(f,t,spin,still,progress){
    lift:apex,tuck:.5*leap,upper:(cat||bandit)&&apex>.46,
    strike:pup?reach:cat&&!f.painted?reach:0,kick:pup?1.32:0,
    blink:!still&&!leap&&t%5.1<.101},1);
-  f.model.position.set(penguin?.32*apex:runner?.17*apex:0,1.12+.024*idle+lift-.061*(wind+land),0);
-  f.model.rotation.set(-.085,Math.tanh(spin)*.617+.081*Math.sin(t*.6),.022*idle+lean);
+  f.model.position.set(sway+(penguin?.32*apex:runner?.17*apex:0),1.12+.024*idle+lift-.061*(wind+land),0);
+  f.model.rotation.set(-.085,Math.tanh(spin)*.617+(still?0:.081*Math.sin(t*.6))+.235*nod,.022*idle+lean+nod*(axo?.165:capy?.11:.055));
  }else{
   standby(f,t,spin,still,0);
-  f.model.position.y=lift;
+  f.model.position.y=lift;f.model.position.x=sway;
+  f.head.rotation.y+=nod*(axo?.44:bandit?.7:.21);
+  f.head.rotation.z+=nod*(cat?.42:.1);
   f.hips.position.y-=.088*(wind+land);
   f.body.rotation.z+=lean;
   f.body.rotation.x+=.29*runner*apex+.13*(wind+land);
@@ -257,7 +266,7 @@ export function greet(f,t,spin,still,progress){
    f.legs[j].rotation.x-=pup&&j?1.48*reach:.51*leap;
    f.knees[j].rotation.x+=pup&&j?-.613*reach:.56*leap;
   });
-  f.tail.rotation.x=.21*leap-.26*land;
+  f.tail.rotation.x=.21*leap-.26*land+nod*(pup?.63:.16);
  }
  f.shadow.position.set(0,.034,0);
  f.shadow.scale.set(2.45-.67*lift,1.32-.46*lift,1);

@@ -1,7 +1,8 @@
 import {WebSocketServer} from 'ws';
 import {isAxoOrigin,isAxoHost} from './axo-request-origin.mjs';
 import {id} from './axo-community-store.mjs';
-import {fighter,reef,advance,clamp,ticks,modeOf,capacity,cheers} from './axo-pet-reef.mjs';
+import {settings,startBout,stepRoom,eventState} from './axo-pet-club.mjs';
+import {fighter,clamp,ticks,cheers} from './axo-pet-reef.mjs';
 import {createPet,day,formOf} from './axo-pet-battle.mjs';
 
 // A tap can arrive in the same server tick as its release. Preserve the edge
@@ -18,13 +19,13 @@ export function attachPetArena(server,{db,identity,now=Date.now}){
  function broadcast(r){
   for(const [i,p] of r.seats.entries()){
    if(p.socket?.readyState!==1||p.socket.bufferedAmount>32000)continue;
-   p.socket.send(JSON.stringify({id:r.id,mode:r.mode,arcade:r.arcade,you:i,game:r.game,players:r.game?undefined:r.seats.map(s=>s.fighter.species),
+   p.socket.send(JSON.stringify({id:r.id,mode:r.mode,arcade:r.arcade,you:r.pair?r.pair.indexOf(i):i,seat:i,series:eventState(r),style:r.style,ante:r.ante,min:r.min,max:r.max,game:r.game,players:r.game?undefined:r.seats.map(s=>s.fighter.species),
     forms:r.game?undefined:r.seats.map(s=>formOf(s.fighter.gear)),
     votes:r.game?.over?r.seats.map(s=>!!s.vote):undefined,online:r.seats.map(s=>!!s.socket),xp:p.xp}));
   }
  }
  async function reward(r,game){
-  const eligible=r.seats.filter(s=>s.fighter.active>=30);
+  const eligible=r.seats.filter(s=>s.participation>=30);
   if(eligible.length<2)return;
   const awards=await db.update(data=>{
    const awards=[];
@@ -64,12 +65,15 @@ export function attachPetArena(server,{db,identity,now=Date.now}){
    if(!r)return reject('Invite expired. Ask the host for another.');
   }else{
    if(rooms.size>=80)return reject('All reefs are full.');
-   r={id:id(),arcade:u.searchParams.get('stage')!=='plain',mode:modeOf(u.searchParams.get('mode')),seats:[],created:now(),game:null};rooms.set(r.id,r);
+   const mode=u.searchParams.get('mode')||'classic';
+   const spec=settings(mode,u.searchParams.get('format')||'match',Number(u.searchParams.get('ante')||0));
+   if(!spec)return reject('Choose a supported match, format and preview amount.');
+   r={id:id(),arcade:u.searchParams.get('stage')!=='plain',mode,...spec,seats:[],created:now(),game:null};rooms.set(r.id,r);
   }
   seat=r.seats.find(s=>s.owner===owner);
   if(!seat){
-   if(r.game||r.seats.length>=capacity(r.mode))return reject('This match is underway or full.');
-   if([...rooms.values()].some(room=>room!==r&&!room.game?.over&&room.seats.some(s=>s.owner===owner))){
+   if(r.game||r.seats.length>=r.max)return reject('This match is underway or full.');
+   if([...rooms.values()].some(room=>room!==r&&!room.finished&&room.seats.some(s=>s.owner===owner))){
     if(!r.seats.length)rooms.delete(r.id);return reject('Rejoin your existing room or wait for it to close.');
    }
    seat={owner,fighter:fighter(pet.species,pet.gear),input:{}};r.seats.push(seat);
@@ -88,28 +92,28 @@ export function attachPetArena(server,{db,identity,now=Date.now}){
     }
     ws.close();return;
    }
-   if(d?.action==='start'&&seat===r.seats[0]&&!r.game&&r.seats.length>=2&&r.seats.every(s=>s.socket)){
-    r.game=reef(r.seats.map(s=>s.fighter),r.mode,r.arcade);broadcast(r);
+   if(d?.action==='start'&&seat===r.seats[0]&&!r.game&&r.seats.length>=r.min&&r.seats.every(s=>s.socket?.readyState===1&&verify(s.req)===s.owner)){
+    r.created=now();startBout(r);broadcast(r);return;
    }
-   if(d?.action==='cheer'&&r.game){
+   if(d?.action==='cheer'&&r.game&&r.pair.includes(r.seats.indexOf(seat))){
     if(!Number.isInteger(d.index)||!cheers[d.index]||now()-(seat.cheered??-Infinity)<2500)return;
     seat.cheered=now();
-    const message=JSON.stringify({action:'cheer',seat:r.seats.indexOf(seat),index:d.index});
+    const message=JSON.stringify({action:'cheer',seat:r.pair.indexOf(r.seats.indexOf(seat)),index:d.index});
     for(const s of r.seats)if(s.socket?.readyState===1&&s.socket.bufferedAmount<32000)s.socket.send(message);
     return;
    }
-   if(d?.action==='rematch'&&r.game?.over&&!seat.vote){
+   if(d?.action==='rematch'&&r.style==='match'&&r.finished&&r.game?.over&&!seat.vote){
     seat.vote=true;
     if(r.seats.every(s=>s.vote&&s.socket?.readyState===1&&verify(s.req)===s.owner)){
      for(const s of r.seats){
       s.vote=false;s.input={};s.pending=null;s.xp=0;
-      s.fighter=fighter(s.fighter.species,s.fighter.gear);
+      s.participation=0;
      }
-     r.game=reef(r.seats.map(s=>s.fighter),r.mode,r.arcade);r.ended=null;r.created=now();
+     r.finished=false;startBout(r);r.ended=null;r.created=now();
     }
     broadcast(r);
    }
-   if(d?.action==='input'&&r.game&&!r.game.over){
+   if(d?.action==='input'&&r.game&&!r.game.over&&r.pair.includes(r.seats.indexOf(seat))){
     const input={x:clamp(d.x),z:clamp(d.z)},pending={...input};
     for(const key of buttons){
      input[key]=d[key]===true;
@@ -139,11 +143,11 @@ export function attachPetArena(server,{db,identity,now=Date.now}){
      broadcast(r);
     }
    }
-   if(!r.game||r.game.over)continue;
-   for(const s of r.seats)if(!s.socket&&now()-s.left>15000)s.fighter.lives=0;
-   advance(r.game,r.seats.map(s=>readInput(s,now())));
-   if(r.game.over){r.ended=now();void reward(r,r.game).catch(()=>console.warn('Arena participation could not be saved.'));}
-   if(tick%2===0||r.game.over)broadcast(r);
+   if(!r.game||r.finished)continue;
+   const paused=r.pause!=null;
+   stepRoom(r,r.seats.map(s=>readInput(s,now())),now());
+   if(r.finished){r.ended=now();void reward(r,r.game).catch(()=>console.warn('Arena participation could not be saved.'));}
+   if(!paused&&(tick%2===0||r.game.over)||paused&&r.pause%ticks===0)broadcast(r);
   }
  },1000/ticks);
  loop.unref();

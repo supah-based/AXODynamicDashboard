@@ -356,6 +356,7 @@ export function temple(scene){
   const duel=mode==='duel',reef=mode==='reef';
   const r=reef?radius:duel?4.7:1.75;
   horizon(mode,venue,r,stretch,camera,t,skyline);
+  if(venue==='whale')venue='tank';
   stage.visible=!skyline;lane.visible=reef;flags.visible=duel;
   flags.rotation.y=.013*Math.sin(t*1.86);
   stage.scale.set(r*stretch,1,r);

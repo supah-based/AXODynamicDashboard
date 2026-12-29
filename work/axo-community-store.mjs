@@ -74,6 +74,14 @@ async function modelPayload(filename){
  return packed.get(filename);
 }
 const assets={
+ '/pet/app.webmanifest':'work/axo-pet.webmanifest','/pet/axo-192.png':'outputs/axo-pet/axo-192.png','/pet/axo-512.png':'outputs/axo-pet/axo-512.png',
+ '/pet/access.js':'work/axo-pet-access.js',
+ '/pet/lounge.js':'work/axo-pet-lounge.js','/pet/lounge.css':'work/axo-pet-lounge.css',
+ '/pet/axo-pet-reef.mjs':'work/axo-pet-reef.mjs',
+ '/pet/axo-pet-traits.mjs':'work/axo-pet-traits.mjs',
+ '/pet/axo-pet-club.mjs':'work/axo-pet-club.mjs',
+ '/pet/axo-pet-heists.mjs':'work/axo-pet-heists.mjs',
+ ...Object.fromEntries(['vault','rugfall','whale'].map(key=>['/pet/venue-'+key+'.webp','outputs/axo-pet/venue-'+key+'.webp'])),
  '/pet/axo-pet-sky.mjs':'work/axo-pet-sky.mjs','/pet/skyline.js':'work/axo-pet-skyline.js',
  '/pet/axo-pet-tracking.mjs':'work/axo-pet-tracking.mjs',
  '/pet/ultimate.js':'work/axo-pet-ultimate.js','/pet/ultimate-fx.wav':'outputs/axo-pet/ultimate-fx.wav',
@@ -123,7 +131,7 @@ export async function communityAsset(root,req,res,u){
  }
  if(!Object.hasOwn(assets,u.pathname))return false;
  const file=assets[u.pathname],ext=path.extname(file);
- const headers={'content-type':{'.wav':'audio/wav','.glb':'model/gltf-binary','.mjs':'text/javascript','.js':'text/javascript','.html':'text/html; charset=utf-8','.css':'text/css','.jpg':'image/jpeg','.png':'image/png','.webp':'image/webp'}[ext],
+ const headers={'content-type':{'.webmanifest':'application/manifest+json','.wav':'audio/wav','.glb':'model/gltf-binary','.mjs':'text/javascript','.js':'text/javascript','.html':'text/html; charset=utf-8','.css':'text/css','.jpg':'image/jpeg','.png':'image/png','.webp':'image/webp'}[ext],
  'x-content-type-options':'nosniff','cache-control':file.startsWith('outputs/')?'public, max-age=86400':'no-store'};
  if(ext==='.html')headers['content-security-policy']="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'";
  const filename=path.join(root,file);

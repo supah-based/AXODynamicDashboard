@@ -1,16 +1,18 @@
 // Combat settles on the room clock. Input only contains button states. Never
 // accept hit targets, form, damage, cooldowns or combo counters from clients.
+import {throwGem,hostile} from './axo-pet-heists.mjs';
 import {blocked,crack,hasShield,launchPower} from './axo-pet-field.mjs';
 import {kits,formOf,kitFor,formMove,canLink,readyToStrike,defense,stunt,airborne,stageOf} from './axo-pet-combat.mjs';
 
 export function resetFight(p){
  Object.assign(p,{chain:0,follow:0,opponent:-1,tossCool:0,smashCool:0,diving:false,petCool:0,cast:0,echo:0,freeze:0,
   airChain:false,blocking:false,guardHP:defense.max,guardRest:0,perfect:0,evade:0,
+  calm:0,springJump:false,traitAt:-120,
   counter:0,countering:-1,swing:0,struckAt:-1,queued:0,buffer:0,hooked:false,guard:0,aimX:p.x>0?-1:1,aimZ:0});
 }
 function clearChain(p){p.chain=0;p.follow=0;p.opponent=-1;p.hooked=false;p.airChain=false;}
 function aim(g,p,x,z){
- const nearby=g.players.filter(q=>q!==p&&q.lives).sort((a,b)=>
+ const nearby=g.players.filter(q=>hostile(p,q)&&q.lives).sort((a,b)=>
   Math.hypot(a.x-p.x,a.z-p.z)-Math.hypot(b.x-p.x,b.z-p.z));
  if(!x&&!z&&nearby.length){x=nearby[0].x-p.x;z=nearby[0].z-p.z;}
  const mag=Math.hypot(x,z);
@@ -78,6 +80,7 @@ export function actions(g,p,i,u,x,z,strikes,skill,recovery){
   strike(10);return;
  }
  if(u.dash&&!p.dash){
+  throwGem(g,p,x);
   lower(p);clearChain(p);p.queued=p.buffer=p.echo=p.counter=0;
   p.dash=defense.cool;p.evade=defense.dodge;p.inv=Math.max(p.inv,p.evade);
   // A neutral dodge slips in place. Directional input also moves the body.
@@ -95,7 +98,7 @@ export function actions(g,p,i,u,x,z,strikes,skill,recovery){
   p.ignore=p.deck;p.deck=-1;p.drop=6;p.vy=-.175;p.ledge=p.jumpBuffer=0;
  }else if(jump&&(grounded||p.ledge)){
   p.jumpBuffer=p.ledge=0;
-  p.vy=p.buff==='moon'?.458:g.sky?.411:.34;
+  p.vy=p.springJump?.52:p.buff==='moon'?.458:g.sky?.411:.34;p.springJump=false;
  }else if(jump&&p.airUsed<(p.buff==='moon'?2:1)){
   p.jumpBuffer=0;p.airUsed++;p.vy=p.buff==='moon'?.447:.377;
   p.vx=p.vx*.57+.12*x;p.vz=p.vz*.57+.12*z;
@@ -175,7 +178,7 @@ function projectiles(g,attacks){
   let index=-1,min=.877;
   for(let j=0;j<ps.length;j++){
    const q=ps[j];
-   if(j===s.i||!q.lives||q.inv&&!q.evade||Math.abs(q.h+.83-s.h)>.92)continue;
+   if(!hostile(g.players[s.i],q)||!q.lives||q.inv&&!q.evade||Math.abs(q.h+.83-s.h)>.92)continue;
    const d=Math.hypot(s.x-q.x,s.z-q.z);
    if(d<min){index=j;min=d;}
   }
@@ -202,7 +205,7 @@ export function resolveMelee(g,strikes){
    continue;
   }
   const inRange=skill=>ps.map((q,j)=>({q,j,d:Math.hypot(q.x-p.x,q.z-p.z)}))
-   .filter(({q,j,d})=>j!==i&&q.lives&&(!q.inv||q.evade)&&q.h<=p.h+(s.move===12?2.54:1)&&(s.move!==7||p.h<=q.h+1.62)&&(!g.sky||p.h-q.h<=1.56||s.move===9)&&d<skill.range&&!blocked(g,p,q))
+   .filter(({q,j,d})=>hostile(p,q)&&q.lives&&(!q.inv||q.evade)&&q.h<=p.h+(s.move===12?2.54:1)&&(s.move!==7||p.h<=q.h+1.62)&&(!g.sky||p.h-q.h<=1.56||s.move===9)&&d<skill.range&&!blocked(g,p,q))
    .sort((a,b)=>a.d-b.d||a.j-b.j);
   let targets=inRange(s.skill);
   const stage=stageOf(s.move);
@@ -268,7 +271,7 @@ export function resolveMelee(g,strikes){
   // to follow. The tongue stops pulling once opponents are toe-to-toe.
   const pull=skill.pose==='pull',echo=move===4&&!!kitFor(p).echo;
   if(pull)p.hooked=true;
-  const scale=(g.mode==='diamond'?.78:g.mode==='bags'?.9:1)*(q.buff==='whale'?.5:1);
+  const scale=(g.hunt&&q.side===1?.59:g.vault?.81:g.mode==='diamond'?.78:g.mode==='bags'?.9:1)*(q.buff==='whale'?.5:1);
   let force=light?skill.power+Math.min(.048,q.damage*.00065):
    echo?skill.power:Math.min(1.05,skill.power+.005*q.damage);
   if(boost>1&&light)force=Math.max(.31,force);

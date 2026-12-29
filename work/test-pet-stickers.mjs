@@ -22,7 +22,10 @@ page.on('response',r=>{
 page.setDefaultTimeout(40000);
 await page.addInitScript(audioStarts);
 const button=(key,value)=>page.locator('button[data-'+key+'="'+value+'"]').first();
-const click=(k,v)=>button(k,v).click();
+const click=async(k,v)=>{
+ if(['mode','launch','stage'].includes(k)&&!await button(k,v).isVisible())await button('action','allGames').click();
+ await button(k,v).click();
+};
 const nav=t=>click('nav',t);
 const models=[];
 page.on('request',req=>{if(/\.glb(?:$|\?)/.test(req.url()))models.push(req.url());});
@@ -32,7 +35,7 @@ const fit=async()=>{
 };
 try{
  await page.route('**/api/pet/state',r=>r.fulfill({json:{now:Date.now(),owner:null,pet:null,calls:[],candidates:[]}}));
- await page.goto(home+'/pet/#battle');
+ await page.goto(home+'/pet/#fighter');
  await page.locator('#duel canvas').waitFor();
  assert.equal(await button('render','hd').getAttribute('aria-pressed'),'true');
  assert.equal(await page.locator('[data-form]').count(),8);
@@ -81,7 +84,8 @@ try{
  for(const [width,height] of [[320,690],[390,844],[768,980],[920,410],[1340,940]]){
   await page.setViewportSize({width,height});await fit();
  }
- assert.equal(await page.locator('[data-mode]').count(),8);
+ await click('action','toPlay');await page.locator('#champ canvas').waitFor();
+ assert.equal(await page.locator('[data-mode]').count(),11);
  assert.equal(await page.locator('.fieldGuide>div').count(),7);
  for(const [mode,venue,width] of [['classic','reef',320],['duel','launch',1280],['diamond','tank',390]]){
   await page.setViewportSize({width,height:830});
@@ -103,14 +107,14 @@ try{
    assert.equal(await page.locator('#map').getAttribute('data-venue'),venue);
   }
   await page.locator('.liveTop [data-nav=battle]').click();
-  await page.locator('#duel canvas').waitFor();
+  await page.locator('#champ canvas').waitFor();
  }
  await click('stage','plain');assert(await page.locator('.fieldGuide').isHidden());
  await click('mode','duel');await click('launch','practice');await page.locator('#map canvas').waitFor();
  assert.equal(await page.locator('.live .small').getByText(/gold crates/).count(),0);
  await page.locator('.liveTop [data-nav=battle]').click();
- await page.locator('#duel canvas').waitFor();
- await click('stage','arcade');assert(await page.locator('.fieldGuide').isVisible());
+ await page.locator('#champ canvas').waitFor();
+ await click('stage','arcade');assert(await page.locator('.fieldGuide').isVisible());await click('action','closeBrowse');
  assert(await page.evaluate(async()=>{
   const {sheet}=await import('./sprites.js');
   const all=await Promise.all([0,1,2,3,4,5,6,7].map(async form=>{
@@ -157,19 +161,19 @@ try{
   }
   if(challenge==='classic')await page.locator('#verdict.tideAlert').waitFor();
   await page.locator('.liveTop [data-nav=battle]').click();
-  await page.locator('#duel canvas').waitFor();
+  await page.locator('#champ canvas').waitFor();
  }
  assert.deepEqual(models,[],'HD mode should skip all 3D fighter downloads');
- await click('render','model');
+ await click('action','changePet');await click('render','model');
  await page.waitForFunction(()=>!document.querySelector('#duel')?.dataset.loading);
  assert(models.length>0);
  for(const render of ['model','ink']){
   await click('render',render);await page.locator('#duel canvas').waitFor();
-  await click('mode','duel');await click('action','practice');await page.locator('#map canvas').waitFor();
+  await click('action','toPlay');await click('mode','duel');await click('action','practice');await page.locator('#map canvas').waitFor();
   await page.waitForFunction(()=>document.querySelector('#clock')?.textContent.endsWith('s'));
   await page.keyboard.down('d');await page.keyboard.down('j');await page.waitForTimeout(240);
   await page.keyboard.up('j');await page.keyboard.up('d');
-  await page.locator('.liveTop [data-nav=battle]').click();await page.locator('#duel canvas').waitFor();
+  await page.locator('.liveTop [data-nav=battle]').click();await click('action','changePet');await page.locator('#duel canvas').waitFor();
  }
  assert.match(await page.locator('.fighter.hero img').getAttribute('src'),/ink\/frog-5\.webp/);
  await page.emulateMedia({reducedMotion:'reduce'});

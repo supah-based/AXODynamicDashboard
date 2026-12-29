@@ -1,3 +1,4 @@
+import {xLinker} from './axo-pet-social.mjs';
 import {attachPetArena} from './axo-pet-socket.mjs';
 import Stream from './axo-stream-schema.cjs';
 import Networks from './axo-hatchery-networks.cjs';
@@ -56,6 +57,7 @@ export function createPetService({file,auth,snapshot,communityQuest,now=Date.now
   check(/^0x[\da-f]{40}$/i.test(s?.address),'Wallet verification failed.',401);
   return s.address.toLowerCase();
  }
+ const social=xLinker({db,identity,now});
  async function review(){
   const time=now(),state=await db.read();
   if(!Object.values(state.players).some(p=>p.history.some(h=>!h.result&&time>=h.at+hour)))return;
@@ -76,7 +78,7 @@ export function createPetService({file,auth,snapshot,communityQuest,now=Date.now
  async function view(owner){
   const time=now(),data=await db.read();
   const candidates=[...petPools(snapshot(),time).values()].filter(p=>!p.excluded);
-  return {now:time,owner,questsEnabled:!!communityQuest,pet:owner?data.players[owner]||createPet():null,candidates,calls:publicCalls(data,time)};
+  return {now:time,owner,x:social.view(data,owner),questsEnabled:!!communityQuest,pet:owner?data.players[owner]||createPet():null,candidates,calls:publicCalls(data,time)};
  }
  async function handle(req,res,u){
   if(!u.pathname.startsWith('/api/pet/'))return false;
@@ -84,13 +86,14 @@ export function createPetService({file,auth,snapshot,communityQuest,now=Date.now
    if(req.method==='GET'&&u.pathname==='/api/pet/calls')return send(res,{calls:publicCalls(await db.read(),now())});
    const owner=identity(req);
    if(u.pathname==='/api/pet/state'&&req.method==='GET')return send(res,await view(owner));
-   check(u.pathname==='/api/pet/action','Not found.',404);
+   check(['/api/pet/action','/api/pet/social'].includes(u.pathname),'Not found.',404);
    const d=await body(req);
    check(owner&&d.owner===owner,'Your wallet session changed. Refresh first.',401);
    const time=now();
    for(const [k,v] of rates)if(v.until<=time)rates.delete(k);
    const a=rates.get(owner)||{count:0,until:time+60000};rates.set(owner,a);
    check(++a.count<=48,'Take a short break and try again.',429);
+   if(u.pathname==='/api/pet/social')return await social.action(req,res,owner,d);
    let receipt;
    if(d.action==='quest'){
     check(communityQuest,'Community quests are offline.',503);

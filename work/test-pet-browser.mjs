@@ -60,7 +60,7 @@ try{
  await page.locator('#pool').selectOption('base:'+wallet+':'+wallet);
  await page.getByText('Already fed this token',{exact:false}).waitFor();
  await nav('log');await page.getByText('Practice',{exact:true}).waitFor();
- await page.reload();await page.locator('#habitat canvas').waitFor();
+ await page.reload();await page.getByText('Practice',{exact:true}).waitFor();await nav('den');await page.locator('#habitat canvas').waitFor();
  await page.locator('.den .kicker').first().getByText(/Amethyst/).waitFor();
  await page.locator('.den h2').getByText('Capy').waitFor();
  assert.equal(await button('form',6).getAttribute('aria-pressed'),'true');
@@ -69,7 +69,7 @@ try{
  await nav('gear');await page.locator('[data-slot=head]').first().click();await page.locator('[data-slot=tool]').first().click();
  await page.locator('[data-slot=face]').last().click();await page.locator('[data-slot=companion]').first().click();
  await screen('gear');await nav('passport');assert.equal(await page.locator('.steps>div').count(),10);
- await nav('battle');await page.locator('#duel canvas').waitFor();
+ await nav('battle');await click('action','changePet');await page.locator('#duel canvas').waitFor();
  await click('action','begin');await page.locator('.moves').waitFor();
  assert.equal(await page.locator('.ability').count(),6);
  assert.equal(await page.locator('.fighter [role=meter]').count(),2);
@@ -81,21 +81,33 @@ try{
  await click('move','guard');await page.getByText('Turn 4 / 12').waitFor();
  assert(await button('move','guard').isDisabled());
  await click('action','expand');
- await page.waitForFunction(()=>!!document.fullscreenElement||document.querySelector('#content.wide'));
+ await page.waitForFunction(()=>!!document.fullscreenElement||document.body.classList.contains('cinema'));
  await page.setViewportSize({width:812,height:375});
  await noOverflow();await screen('landscape');
  assert(await page.locator('.moves').evaluate(node=>node.getBoundingClientRect().bottom<=innerHeight+1));
- await click('action','expand');
- await page.waitForFunction(()=>!document.fullscreenElement&&!document.querySelector('#content.wide'));
+ await page.locator('.lockerTop [data-action=expand]').click();
+ await page.waitForFunction(()=>!document.fullscreenElement&&!document.body.classList.contains('cinema'));
  await page.setViewportSize({width:375,height:812});
  for(const t of ['den','passport','gear','log','battle']){
   await nav(t);await noOverflow();if(t==='den')await screen('mobile');
  }
  await screen('portrait');await click('action','practice');await page.locator('#map canvas').waitFor();
  assert.equal(await page.locator('#roster span').count(),4);
- await noOverflow();await screen('tidefall');await click('nav','battle');
+ await noOverflow();await screen('tidefall');await page.locator('.liveTop [data-nav=battle]').click();
  await page.goto(home+'/?view=compact-intel&stream=home&room=pet',{waitUntil:'domcontentloaded'});
- await page.frameLocator('axo-pet-host iframe').locator('#habitat canvas').waitFor();
+ const frame=page.frameLocator('axo-pet-host iframe');
+ await frame.locator('#habitat canvas').waitFor();
+ await frame.locator('nav [data-nav=battle]').click();
+ await frame.locator('#champ canvas').waitFor();
+ await page.waitForTimeout(500);
+ const height=()=>page.locator('axo-pet-host iframe').evaluate(f=>f.clientHeight);
+ const initial=await height();
+ await page.waitForTimeout(400);assert.equal(initial,await height(),'Embedded lobby must not resize itself indefinitely');
+ assert(initial<=812);
+ await frame.locator('[data-action=practice]').click();
+ await frame.locator('#map canvas').waitFor();
+ assert.equal(initial,await height());
+ await frame.locator('.liveTop [data-nav=battle]').click();
  await noOverflow();
  const me='0a1b2c',other='edcba9';
  const room={enabled:true,me,signed:true,mod:true,now:Date.now(),title:'Fixture group',rooms:[{id:'room',host:other,type:'raid',title:'Collect a source',brief:'Add context together.',joined:[other],end:Date.now()+900000,start:Date.now(),delivery:'Posted',items:[{title:'Verify sources',owner:null,thanks:[],help:[],out:''}]}]};

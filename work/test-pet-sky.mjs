@@ -166,7 +166,7 @@ for(const mode of Object.keys(modes)){
  const tracking=[{},{}];
  while(!g.over){
   advance(g,g.players.map((_,j)=>cpu(g,j)));
-  assert(g.frame<=2700);
+  assert(g.frame<=(g.hunt?4*25*ticks:2700));
   for(const [i,aspect] of [.93,2.1].entries()){
    const c=framing(tracking[i],g,aspect,33);
    if(g.over)continue;
@@ -183,4 +183,4 @@ for(const mode of Object.keys(modes)){
   }
  }
 }
-console.log('Skyline passed • three objectives, drops, jump recovery, floor events, shot paths, reflection, lift, slam and camera coverage in all eight modes.');
+console.log('Skyline passed • six objectives, drops, jump recovery, floor events, shot paths, reflection, lift, slam and camera coverage in all eleven modes.');

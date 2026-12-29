@@ -1,0 +1,27 @@
+{
+  "name": "AXO Pet Arena",
+  "short_name": "AXO Arena",
+  "id": "/pet/",
+  "start_url": "/pet/#battle",
+  "scope": "/pet/",
+  "display": "standalone",
+  "display_override": [
+    "fullscreen",
+    "standalone"
+  ],
+  "description": "Raise your pet, brawl with friends and host private tournaments.",
+  "background_color": "#050b15",
+  "theme_color": "#050b15",
+  "icons": [
+    {
+      "src": "/pet/axo-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/pet/axo-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

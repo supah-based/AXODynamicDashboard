@@ -37,9 +37,10 @@ try{
   page.setDefaultTimeout(15000);return page;
  };
  const left=await signed(),right=await signed();
- await left.goto(home+'/pet/#battle');
+ await left.goto(home+'/pet/#fighter');
  await left.locator('[data-form="5"]').click();
  await left.locator('[data-form="5"][aria-pressed=true]').waitFor();
+ await left.locator('[data-action=toPlay]').click();
  await left.locator('#challenge').selectOption('climb');
  await left.locator('[data-action=host]').click();
  await left.locator('.waiting .roster').getByText(/Penguin/).waitFor();
@@ -62,9 +63,10 @@ try{
  await right.keyboard.up('c');
  await left.context().close();await right.context().close();
  const host=await signed(),rival=await signed();
- await host.goto(home+'/pet/#battle');
+ await host.goto(home+'/pet/#fighter');
  await host.locator('[data-form="2"]').click();
  await host.locator('[data-form="2"][aria-pressed=true]').waitFor();
+ await host.locator('[data-action=toPlay]').click();
  await host.locator('#challenge').selectOption('rug');
  await host.locator('[data-action=host]').click();
  const url=await host.locator('.invite input').inputValue();
@@ -114,8 +116,45 @@ try{
   await p.waitForFunction(()=>document.querySelector('#clock')?.textContent.startsWith('Ready'));
   assert.equal(await p.locator('#roster span').count(),2);
  }
+ await Promise.all([host,rival].map(p=>p.context().close()));
+ // Exercise Connect from the game shell with an isolated, zero-balance test wallet.
+ const organizer=await browser.newPage({viewport:{width:1136,height:812}});
+ organizer.on('pageerror',err=>errors.push(err.message));
+ const wallet=Wallet.createRandom(),requests=[];
+ await organizer.exposeFunction('testWallet',async({method,params})=>{
+  requests.push(method);
+  if(method==='eth_requestAccounts')return [wallet.address];
+  if(method==='eth_chainId')return '0x1237';
+  assert.equal(method,'personal_sign');assert.equal(params[1],wallet.address);
+  const bytes=Buffer.from(params[0].slice(2),'hex');
+  assert.match(bytes.toString(),/sign in/i);
+  return wallet.signMessage(bytes);
+ });
+ await organizer.addInitScript(()=>{window.ethereum={request:args=>window.testWallet(args)};});
+ await organizer.goto(home+'/pet/#battle');
+ await organizer.locator('.consoleBar .idTag').click();
+ await organizer.locator('[data-connect=wallet]').click();
+ await organizer.locator('#access').waitFor({state:'hidden',timeout:8000});
+ assert.deepEqual(requests,['eth_requestAccounts','eth_chainId','personal_sign']);
+ await organizer.locator('[data-format=cup]').click();
+ await organizer.locator('#ante').selectOption('1000');
+ await organizer.locator('[data-action=host]').click();
+ const invite=await organizer.locator('.invite input').inputValue();
+ const participants=[organizer];
+ for(let i=1;i<4;i++){
+  const guest=await signed();await guest.goto(invite);await guest.locator('[data-action=invite]').click();
+  await guest.locator('.waiting').waitFor();participants.push(guest);
+ }
+ await organizer.getByText(/4,000 AXO simulated pool/).waitFor();
+ await organizer.locator('#start').click();
+ for(const [seat,player] of participants.entries()){
+  await player.locator('#bracket .playing').waitFor();
+  assert.match(await player.locator('#bracket').textContent(),seat<2?/Playing · Semi 1/:/Watching · Semi 1/);
+  assert.equal(await player.locator('#controls').isVisible(),seat<2);
+  assert.match(await player.locator('.poolPreview').textContent(),/4,000.*No transfers/);
+ }
  assert.deepEqual(errors,[]);
- console.log('Chrome passed • signed Candle Climb with shared projectile damage and a launcher, then two independent signed wallets created and accepted a private invitation, tested guard and dodge, shared the same knockout, skipped or watched the replay and started a rematch.');
+ console.log('Chrome passed • signed Candle Climb with shared projectile damage and a launcher, then two independent signed wallets created and accepted a private invitation, tested guard and dodge, shared the same knockout, skipped or watched the replay and started a rematch. Four signed sessions also joined one cup, with two spectators and a simulated entry pool.');
 }finally{
  await browser.close();stop();server.close();await fs.rm(dir,{recursive:true,force:true});
 }

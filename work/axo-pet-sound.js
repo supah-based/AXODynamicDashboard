@@ -162,6 +162,16 @@ function fieldAudio(g,you){
  if(g.frame<0||since===g.frame)return;
  const crossed=at=>at>=0&&since<at&&at<=g.frame&&g.frame-at<5;
  const {wallet,beacon,ball,storm}=g.sky||{};
+ if(g.vault){
+  if(crossed(g.vault.pass))play('zip',0,.35,1.43,0);
+  if(crossed(g.vault.loose))play('tap',0,.34,.65,0);
+  if(crossed(g.vault.scored))for(let i=0;i<3;i++)play('coin',i*.09,.5,.92+i*.31,0);
+ }
+ if(g.rugs?.some(d=>d.fall&&crossed(d.fall-30)))play('tap',0,.56,.67,0);
+ if(g.rugs?.some(d=>d.fall&&crossed(d.fall)))play('cut',0,.64,.65,0);
+ if(crossed(g.hunt?.wave?.at-38))play('spring',0,.5,.54,0);
+ if(crossed(g.hunt?.wave?.at))play('boom',0,.65,.71,0);
+ if(crossed(g.hunt?.cancelled))play('zip',0,.51,1.48,0);
  if(wallet){
   if(crossed(wallet.passed))play('tap',0,.53,.76,0);
   for(const n of [3,2,1])if(crossed(wallet.at-n*ticks))play('coin',0,wallet.owner===you?.54:.21,1.7-n*.24,0);
@@ -180,6 +190,11 @@ function fieldAudio(g,you){
  }
  for(const d of g.field?.drops||[])if(crossed(d.ready))play('coin',0,.32,1.77,d.x/11);
  for(const s of g.shots||[])if(crossed(s.born))play(voices[s.form],0,s.i===you?.5:.23,1.5,s.x/13);
+ const pet=g.players[you];
+ if(crossed(pet?.traitAt)){
+  const form=formOf(pet.gear);
+  play(['water','zip','air','hit','spring','cut','water','coin'][form],0,.38,[1.6,1.8,1.15,1.75,1.3,1.5,.85,1.12][form],0);
+ }
  if(g.players[you]?.flash===42)play('coin',0,.56,1.19,0);
 }
 

@@ -15,6 +15,7 @@ import {animation} from './animation.js';
 import {duelClock,contactMs} from './axo-pet-finish.mjs';
 import {eventMarkers} from './elements.js';
 import {framing} from './axo-pet-tracking.mjs';
+import {wins,teamColors} from './axo-pet-heists.mjs';
 import {skyline} from './skyline.js';
 import {installations} from './props.js';
 
@@ -40,6 +41,52 @@ function ring(p,c,y,r,w){
  if(!rings.has(key))rings.set(key,new T.TorusGeometry(1,key,6,96));
  if(!paint.has(c))paint.set(c,new T.MeshBasicMaterial({color:c,toneMapped:false}));
  const a=new T.Mesh(rings.get(key),paint.get(c));p.add(a);a.position.y=y;a.scale.setScalar(r);a.rotation.x=Math.PI/2;return a;
+}
+// Passive flourishes are separate from hit flashes and never move the hurtbox.
+// Reuse geometry and unlit paint across all bouts, including spectator changes.
+const shard=new T.OctahedronGeometry(1);
+const notes=[0x88ffb3,0xff9637,0xffdbff,0xffd966,0x9dfa33,0x8febff,0xffb7ac,0xffea69];
+function traitEffect(parent,form){
+ const color=notes[form],root=new T.Group();
+ parent.add(root);root.visible=false;
+ const halo=ring(root,color,0,.7,.038);
+ const bits=Array.from({length:form===2?9:6},()=>{
+  const mesh=new T.Mesh(shard,paint.get(color));root.add(mesh);return mesh;
+ });
+ return (x,m,frame,active)=>{
+  const u=(frame-x.traitAt)/23;
+  root.visible=!!(active&&u>=0&&u<1);
+  if(!root.visible)return;
+  root.position.copy(m.position);
+  const a=Math.sin(Math.PI*u),s=1-(1-u)**3,r=.45+.58*s;
+  const dir=Math.sign(x.aimX)||1;
+  halo.scale.setScalar(.82+.21*a);
+  halo.position.y=.2+(form===4?1.57*s:form===6?.63:form===2?1.72:.19)*a;
+  halo.visible=u<.7;
+  bits.forEach((b,j)=>{
+   const w=Math.PI*2*j/bits.length,side=j%2?1:-1;
+   let dx=r*Math.sin(w),y=.61+s,dz=r*Math.cos(w);
+   let h=.22,l=.08,tilt=w;
+   if(form===0){ // healing droplets
+    y=.28+1.81*s+.14*Math.sin(w);tilt=0;
+   }else if(form===1){ // speed streaks
+    dx=-dir*(s*1.52+j*.136);y=.43+(j%3)*.365;dz=side*.28;h=.5;tilt=1.54;
+   }else if(form===2){ // nine stars in a double wing
+    dx=side*(.42+.19*j)*s;y=1.15+Math.sin(j*.4)*a;dz=.21;h=.16;tilt=w+u*5;
+   }else if(form===3){ // guard plates
+    dx=.84*Math.sin(w+u*2);dz=.84*Math.cos(w+u*2);y=.76;tilt=0;h=.47;l=.16;
+   }else if(form===4){ // spring coil
+    dx=.68*Math.sin(w+u*7);dz=.68*Math.cos(w+u*7);y=.3+j*.24*s;tilt=-.67;
+   }else if(form===5){ // ice fan
+    dx=dir*(j*.225+.45)*s;dz=.23*side;y=.12+a*(j%3)*.09;h=.42;tilt=-dir*j*.145;
+   }else if(form===6){ // breathing petals
+    dx=1.09*Math.sin(w+u);dz=.71*Math.cos(w+u);y=.72+a*(1+.34*Math.cos(w));l=.14;tilt=w+u;
+   }else{ // loot is reeled back to the thief
+    dx=dir*(1-s)*1.84+.54*Math.cos(w);dz=.42*Math.sin(w);y=.88+a*(.52+j*.13);h=.14;l=.12;tilt=u*7;
+   }
+   b.position.set(dx,y,dz);b.scale.set(l*a,h*a,l*a);b.rotation.set(.1,u*2,tilt);
+  });
+ };
 }
 let engine;
 function boot(){
@@ -189,9 +236,10 @@ function boot(){
     f.fx(0,1.34,.9,progress);
    }else if(live){
     const x=targets.players[i],m=f.model,tech=techniques[f.kind];
+    if(targets.hunt)m.scale.setScalar(i===targets.hunt.turn?.878:.551);
     const finalBlow=cut&&cut.a===i?targets.finish.hit:null;
     const pose=animation(f.track,x,targets.frame,cut?t:time*.001,tech.windup,reduced.matches,
-     targets.over,targets.over&&targets.winner===i,cut,finalBlow);
+     targets.over,targets.over&&wins(targets,i),cut,finalBlow);
     if(cut){pose.x=x.x;pose.h=x.h;pose.z=x.z;}
     m.visible=x.lives>0;
     m.position.set(pose.x,pose.h,pose.z);
@@ -227,6 +275,7 @@ function boot(){
     f.element({a:1,range,after:0,special:power,heavy:power,q:active?q:2,
      y:pose.h,wind:0,strike:0,blocked:false},m.position.x,m.position.z,t);
     f.fx(m.position.x,m.position.y+1,m.position.z+.45,active?(targets.frame-x.hitAt)/11:0);
+    f.traitEffect(x,m,targets.frame,active&&!cut);
     f.wake(x,m,k,reduced.matches,pose,cut);
     const ring=pulses[i];ring.visible=m.visible&&!cut&&!targets.over&&(x.pulse>13||!!charged);
     ring.position.set(m.position.x,pose.h+.21,m.position.z);
@@ -267,7 +316,7 @@ function boot(){
    }
   }
   figures.forEach(f=>{if(!f.decal)holdTool(f,duel?f.strike:attack);});
-  stage.frame(renderer,camera,mode,targets?.radius||6,t,quality===2,live?targets.stretch:1,live?modes[targets.mode]?.venue:null,!!(live&&targets.sky));
+  stage.frame(renderer,camera,mode,targets?.radius||6,t,quality===2,live?targets.stretch:1,live?(targets.vault||targets.rugs||targets.hunt?targets.mode:modes[targets.mode]?.venue):null,!!(live&&targets.sky));
   film(body,shot);
   renderer.render(scene,camera);
   film(0,2);
@@ -296,7 +345,8 @@ function boot(){
     attachFX(field,f,f.tint,mode==='duel',i,mode==='reef'?player===i:undefined);figures.push(f);
     if(mode==='reef'){
      f.model.scale.setScalar(game.mode==='duel'?.638:.551);f.model.position.set(game.players[i].x,0,game.players[i].z);
-     marks.push(ring(field,i===player?'#c2ff42':['#ffe59c','#ff7184','#66c8ff','#da8aff'][i],.1,.84,i===player ? .084:.034));
+     f.traitEffect=traitEffect(field,formOf(gear));
+     marks.push(ring(field,game.vault?teamColors[game.players[i].side]:i===player?'#c2ff42':['#ffe59c','#ff7184','#66c8ff','#da8aff'][i],.1,.84,i===player ? .084:.034));
      pulses.push(ring(field,pets[species].color,.14,1,.054));pulses[i].visible=false;
     }
    });

@@ -342,7 +342,7 @@ function gallery(k,rng,sea){
 // A curved sky carries distant clouds and painted skyline only. All nearer
 // scenery is geometry and can be seen from any angle on the arena tour.
 function sky(parent,name){
- const path={gate:'/pet/gate.webp',reef:'/pet/tidefall.png',tank:'/pet/venue-tank.webp',launch:'/pet/venue-launch.webp'}[name];
+ const path={vault:'/pet/venue-vault.webp',rugfall:'/pet/venue-rugfall.webp',whale:'/pet/venue-whale.webp',gate:'/pet/gate.webp',reef:'/pet/tidefall.png',tank:'/pet/venue-tank.webp',launch:'/pet/venue-launch.webp'}[name];
  const tex=new T.TextureLoader().load(path);
  tex.colorSpace=T.SRGBColorSpace;
  const mat=new T.ShaderMaterial({
@@ -439,7 +439,111 @@ function flare(parent,mat){
  k.piece('cone',amber,0,-1.79,0,.13,2.52,.13,0,pi,0,2.75);
  k.lamp(ivory,0,-.55,0,.14);k.build();return root;
 }
+// Close props live in the scene. The illustrated horizon stays beyond the
+// gameplay layer, including on the reverse side of a spectator orbit.
+// One moving landmark beyond each battleground. These props never enter
+// collision space or the foreground, even when orbiting in the stage tour.
+function courier(parent,mat,name){
+ if(name==='whale')return swimmers(parent,mat);
+ const view=group(parent),k=kit(view,mat),p=k.piece;
+ if(name==='vault'){
+  // Gold-winged piggy bank with a coin in its slot.
+  p('globe',0xff9868,0,0,0,1.02,.746,.65);
+  p('globe',0xffae79,-.67,.17,0,.6,.54,.56);
+  p('tube',0xff7c73,-1.25,.04,0,.294,.206,.28,0,pi/2);
+  for(const s of [-1,1]){
+   p('globe',0x351b34,-1.36,.06,s*.104,.027,.063,.05);
+   p('cone',0xff835d,-.58,.65,s*.29,.194,.5,.12,0,-.353);
+   p('globe',0x1d192b,-.995,.262,s*.451,.056,.091,.044);
+   p('rod',bronze,-.46,-.57,s*.31,.11,.31,.11);
+   p('rod',bronze,.4,-.54,s*.28,.135,.32,.135);
+   for(let j=0;j<4;j++)p('globe',j%2?amber:ivory,.25+j*.21,.65-j*.164,s*.8,.185,.891-j*.091,.137,0,-.47,-s*.59,.78);
+  }
+  p('ring',0xf87b68,1.08,.1,0,.192,.192,.2);
+  p('box',0x5d2913,.005,.75,0,.58,.046,.09);
+  p('tube',amber,.005,.948,0,.249,.072,.249,0,0,pi/2,1.08);
+ }else{
+  // The market maker escapes on a carpet with the proceeds.
+  for(let i=-6;i<=6;i++){
+   const h=i*i*.009+.08*Math.sin(i*.65),tilt=i*.079;
+   p('box',Math.abs(i)===5?amber:0xc52e76,i*.29,h,0,.31,.092,1.79,0,tilt,0,.3);
+   for(const s of [-1,1])p('box',i%3?amber:0xff68da,i*.29,h+.03,s*.82,.29,.12,.128,0,tilt,0,.55);
+  }
+  for(const s of [-1,1])for(let i=-4;i<=4;i++)p('rod',amber,1.926*s,.253,i*.19,.027,.44,.027,0,s*.532,0,.62);
+  for(const [x,z,r] of [[-.48,0,.44],[.36,.27,.39],[.83,-.244,.284]]){
+   p('globe',0xbd632c,x,r,z,r,r*1.16,r);
+   k.loop(gold,x,2*r,z,r*.35,1.1,true);
+   p('cone',amber,x,2.25*r,z,r*.47,r*.55,r*.42,0,pi);
+   p('rock',amber,x,r,z+r,r*.4,r*.54,r*.1,0,0,0,1.2);
+  }
+ }
+ k.build();return view;
+}
+function arcadeDistrict(parent,name){
+ const root=group(parent),rng=random(2026),safe=name==='vault',sea=name==='whale';
+ const mat=lighting(sea?0x07549b:safe?0x2a5535:0x511f65),k=kit(root,mat),p=k.piece;
+ const dome=sky(root,name),edge=sea?0x68ffff:safe?0xa9ff61:0xff59c4;
+ for(let j=0;j<20;j++){
+  const a=j*tau/20,x=sin(a)*17,z=cos(a)*12;
+  if(!sea&&Math.abs(x)<11.4)continue;
+  k.anchor(x,-1-rng()*3,z,a);
+  if(safe){
+   // Coin stacks and vault tumblers above the waterfall.
+   for(let b=0;b<6;b++){
+    const dx=b%3*1.04-1,depth=Math.floor(b/3),n=3+Math.floor(rng()*12);
+    for(let i=0;i<n;i++)p('tube',i%2?amber:gold,dx+.05*rng(),i*.23,depth,.53,.205,.53,0,0,0,i%3?.26:.48);
+    k.loop(amber,dx,n*.23-.12,depth,.425,.65);
+    p('box',0xf2bc59,dx,n*.23-.125,depth,.252,.04,.252,pi/4,0,0,.6);
+   }
+   for(let i=0;i<8;i++)p('rock',edge,rng()*2-1,3.8+rng()*6,rng(),.115,.212,.115,a,0,0,.75,1);
+  }else if(!sea){
+   // Tattered awnings over the flying carpet bazaar.
+   const h=rng()*4;
+   p('box',0x401844,0,h-4,0,3.1,8,2.1);
+   p('hip',0xd02b6e,0,h+.64,0,2.38,1.31,1.87,pi/4);
+   for(let tier=0;tier<5;tier++){
+    const y=h-.88-tier*1.32;
+    p('box',0x9e516c,0,y,0,3.35,.17,2.34,0,0,0,.38);
+    for(let i=-2;i<=2;i++){
+     p('box',0x210f3d,i*.57,y-.65,-1.066,.35,.85,.051);
+     if(rng()<.57)p('box',i%2?edge:amber,i*.57,y-.65,-1.104,.218,.534,.03,0,0,0,.65);
+    }
+   }
+   p('rod',amber,0,h+1.65,0,.09,1,.09);k.lamp(amber,0,h+2.17,0,.21);
+   for(let i=-2;i<=2;i++){
+    p('box',i%2?edge:0xffbd66,i*.62,h-.57,-1.078,.25,.71,.041,0,0,0,.62);
+    p('globe',edge,i*.64,h-.19,-1.49,.161,.212,.166,0,0,0,1.41,1);
+   }
+  }else{
+   const h=5+rng()*4;
+   p('tube',0x1e6785,0,-1.33,0,.916,h,.916);
+   for(const y of [h/2-1.6,h/2-1.35])p('tube',gold,0,y,0,1.07,.15,1.07);
+   k.loop(edge,0,h/2-1.17,0,.97,1.07);
+   const cap=h/2-1.276;
+   for(let b=0;b<10;b++)p('rod',0x33909f,cos(b*tau/10)*.88,cap-2.27,sin(b*tau/10)*.88,.111,4.03,.111);
+   k.loop(amber,0,cap-1.11,0,.956,.51);
+   k.loop(amber,0,cap-1.42,0,.956,.42);
+   for(let i=0;i<11;i++){
+    const radius=.035+rng()*.078;
+    p('globe',i%2?cyan:ivory,rng()*3-1.5,rng()*8-1,rng()*1.41,radius,radius,radius,0,0,0,.47,3);
+   }
+  }
+ }
+ k.build();
+ const prop=courier(root,mat,name);
+ prop.scale.setScalar(sea?1.22:safe?1.13:1.04);
+ return {root,update(camera,t){
+  const cycle=t*(sea?.29:safe?.21:.255)+.81;
+  const x=sin(cycle)*(sea?11.8:15.2),z=(sea?-14:-13)+cos(cycle)*1.31;
+  prop.position.set(x,(sea?.73:safe?7.88:7.54)+sin(cycle*4)*.52,z);
+  prop.rotation.set(.15+sin(cycle*4)*.074,Math.atan2(-.14*sin(cycle),-cos(cycle)),.127*cos(cycle*4),'YXZ');
+  prop.visible=x*camera.position.x+z*camera.position.z<0;
+  mat.uniforms.clock.value=t;dome.position.copy(camera.position);
+  dome.material.uniforms.pitch.value=Math.asin(camera.position.y/camera.position.length())*(sea?.83:.79);
+ }};
+}
 function make(parent,name,skyline){
+ if(['whale','vault','rugfall'].includes(name))return arcadeDistrict(parent,name);
  const root=group(parent),rng=random(91),gate=name==='gate',sea=name==='tank',pad=name==='launch';
  const mat=lighting(sea?0x0d4466:pad?0x462e43:0x193955);
  const k=kit(root,mat),dome=sky(root,name),water=ocean(root,name);

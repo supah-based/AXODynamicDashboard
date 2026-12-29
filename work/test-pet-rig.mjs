@@ -13,7 +13,7 @@ try{
  });
  await page.route('**/api/pet/state',r=>r.fulfill({json:{now:Date.now(),owner:null,pet:null,calls:[],candidates:[]}}));
  await page.addInitScript(()=>localStorage.setItem('axo-pet-render','model'));
- await page.goto(origin+'/pet/#battle');
+ await page.goto(origin+'/pet/#fighter');
  await page.locator('#duel canvas').waitFor();
  const sizes=await page.evaluate(async()=>{
   const T=await import('./three.module.js');
@@ -80,6 +80,8 @@ try{
  await page.locator('[data-action=begin]').click();
  await page.locator('[data-move=pulse]').click();
  await page.getByText('Turn 2 / 12').waitFor();
+ await page.locator('[data-action=toPlay]').click();
+ await page.locator('#challenge').selectOption('climb');
  await page.locator('[data-action=practice]').click();
  await page.locator('#map[data-fallback] .skyFallback i').first().waitFor();
  await page.locator('.liveTop [data-nav=battle]').click();

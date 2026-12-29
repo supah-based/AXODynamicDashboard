@@ -1,3 +1,7 @@
+import {createAccess} from './access.js';
+import {traits} from './axo-pet-traits.mjs';
+import {districts,eventControls,practice,updateFormat,readAnte,venue} from './lounge.js';
+import {settings} from './axo-pet-club.mjs';
 import {kitFor,dailyKit,dailyPulse,dailySpecial,formMove} from './axo-pet-combat.mjs';
 import {duelClock} from './axo-pet-finish.mjs';
 import {soundButton,turnSound,silence} from './sound.js';
@@ -22,6 +26,10 @@ const embedded=window.parent!==window;
 document.body.classList.toggle('embedded',embedded);$('expand').hidden=!embedded;
 let s,p,chain='',key='',metric='liquidity',call='',share=false,busy=false,timer;
 let tab=['battle','log','gear','passport'].includes(location.hash.slice(1))?location.hash.slice(1):'den';
+const access=createAccess(()=>s,refresh,notice);
+if(location.search.includes('state='))tab='battle';
+let fightRoom=location.hash==='#fighter';
+if(fightRoom)tab='battle';
 let guest=createPet();
 try{const local=JSON.parse(localStorage.getItem('axo-pet-preview-1'));if(local&&pets[local.species]&&Array.isArray(local.history))guest=local;}catch{}
 function notice(t){$('notice').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('notice').textContent='',4700);}
@@ -45,13 +53,15 @@ async function refresh(redrawOnFailure=false){
 }
 function today(){return p.history.filter(h=>day(s.now)===day(h.at));}
 let duelCode=/^#invite=([\w-]{24})$/.exec(location.hash)?.[1]||sessionStorage.getItem('axo-reef-room')||'';
-if(duelCode)tab='battle';
-let passport=null,training=false,tryLevel=10,challenge='climb';
+if(duelCode){tab='battle';fightRoom=false;}
+let passport=null,training=false,tryLevel=10,challenge='vault',format='match',ante=0;
 let stageType='arcade';
 try{
  if(sessionStorage.getItem('axo-pet-stage')==='plain')stageType='plain';
  const last=sessionStorage.getItem('axo-pet-game');
  if(Object.hasOwn(modes,last))challenge=last;
+ const style=sessionStorage.getItem('axo-pet-format');
+ if(settings(challenge,style))format=style;
 }catch{}
 // A daily opponent keeps the same body for the full match, including reloads.
 function rivalGear(){
@@ -150,9 +160,9 @@ function collection(){
  '<div class="steps">'+levels.map((x,i)=>'<div class="'+(pet?.xp>=x?'reached':'')+'"><b>'+String(i+1).padStart(2,'0')+'</b><span>'+tier(i+1)+'</span><span>'+x+' XP</span></div>').join('')+'</div>'+
  '<p>One pet per wallet. NFT minting and gear transfers are unavailable in this preview.</p><div class="links">'+link('https://axo.pet/hatchery?view=nft','NFT details')+link('https://axo.pet/hatchery?view=wardrobe','Gear inventory')+'</div></article>';
 }
-const practiceLabel=()=>capacity(challenge)===2?'Practice vs 1 bot':'Practice vs 3 bots';
-const venueLabel=()=>modes[challenge].title||venues[modes[challenge].venue];
-const fieldTip=()=>modes[challenge].title?'Jump twice to climb. Tap ↓ to drop or fast-fall.'+(stageType==='arcade'?' Red floor blasts, green launches. Follow the drop beams.':' Fixed platforms, no floor events or drops.'):stageType==='arcade'?terrain[modes[challenge].venue]:'No props or boosts. The selected game’s rules still apply.';
+const practiceLabel=()=>practice(challenge,format);
+const venueLabel=()=>venue(challenge);
+const fieldTip=()=>modes[challenge].tip?modes[challenge].tip:modes[challenge].title?'Jump twice to climb. Tap ↓ to drop or fast-fall.'+(stageType==='arcade'?' Red floor blasts, green launches. Follow the drop beams.':' Fixed platforms, no floor events or drops.'):stageType==='arcade'?terrain[modes[challenge].venue]:'No props or boosts. The selected game’s rules still apply.';
 function stagePicker(){
  return '<div class="fieldOptions"><div class="stageToggle" role="group" aria-label="Arena rules">'+
   pick('stage','Power-ups &amp; terrain','arcade',stageType)+pick('stage','Plain stage','plain',stageType)+'</div><p id="fieldTip">'+fieldTip()+'</p></div>'+
@@ -162,7 +172,7 @@ function stagePicker(){
 function arcade(){
  const tag={climb:'Hold the moving gold',wallet:'Pass it before it burns',ball:'Score in either gate',duel:'Settle the FUD',classic:'Last pet standing',rug:'Dodge the dump',bags:'Stack 7 coins',diamond:'Own the floor'};
  const art={climb:'axo',wallet:'penguin',ball:'pup',duel:'axo',classic:'frog',rug:'capy',bags:'bandit',diamond:'runner'};
- return '<section class="arcade" aria-label="Community arcade"><div class="between"><h2>Community arcade</h2><button class="visitWorld" data-action="tour">⟳ Tour 3D arena</button></div>'+
+ return '<section class="arcade" aria-label="Community arcade"><div class="between"><h2>More games</h2><span class="kicker">Instant switch</span></div>'+
   '<div class="games">'+['climb','wallet','ball','classic','duel','rug','bags','diamond'].map(k=>{
    const m=modes[k];
    return '<button data-mode="'+k+'" data-venue="'+m.venue+'" aria-pressed="'+(k===challenge)+'"><img loading="lazy" src="/pet/arena-'+art[k]+'-idle.webp" alt=""><small>'+(m.title?'Platform · ':'')+(capacity(k)===2?'1 vs 1':'2–4 pets')+'</small><b>'+m.name+'</b><span>'+tag[k]+'</span></button>';
@@ -178,24 +188,39 @@ function arcade(){
 }
 function chooseMode(key){
  if(!Object.hasOwn(modes,key))return;
+ if(!settings(key,format)){format='match';notice('This game needs four players. Switched to Match.');}
  challenge=key;$('challenge').value=key;
- try{sessionStorage.setItem('axo-pet-game',key);}catch{}
+ updateFormat(key,format,s.owner);
+ try{sessionStorage.setItem('axo-pet-game',key);sessionStorage.setItem('axo-pet-format',format);}catch{}
  $('venue').textContent=venueLabel();
  $('goal').textContent=modes[key].goal;
  $('fieldTip').textContent=fieldTip();
  $('mission').textContent=venueLabel()+' · '+modes[key].goal;
  for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===key));
- for(const b of document.querySelectorAll('[data-action="practice"],[data-launch="practice"]'))b.textContent=practiceLabel();
+ $('playName').textContent=modes[key].name;
 }
 function lobby(){
- const expand='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/></svg>';
- return '<div class="battles"><div class="location"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 3 6 2 15 16-3 3L5 9zM3 29l8-8m18 8-8-8m-5-1-4-4M7 17l8 8m2 0 8-8m-7-8 5-5 6-1-1 6-5 5M9 19l3-3"/></svg><strong>Moon Gate</strong><span>Daily duel</span></div>'+
-  '<div class="tide"><span id="venue">'+venueLabel()+'</span><select id="challenge" aria-label="Community game">'+
-  Object.entries(modes).map(([k,m])=>'<option value="'+k+'" '+(k===challenge?'selected':'')+'>'+m.name+'</option>').join('')+'</select>'+btn('practice',practiceLabel(),'spar')+
-  (s.owner?btn('host','Host a match'):btn('wallet','Sign in to host'))+
-  (duelCode?btn(s.owner?'invite':'wallet',s.owner?'Join invite':'Sign in to join','primary'):'')+
-  '</div>'+soundButton()+'<button class="expandFight" aria-label="Toggle fullscreen" title="Toggle fullscreen" data-action="expand">'+expand+'</button></div>'+
-  '<div id="goal" role="status">'+(challenge==='classic'?'':modes[challenge].goal)+'</div>';
+ const kit=kitFor(p),f=kit.name,passive=traits[formOf(p.gear)],rank=lvl();
+ const prev='<button class="fighterArrows" aria-label="Previous fighter" data-cycle="-1">‹</button>',next='<button class="fighterArrows" aria-label="Next fighter" data-cycle="1">›</button>';
+ const intro='<div class="selectIntro"><div class="region"><i></i><b id="venue">'+venueLabel()+'</b> <span id="sizeTag"></span></div>'+
+  '<h1 id="playName">'+modes[challenge].name+'</h1><h3 id="tagline"></h3><p id="goal" role="status">'+modes[challenge].goal+'</p>'+
+  '<div class="infoKeys"><button data-action="tour">◎ &nbsp;Tour</button><button data-action="allGames">☷ &nbsp;Rules &amp; stages</button></div></div>';
+ const hero='<div class="fighterStand"><div id="champ" title="Drag to turn · Tap to greet" aria-label="Greet your fighter" role="button" tabindex="0">'+portrait(p.species,p.gear,getLook())+'</div>'+
+  '<div class="fighterBadge">'+prev+'<button data-action="changePet" title="Open fighter selection"><small>LV '+rank+' &nbsp; / &nbsp; '+pets[p.species].name+'</small><b>'+esc(petName())+'</b></button>'+next+'</div></div>';
+ const moves='<div class="armory"><button class="traitChip" data-action="changePet" title="'+passive[1]+'"><small>✦ &nbsp;Passive</small><b>'+passive[0]+'</b><span>'+passive[1]+'</span></button>'+
+  '<button class="fighterKey" data-action="changePet"><img alt="" src="'+portraitPath(p.species,p.gear,getLook())+'"><span><small>'+f+' · Fighter</small><b>Loadout ›</b></span></button>'+
+  '<button class="duelKey" data-action="changePet"><small>Moon Gate</small><b>'+(activeDuel()?'Resume duel':'Daily duel')+' ›</b></button></div>';
+ const footer='<div class="hudBase"><div class="mapRail"><div class="gameRow"><b>Stage select</b><label>All 11 games &nbsp; ⌄ <select id="challenge" aria-label="Community game">'+
+  Object.entries(modes).map(([k,m])=>'<option value="'+k+'" '+(k===challenge?'selected':'')+'>'+m.name+'</option>').join('')+'</select></label></div>'+districts(challenge)+'</div>'+
+  '<div class="playArea">'+eventControls({format,ante,signed:!!s.owner,invite:duelCode})+
+  '<div class="goRow">'+btn('practice',practiceLabel(),'playPractice')+btn(s.owner?'host':'wallet',s.owner?'Host match':'Sign in to host','hostBtn')+'</div></div></div>';
+ return '<div class="arenaHome">'+intro+hero+moves+footer+'</div>'+
+  '<dialog class="browse" id="browse"><div class="between"><b>Stage select</b><button data-action="closeBrowse">Back to play ✕</button></div>'+arcade()+'</dialog>';
+}
+function changePanel(locker){
+ fightRoom=locker;
+ if(!duelCode)history.replaceState(null,'',location.pathname+(locker?'#fighter':'#battle'));
+ draw();$('content').scrollTop=0;
 }
 async function loadPassport(){
  if(!s.owner){passport=null;return;}
@@ -204,6 +229,9 @@ async function loadPassport(){
 function mount(){
  if(tab==='den'||tab==='gear')display($('habitat'),'solo',[look()]);
  else if(tab==='battle'){
+  if(!fightRoom){
+   updateFormat(challenge,format,s.owner);display($('champ'),'solo',[look()]);return;
+  }
   const b=shownBattle();
   display($('duel'),'duel',[{species:b.species,gear:p.gear,level:b.stage},{species:b.foe,gear:rivalGear(),level:6}],b);
   if(!$('duel').firstChild)$('duel').innerHTML=portrait(b.species,p.gear,getLook())+portrait(b.foe,rivalGear(),getLook());
@@ -269,7 +297,7 @@ function arena(){
    '<span><strong>'+name+'</strong><span>'+desc+'</span><small>'+cost+'</small></span><kbd>'+(i+1)+'</kbd></button>';
  }).join('');
  const hp=ready?'':'<div class="charge"><span>Energy <b>'+b.power+'/4</b></span><div>'+[1,2,3,4].map(i=>'<i class="'+(b.power>=i?'lit':'')+'"></i>').join('')+'</div></div>';
- return '<article class="card arena"><div class="pit">'+
+ return '<article class="card arena"><div class="duelCaption"><strong>Moon Gate</strong> <span>Daily duel</span></div><div class="pit">'+
   '<div class="stage duel" id="duel" aria-hidden="true"></div>'+
   '<div class="fighters">'+fighter(b.species,petName(),b.hp,'hero')+fighter(b.foe,b.name,b.enemy,'rival')+'</div>'+
   '<div class="recap" aria-hidden="true"></div>'+
@@ -355,12 +383,14 @@ function draw(){
  $('content').setAttribute('aria-busy','false');
  document.body.classList.toggle('inArena',tab==='live'||tab==='battle');
  $('expand').href=tab==='battle'?'/pet/#battle':'/pet/';
- $('account').innerHTML=s.owner?'<span class="tag">'+short(s.owner)+' · Saved</span>':'<span>Guest · Device only</span> <button class="minor" data-action="wallet">Sign in ↗</button>';
+ access.account();
  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.nav===(tab==='live'?'battle':tab))));
- const stage=tab==='battle'&&$('duel');
- $('content').innerHTML=tab==='live'?'<div id="reef"></div>':tab==='battle'?lobby()+arena()+arcade():tab==='log'?'<div class="layout">'+journal()+calls()+'</div>':'<div class="layout">'+habitat(tab==='gear')+(tab==='gear'?wardrobe():tab==='passport'?collection():pantry())+'</div>';
- if(stage&&!stage.dataset.fallback&&!stage.dataset.loading)$('duel').replaceWith(stage);
- mount();
+ const stage=tab==='battle'&&fightRoom&&$('duel');
+ document.body.dataset.screen=tab==='battle'&&fightRoom?'locker':tab;
+ $('audioDock').innerHTML=tab==='live'?'':soundButton();
+ $('content').innerHTML=tab==='live'?'<div id="reef"></div>':tab==='battle'?fightRoom?'<div class="lockerTop"><button data-action="toPlay">‹ &nbsp;Back to play</button><button data-action="expand" class="expandFight" aria-label="Exit fullscreen">⛶</button><b>Fighter select &nbsp; / &nbsp; Daily duel</b></div>'+arena():lobby():tab==='log'?'<div class="layout">'+journal()+calls()+'</div>':'<div class="layout">'+habitat(tab==='gear')+(tab==='gear'?wardrobe():tab==='passport'?collection():pantry())+'</div>';
+ if(stage&&$('duel')&&!stage.dataset.fallback&&!stage.dataset.loading)$('duel').replaceWith(stage);
+ mount();syncScreen();
 }
 async function update(d){
  if(s.owner)apply(await api(d));
@@ -375,24 +405,38 @@ async function update(d){
 }
 const content=$('content');
 content.addEventListener('keydown',event=>{
- if(event.target.id==='habitat'&&['Enter',' '].includes(event.key)){
+ if(['habitat','champ'].includes(event.target.id)&&['Enter',' '].includes(event.key)){
   event.preventDefault();
   if(!event.repeat)bounce();
  }
 });
-function restoreScreen(){
- content.classList.remove('wide');
- if(document.fullscreenElement===content)document.exitFullscreen().catch(()=>{});
+let deferredInstall;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;});
+async function installGame(){
+ if(matchMedia('(display-mode: standalone)').matches||navigator.standalone){$('installHint').textContent='Already installed.';return;}
+ if(deferredInstall){await deferredInstall.prompt();deferredInstall=null;return;}
+ if(embedded){$('installHint').textContent='Open the full game first, then choose Install.';return;}
+ $('installHint').textContent=/iPhone|iPad/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1?'In Safari, tap Share, then Add to Home Screen and Open as Web App.':'Choose Install app or Add to Home screen from the browser menu, if available.';
 }
+function syncScreen(){
+ const on=!!document.fullscreenElement||document.body.classList.contains('cinema');
+ document.body.classList.toggle('maximized',on);
+ document.querySelectorAll('[data-action=expand]').forEach(b=>{b.setAttribute('aria-pressed',String(on));b.title=on?'Leave fullscreen':'Fullscreen';});
+}
+document.addEventListener('fullscreenchange',syncScreen);
 async function toggleScreen(){
- if(content.classList.contains('wide')||document.fullscreenElement===content){restoreScreen();return;}
- if(document.fullscreenEnabled){
-  try{await content.requestFullscreen();return;}catch{}
+ if(document.fullscreenElement){await document.exitFullscreen();return;}
+ if(!document.body.classList.contains('cinema')&&document.fullscreenEnabled){
+  try{await document.documentElement.requestFullscreen({navigationUI:'hide'});return;}catch{}
  }
- content.classList.add('wide');
+ document.body.classList.toggle('cinema');syncScreen();
+ if(document.body.classList.contains('cinema'))notice('Focus mode · Use the fullscreen button again to exit.');
 }
 document.addEventListener('keydown',e=>{
- if(e.key==='Escape'&&content.classList.contains('wide'))restoreScreen();
+ if(e.key==='Escape'&&!document.querySelector('dialog[open]')){
+  if(document.body.classList.contains('cinema')){toggleScreen();return;}
+  if(tab==='battle'&&fightRoom){changePanel(false);return;}
+ }
  if(tab!=='battle'||e.repeat||e.altKey||e.ctrlKey||e.metaKey||!['1','2','3','4','5','6'].includes(e.key)||e.target.matches('input,textarea,select'))return;
  const button=content.querySelectorAll('[data-move]')[Number(e.key)-1];
  if(button&&!button.disabled){e.preventDefault();button.click();}
@@ -405,7 +449,24 @@ async function click(d){
   document.querySelector('.fieldGuide').hidden=stageType==='plain';
   $('fieldTip').textContent=fieldTip();return;
  }
- if(d.mode)return chooseMode(d.mode);
+ if(d.action==='changePet')return changePanel(true);
+ if(d.action==='toPlay')return changePanel(false);
+ if(d.cycle){
+  if(activeDuel()){notice('Finish your daily duel to switch pets.');return;}
+  return click({form:(formOf(p.gear)+Number(d.cycle)+forms.length)%forms.length});
+ }
+ if(d.action==='allGames'){$('browse').showModal();return;}
+ if(d.action==='closeBrowse'){$('browse').close();return;}
+ if(d.action==='system'){$('systemMenu').showModal();return;}
+ if(d.action==='dismiss'){$('systemMenu').close();return;}
+ if(d.action==='install')return installGame();
+ if(d.format){
+  if(!settings(challenge,d.format)){
+   chooseMode('rugfall');notice('Switched to Rugfall for head-to-head play. You can choose any two-player game.');
+  }
+  format=d.format;chooseMode(challenge);return;
+ }
+ if(d.mode){chooseMode(d.mode);$('browse')?.close();return;}
  if(d.launch)return click({action:d.launch});
  if(d.render){selectLook(d.render);draw();return;}
  if(d.action==='demo'||d.action==='demoPet'||d.action==='demoChain'){preview(d.action);return;}
@@ -419,8 +480,9 @@ async function click(d){
    stopArena();duelCode='';sessionStorage.removeItem('axo-reef-room');
    if(location.hash.startsWith('#invite='))history.replaceState(null,'',location.pathname);
   }
-  if(d.nav!=='battle')restoreScreen();
-  tab=d.nav;training=false;
+  fightRoom=false;
+  tab=d.nav;
+  if(!duelCode)history.replaceState(null,'',location.pathname+'#'+tab);training=false;
   if(tab==='passport')await loadPassport();
   // Only expose the new controls when the state they act on is ready.
   if(tab==='log'||tab==='den'||(tab==='battle'&&s.owner))await refresh(true);
@@ -443,7 +505,10 @@ async function click(d){
   clearTimeout(timer);$('notice').textContent='';tab='live';draw();tourArena(p,challenge,stageType!=='plain');return;
  }
  if(['practice','host','invite'].includes(d.action)){
-  clearTimeout(timer);$('notice').textContent='';tab='live';draw();enter(p,d.action==='invite'?duelCode:'',d.action==='practice',challenge,stageType!=='plain');return;
+  if(d.action==='host'&&$('ante')&&readAnte()==null){$('customAnte').focus();notice('Enter a whole AXO amount for the preview.');return;}
+  clearTimeout(timer);$('notice').textContent='';tab='live';draw();
+  enter(p,d.action==='invite'?duelCode:'',d.action==='practice',challenge,stageType!=='plain',format,d.action==='invite'?0:ante);
+  $('reef').scrollIntoView({block:'start'});return;
  }
  if(d.slot){
   const choice=p.gear?.[d.slot]===+d.choice?0:+d.choice;
@@ -460,11 +525,7 @@ async function click(d){
  if(d.metric){metric=d.metric;call='';share=false;draw();return;}
  if(d.call){call=d.call;draw();return;}
  if(d.species!==undefined){await update({action:'select',species:+d.species});if(tab!=='battle')bounce();return;}
- if(d.action==='wallet'){
-  if(embedded&&typeof parent.axoHolderSignIn==='function'){await parent.axoHolderSignIn();await refresh();}
-  else location.assign('/?view=compact-intel&stream=home&room=pet'+(duelCode?'#invite='+duelCode:tab==='battle'?'#battle':''));
-  return;
- }
+ if(d.action==='wallet'||d.link==='accounts'){$('browse')?.close();return access.open();}
  if(d.action==='refresh')return refresh();
  if(d.quest){
   if(!s.owner)return;
@@ -500,6 +561,11 @@ $('naming').onsubmit=async e=>{
  catch(e){$('name-error').textContent=e.message;}finally{busy=false;}
 };
 $('cancel').onclick=()=>$('rename').close();
+document.addEventListener('input',e=>{
+ if(e.target.id==='ante'||e.target.id==='customAnte'){
+  ante=readAnte()??0;updateFormat(challenge,format,s.owner);
+ }
+});
 document.addEventListener('change',e=>{
  if(e.target.id==='challenge')chooseMode(e.target.value);
  if(e.target.id==='level'){tryLevel=Number(e.target.value);if(getLook()==='hd')selectLook('model');draw();}
@@ -513,8 +579,20 @@ document.addEventListener('click',async e=>{
  finally{busy=false;}
 });
 if(embedded){
- new ResizeObserver(()=>parent.postMessage({kind:'axo-pet-height',height:Math.ceil(document.body.getBoundingClientRect().height)+8},location.origin)).observe(document.body);
+ // Viewport-sized screens must not report the iframe height plus a margin.
+ // Doing so would enlarge the parent, and in turn the game, on every frame.
+ const sizeFrame=()=>{
+  if(document.fullscreenElement)return;
+  const fixed=['battle','live'].includes(document.body.dataset.screen);
+  const height=fixed?Math.min(parent.innerHeight,Math.max(420,Math.min(990,Math.round(parent.innerHeight*.92)))):Math.ceil($('gameShell').getBoundingClientRect().height)+8;
+  parent.postMessage({kind:'axo-pet-height',height},location.origin);
+ };
+ new ResizeObserver(sizeFrame).observe($('gameShell'));
+ new MutationObserver(sizeFrame).observe(document.body,{attributes:true,attributeFilter:['data-screen']});
+ document.addEventListener('fullscreenchange',sizeFrame);
+ parent.addEventListener('resize',sizeFrame);
+ window.addEventListener('pagehide',()=>parent.removeEventListener('resize',sizeFrame));
  window.addEventListener('message',e=>{if(e.origin===location.origin&&e.source===parent&&e.data==='axo-pet-wallet'&&!busy&&!playing())refresh();});
 }
 window.addEventListener('pageshow',e=>{if(e.persisted&&!busy&&!playing())refresh();});
-await refresh();
+await refresh();await access.init();

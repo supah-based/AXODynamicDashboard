@@ -1,9 +1,12 @@
 // The skyline games use a vertical plane in the existing 3D world. All
 // platforms, hazards, objectives and scores advance on the authoritative tick.
+import {hole,warning,floorSlot} from './axo-pet-heists.mjs';
 import {formOf} from './axo-pet-combat.mjs';
 import {ticks,hasShield} from './axo-pet-field.mjs';
 
 export const skyModes={
+ vault:{name:'Vault Run',title:'Exit Liquidity',venue:'launch',min:4,goal:'Bank 5 gems with your partner. Dash to pass. Heavy hits shake the gem loose.',tip:'Grab the diamond and land on the open safe. Shift throws toward your partner or the direction you aim. The safe switches sides after every deposit.'},
+ rugfall:{name:'Rugfall',title:'Totally Locked',venue:'reef',lives:3,goal:'Last pet standing. Jump and slam with C to tear up the floor. Flashing rugs fall in one second.',tip:'The devs pull a rug every few seconds. Jump to higher ground. A missing tile returns after five seconds.'},
  climb:{name:'Candle Climb',title:'Bull Market',venue:'reef',lives:5,goal:'Own the gold platform alone for 12 seconds total. Gold moves every 8 seconds. Watch for NEXT.'},
  wallet:{name:'Hot Wallet',title:'Cold Storage',venue:'tank',lives:3,goal:'Hit someone to pass the burning wallet. Holding it at zero costs a life. Last pet standing wins.'},
  ball:{name:'Launchball',title:'Gasworks',venue:'launch',lives:6,goal:'Strike the ball through either gate. Last touch scores. First to 3 goals or last standing wins.'}
@@ -16,6 +19,10 @@ export const beaconGoal=12*ticks,ballGoal=3;
 // Keep a gap between adjacent pads at the extremes of their travel.
 // The same half-width drives collision, the 3D mesh and the fallback map.
 const layout={
+ vault:[[-5.71,1.67,2.4,.61,.12],[5.71,1.67,2.4,-.61,.12],[0,2.16,1.94,.39,.18],
+  [-5.56,4.42,2.5,-.69,.32],[5.56,4.42,2.5,.69,.32],[0,6.12,2.09,0,.37]],
+ rugfall:[[-6.3,1.8,1.94,.61,.16],[6.3,1.8,1.94,-.61,.16],[0,2.5,1.92,.94,.33],
+  [-3.61,4.12,1.92,-.8,.4],[3.61,4.12,1.92,.8,.4]],
  climb:[[-5.96,1.66,2.52,.56,0],[5.96,1.66,2.52,-.56,0],[0,2.19,2.12,.66,.41],
   [-3.73,3.98,2.14,-.71,.24],[3.73,3.98,2.14,.71,.24],[0,5.96,2.53,0,.32]],
  wallet:[[-5.85,1.98,2.56,.80,.33],[5.85,1.98,2.56,-.80,.33],[0,1.42,2,0,.19],
@@ -76,6 +83,7 @@ export function skyTick(g){
    p.x+=dx;p.h+=dy;
   }
  }
+ if(g.vault||g.rugs)return;
  // The entire floor signals a sell-off for 2 s. A brief single pulse
  // hits exposed feet. The alternating rally lifts grounded players instead.
  const age=(g.frame-8*ticks)%(14*ticks),round=Math.floor((g.frame-8*ticks)/(14*ticks));
@@ -187,10 +195,23 @@ export function skyCPU(g,i,q){
   const loot=g.field?.drops.find(d=>d.ready<=g.frame+8&&d.until>g.frame+9&&Math.hypot(d.x-p.x,d.h-p.h)<3.15);
   if(loot)goal=loot;
  }
+ const v=g.vault;
+ if(v){
+  const carrier=g.players[v.carrier],pad=s.pads[v.target];
+  if(v.carrier===i)goal=pad;
+  else if(carrier?.side===p.side)goal=Math.abs(p.x-carrier.x)<2.9?q:pad;
+  else goal=carrier||(v.wait?{x:(i%2?1:-1)*1.6,h:0}:{x:v.x,h:Math.max(0,v.h-.84)});
+ }
+ let falling=false;
+ if(g.rugs){
+  const safe=x=>{const tile=g.rugs[floorSlot(x,skyWidth)];return !hole(tile,g.frame)&&!warning(tile,g.frame);};
+  falling=!safe(p.x+p.vx*3.1)&&p.h<1.6;
+  if(falling||!safe(q.x)&&!q.h)goal=s.pads.slice(0,3).sort((a,b)=>Math.abs(a.x-p.x)-Math.abs(b.x-p.x))[0];
+ }
  const dx=goal.x-p.x,dh=goal.h-p.h,age=g.frame+i*14;
  const near=Math.abs(p.x)>skyWidth-1.21;
  const up=dh>.56&&Math.abs(dx)<4.2*runway;
- const drop=p.deck>=0&&dh<-.87&&!p.stun&&!p.downHeld;
+ const drop=!falling&&p.deck>=0&&dh<-.87&&!p.stun&&!p.downHeld;
  const danger=s.storm&&!s.storm.bull&&s.storm.age>48&&s.storm.age<62&&p.h<.6;
  const ballNear=b&&!b.wait&&Math.hypot(p.x-b.x,p.h+.89-b.h)<1.73;
  const busy=p.charge||p.cast||p.pulse>13;
@@ -200,11 +221,11 @@ export function skyCPU(g,i,q){
   &&Math.abs(p.x-q.x)>2.42&&Math.abs(p.x-q.x)<4.64&&dx*(q.x-p.x)>0;
  const shoot=ballNear&&!busy&&!p.cool&&Math.abs(b.vx)<.13&&Math.abs(b.x-p.x)<1.12;
  return {x:near?-Math.sign(p.x):Math.abs(dx)<.44?0:Math.sign(dx)*.94,z:drop?1:0,
-  jump:!drop&&!p.jumpHeld&&(danger||up&&p.vy<.113||near&&!p.h&&p.damage>72),
-  dash:near&&p.vx*p.x>0&&!p.stun||avoiding&&threat&&age%27===4,
+  jump:!drop&&!p.jumpHeld&&(danger||falling&&p.vy<.12||g.rugs&&threat&&!p.h&&age%27===4||up&&p.vy<.113||near&&!p.h&&p.damage>72),
+  dash:v?.carrier===i ? threat&&age%11===2&&g.players.some(a=>a!==p&&a.side===p.side&&Math.abs(goal.x-a.x)+2<Math.abs(dx)):near&&p.vx*p.x>0&&!p.stun||avoiding&&threat&&age%27===4,
   block:!busy&&(threat&&q.charge>0&&q.charge<=4&&age%10<7||b&&b.owner!==i&&b.vx*(p.x-b.x)>0&&ballNear&&i%2===0),
   pulse:!!ballNear||threat&&age%17<12||!!p.counter,
   special:shoot||repel&&!busy||threat&&!busy&&age%37<4,pet:!busy&&(slide||threat&&age%29<4&&(!defend||p.x*dx<=0)),
   toss:!busy&&!threat&&!slide&&age%47<3&&Math.abs(q.h-p.h)<1.52,
-  smash:!busy&&Math.abs(q.x-p.x)<2.27&&Math.abs(q.h-p.h)<1.8&&age%19<4&&(!b||!ballNear)};
+  smash:!!g.rugs&&!busy&&p.h>1.17&&p.vy<.14&&p.deck<0&&Math.abs(q.x-p.x)<3||!busy&&Math.abs(q.x-p.x)<2.27&&Math.abs(q.h-p.h)<1.8&&age%19<4&&(!b||!ballNear)};
 }

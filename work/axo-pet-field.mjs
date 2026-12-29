@@ -36,12 +36,12 @@ export function buildField(g,venue){
  position(g);
 }
 function position(g){
- const f=g.field;
+ const f=g.field,local=g.frame-(g.hunt?.at||0);
  const size=clamp(g.radius/5.25,.72,1);
  for(const [i,o] of f.props.entries()){
   if(o.kind==='rail'){
    const side=i%2?-1:1,high=i>7;
-   const phase=Math.max(0,g.frame)*.022;
+   const phase=Math.max(0,local)*.022;
    // The two high terraces always leave a central gap, even in a
    // shrinking duel. Low platforms clear the towers while staying
    // within a single jump (1.488).
@@ -55,7 +55,7 @@ function position(g){
    Object.assign(o,{x,h,z,r});continue;
   }
   const [,x,z]=layout[f.venue][i>>1],side=i%2?-1:1;
-  const phase=Math.max(g.frame,0)*.023;
+  const phase=Math.max(local,0)*.023;
   const sway=o.kind==='bumper'?Math.sin(phase)*1.78:0;
   o.x=side*(x-.13*sway*sway)*g.stretch*g.radius/6;
   o.z=side*(z+sway)*g.radius/6;
@@ -63,6 +63,7 @@ function position(g){
  }
 }
 export function resetExtras(p){
+ p.calm=0;p.springJump=false;
  p.deck=-1;p.airUsed=0;p.jumpHeld=false;p.jumpBuffer=0;p.ledge=0;p.downHeld=false;p.drop=0;p.ignore=-1;p.spring=0;p.bounce=0;p.buff=null;p.left=0;p.notice=null;p.flash=0;
 }
 function grant(p,kind){
@@ -118,7 +119,7 @@ export function fieldTick(g){
   if(p.bounce)p.bounce--;
  }
  for(const o of f.props){
-  if(o.kind!=='crate'||o.hp||g.frame-o.hit<13*ticks||g.frame>=50*ticks)continue;
+  if(o.kind!=='crate'||o.hp||g.frame-o.hit<13*ticks||g.frame-(g.hunt?.at||0)>=50*ticks)continue;
   if(!g.players.some(p=>p.lives&&range(p,o)<o.r+1.25))o.hp=2;
  }
  if(g.frame<f.next||f.drops.length>=3)return;
@@ -224,6 +225,6 @@ export function routeBot(g,p,goal,i){
  const across=blocked(g,p,goal);
  const box=f.props.find(o=>o.kind==='crate'&&o.hp&&range(o,p)<2.13);
  const climb=goal.h>p.h+.64&&range(p,goal)<2.78;
- return {goal,open:!!box&&(!across||(g.frame+i)%45<30),
+ return {goal,open:!!box&&(!across||(g.frame-(g.hunt?.at||0)+i)%45<30),
   jump:climb&&!p.jumpHeld&&p.vy<=.13||leap||across&&!box||f.props.some(o=>o.kind==='bumper'&&range(o,p)<1.56)};
 }

@@ -4,6 +4,7 @@ import * as T from './three.module.js';
 import {batch} from './props.js';
 import {glow,enamel,badge,crest} from './temple.js';
 import {skyWidth,goalX,goalY,goalRadius} from './axo-pet-sky.mjs';
+import {segments,warning,hole,waveRadius} from './axo-pet-heists.mjs';
 import {kits} from './axo-pet-combat.mjs';
 const pi=Math.PI,tau=2*pi;
 const box=new T.BoxGeometry(),disc=new T.CylinderGeometry(1,1,1,24);
@@ -21,6 +22,8 @@ function part(p,geo,m,x=0,y=0,z=0,sx=1,sy=sx,sz=sx){
  const a=new T.Mesh(geo,m);p.add(a);a.position.set(x,y,z);a.scale.set(sx,sy,sz);return a;
 }
 const skins={
+ vault:[0x174138,0xba793d,0x68ffbe,0xffcb56],
+ rugfall:[0x391531,0x782d59,0xff72ce,0xffca64],
  climb:[0x153950,0x35687c,0x50ffdf,0xbaff32],
  wallet:[0x21274e,0x505491,0x8be4ff,0xff88ad],
  ball:[0x322137,0x8b4937,0xffbc41,0x79f6fc]
@@ -159,7 +162,7 @@ function runway(parent,mode,w,floor){
  if(floor){
   badge(parent,1.34,0,-.565,2.482).rotation.x=-.14;
   for(const s of [-1,1]){
-   const panel=sign(parent,s<0?'AXO':'ARENA','#beff46',2.51,2.02*s,-.525,2.458);
+   const panel=sign(parent,mode==='vault'?(s<0?'DIAMOND':'HANDS'):s<0?'AXO':'ARENA','#beff46',2.51,2.02*s,-.525,2.458);
    panel.scale.y=.559;
   }
  }else{
@@ -184,7 +187,7 @@ function pads(parent,g){
   const {plates,lights}=platform(g.mode,w,base);
   part(root,plates,core);part(root,lights,paint);runway(root,g.mode,w,base);
  };
- construct(floor,skyWidth,true);
+ if(!g.rugs)construct(floor,skyWidth,true);
 
  const tiles=g.sky.pads.map(p=>{
   const root=group(parent);construct(root,p.w,false);
@@ -372,9 +375,110 @@ function slam(root){
   disk.scale.y=1-Math.max(0,(u-.72)/.28);
  };
 }
+// The safe tracks the physical deposit surface. The carrier, loose gem and
+// pass all use the same world coordinates as the room server.
+function safeHouse(root){
+ const safe=group(root),loot=group(root),ring=group(safe);
+ const mint=bright(0x5dffc0),gold=bright(0xffc356),ink=bright(0x0b201f);
+ part(safe,disc,ink,0,0,0,1.08,.27,1.08).rotation.x=pi/2;
+ for(const [r,m] of [[1.1,gold],[.93,mint],[.58,gold]])part(ring,hoop,m,0,0,.2,r);
+ for(let i=0;i<12;i++){
+  const a=i*tau/12;
+  part(ring,box,i%3?gold:mint,.806*Math.cos(a),.806*Math.sin(a),.18,.16,.069,.15).rotation.z=a;
+ }
+ for(const s of [-1,1]){
+  part(safe,box,gold,s*1.6,-.93,.16,1.02,.08,.28);
+  part(safe,gem,mint,s*1.88,-.65,.16,.126,.284,.121);
+ }
+ sign(safe,'DEPOSIT','#85ffe0',2.45,0,1.26,.1).scale.y=.5;
+ part(safe,gem,mint,0,0,.32,.38,.5,.38);
+ glow(safe,0x6fffba,4.17,0,.13,.06,.52);
+ const stone=part(loot,gem,new T.MeshStandardMaterial({color:0x9dffda,emissive:0x1af697,emissiveIntensity:.42,roughness:.19,flatShading:true}),0,0,0,.43,.58,.43);
+ part(loot,hoop,bright(0xf5ffe2),0,0,.03,.62);
+ glow(loot,0x23ffa1,2.38,0,0,-.1,.79);
+ const payout=Array.from({length:14},()=>part(root,disc,gold));
+ return (s,t,still,g)=>{
+  const v=g.vault,d=s.pads[v.target],age=(g.frame-v.scored)/31;
+  safe.position.set(d.x,d.h+1.01,-1.28);
+  ring.rotation.z=still?0:t*.42;
+  loot.visible=!v.wait;loot.position.set(v.x,v.h+(still?0:.06*Math.sin(t*5)),.41);
+  stone.rotation.y=t*3.1;
+  loot.scale.setScalar(v.carrier==null?1:.75);
+  const old=s.pads[v.target===3?4:3];
+  payout.forEach((m,i)=>{
+   m.visible=!still&&age>=0&&age<1;
+   if(!m.visible)return;
+   m.position.set(old.x+age*(i%7-3)*1.24,old.h+1+age*(i%5+5)-9*age*age,-.73+age*(i%3));
+   m.scale.set(.18,.034,.18).multiplyScalar(1-age*age);m.rotation.set(1.7+age*7,i,age*11);
+  });
+ };
+}
+function rugMarket(root){
+ const w=2*skyWidth/segments;
+ const wool=enamel('cashmere',512,288,(c,W,H)=>{
+  c.fillStyle='#6b1752';c.fillRect(0,0,W,H);
+  for(let i=0;i<5;i++){c.strokeStyle=i%2?'#f8b25b':'#d83691';c.lineWidth=7;c.strokeRect(7+i*10,8+i*8,W-14-i*20,H-16-i*16);}
+  c.save();c.translate(W/2,H/2);c.scale(1.8,1);c.rotate(pi/4);
+  for(let i=66;i>9;i-=14){c.fillStyle=i%4?'#ffbf6a':'#d22483';c.fillRect(-i,-i,i*2,i*2);}
+  c.restore();
+ });
+ const pads=Array.from({length:segments},(_,i)=>{
+  const tile=group(root),width=w-.044;
+  part(tile,box,bright(0x451644),0,-.24,0,width,.46,3.8);
+  part(tile,labelPlane,wool,0,.012,0,width,3.81,1).rotation.x=-pi/2;
+  for(const s of [-1,1]){
+   part(tile,box,bright(0xfaa644),s*width*.47,-.142,1.961,.11,.44,.16);
+   part(tile,box,bright(0xfca754),s*width*.47,-.406,1.961,.087,.166,.11);
+  }
+  const lamp=part(tile,box,bright(0xfc7fce),0,-.033,1.92,width,.101,.1);
+  const burn=part(tile,box,bright(0xff3934),0,.017,.19,width,.04,3.46);
+  const alert=sign(tile,'!  RUG  !','#ffbf6f',width*.98,0,-.311,2.074);
+  alert.scale.y=.48;
+  const ghost=part(root,box,bright(0x8e6ab9),(i-4)*w,-.79,1.31,width,.042,.053);
+  return (g,t,still)=>{
+   const a=g.rugs[i],broken=hole(a,g.frame),warn=warning(a,g.frame),q=Math.min(1,(g.frame-a.fall)/13);
+   tile.position.set((i-4)*w,broken?-q*q*8:0,0);
+   tile.rotation.z=broken?q*(i%2?.83:-.83):0;
+   tile.visible=!broken||(!still&&q<1);
+   ghost.visible=broken;ghost.scale.x=width*(1-(a.returnAt-g.frame)/150);
+   alert.visible=warn;burn.visible=warn&&(still||g.frame%10<6);
+   lamp.material=bright(warn?0xff3934:0xff7dce);
+  };
+ });
+ return (s,t,still,g)=>pads.forEach(f=>f(g,t,still));
+}
+function whaleWatch(root){
+ const marker=group(root),wave=group(root);
+ const gold=bright(0xffdd66),blue=bright(0x6defff);
+ part(marker,hoop,gold,0,0,0,.54).rotation.x=-pi/2;
+ for(let j=0;j<7;j++){
+  const a=j*tau/7;
+  part(marker,gem,gold,Math.cos(a)*.5,.092,Math.sin(a)*.5,.13,.281,.123);
+ }
+ const rim=part(wave,hoop,blue);rim.rotation.x=-pi/2;
+ const warningRing=part(wave,hoop,gold,0,0,0,waveRadius);warningRing.rotation.x=-pi/2;
+ const ticker=sign(wave,'SELL WALL','#ffbd5b',3.24,0,.43,waveRadius);
+ const foam=Array.from({length:24},()=>part(wave,gem,blue));
+ return (s,t,still,g)=>{
+  const h=g.hunt,p=g.players[h.turn],w=h.wave;
+  marker.visible=p.lives>0;marker.position.set(p.x,p.h+3.31,p.z);
+  marker.rotation.y=still?0:t*.68;
+  wave.visible=!!w;
+  if(!w)return;
+  wave.position.set(w.x,.12,w.z);
+  const q=(g.frame-w.at)/13,age=Math.max(0,1+q*13/38);
+  ticker.visible=q<0;warningRing.visible=q<0;
+  rim.scale.setScalar(waveRadius*(q<0?age:1+.16*q));
+  foam.forEach((v,i)=>{
+   const a=tau*i/foam.length;
+   v.position.set(waveRadius*Math.cos(a),.08,waveRadius*Math.sin(a));
+   v.scale.set(.101,q<0?.12+.11*age:still?.17:.135+1.07*Math.sin(pi*q),.104);
+  });
+ };
+}
 export function skyline(parent,game){
  const root=group(parent),stage=game.sky?pads(root,game):null;
- const objective=game.sky?({climb,wallet,ball:goals})[game.mode](root):null;
+ const objective=({climb,wallet,ball:goals,vault:safeHouse,rugfall:rugMarket,whale:whaleWatch})[game.mode]?.(root);
  const effects=group(root);
  const shots=[],rings=game.players.map(()=>slam(effects));
  return (g,t,still)=>{
