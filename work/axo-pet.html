@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>AXO Pet · Arena</title><link rel="manifest" href="/pet/app.webmanifest"><link rel="apple-touch-icon" href="/pet/axo-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="application-name" content="AXO Arena"><meta name="theme-color" content="#081314">
-<link rel="icon" href="/community/logo.png"><link rel="stylesheet" href="/pet/pet.css"><link rel="stylesheet" href="/pet/combat.css"><link rel="stylesheet" href="/pet/lounge.css"><link rel="stylesheet" href="/pet/den.css">
+<link rel="icon" href="/community/logo.png"><link rel="stylesheet" href="/pet/pet.css"><link rel="stylesheet" href="/pet/combat.css"><link rel="stylesheet" href="/pet/lounge.css"><link rel="stylesheet" href="/pet/den.css"><link rel="stylesheet" href="/pet/hud.css">
 </head><body>
 <div id="gameShell">
 <div class="consoleBar">
@@ -12,7 +12,7 @@
 <button class="viewKey" data-action="expand" title="Fullscreen (F11)" aria-label="Toggle fullscreen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6"/></svg></button>
 <button data-action="system" class="viewKey" title="Menu" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button></div></div>
 <main class="shell">
-<div id="content" aria-busy="true"><div class="card">Opening your habitat…</div></div>
+<div id="content" aria-busy="true"><div class="petBoot" role="status"><img alt="" src="/pet/axo-192.png"><b>AXO <em>ARENA</em></b><progress aria-label="Opening the game"></progress><small>Preparing your pet</small></div></div>
 </main></div>
 <dialog id="systemMenu"><div class="between"><h2>Game menu</h2><button data-action="dismiss">Close</button></div>
 <button data-action="install" id="install">Install on this device</button>

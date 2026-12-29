@@ -1,6 +1,6 @@
 {
   "name": "axo-local-research-dashboard",
-  "version": "0.3.48",
+  "version": "0.3.49",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.34.7",
@@ -9,6 +9,7 @@
   },
   "scripts": {
     "test:community-rooms": "node work/test-raid-room.mjs && node work/test-pet.mjs",
+    "test:pet-hud": "node work/test-pet-hud-browser.mjs",
     "test:pet-live-browser": "node work/test-pet-live-browser.mjs",
     "test:pet-scout": "node work/test-hatchery-heat.mjs && node work/test-pet.mjs && node work/test-pet-scout-browser.mjs",
     "test:pet-den": "node work/test-pet-den.mjs && node work/test-pet-den-browser.mjs",

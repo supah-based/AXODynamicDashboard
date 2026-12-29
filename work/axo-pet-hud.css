@@ -1,0 +1,326 @@
+/* One viewport for the whole fight. Keep the environment visible outside
+   the safe play area. The renderer measures #playBounds for its projection. */
+body[data-screen=live]:has(.matchHud) #content{overflow:hidden;overscroll-behavior:none}
+#reef:has(.matchHud){height:100dvh;position:relative;overflow:hidden;--edge:max(2vw,env(safe-area-inset-left),env(safe-area-inset-right));--top:calc(12px + var(--safeT));--foot:calc(16px + var(--safeB));--ink:#071322;--ui:#ecf6ff;--a:#c2ff4d;--plate:clamp(128px,15vw,218px);--br:0px;--upper:106px;--lower:113px;background:#050914}
+#reef:has(.matchHud):has(#bracket:not(:empty)){--br:40px}
+body[data-screen=live] #reef>.matchHud.live{padding:0;position:absolute;inset:0;overflow:hidden;isolation:isolate;user-select:none;touch-action:none;border:0;max-width:none;min-height:0;border-radius:0;background:#06131d}
+#reef .matchHud .arenaView,body[data-screen=live] #reef .matchHud.live .arenaView #map{position:absolute;inset:0;width:100%;height:100%;min-height:0;max-height:none;overflow:hidden;pointer-events:none}
+#playBounds{position:absolute;inset:calc(var(--top) + var(--upper) + var(--br)) 0 calc(var(--foot) + var(--lower));visibility:hidden}
+#reef .matchHud .arenaView{z-index:0}
+#reef .matchHud #map:after{background:linear-gradient(180deg,#040b15f5,rgba(3,8,17,.4) 11%,transparent 24%,transparent 68%,#03081199 85%,#02070ffb 100%),radial-gradient(ellipse at 50% 49%,transparent 46%,#040c2147);box-shadow:none}
+#reef .matchHud .liveTop{display:flex;position:absolute;z-index:4;inset:var(--top) var(--edge) auto;align-items:center;padding:0;gap:4px;height:40px;pointer-events:none;text-shadow:0 2px 6px #000b}
+#reef .matchHud .liveTop strong{color:white;display:block;font:italic 700 clamp(17px,1.5vw,25px)/1 Space,system-ui;max-width:none;letter-spacing:-.04em}
+#reef .matchHud .liveTop small{display:block;color:var(--a);font:800 10px/1.1 Geist,system-ui;letter-spacing:1.55px;margin-bottom:4px}
+#reef .matchHud .liveTop small span{color:#d9e3ed}
+#trainingTag{font:800 11px/1 Geist;margin-left:12px;color:#ffdf91;vertical-align:middle}
+#reef .matchHud .liveTop>div{display:flex;gap:5px;pointer-events:auto}
+#reef .matchHud .liveTop button,.arenaLoader>button{display:grid;place-items:center;width:37px;height:37px;padding:0;min-height:0;min-width:0;background:#06131ea8;border-radius:10px;border:1px solid #d5faff47;color:var(--ui);box-shadow:0 3px 8px #0003;cursor:pointer}
+#reef .matchHud .liveTop button:is(:hover,:focus-visible),.arenaLoader>button:hover{background:#364751;color:white;border-color:white}
+#reef .matchHud .liveTop svg,.arenaLoader>button svg{width:18px;height:18px}
+#reef .matchHud #clock{position:absolute;top:-3px;left:50%;min-width:134px;transform:translateX(-50%);color:white;white-space:nowrap;letter-spacing:-.055em;font:italic 700 33px/1.25 Space,system-ui;text-align:center;font-variant-numeric:tabular-nums}
+#reef .matchHud #clock:before,#reef .matchHud #clock:after{content:'';display:inline-block;width:14px;height:16px;background:repeating-linear-gradient(90deg,var(--a) 0 4px,transparent 4px 7px);transform:skewX(-19deg);margin:0 10px;vertical-align:middle}
+#reef .matchHud #roster{position:absolute;display:flex;flex-flow:row nowrap;overflow:visible;justify-content:space-between;inset:calc(var(--top) + 52px) var(--edge) auto;z-index:2;align-items:start;gap:10px;pointer-events:none;background:none;filter:drop-shadow(0 3px 5px #0005)}
+#reef .matchHud #roster>span{display:flex;position:relative;width:var(--plate);min-width:0;min-height:0;gap:3%;height:55px;align-items:center;justify-content:flex-start;padding:2px 10px 4px 3px;text-align:left;background:linear-gradient(108deg,color-mix(in srgb,currentColor 26%,#091424) 0,#091424f2 54%,#040c18e6);border-bottom:3px solid currentColor;border-radius:9px 5px 13px 5px;box-shadow:inset 0 1px 0 #ffffff35}
+#reef .matchHud #roster>span:nth-child(2):not(:last-child){margin-right:auto}
+#reef .matchHud #roster:has(>span:nth-child(3)):not(:has(>span:nth-child(4)))>span:nth-child(2){margin-right:0;margin-left:auto}
+#reef .matchHud #roster.teams>span:nth-child(2){margin-right:0}
+#reef .matchHud #roster.teams>span:nth-child(3){margin-right:auto}
+#reef .matchHud #roster>span.mine{box-shadow:inset 0 0 0 1px currentColor,0 0 14px #baff4421}
+#reef .matchHud #roster>span.out{filter:grayscale(1);opacity:.64}
+#reef .matchHud #roster img{display:block;position:relative;flex:none;width:29%;height:114%;object-fit:contain;object-position:center bottom;transform:scale(1.35) translateY(-4%);border:none;border-radius:0;filter:drop-shadow(1px 4px 3px #0008)}
+#reef .matchHud #roster div{min-width:0}
+#reef .matchHud #roster u{display:block;font:800 clamp(10px,1vw,15px)/1.15 Geist,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-decoration:none}
+#reef .matchHud #roster em{display:block;font:700 10px/1.2 Geist,sans-serif;margin-top:3px;color:#ebf3ff}
+#reef .matchHud #roster .balance{position:absolute;bottom:5px;right:9px;font:700 11px/1 Space}
+#reef .matchHud #roster .balance+b{align-self:flex-start;margin-top:3px}
+#reef .matchHud #roster b{width:auto;min-width:0;margin-left:auto;font:italic 700 clamp(17px,1.8vw,30px)/1.1 Space;letter-spacing:-.05em;text-shadow:0 2px 4px #000b}
+#reef .matchHud #roster b[data-danger=mid]{color:#ffcb6b}
+#reef .matchHud #roster b[data-danger=high]{color:#ff766e}
+#reef .matchHud #roster i:not(:empty){position:absolute;bottom:-6px;left:3px;font-size:15px;text-shadow:0 2px 3px #000}
+#reef .matchHud #roster .burning{background:linear-gradient(110deg,#f84736,#4f1037);color:white!important}
+#reef .matchHud #objective{position:absolute;top:calc(var(--top) + 49px);left:50%;transform:translateX(-50%);border-color:#ffe8a354;font:750 13px/1.15 Geist;color:#ffe9a8;border-radius:7px;max-width:31%;width:max-content;padding:7px 13px;background:#08121fe8;text-align:center}
+#reef .matchHud #objective.danger{color:#fff;background:#a22336}
+#countIn{position:absolute;top:30%;left:0;width:100%;font:italic 700 clamp(74px,13dvh,160px)/1 Space;color:var(--a);text-align:center;text-shadow:0 5px #06131e,0 0 32px #000b;-webkit-text-stroke:2px #11200a;letter-spacing:-.08em}
+#playerFlag{position:absolute;top:0;left:0;display:grid;justify-items:center;translate:-50% -100%;pointer-events:none;will-change:transform;filter:drop-shadow(0 2px 2px #000a)}
+#playerFlag[hidden]{display:none}
+#playerFlag b{display:block;padding:2px 6px;color:#091719;background:var(--a);border-radius:4px;font:900 10px/1 Geist;letter-spacing:.65px}
+#playerFlag:after{content:'';border:5px solid transparent;border-top:6px solid var(--a);border-bottom:none}
+#reef .matchHud #bracket{pointer-events:none}
+#reef:has(.matchHud) #bracket:not(:empty){position:absolute;inset:calc(var(--top) + var(--upper)) var(--edge) auto;z-index:4}
+#reef:has(.matchHud) #bracket .eventBoard{display:flex;justify-content:center;gap:8px;background:transparent;padding:4px}
+#reef:has(.matchHud) #bracket .eventBoard>div{padding:5px 8px;background:#071529e6;flex:none;display:flex;gap:8px;border-radius:5px;align-items:center}
+#reef:has(.matchHud) #bracket .eventBoard b{font:700 11px/1 Geist}
+#reef:has(.matchHud) #bracket .eventBoard small{font-size:9px}
+#reef .matchHud .poolPreview{display:block;position:absolute;top:calc(var(--top) + 87px);left:50%;transform:translateX(-50%);z-index:3;font-size:10px;color:#e3efff;text-shadow:1px 1px 4px black}
+body[data-screen=live] #reef>.matchHud.live #verdict{position:absolute;z-index:2;inset:auto 0 calc(var(--foot) + 69px);margin:0 auto;width:fit-content;max-width:min(95%,630px);min-height:0;padding:5px 12px;font:700 13px/1.25 Geist;color:#e5f5ff;background:#040d19ae;border-radius:7px;text-align:center;text-shadow:0 1px 2px #000;pointer-events:none}
+#reef .matchHud #verdict:empty{display:none!important}
+#reef .matchHud #verdict:is(.tideAlert,.danger){background:#891737ed!important;color:#fff4bf!important}
+#reef .matchHud .chainMeter{inset:auto auto calc(var(--foot) + 70px) var(--edge)}
+#reef .matchHud .chainMeter:not([hidden])~#perk:not(:empty),#reef .matchHud #perk:not(:empty){inset:auto var(--edge) calc(var(--foot) + 72px) auto;transform:none}
+#reef .matchHud #traitStatus:not([hidden]){display:flex;position:absolute;bottom:calc(var(--foot) + 74px);right:var(--edge);gap:10px;align-items:center;width:auto;margin:0;padding:0;color:#e4ffb4;font:750 12px Geist;text-shadow:0 2px 5px #000;background:none;border:none}
+#reef .matchHud #traitStatus i{order:-1;width:22px;height:22px;border-radius:50%;background:conic-gradient(var(--a) var(--ready,100%),#ffffff50 0);mask:radial-gradient(closest-side,transparent 58%,#000 60%)}
+#reef .matchHud #traitStatus span{color:#fff}
+#reef .matchHud #traitStatus small,#reef .matchHud:has(#perk:not(:empty)) #traitStatus{display:none}
+#reef .matchHud #reactions:not(:empty){display:flex;position:absolute;left:var(--edge);bottom:calc(var(--foot) + 68px);margin:0;gap:3px}
+#reef .matchHud #reactions button{padding:6px 9px;font-size:11px}
+#reef .matchHud:has(.chainMeter:not([hidden])) #reactions{bottom:calc(var(--foot) + 108px)}
+#reef .matchHud .finalCut{pointer-events:auto;z-index:5}
+#reef .matchHud:has(.finalCut:not([hidden])) :is(#traitStatus,#playerFlag,#reactions,#verdict,#roster,#perk){display:none}
+#reef .matchHud:has(.finalCut:not([hidden])) .arenaView{z-index:5}
+body[data-screen=live] #reef>.matchHud.finished #verdict{z-index:5;pointer-events:auto;inset:52% 0 auto;transform:translateY(-50%);width:min(440px,92vw);padding:clamp(13px,3dvh,32px);max-height:68dvh;overflow:auto;touch-action:pan-y;color:white;background:linear-gradient(117deg,#162d39f5,#080e1cf9);border-radius:17px;border:1px solid #d2e6ff47;border-top:4px solid var(--a);box-shadow:0 8px 90px #030914e3}
+#reef .matchHud.finished #verdict h2{font:italic 700 clamp(23px,3vw,40px)/1.06 Space;text-transform:uppercase;letter-spacing:-.05em;color:var(--a)}
+#reef .matchHud.finished #verdict p{color:#cddce9;margin-bottom:8px}
+#reef .matchHud.finished #verdict .teamResult{color:#d8fff8;font:700 16px/1.45 Space}
+#reef .matchHud.finished #verdict .go{display:flex;justify-content:center;text-align:center;margin:8px auto;width:100%;background:var(--a);color:#0a181d;font:italic 700 19px/1 Space;text-transform:uppercase}
+#reef .matchHud.finished #verdict .minor{margin:0}
+#reef .matchHud.spectator:not(.finished) #verdict{bottom:var(--foot)!important}
+/* Compact physical keys on desktop. The same buttons become a two-thumb
+   action deck on touch devices. Timers use the authoritative fight values. */
+body[data-screen=live] #reef .matchHud #controls:not([hidden]){display:flex;position:absolute;inset:auto var(--edge) var(--foot);gap:10px;justify-content:center;margin:0!important;padding:0;max-width:none;touch-action:none;pointer-events:none}
+#reef .matchHud #controls button{pointer-events:auto;touch-action:none;-webkit-touch-callout:none;user-select:none;transition:transform .075s ease;opacity:1;cursor:pointer}
+#reef .matchHud #controls .skillDeck{display:flex;gap:7px;align-items:center}
+#reef .matchHud #controls .skillDeck button,.moveKey{position:relative;display:grid;grid-template-columns:1fr auto;grid-template-rows:1fr 1fr;height:57px;width:clamp(77px,9vw,126px);align-items:center;justify-items:start;gap:0 6px;padding:7px 10px 8px;isolation:isolate;border-radius:8px 8px 12px 8px;font:750 12px/1 Geist;letter-spacing:-.02em;color:white;border:1px solid #aacff645;box-shadow:inset 0 1px 0 #ffffff17,0 3px 4px #0005;background:linear-gradient(130deg,color-mix(in srgb,var(--c,#eaffff) 12%,#081222),#0b1420ed);overflow:hidden}
+#reef .matchHud #controls .skillDeck button:after{content:'';position:absolute;left:0;bottom:0;width:var(--ready,100%);height:3px;background:var(--c);box-shadow:0 0 16px var(--c)}
+#reef .matchHud #controls .skillDeck button:before,.moveKey kbd{content:attr(data-key);padding:2px 6px;border-radius:5px;font:800 11px/1 Geist;letter-spacing:.025em;background:#d6e5f125;color:#edfbff;border:1px solid #eff5ff22}
+#reef .matchHud[data-input=gamepad] #controls .skillDeck button:before{content:attr(data-padkey)}
+#reef .matchHud[data-input=gamepad] .moveKey kbd{font-size:0}
+#reef .matchHud[data-input=gamepad] .moveKey kbd:before{content:'LS';font-size:12px}
+#reef .matchHud #controls .skillDeck button svg{grid-column:2;grid-row:1/3;color:var(--c);width:clamp(18px,2vw,28px);height:auto}
+#reef .matchHud #controls .skillDeck button span,.moveKey b{align-self:end;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1}
+.moveKey{display:flex;flex-direction:column;align-items:start;justify-content:space-between;width:auto;gap:3px;padding-inline:12px}
+.moveKey b{align-self:auto}
+#reef #leap{--c:#7fffd7}
+#reef #evade{--c:#b893ff;--ready:var(--dodge,100%)}
+#reef #block{--c:#5cd9ff;--ready:var(--guard,100%)}
+#reef #block.low{--c:#ff7549}
+#reef #petStrike{--c:#36f4de}
+#reef #special{--c:#ffbc49}
+#reef #toss{--c:#78baff}
+#reef #smash{--c:#ff7f9d}
+#reef #strike{--c:var(--a)}
+#reef #strike.counter{--c:#ffba39}
+#reef .matchHud #controls .skillDeck #strike{background:linear-gradient(115deg,var(--c),color-mix(in srgb,var(--c) 80%,#fff));color:#081218}
+#reef .matchHud #controls .skillDeck #strike svg{color:#101901}
+#reef .matchHud #controls .skillDeck #strike:before{color:#131b0f;background:#0b13091f;border-color:#15210940}
+#reef .matchHud #controls .skillDeck button:is(.held,:active),#reef .matchHud #controls .skillDeck button:focus-visible{filter:brightness(1.3);transform:scale(.92);border-color:#fff;box-shadow:0 0 23px color-mix(in srgb,var(--c) 58%,transparent)}
+#reef .matchHud #controls .skillDeck button:hover{border-color:var(--c)}
+#reef .matchHud #controls .skillDeck #special{border-color:#ffbe4d9e}
+#stick{display:none}
+#reef .matchHud[data-input=touch] .moveKey{display:none}
+#reef .matchHud[data-input=touch] #stick{display:block}
+#stick{width:var(--joystick,128px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#193053d6 23%,#142436a8 24%,#050e20b3 70%);border:1px solid #e3f3ff69;position:relative;pointer-events:auto;touch-action:none;box-shadow:inset 0 0 14px #0006,0 3px 10px #0003}
+#stick i,#stick b{border-radius:50%;position:absolute;pointer-events:none;inset:15%;border:1px dashed #ffffff47}
+#stick b{inset:28%;border:1px solid #d6edf9bb;transform:translate(var(--dx,0px),var(--dz,0px));background:radial-gradient(circle at 45% 28%,#52728c,#233854 70%);box-shadow:inset 0 3px 4px #ffffff38,0 4px 10px #000b}
+#stick.engaged b{border-color:var(--a);box-shadow:inset 0 0 12px #c5ff5736,0 0 12px #b8ff5254}
+#reef .matchHud #controls #stick button{display:grid;place-items:center;position:absolute;width:32%;height:32%;padding:0;min-height:0;border:none;background:none;font:700 29px/1 Space;color:#def2ffbf}
+#stick [data-pad=left]{left:0;top:34%}
+#stick [data-pad=right]{right:0;top:34%}
+#stick [data-pad=up]{top:1%;left:34%}
+#stick [data-pad=down]{bottom:2%;left:34%}
+#reef:has(.matchHud[data-input=touch]){--lower:170px;--joystick:clamp(110px,13vw,164px);--dia:clamp(52px,6.45vw,74px)}
+body[data-screen=live] #reef .matchHud[data-input=touch] #controls:not([hidden]){justify-content:space-between;align-items:center;inset-inline:max(4vw,var(--edge))}
+#reef .matchHud[data-input=touch] #controls .skillDeck{display:grid;grid-template-columns:repeat(4,var(--dia));gap:7px}
+#reef .matchHud[data-input=touch] #controls .skillDeck button{width:var(--dia);height:var(--dia);display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;padding:0;border:1px solid #030c199c;border-radius:50%;color:white;font-size:clamp(10px,1.3vw,12px);background:radial-gradient(circle at 50% 30%,color-mix(in srgb,var(--c) 28%,#091424) 0%,#091424dc 80%);box-shadow:inset 0 0 6px #ffffff1c,0 4px 8px #0006}
+#reef .matchHud[data-input=touch] #controls .skillDeck button:before{display:none}
+#reef .matchHud[data-input=touch] #controls .skillDeck button:after{inset:0;width:100%;height:100%;background:conic-gradient(var(--c) var(--ready,100%),#ffffff25 0);mask:radial-gradient(closest-side,transparent calc(100% - 3px),black calc(100% - 2px));box-shadow:none}
+#reef .matchHud[data-input=touch] #controls .skillDeck button svg{width:38%;height:38%;min-height:0}
+#reef .matchHud[data-input=touch] #controls .skillDeck button span{align-self:center}
+#reef .matchHud[data-input=touch] #controls #strike{grid-row:2;grid-column:3}
+#reef .matchHud[data-input=touch] #controls #leap{grid-row:2;grid-column:4}
+#reef .matchHud[data-input=touch] #controls #block{grid-row:2;grid-column:1}
+#reef .matchHud[data-input=touch] #controls #evade{grid-row:2;grid-column:2}
+#reef .matchHud[data-input=touch] #controls #smash{grid-column:3;grid-row:1}
+#reef .matchHud[data-input=touch] #controls #special{grid-row:1;grid-column:4}
+body[data-screen=live] #reef>.matchHud.live[data-input=touch] #verdict{bottom:calc(var(--foot) + var(--dia)*2 + 17px)}
+#reef .matchHud[data-input=touch] :is(#traitStatus,.chainMeter,#reactions),#reef .matchHud[data-input=touch] #perk:not(:empty){bottom:calc(var(--foot) + var(--dia)*2 + 18px)}
+#reef .matchHud[data-input=touch] #traitStatus:not([hidden]){display:none}
+@media(min-width:1040px){
+ #reef .matchHud:not([data-input=touch]) #controls #petStrike{margin-left:14px}
+}
+@media(max-width:1030px){
+ #reef .matchHud #controls .skillDeck button{padding-inline:7px;font-size:11px;gap:2px}
+ #reef .matchHud #controls .skillDeck{gap:4px}
+ #reef .matchHud #controls .skillDeck button svg{width:17px}
+ #reef .matchHud #controls .skillDeck button:before{padding-inline:3px}
+ #reef .matchHud #objective{font-size:11px;padding:6px;max-width:28%}
+ #reef .matchHud #traitStatus:not([hidden]){display:none}
+ #reef .matchHud #roster>span{padding-inline:3px 5px}
+ #reef .matchHud #roster b{font-size:16px}
+}
+@media(max-width:855px){
+ #reef:has(.matchHud){--upper:99px;--edge:max(10px,env(safe-area-inset-left),env(safe-area-inset-right));--plate:17vw}
+ #reef .matchHud #roster{gap:5px}
+ #reef .matchHud #roster>span{height:45px}
+ #reef .matchHud #roster .balance{font-size:10px;bottom:2px}
+ #reef .matchHud #roster em{font-size:9px}
+ #reef .matchHud #clock{font-size:24px}
+ #reef .matchHud #controls .skillDeck button{width:9.6vw}
+ #reef .matchHud #controls .skillDeck button svg{display:none}
+ #reef .matchHud[data-input=touch] #controls .skillDeck button svg{display:block}
+ #reef .matchHud #controls .skillDeck{gap:3px}
+ #reef .matchHud #controls .skillDeck button:before{font-size:10px}
+ #reef .matchHud #controls .skillDeck button span{grid-row:2}
+}
+@media(orientation:portrait),(max-width:680px){
+ #reef:has(.matchHud){--upper:148px;--top:calc(7px + var(--safeT));--lower:170px;--foot:calc(13px + var(--safeB));--plate:24%;--br:29px}
+ #reef:has(.matchHud):has(#bracket:empty){--br:0px}
+ #reef:has(.matchHud[data-input=touch]){--dia:clamp(43px,14vw,76px);--joystick:clamp(94px,27vw,154px);--lower:calc(var(--dia)*2 + 57px)}
+ #reef .matchHud .liveTop button{width:32px;height:34px;border-radius:8px}
+ #reef .matchHud .liveTop small{font-size:8px;letter-spacing:1.15px}
+ #reef .matchHud .liveTop small span{display:none}
+ #reef .matchHud .liveTop strong{font-size:clamp(13px,3.8vw,20px)}
+ #reef .matchHud .liveTop>div{gap:3px}
+ #reef .matchHud #clock{font-size:21px;top:104px}
+ #reef .matchHud #clock:before,#reef .matchHud #clock:after{width:10px;height:12px}
+ #reef .matchHud #roster{inset-inline:var(--edge);top:calc(var(--top) + 52px);gap:1%}
+ #reef .matchHud #roster>span{display:grid;grid-template-columns:37% minmax(0,1fr);grid-template-rows:1fr 1fr;height:50px;gap:0 3px;padding:3px 4px;position:relative}
+ #reef .matchHud #roster img{grid-row:1/3;transform:scale(1.38);width:100%;height:100%}
+ #reef .matchHud #roster em{position:absolute;bottom:2px;left:2px;color:#fff;text-shadow:1px 1px 2px #000;font-size:8px;letter-spacing:0;padding:1px 3px;background:#051021dc;border-radius:3px}
+ #reef .matchHud #roster b{margin:0 0 0 auto;font-size:16px;align-self:start;line-height:1}
+ #reef .matchHud #roster .balance{inset:auto auto 3px 3px;background:#080d18cc;padding:2px 3px;border-radius:3px}
+ #reef .matchHud #roster>span:has(.balance) em{display:none}
+ #reef .matchHud #roster .balance+b{margin-top:0}
+ #reef .matchHud #objective{top:calc(var(--top) + 133px);max-width:98%;font-size:11px;padding:5px 8px}
+ #reef .matchHud .poolPreview{top:calc(var(--top) + 115px);font-size:9px;left:var(--edge);transform:none;max-width:32%}
+ #reef:has(.matchHud) #bracket .eventBoard{padding:10px 0 0}
+ #reef:has(.matchHud) #bracket .eventBoard>div:not(:first-child){display:none}
+ #countIn{top:37%}
+ #reef .matchHud #map:after{background:linear-gradient(180deg,#040b15f7 0%,#03071367 16%,transparent 34%,transparent 57%,#041529ee 91%,#050e1d 100%)}
+ body[data-screen=live] #reef>.matchHud.live #verdict{font-size:11px;bottom:calc(var(--foot) + 122px);max-width:94%}
+ body[data-screen=live] #reef .matchHud[data-input=touch] #controls:not([hidden]){inset-inline:var(--edge)}
+ #reef .matchHud:not([data-input=touch]) #controls .skillDeck{display:grid;grid-template-columns:repeat(4,1fr)}
+ #reef .matchHud:not([data-input=touch]) #controls .skillDeck button{width:16vw;height:52px}
+ #reef .matchHud .chainMeter,#reef .matchHud[data-input=touch] .chainMeter,#reef .matchHud #perk:not(:empty),#reef .matchHud .chainMeter:not([hidden])~#perk:not(:empty){bottom:calc(var(--foot) + var(--lower) + 16px);font-size:10px;max-width:94%;inset-inline-start:50%;right:auto;transform:translateX(-50%);white-space:nowrap}
+ #reef .matchHud .chainMeter:not([hidden])~#perk:not(:empty){display:none}
+ #reef .matchHud #reactions:not(:empty),#reef .matchHud:has(.chainMeter:not([hidden])) #reactions{bottom:auto;top:calc(var(--top) + 171px + var(--br));left:50%;transform:translateX(-50%)}
+ #reef .matchHud #reactions button{font-size:10px;padding:5px 6px}
+ #playerFlag b{font-size:8px;padding:2px 3px}
+}
+@media(max-width:365px){
+ #reef .matchHud .liveTop button{width:28px;height:30px}
+ #reef .matchHud #roster u{font-size:9px}
+ #reef:has(.matchHud[data-input=touch]){--dia:13.6vw;--joystick:26vw}
+ #reef .matchHud[data-input=touch] #controls .skillDeck button{font-size:9px}
+ #reef .matchHud #controls .skillDeck{gap:2px}
+ #trainingTag{display:none}
+}
+@media(orientation:landscape) and (max-height:550px){
+ #reef:has(.matchHud){--upper:73px;--lower:66px;--edge:max(9px,env(safe-area-inset-left),env(safe-area-inset-right));--top:calc(4px + var(--safeT));--foot:max(6px,var(--safeB));--plate:16vw}
+ #reef:has(.matchHud):has(#bracket:not(:empty)){--br:19px}
+ #reef:has(.matchHud[data-input=touch]){--lower:64px;--joystick:clamp(82px,24dvh,115px);--dia:clamp(40px,11dvh,55px)}
+ #reef .matchHud .liveTop{height:31px}
+ #reef .matchHud .liveTop strong{font-size:14px}
+ #reef .matchHud .liveTop small{display:none}
+ #reef .matchHud .liveTop button{width:31px;height:30px}
+ #reef .matchHud .liveTop svg{width:15px;height:15px}
+ #reef .matchHud #roster{top:calc(var(--top) + 35px);gap:3px}
+ #reef .matchHud #roster>span{height:36px;border-width:2px}
+ #reef .matchHud #roster>span b{font-size:14px}
+ #reef .matchHud #roster img{transform:scale(1.23)}
+ #reef .matchHud #roster .balance{bottom:2px;right:5px;font-size:9px}
+ #reef .matchHud #roster .balance+b{margin-top:0}
+ #reef .matchHud #clock{top:-1px;font-size:22px}
+ #reef .matchHud #clock:before,#reef .matchHud #clock:after{height:11px;width:10px}
+ #reef .matchHud #objective{top:calc(var(--top) + 32px);max-width:28%;padding:4px 8px;font-size:10px}
+ #reef .matchHud .poolPreview{top:calc(var(--top) + 65px);font-size:9px}
+ #reef:has(.matchHud) #bracket .eventBoard{padding-top:7px}
+ #reef:has(.matchHud) #bracket .eventBoard>div:not(:first-child){display:none}
+ #reef:has(.matchHud) #bracket .eventBoard>div{padding:3px 7px}
+ #reef .matchHud #controls .skillDeck button,.moveKey{height:41px;padding:2px 5px 5px;font-size:10px}
+ #reef .matchHud #controls .skillDeck button:before,.moveKey kbd{font-size:9px}
+ #reef .matchHud[data-input=touch] #controls .skillDeck button{font-size:9px;gap:1px}
+ body[data-screen=live] #reef>.matchHud.live #verdict{font-size:10px;bottom:calc(var(--foot) + 44px);max-width:75%}
+ body[data-screen=live] #reef>.matchHud.live[data-input=touch] #verdict{bottom:calc(var(--foot) + 3px);max-width:38vw}
+ #reef .matchHud .chainMeter,#reef .matchHud[data-input=touch] .chainMeter,#reef .matchHud #perk:not(:empty){inset:auto auto calc(var(--foot) + 28px) 49%;transform:translateX(-50%);max-width:39vw;padding:4px 6px}
+ #reef .matchHud .chainMeter:not([hidden])~#perk:not(:empty){display:none}
+ #reef .matchHud .chainMeter b{font-size:14px}
+ #reef .matchHud .chainMeter span{font-size:10px}
+ #reef .matchHud #reactions:not(:empty),#reef .matchHud:has(.chainMeter:not([hidden])) #reactions{inset:calc(var(--top) + 75px + var(--br)) auto auto var(--edge)}
+ #reef .matchHud #reactions button{padding:4px;font-size:9px}
+ #playerFlag b{display:none}
+ #countIn{font-size:70px}
+}
+@media(orientation:landscape) and (max-width:680px){
+ #reef .matchHud #roster>span{grid-template-columns:30% auto;padding:1px 3px;gap:1px}
+ #reef .matchHud #roster em{font-size:7px;bottom:0}
+ #reef .matchHud #roster u{font-size:9px}
+ #reef .matchHud #roster .balance{right:auto;left:0;font-size:8px}
+ #reef .matchHud #clock{font-size:18px;top:1px}
+ #reef .matchHud .liveTop button{width:27px}
+ #reef .matchHud .liveTop>div{gap:2px}
+ #reef .matchHud #objective{font-size:9px}
+}
+/* Pause guide and real asset loading. */
+#fightGuide{width:min(720px,94vw);max-width:95vw;max-height:min(90dvh,800px);background:#091423f7;border:1px solid #6b98a680;border-top:3px solid var(--a);border-radius:16px;padding:0;box-shadow:0 12px 85px #000b;text-align:left;overflow:auto;touch-action:pan-y;color:white;overscroll-behavior:contain}
+#fightGuide::backdrop{background:#010810a8;backdrop-filter:blur(7px)}
+#fightGuide header,#fightGuide footer,#fightGuide .training,#fightGuide .training div{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#fightGuide header{position:sticky;top:0;padding:10px 18px;z-index:1;flex-wrap:nowrap;background:linear-gradient(115deg,#203143,#081524)}
+#fightGuide header img{width:63px;height:63px;object-fit:contain}
+#fightGuide h2{margin:0;font:italic 700 clamp(18px,4vw,36px)/1 Space;text-transform:uppercase}
+#fightGuide small,.arenaLoader small{color:var(--a);font:800 11px/1.2 Geist;letter-spacing:1.55px;text-transform:uppercase}
+#fightGuide button{color:#e6f4ff;min-height:33px;padding:7px 12px;background:#1f3547;border:1px solid #55748999;border-radius:8px;font:700 13px Geist}
+#fightGuide button:hover{border-color:white}
+#fightGuide #resumeFight,#fightGuide button[aria-pressed=true]{background:var(--a);border-color:var(--a);color:#142009}
+#fightGuide #resumeFight{font:italic 700 clamp(14px,2vw,18px) Space;text-transform:uppercase;white-space:nowrap;margin-left:auto}
+#fightGuide .guideBody{padding:16px 21px}
+#fightGuide p{margin:0 0 15px;color:#e3efff;font-size:14px}
+#fightGuide .training{justify-content:space-between;font-size:12px}
+#fightGuide .moves,#fightGuide .audioMix{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px}
+#fightGuide .moves div{padding-top:10px;border-top:1px solid #88a6bf32;color:#b9cddd;font:500 13px/1.4 Geist}
+#fightGuide .moves b{color:#94f8ef;font-weight:750}
+#fightGuide .training,#fightGuide .moves{margin-bottom:18px}
+#fightGuide .audioMix label{color:#e1eeff;display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:650;gap:8px}
+#fightGuide .audioMix input{width:55%;accent-color:var(--a);cursor:pointer}
+#fightGuide footer{justify-content:end;margin-top:14px}
+@media(max-width:540px){
+ #fightGuide header{padding:9px}
+ #fightGuide header img{width:43px;height:43px}
+ #fightGuide .guideBody{padding:12px}
+ #fightGuide small{font-size:9px}
+ #fightGuide .moves,#fightGuide .audioMix{grid-template-columns:1fr}
+}
+.arenaLoader{position:relative;display:grid;place-items:center;min-height:100dvh;background:linear-gradient(90deg,#051222b3,#06101fbe),var(--art) center / cover;text-align:center;isolation:isolate;--a:#c4ff60}
+.arenaLoader:before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse,#09182ab3,transparent 65%),linear-gradient(0deg,#060d18,transparent 46%);z-index:-1}
+.arenaLoader>button{position:absolute;right:var(--safeR);top:calc(10px + var(--safeT))}
+.arenaLoader>div{width:min(480px,88%);padding:24px 0}
+.arenaLoader h1{font:italic 700 clamp(34px,6vw,78px)/1.14 Space;letter-spacing:-.06em;color:white;text-shadow:0 6px 15px #010811a1;text-transform:uppercase}
+.arenaLoader p{color:#d5e4f8;font:600 clamp(13px,1.3vw,16px)/1.4 Geist}
+.arenaLoader img{width:23%;height:clamp(54px,19dvh,134px);object-fit:contain;filter:drop-shadow(0 5px 16px #0007)}
+.arenaLoader progress{display:block;width:100%;height:7px;accent-color:var(--a);margin:10px 0}
+.arenaLoader b{font:800 10px Geist;color:#fff;letter-spacing:1.6px;text-transform:uppercase}
+@media(prefers-reduced-motion:reduce){#reef .matchHud *{transition:none!important}}
+
+#reef #radar{display:none}
+@media(orientation:portrait) and (min-height:640px){
+ #reef .matchHud:not(.finished) #radar{display:block;position:absolute;bottom:calc(var(--foot) + var(--lower) + 10px);left:50%;transform:translateX(-50%);width:clamp(128px,38vw,198px);border:1px solid #a1d6fa55;border-radius:8px;opacity:.97}
+ #reef .matchHud:has(.chainMeter:not([hidden])) #radar,#reef .matchHud:has(#perk:not(:empty)) #radar,#reef .matchHud:has(.finalCut:not([hidden])) #radar{display:none}
+ #reef .matchHud .chainMeter,#reef .matchHud[data-input=touch] .chainMeter{width:max-content}
+}
+
+#gameShell:has(.petBoot) .consoleBar{visibility:hidden}
+.petBoot{position:fixed;inset:0;z-index:11;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(ellipse at 50% 35%,#0b212798,#020712f5),url(/pet/tidefall.png) center/cover}
+.petBoot img{width:clamp(94px,19vmin,180px);filter:drop-shadow(0 10px 24px #02070a88)}
+.petBoot b{font:italic 700 clamp(38px,8vmin,75px)/1 Space;letter-spacing:-.08em}
+.petBoot em{color:var(--tone)}
+.petBoot progress{width:min(280px,69vw);height:7px;accent-color:var(--tone)}
+.petBoot small{font:800 11px/1 Geist;color:#d4fcf3;letter-spacing:1.7px;text-transform:uppercase}
+
+.matchStats{display:grid;grid-template-columns:repeat(4,1fr);width:100%;margin:12px auto;padding:12px 0;border-block:1px solid #9bddff24;font:600 11px/1.2 Geist;color:#afc4db;align-items:start}
+.matchStats div+div{border-left:1px solid #9bddff21}
+.matchStats b{font:italic 700 22px/1.2 Space;color:#f1fff5;display:block;margin-bottom:3px}
+#reef .matchHud.finished :is(#matchMenu,#reactions,#playerFlag,#radar){display:none}
+@media(max-height:500px){
+ .matchStats{margin:2px auto;padding:4px 0}
+ .matchStats b{font-size:16px}
+ #reef .matchHud.finished #verdict p{margin:4px auto}
+ #reef .matchHud.finished #verdict button{padding:7px;min-height:0}
+}
+
+.podium{display:flex;justify-content:center;align-items:end;width:100%;height:clamp(72px,14dvh,126px);margin:-5px 0 6px;background:radial-gradient(closest-side,var(--champion,#90f7d340),transparent)}
+.podium img{height:100%;max-width:45%;object-fit:contain;filter:drop-shadow(0 5px 5px #030918ad)}
+.podium img:nth-child(2){transform:scaleX(-1)}
+@media(max-height:610px){.podium{display:none}}
+#reef .matchHud #map[data-loading]:after{content:'Loading fighters…';color:#baff59;display:flex;justify-content:center;align-items:end;padding-bottom:calc(var(--lower) + var(--foot) + 10px);font:800 12px Geist;text-shadow:0 1px 5px #000}
+@media(min-height:551px) and (max-width:1240px) and (min-width:856px){
+ #reef .matchHud #roster .balance+b{font-size:clamp(15px,1.66vw,20px)}
+}

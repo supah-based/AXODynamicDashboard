@@ -80,7 +80,7 @@ export function animation(track,p,frame,time,windup,reduced=false,over=false,won
  track.land=live?1-soft(track.landAge/.177):0;
  track.skid=live?1-soft((time-track.braked)/.14):0;
  track.dash=live?soft((p.evade||0)/5):0;
- track.guard=live&&(p.blocking||p.guard||p.inv>9&&!p.charge&&!p.cast&&!(p.pulse>9))?1:0;
+ track.guard=live&&(frame-p.techAt<5||p.blocking||p.guard||p.inv>9&&!p.charge&&!p.cast&&!(p.pulse>9))?1:0;
  const kit=kitFor(p);
  track.feature=live&&p.lives?liveFeature(p,track,windup,kit,cut,blow):null;
  track.diving=live&&p.diving;

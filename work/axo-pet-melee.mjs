@@ -7,7 +7,7 @@ import {kits,formOf,kitFor,formMove,canLink,readyToStrike,defense,stunt,airborne
 export function resetFight(p){
  Object.assign(p,{chain:0,follow:0,opponent:-1,tossCool:0,smashCool:0,diving:false,petCool:0,cast:0,echo:0,freeze:0,
   airChain:false,blocking:false,guardHP:defense.max,guardRest:0,perfect:0,evade:0,
-  calm:0,springJump:false,traitAt:-120,
+  calm:0,springJump:false,traitAt:-120,guardHeld:false,brace:0,techAt:-120,stuntTap:0,
   counter:0,countering:-1,swing:0,struckAt:-1,queued:0,buffer:0,hooked:false,guard:0,aimX:p.x>0?-1:1,aimZ:0});
 }
 function clearChain(p){p.chain=0;p.follow=0;p.opponent=-1;p.hooked=false;p.airChain=false;}
@@ -44,10 +44,15 @@ export function actions(g,p,i,u,x,z,strikes,skill,recovery){
  const jump=p.jumpBuffer>0;
  const down=g.sky&&u.z>.5&&!p.downHeld;
  p.downHeld=!!(g.sky&&u.z>.5);
- if(p.stun){p.diving=false;lower(p);clearChain(p);p.queued=p.buffer=p.counter=0;return;}
+ if(p.stun){p.diving=false;lower(p);clearChain(p);p.stuntTap=p.queued=p.buffer=p.counter=0;return;}
+ // Accept the last lift/throw tap up to three ticks before recovery.
+ // Refreshing the input cannot shorten the cooldown or create extra strikes.
+ if(p.stuntTap)p.stuntTap-=Math.sign(p.stuntTap);
+ if(u.smash&&!p.smashCool)p.stuntTap=4;
+ else if(u.toss&&!p.tossCool)p.stuntTap=-4;
  if(!u.block&&!p.blocking&&!p.guardRest)p.guardHP=Math.min(defense.max,p.guardHP+2);
  function strike(move){
-  p.pulse=21;p.struckAt=g.frame;p.swing=move;p.queued=p.buffer=p.counter=0;
+  p.pulse=21;p.struckAt=g.frame;p.swing=move;p.stuntTap=p.queued=p.buffer=p.counter=0;
   strikes.push({i,move,skill:move===5?skill:formMove(kit,move)});
  }
  if(p.diving){
@@ -81,7 +86,7 @@ export function actions(g,p,i,u,x,z,strikes,skill,recovery){
  }
  if(u.dash&&!p.dash){
   throwGem(g,p,x);
-  lower(p);clearChain(p);p.queued=p.buffer=p.echo=p.counter=0;
+  lower(p);clearChain(p);p.stuntTap=p.queued=p.buffer=p.echo=p.counter=0;
   p.dash=defense.cool;p.evade=defense.dodge;p.inv=Math.max(p.inv,p.evade);
   // A neutral dodge slips in place. Directional input also moves the body.
   p.vx=.52*x/mag;p.vz=.52*z/mag;
@@ -90,7 +95,7 @@ export function actions(g,p,i,u,x,z,strikes,skill,recovery){
  }
  if(p.evade)return;
  if(u.block&&!airborne(p)&&p.pulse<=13&&!p.echo&&(p.blocking||p.guardHP>=18)){
-  defend(p);return;
+  p.stuntTap=0;defend(p);return;
  }
  lower(p);
  const grounded=p.h===0||p.deck>=0;
@@ -107,16 +112,16 @@ export function actions(g,p,i,u,x,z,strikes,skill,recovery){
   // sends you through the next platform.
   p.vy=Math.min(p.vy,-.49);p.ledge=0;
  }
- if(readyToStrike(p)&&(u.smash&&!p.smashCool||u.toss&&!p.tossCool)){
+ if(readyToStrike(p)&&p.stuntTap){
   clearChain(p);aim(g,p,x,z);p.buffer=p.queued=0;
-  if(u.smash&&!p.smashCool){
+  if(p.stuntTap>0){
    p.smashCool=stunt.smash;
    if(airborne(p)){p.diving=true;p.vy=-.62;p.vx*=.73;p.vz*=.73;}
    else strike(12);
   }else{
    p.tossCool=stunt.toss;strike(11);
   }
-  return;
+  p.stuntTap=0;return;
  }
  // Let a quick skill tap just before a link take priority over a held jab.
  if(p.buffer)p.buffer-=Math.sign(p.buffer);
@@ -150,6 +155,9 @@ export function actions(g,p,i,u,x,z,strikes,skill,recovery){
 export function event(g,kind,i,j,move,damage=0){
  const p=g.players[i],q=g.players[j];
  const dx=q.x-p.x,dz=q.z-p.z,d=Math.hypot(dx,dz)||1;
+ if(kind==='hit'){p.hits++;p.dealt+=damage;}
+ if(kind==='parry')q.parries++;
+ if(kind==='tech')p.saves++;
  const e={id:++g.serial,at:g.frame,kind,i,j,move,damage,x:q.x,y:q.h,z:q.z,
   dx:dx/d,dz:dz/d};
  g.impacts.push(e);
@@ -288,7 +296,7 @@ export function resolveMelee(g,strikes){
   if(move===10){p.vx+=dx*.18;p.vz+=dz*.18;}
   if(q.charge){q.charge=0;q.cool=60;}
   if(q.cast){q.cast=0;q.petCool=34;}
-  q.diving=false;q.echo=0;q.queued=q.buffer=q.counter=0;
+  q.diving=false;q.echo=0;q.brace=q.stuntTap=q.queued=q.buffer=q.counter=0;
   q.stun=Math.max(q.stun,skill.stun??(light||echo?4:pull?6:8));
   q.last=i;q.hitAt=g.frame;q.damage+=skill.hit;q.inv=light||echo?6:9;
   // Give the victim one physics step to show the impact silhouette, then

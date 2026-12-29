@@ -1,6 +1,6 @@
 // Local original effects atlas. Decode once after a user gesture. The game
 // remains playable if a browser has no audio device or denies playback.
-import {ticks} from './reef.js';
+import {ticks,modes} from './reef.js';
 import {formOf} from './axo-pet-combat.mjs';
 const cuts={air:[0,.307],tap:[.357,.235],hit:[.642,.549],water:[1.241,.514],
  spring:[1.805,.94],coin:[2.795,.455],zip:[3.3,.877],boom:[4.227,1.324],cut:[5.601,.42]};
@@ -10,11 +10,35 @@ const beds=[0,1,2,3,4,1,0,2];
 const strikes=[.918,1.048,.48,.622,.527];
 let arsenal,decoding;
 const voices=['water','zip','cut','coin','spring','zip','water','cut'];
-let context,buffer,master,loading,resuming,muted=false,session=0;
+let context,buffer,master,environment,loading,resuming,muted=false,session=0;
+const mix={effects:78,world:44};
+for(const key of Object.keys(mix))try{
+ const n=localStorage.getItem('axo-arena-'+key);
+ if(n!==null&&Number.isFinite(+n))mix[key]=Math.max(0,Math.min(+n,100));
+}catch{}
+function balance(){
+ if(!master)return;
+ master.gain.setTargetAtTime(.65*mix.effects/100,context.currentTime,.018);
+ environment.gain.setTargetAtTime(.42*mix.world/100,context.currentTime,.018);
+}
+export function audioControls(el){
+ for(const [key,title] of [['effects','Fight effects'],['world','Arena ambience']]){
+  const label=document.createElement('label'),input=document.createElement('input');
+  label.textContent=title;input.type='range';input.min=0;input.max=100;input.value=mix[key];
+  input.oninput=()=>{
+   mix[key]=Number(input.value);balance();
+   try{localStorage.setItem('axo-arena-'+key,input.value);}catch{}
+  };
+  if(key==='effects')input.onchange=()=>play('tap',0,.35,1,0);
+  label.appendChild(input);el.appendChild(label);
+ }
+}
+let fieldNoise,wind,wasOver=false;
+const strides=[];
 const sources=new Set();
 try{muted=localStorage.getItem('axo-pet-muted')==='1';}catch{}
 export function silence(){
- session++;
+ session++;stopAir();
  for(const source of sources)try{source.stop();}catch{}
  sources.clear();
 }
@@ -23,10 +47,11 @@ export function arm(){
  try{
   if(!context){
    context=new AudioContext({latencyHint:'interactive'});
-   master=context.createGain();master.gain.value=.51;
+   master=context.createGain();environment=context.createGain();
+   master.gain.value=0;environment.gain.value=0;balance();
    const limiter=context.createDynamicsCompressor();
    limiter.threshold.value=-11;limiter.ratio.value=8;limiter.attack.value=.002;limiter.release.value=.13;
-   master.connect(limiter).connect(context.destination);
+   master.connect(limiter).connect(context.destination);environment.connect(limiter);
   }
   if(context.state==='suspended')resuming=context.resume().catch(()=>{});
   if(!decoding)decoding=fetch('/pet/ultimate-fx.wav').then(r=>{
@@ -96,6 +121,7 @@ function schedule(key,when,volume,rate,pan,skip){
 export function accent(kind,move,form,style,pan=0,volume=1,delay=0){
  const add=(key,gain,rate=1,after=0)=>play(key,delay+after,volume*gain,rate,pan);
  if(kind==='dodge'){add('air',.62,.86);add('zip',.25,1.56);return;}
+ if(kind==='tech'){add('tap',.62,.75);add('water',.52,1.56,.04);return;}
  if(kind==='parry'){add('coin',.8,.89);add('coin',.57,1.44,.07);return;}
  if(kind==='break'){add('cut',.66,.61);add('hit',.85,.78,.04);return;}
  if(kind==='miss'){add('air',.28,1.37);return;}
@@ -159,6 +185,63 @@ export function turnSound(b,timing){
  }
  if(b.enemy)accent(log.move==='vault'?'dodge':log.delta<0?'hit':'block',log.enemy==='Surge'?3:1,0,b.foe,-.32,.82,duration*timing.counter);
  else accent('out',0,0,0,.4,.75,hit+.17);
+}
+// Filtered air, rushes of water and the engine rumble all come from one
+// stereo noise bed. This bus does not compete with the limit on one-shots.
+function stopAir(){
+ if(!wind)return;
+ wind.source.stop();wind.source.disconnect();wind.filter.disconnect();wind.gain.disconnect();
+ wind=null;
+}
+const acoustics={
+ vault:[460,.58,.21],rugfall:[890,.33,.13],whale:[116,2.1,.19],
+ launch:[173,1.15,.22],tank:[243,1.3,.16],reef:[660,.71,.12]
+};
+function air(g){
+ if(!context||context.state!=='running'||g.over||muted||!mix.world||document.hidden){stopAir();return;}
+ if(!wind){
+  if(!fieldNoise){
+   fieldNoise=context.createBuffer(2,Math.ceil(context.sampleRate*3),context.sampleRate);
+   let seed=414;
+   for(let c=0;c<2;c++){
+    const buf=fieldNoise.getChannelData(c);
+    for(let i=0;i<buf.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;buf[i]=seed/2147483648-1;}
+   }
+  }
+  const source=context.createBufferSource(),filter=context.createBiquadFilter(),gain=context.createGain();
+  const [hz,q,strength]=acoustics[g.mode]||acoustics[modes[g.mode].venue];
+  gain.gain.value=0;filter.Q.value=q;filter.type='lowpass';filter.frequency.value=hz;
+  source.buffer=fieldNoise;source.loop=true;source.connect(filter).connect(gain).connect(environment);
+  source.start();wind={source,filter,gain,hz,strength};
+ }
+ const time=context.currentTime;
+ const rise=g.hunt?.wave||g.sky?.storm||g.field?.wave||g.mode==='rug'&&g.event;
+ wind.filter.frequency.setTargetAtTime(wind.hz*(1+.26*Math.sin(time*.75)+.16*Math.sin(time*1.73)+(rise?.45:0)),time,.12);
+ wind.gain.gain.setTargetAtTime(wind.strength*(rise?1.38:.91),time,.16);
+}
+function movement(g,you){
+ const since=previousFrame;
+ if(since===g.frame)return;
+ if(g.frame<0){
+  if(Math.ceil(-g.frame/ticks)<Math.ceil(-since/ticks))play('tap',0,.52,1.34,0);
+  return;
+ }
+ if(since<0&&g.frame<ticks/2){play('cut',0,.47,.86,0);play('boom',.023,.27,1.41,0);}
+ g.players.forEach((p,i)=>{
+  const prior=strides[i],up=p.vy>.06&&p.h>0,ground=!!(p.h===0||p.deck>=0);
+  if(prior&&prior.lives&&p.lives&&g.frame-since<=6){
+   const volume=i===you?.27:.083,pan=p.x/10;
+   if(p.evade&&!prior.slip)play('zip',0,volume,1.8,pan);
+   else if(!p.stun&&up&&(!prior.up||p.airUsed>prior.airUsed)){
+    play('air',0,volume*1.2,p.airUsed?1.76:1.28,pan);
+   }else if(!prior.ground&&ground&&prior.vy<-.11){
+    play('tap',0,volume*1.26,g.sky?1.13:.79,pan);
+    if(prior.vy<-.38)play('hit',.006,volume*.63,.7,pan);
+   }
+   if(i===you&&p.cool===0&&prior.cool>0)play('coin',0,.17,1.65,0);
+  }
+  strides[i]={lives:p.lives,up,ground,vy:p.vy,airUsed:p.airUsed,slip:p.evade,cool:p.cool};
+ });
 }
 let last=0,previousFrame=-1;
 // The client can receive multiple snapshots of one tick, or skip a tick.
@@ -226,9 +309,17 @@ function windup(p,local){
  return source;
 }
 export function beginAudio(game){
+ wasOver=false;strides.length=0;
  previousFrame=game?.frame??-1;last=game?.serial||0;charging.clear();silence();
 }
 export function matchSound(game,you){
+ air(game);
+ if(!game.over)movement(game,you);
+ if(game.over&&!wasOver){
+  play('boom',0,.31,.8,0);
+  if(game.winner===you||game.winners?.includes(you))play('coin',.19,.47,1.23,0);
+ }
+ wasOver=!!game.over;
  fieldAudio(game,you);
  if(game.frame<0||game.serial<last){last=0;charging.clear();}
  game.players.forEach((p,i)=>{

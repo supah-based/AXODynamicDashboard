@@ -128,12 +128,22 @@ function terrace(root){
 function prop(parent,kind){
  if(kind==='rail')return terrace(parent);
  const root=group(parent),body=group(root),[a,b]=props[kind];
+ const cover=[];
  if(kind==='deck')badge(body,1.54,0,1.117,0).rotation.x=-Math.PI*.5;
  const ground=shadow(root,3.54);mesh(body,a,metal);const light=mesh(body,b,enamel);
  const tint={crate:0xff990c,jet:0x5bfc97,deck:0xffb03d,bumper:0xef1647}[kind];
  const beam=glow(body,tint,2.38,0,kind==='jet'?.23:.8,.02,.4);
  const burst=mesh(root,torus,burstMat);burst.rotation.x=-Math.PI*.5;
- return (o,frame,t,still)=>{
+ if(kind!=='jet')body.traverse(m=>{
+  if(!m.isMesh)return;
+  const bright=m.material,fade=bright.clone();
+  fade.transparent=true;fade.opacity=.26;fade.depthWrite=false;fade.userData.element=true;
+  cover.push({m,bright,fade});
+ });
+ return (o,frame,t,still,players)=>{
+  const hides=cover.length&&players.some(p=>p.lives&&p.h<1.08&&p.z<o.z&&
+   o.z-p.z<o.r+1.31&&Math.abs(p.x-o.x)<o.r+.57);
+  for(const item of cover)item.m.material=hides?item.fade:item.bright;
   const since=frame-o.hit,act=!still&&since>=0&&since<13;
   const u=since/13,impact=act?Math.sin(u*Math.PI):0;
   burst.visible=act;
@@ -144,7 +154,7 @@ function prop(parent,kind){
   body.rotation.y=kind==='bumper'?.27*Math.sin(t*2):kind==='crate'?-.17:0;
   body.scale.y=1+.184*impact-(o.hp===1?.26:0);
   light.visible=o.hp!==1;
-  beam.material.opacity=o.hp===1?.1:.32+.09*Math.sin(t*4.2)+impact*.58;
+  beam.material.opacity=hides?0:o.hp===1?.1:.32+.09*Math.sin(t*4.2)+impact*.58;
   if(kind==='jet')light.position.y=.084+.086*Math.sin(t*4.6)+impact*.52;
  };
 }

@@ -341,28 +341,52 @@ function gallery(k,rng,sea){
 }
 // A curved sky carries distant clouds and painted skyline only. All nearer
 // scenery is geometry and can be seen from any angle on the arena tour.
+const artPaths={vault:'/pet/venue-vault.webp',rugfall:'/pet/venue-rugfall.webp',whale:'/pet/venue-whale.webp',gate:'/pet/gate.webp',reef:'/pet/tidefall.png',tank:'/pet/venue-tank.webp',launch:'/pet/venue-launch.webp'};
+const backdrops=new Map();
+export const backdropPath=name=>artPaths[name]||artPaths.reef;
+export function backdrop(name){
+ const path=backdropPath(name);
+ if(!backdrops.has(path)){
+  const entry={};
+  entry.loading=new Promise(resolve=>{
+   entry.tex=new T.TextureLoader().load(path,()=>resolve(true),undefined,()=>resolve(false));
+   entry.tex.colorSpace=T.SRGBColorSpace;
+  });
+  backdrops.set(path,entry);
+ }
+ return backdrops.get(path);
+}
 function sky(parent,name){
- const path={vault:'/pet/venue-vault.webp',rugfall:'/pet/venue-rugfall.webp',whale:'/pet/venue-whale.webp',gate:'/pet/gate.webp',reef:'/pet/tidefall.png',tank:'/pet/venue-tank.webp',launch:'/pet/venue-launch.webp'}[name];
- const tex=new T.TextureLoader().load(path);
- tex.colorSpace=T.SRGBColorSpace;
+ const tex=backdrop(name).tex;
+ const tint={vault:0xffd984,whale:0x67eeff,rugfall:0xff82cb,launch:0xffae72,reef:0x8af6d9,tank:0x56bfff,gate:0xffe6ad};
  const mat=new T.ShaderMaterial({
-  uniforms:{art:{value:tex},pitch:{value:name==='gate'?.16:.68},tone:{value:new T.Color(name==='tank'?0x0d3351:name==='launch'?0x432949:0x203554)}},
+  uniforms:{art:{value:tex},shafts:{value:new T.Color(tint[name])},drift:{value:0},atmosphere:{value:name==='gate'?0:1},pitch:{value:name==='gate'?.16:.68},tone:{value:new T.Color(name==='tank'?0x0d3351:name==='launch'?0x432949:0x203554)}},
   side:T.BackSide,depthWrite:false,
   vertexShader:`varying vec3 pos;
    void main(){pos=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
   fragmentShader:`varying vec3 pos;
    uniform sampler2D art;
-   uniform float pitch;
-   uniform vec3 tone;
+   uniform float pitch,drift,atmosphere;
+   uniform vec3 tone,shafts;
    void main(){
     vec3 n=normalize(pos);
     float a=atan(n.x,-n.z);
     float el=asin(clamp(n.y,-1.,1.));
     float vx=abs(fract(.25+a/3.141593)*2.-1.);
     float vy=.5+.496*tanh((el+pitch)*2.72);
-    vec3 p=texture2D(art,vec2(1.-vx,clamp(vy,.002,.998))).rgb;
-    float fog=smoothstep(.35,.68,abs(vy-.5));
-    gl_FragColor=vec4(mix(p*.85,tone,.135+.72*fog),1.);
+    vec2 uv=vec2(1.-vx,clamp(vy,.002,.998));
+    // Slight distance defocus behind the combat plane. Broad light shafts
+    // are evaluated on the dome, so camera motion reveals their parallax.
+    vec3 p=texture2D(art,uv,atmosphere*.85).rgb;
+    float fog=smoothstep(.35,.67,abs(vy-.5));
+    float ray=uv.x+.14*vy+.009*sin(drift*.4+vy);
+    float bands=.51+.25*sin(ray*45.+drift*.21)+.24*cos(146.*ray-drift*.28);
+    float well=smoothstep(.08,.98,vy)*smoothstep(.05,.87,bands);
+    vec3 lit=mix(p*.85,tone,.135+.72*fog);
+    float center=1.-smoothstep(.16,.59,abs(vy-.48));
+    vec3 haze=vec3(.014,.028,.054)+.041*shafts;
+    lit=mix(lit,mix(lit,haze,.28*center)*.82+shafts*well*.083,atmosphere);
+    gl_FragColor=vec4(lit,1.);
     #include <colorspace_fragment>
    }`
  });
@@ -538,7 +562,7 @@ function arcadeDistrict(parent,name){
   prop.position.set(x,(sea?.73:safe?7.88:7.54)+sin(cycle*4)*.52,z);
   prop.rotation.set(.15+sin(cycle*4)*.074,Math.atan2(-.14*sin(cycle),-cos(cycle)),.127*cos(cycle*4),'YXZ');
   prop.visible=x*camera.position.x+z*camera.position.z<0;
-  mat.uniforms.clock.value=t;dome.position.copy(camera.position);
+  mat.uniforms.clock.value=t;dome.position.copy(camera.position);dome.material.uniforms.drift.value=t;
   dome.material.uniforms.pitch.value=Math.asin(camera.position.y/camera.position.length())*(sea?.83:.79);
  }};
 }
@@ -615,7 +639,7 @@ function make(parent,name,skyline){
  const rockets=pad?Array.from({length:3},()=>flare(root,mat)):[];
  return {root,update(camera,t){
   mat.uniforms.clock.value=t;water.value=t;
-  dome.position.copy(camera.position);
+  dome.position.copy(camera.position);dome.material.uniforms.drift.value=t;
   dome.material.uniforms.pitch.value=gate?.206:.745*Math.asin(camera.position.y/camera.position.length());
   if(sea){
    const a=sin(t*.19),z=-9.66+1.08*cos(t*.19);

@@ -98,7 +98,12 @@ function materialFor(map,kind){
    float glint=beatLight.y;
    float impact=beatLight.z;
    vec3 fill=vec3(.86,.91,1.05)+vec3(.149,.105,.004)*roundness;
-   vec3 edge=affinity*(.113+.32*hot)*rim*(.48+side);
+   // A narrow two-tone edge keeps faces and gloves distinct against a
+   // bright stage. Sample the neighbouring alpha in the same atlas cell.
+   float shade=1.-min(texture2D(map,uv0-vec2(off.x,0.)).a,texture2D(map,uv0-vec2(0.,off.y)).a);
+   base*=1.-.43*shade;
+   vec3 edge=mix(affinity,vec3(.84,.96,1.),.24)*(.185+.38*hot)*rim*(.44+side);
+   edge+=vec3(.37,.2,.073)*rim*smoothstep(-.4,.74,p.y);
    vec3 bounce=affinity*(.043*glint+.17*hot)*side*(1.-.4*p.y);
    diffuseColor.rgb=base*fill+edge+bounce+vec3(.215,.055,.014)*impact;
    `);

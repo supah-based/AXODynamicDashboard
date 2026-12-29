@@ -35,7 +35,7 @@ export const venues={whale:'Bank of Atlantis',reef:'Tidefall',launch:'Launchpad 
 const distance=(g,p)=>Math.hypot(p.x/g.stretch,p.z);
 export const clamp=(n,max=1)=>Number.isFinite(n)?Math.min(max,Math.max(-max,n)):0;
 export function fighter(species,gear={}){
- return {species,gear,x:0,z:0,vx:0,vz:0,h:0,vy:0,damage:0,lives:2,held:0,bags:0,ko:0,guard:0,pulse:0,charge:0,cool:0,burst:0,dash:0,inv:0,stun:0,last:-1,hitAt:-1000,active:0};
+ return {species,gear,hits:0,dealt:0,parries:0,saves:0,x:0,z:0,vx:0,vz:0,h:0,vy:0,damage:0,lives:2,held:0,bags:0,ko:0,guard:0,pulse:0,charge:0,cool:0,burst:0,dash:0,inv:0,stun:0,last:-1,hitAt:-1000,active:0};
 }
 function spawn(p,i,n,stretch){
  resetExtras(p);
@@ -47,7 +47,7 @@ export function reef(players,mode='classic',arcade=true){
  mode=modeOf(mode);
  if(players.length>capacity(mode))throw Error('Room capacity exceeded.');
  const stretch=mode==='duel'?1.18:mode==='whale'?1.38:1.55;
- players.forEach((p,i)=>{p.lives=modes[mode].lives||2;spawn(p,i,players.length,stretch);});
+ players.forEach((p,i)=>{p.hits=p.dealt=p.parries=p.saves=0;p.lives=modes[mode].lives||2;spawn(p,i,players.length,stretch);});
  const g={players,mode,stretch,shots:[],event:null,next:0,frame:-90,radius:mode==='whale'?7.84:ringRadius,over:false,winner:null,impacts:[],serial:0};
  startHeist(g);
  if(skyModes[mode]){
@@ -150,6 +150,11 @@ export function advance(g,inputs){
  for(const [i,p] of ps.entries()){
   if(!p.lives)continue;
   const u=inputs[i]||{};
+  // Breakfall is a fresh guard tap on descent after a launch. Banking
+  // block before the hit or holding it throughout flight never qualifies.
+  if(p.brace&&!p.freeze)p.brace--;
+  if(u.block&&!p.guardHeld&&airborne(p)&&p.vy<-.04&&g.frame-p.hitAt<25&&p.guardHP>=22&&!p.guardRest)p.brace=4;
+  p.guardHeld=!!u.block;
   // Cache a rising edge even during hit-stop. One tap can buy only one jump.
   if(u.jump&&!p.jumpHeld)p.jumpBuffer=4;
   else if(p.jumpBuffer&&!p.freeze)p.jumpBuffer--;
@@ -192,6 +197,13 @@ export function advance(g,inputs){
   }else{
    contacts(g,p,before);
    if(distance(g,p)>g.radius+.18&&p.h===0)eliminate(i);
+  }
+  // Resolve only after legal collision / elimination. Never rescue a ring
+  // out, removed rug or an intentional dive. No damage or stock is restored.
+  if(p.lives&&p.brace&&before>p.h&&(!p.h||p.deck>=0)&&!p.diving&&!p.evade&&!p.cast&&!p.charge&&p.guardHP>=22){
+   p.brace=0;p.stun=0;p.guardHP-=22;p.guardRest=14;p.inv=Math.max(p.inv,5);
+   p.techAt=g.frame;p.vx*=.18;p.vz*=.18;
+   event(g,'tech',i,i,0);
   }
   // Walking off a moving platform is distinct from being launched or
   // choosing to drop. The short grace period preserves the air jump.

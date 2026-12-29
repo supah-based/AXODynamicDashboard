@@ -5,12 +5,17 @@ import {skyWidth,goalX,goalY} from './axo-pet-sky.mjs';
 const slope=Math.tan(33*Math.PI/360);
 const clamp=(x,low,high)=>Math.max(low,Math.min(x,high));
 const follow=(a,b,ms,lag)=>a+(b-a)*(1-Math.exp(-ms/lag));
-export function framing(state,g,aspect,dt,fixed=false){
+export function framing(state,g,aspect,dt,fixed=false,focusSeat=-1){
  const sky=!!g.sky,wide=fixed||g.over||g.frame<0;
  const pts=[];
+ const pilot=g.players[focusSeat];
+ // A vertical phone cannot frame two distant ledges at a readable scale.
+ // Keep a full first look, then track the player with a little travel lead.
+ // The tactical map still covers the full arena. Eliminations return to wide.
+ const followPet=!wide&&pilot?.lives&&aspect<1.12;
  const add=(x,h,z,r=0)=>{pts.push([x-r,h-r,z],[x+r,h+r,z]);};
  const useStatic=fixed;
- for(const p of g.players)if(p.lives&&!useStatic){
+ for(const p of g.players)if(p.lives&&!useStatic&&(!followPet||p===pilot)){
   add(p.x,p.h+(g.hunt&&p.side?1.52:.89),p.z,g.hunt&&p.side?2.02:1.32);
   add(p.x+p.vx*2.9,p.h+Math.max(p.vy,0)*3+1.6,p.z+p.vz*2.9,.55);
  }
@@ -19,6 +24,11 @@ export function framing(state,g,aspect,dt,fixed=false){
   else for(let j=0;j<12;j++){
    const k=j*Math.PI/6;
    add(g.stretch*g.radius*Math.cos(k),.82,g.radius*Math.sin(k),1.04);
+  }
+ }else if(followPet){
+  if(sky){
+   const edge=clamp(pilot.x,-skyWidth+4.4,skyWidth-4.4);
+   add(edge,0,0);add(edge,8,0);
   }
  }else{
   const {ball,beacon,pads}=g.sky||{};
@@ -48,14 +58,15 @@ export function framing(state,g,aspect,dt,fixed=false){
  const bounds=k=>[Math.min(...pts.map(v=>v[k])),Math.max(...pts.map(v=>v[k]))];
  const [left,right]=bounds(0),[bottom,top]=bounds(1),[back,front]=bounds(2);
  const ms=clamp(dt,0,80),lag=187;
- const x=wide?0:clamp((left+right)*.44,-5.7,5.7);
+ const limit=sky?skyWidth-4.1:g.radius*g.stretch;
+ const x=followPet?clamp(pilot.x+clamp(pilot.vx*4.6,-1.3,1.3),-limit,limit):wide?0:clamp((left+right)*.44,-5.7,5.7);
  const y=sky?wide?3.5:Math.max(1.96,(bottom+top)*.5):wide?.78:Math.max(.7,(bottom+top)*.38);
  const z=wide?0:(back+front)*.39;
  const spread=(right-left)/Math.max(1.1,aspect);
  const pitch=sky?.158:wide?.73:clamp(.556+.019*spread+.014*(front-back),.6,.79);
  const fresh=state.frame==null||state.frame>g.frame||state.fixed!==fixed;
  for(const [key,goal] of Object.entries({x,y,z,pitch})){
-  state[key]=fresh||fixed?goal:follow(state[key],goal,ms,lag);
+  state[key]=fresh||fixed?goal:follow(state[key],goal,ms,followPet?130:lag);
  }
  const cp=Math.cos(state.pitch),sp=Math.sin(state.pitch);
  const required=factor=>{
@@ -67,7 +78,7 @@ export function framing(state,g,aspect,dt,fixed=false){
   }
   return d;
  };
- const minimum=sky?Math.max(14.5,17/aspect):Math.max(14.1,14.4/aspect);
+ const minimum=followPet?Math.max(sky?17:15,(sky?10.3:9.6)/aspect):sky?Math.max(14.5,17/aspect):Math.max(14.1,14.4/aspect);
  const desired=Math.max(minimum,required(1.18));
  const zoom=fresh||fixed?desired:follow(state.distance,desired,ms,desired>state.distance?96:496);
  state.distance=Math.max(zoom,required(1.032));

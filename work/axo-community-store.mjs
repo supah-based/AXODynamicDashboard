@@ -78,6 +78,7 @@ const assets={
  '/pet/scout.js':'work/axo-pet-scout-ui.js',
  '/pet/access.js':'work/axo-pet-access.js','/pet/hatchery.js':'work/axo-pet-hatchery.js',
  '/pet/axo-pet-friends.mjs':'work/axo-pet-friends.mjs','/pet/den.js':'work/axo-pet-den.js','/pet/den.css':'work/axo-pet-den.css',
+ '/pet/hud.css':'work/axo-pet-hud.css','/pet/pad.js':'work/axo-pet-pad.js',
  ...Object.fromEntries(['lookout','treasures','dreams'].map(key=>['/pet/den-'+key+'.webp','outputs/axo-pet/den-'+key+'.webp'])),
  '/pet/lounge.js':'work/axo-pet-lounge.js','/pet/lounge.css':'work/axo-pet-lounge.css',
  '/pet/axo-pet-reef.mjs':'work/axo-pet-reef.mjs',

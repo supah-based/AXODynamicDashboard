@@ -147,16 +147,13 @@ function charge(hand,tint){
 }
 // Tidefall uses the authoritative pulse, dash and protection timers. Cosmetic
 // geometry is anchored to the interpolated feet, never a new collision body.
-const marker=new T.ConeGeometry(.15,.256,4),markerMat=new T.MeshBasicMaterial({color:0xc2ff55,toneMapped:false});
 const swell=new T.RingGeometry(.69,1,56);
-function wake(root,color,you){
+function wake(root,color){
  const children=group(root);
  const shell=make(children,sphere,shield);
  shell.scale.set(1.055,1.128,1.055);shell.position.y=.802;
  const ward=make(children,wave,luminous(0x56e5ff));
  const trace=make(children,wave,luminous(0xbaefff));
- const pointer=you?make(children,marker,markerMat):null;
- if(pointer){pointer.rotation.z=Math.PI;pointer.position.y=2.12;}
  const surge=make(children,swell,luminous(color));surge.rotation.x=-Math.PI*.5;surge.position.y=.158;
  const streak=glow(children,color,1.8,0,.225,0);
  // A small fan of sparks stays at the landing point, even when the
@@ -201,7 +198,6 @@ function wake(root,color,you){
    trace.material.color.setHex(p.evade?0x84f9ff:p.swing===10?0xffc054:0xefecff);
    trace.material.opacity=1-age*.79;
   }
-  if(pointer){pointer.position.y=2.131+.061*Math.cos(t*4.12);pointer.rotation.y=t*1.35;}
   streak.visible=(p.evade>0||p.buff==='gas')&&!reduced;
   if(streak.visible){
    streak.position.x=-p.vx;streak.position.z=-p.vz;
@@ -215,7 +211,7 @@ function wake(root,color,you){
  };
 }
 export function attachFX(parent,f,tint,duel,index,local){
- if(local!==undefined)f.wake=wake(parent,tint,local);
+ if(local!==undefined)f.wake=wake(parent,tint);
  if(duel||local!==undefined){
   f.element=element(parent,f.kind,!duel);
   f.signature=signature(parent,f.form);

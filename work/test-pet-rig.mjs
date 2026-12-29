@@ -83,11 +83,26 @@ try{
  await page.locator('[data-action=toPlay]').click();
  await page.locator('#challenge').selectOption('climb');
  await page.locator('[data-action=practice]').click();
- await page.locator('#map[data-fallback] .skyFallback i').first().waitFor();
+ // Missing assets now give us a painted canvas fighter without another
+ // network request. Verify the last-resort 2D board separately, without GL.
+ await page.locator('#map[data-ink] canvas').waitFor();
  await page.locator('.liveTop [data-nav=battle]').click();
- await page.locator('#challenge').selectOption('classic');
- await page.locator('[data-action=practice]').click();
- await page.locator('#map[data-fallback] .flat i').first().waitFor();
+ const flat=await browser.newPage();
+ flat.on('pageerror',e=>errors.push(e.message));
+ await flat.addInitScript(()=>{
+  const get=HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext=function(type,...args){
+   return type.includes('webgl')?null:get.call(this,type,...args);
+  };
+ });
+ await flat.goto(origin+'/pet/#battle');
+ await flat.locator('#challenge').selectOption('climb');
+ await flat.locator('[data-action=practice]').click();
+ await flat.locator('#map[data-fallback] .skyFallback i').first().waitFor();
+ await flat.locator('.liveTop [data-nav=battle]').click();
+ await flat.locator('#challenge').selectOption('classic');
+ await flat.locator('[data-action=practice]').click();
+ await flat.locator('#map[data-fallback] .flat i').first().waitFor();
  assert.deepEqual(errors,[]);
  console.log('All eight 3D forms at both resolutions passed for six lineages, gear, planted stances, independent poses and playable fallbacks.');
 }finally{await browser.close();}

@@ -38,7 +38,7 @@ function flare(parent){
  let start=0,heavy,block,out,vx,vz,offset;
  function fire(e,time,color,cut){
   label.visible=!cut;
-  start=time;out=e.kind==='out';block=['block','dodge','parry','break'].includes(e.kind);
+  start=time;out=e.kind==='out';block=['block','dodge','parry','break','tech'].includes(e.kind);
   heavy=out||!block&&e.move>=3&&e.move!==7&&e.move!==8;
   const accent=e.kind==='break'?'#ff5362':e.kind==='parry'||e.move===10?'#ffda51':block?'#74ecff':out?'#ff5257':heavy?'#ffae43':color;
   edge.color.set(accent);
@@ -48,7 +48,7 @@ function flare(parent){
   ink.clearRect(0,0,256,100);
   ink.font='italic 1000 63px Arial, sans-serif';ink.textAlign='center';ink.textBaseline='middle';
   ink.lineJoin='round';ink.lineWidth=13;ink.strokeStyle='#071426';
-  const text=out?'OUT!':block?e.kind.toUpperCase():e.move===10?'COUNTER':'+'+e.damage+'%';
+  const text=out?'OUT!':e.kind==='tech'?'SAVE!':block?e.kind.toUpperCase():e.move===10?'COUNTER':'+'+e.damage+'%';
   ink.strokeText(text,128,56,228);ink.fillStyle=accent;ink.fillText(text,128,56,228);
   ink.fillStyle=heavy?'#fff5b0':'white';ink.fillText(text,128,51,228);
   tex.needsUpdate=true;

@@ -2,6 +2,8 @@
 
 Updated 2026-12-29
 
+[AXO 0.3.49 · Arena controls and presentation](docs/OPENCLAW_RELEASE_0.3.49.md) fills the screen across the eleven real-time modes. Deploy the new Pet assets and the shared breakfall and input rules together after active rooms have finished. The practice settings only affect bots. Wallet access, XP and token handling are unchanged.
+
 [AXO 0.3.48 · Solana discovery XP](docs/OPENCLAW_RELEASE_0.3.48.md) adds signed Solana mint feeds to the game alongside [AXO Pet PR #31](https://github.com/supah-based/axo-pet/pull/31). Install the host adapter and verify staging before enabling Solana XP. Until the signed Hatchery advertises support, mints continue to use Streams research only.
 
 [AXO 0.3.47 · Contract feeding](docs/OPENCLAW_RELEASE_0.3.47.md) connects My pet → Scout directly to the signed AXO.pet contract quest on Robinhood, Base, Arc and BNB Chain. Solana mints go to Streams research only. Preserve the private pet store, forward both new scout POST routes and deploy the Pet UI with the server. Preview and cancel for a production smoke check without consuming a daily quest.

@@ -13,6 +13,34 @@ const setup=(form,species=0,distance=1.89)=>{
 const tick=(g,n,u={},v={})=>{for(let i=0;i<n;++i)advance(g,[u,v]);};
 const punches=g=>g.impacts.filter(e=>e.kind==='hit');
 const attack={pulse:true};
+// A fresh defensive input may break a landing, but never undo an out.
+for(const scenario of ['timed','held','low','early','old','edge','diving']){
+ const {a,g}=setup(0,0,4);
+ Object.assign(a,{h:scenario==='early'?2.4:.24,vy:-.29,vx:.38,stun:4,
+  hitAt:scenario==='old'?-45:0,guardHeld:scenario==='held',guardHP:scenario==='low'?20:100});
+ if(scenario==='edge')a.x=g.radius*g.stretch+.5;
+ if(scenario==='diving'){a.stun=0;a.diving=true;}
+ tick(g,scenario==='early'?8:1,{block:true});
+ assert.equal(a.saves,Number(scenario==='timed'),scenario);
+ if(scenario==='timed'){
+  assert.equal(a.guardHP,78);assert.equal(a.stun,0);assert(a.vx<.1);
+  assert.equal(g.impacts.at(-1).kind,'tech');
+ }
+ if(scenario==='edge')assert.equal(a.lives,1);
+}
+for(const key of ['toss','smash']){
+ const {g,a}=setup(0);
+ a.pulse=4;tick(g,1,{[key]:true});
+ assert(!a[key+'Cool']);tick(g,3);assert(a[key+'Cool']);
+ const late=setup(0);
+ late.a.pulse=6;tick(late.g,1,{[key]:true});tick(late.g,6);
+ assert(!late.a[key+'Cool']);
+}
+{
+ const {a,g,b}=setup(0);tick(g,1,attack);
+ assert.equal(a.hits,1);assert.equal(a.dealt,b.damage);
+ assert.equal(b.hits,0);assert.equal(b.dealt,0);
+}
 // New signatures have gameplay effects beyond their presentation.
 {
  const {a,b,g}=setup(5,0,4.73);tick(g,1,{pet:true,x:1});tick(g,kits[5].super.windup);

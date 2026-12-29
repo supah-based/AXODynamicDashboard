@@ -3,6 +3,7 @@ import {techniques,modes} from './reef.js';
 import {pets,formOf,timing} from './battle.js';
 import {puppet,studio,disposeRig,loadRunner,motion,holdTool} from './model.js';
 import {temple} from './temple.js';
+import {backdrop,backdropPath} from './world.js';
 import {playTurn,attachFX,clearFX} from './fx.js';
 
 import {sheet,paintedFighter} from './sprites.js';
@@ -19,6 +20,19 @@ import {wins,teamColors} from './axo-pet-heists.mjs';
 import {skyline} from './skyline.js';
 import {installations} from './props.js';
 
+export const district=mode=>['vault','rugfall','whale'].includes(mode)?mode:modes[mode].venue;
+export const stageArt=mode=>backdropPath(district(mode));
+function rigs(models,live){
+ if(look==='ink')return [];
+ return models.map(m=>look==='hd'?sheet(m.gear):loadRunner(live,formOf(m.gear)));
+}
+// Request the backdrop and the entire line-up in parallel. In case of a slow
+// CDN the built-in ink fighters can start without relying on another download.
+export function warmStage(mode,players,progress){
+ const items=[...new Set([backdrop(district(mode)),...rigs(players,true)])];
+ let count=0;
+ return Promise.all(items.map(a=>a.loading.then(()=>progress?.(++count,items.length))));
+}
 let wideView=false;
 try{wideView=localStorage.getItem('axo-pet-camera')==='wide';}catch{}
 export const isWide=()=>wideView;
@@ -36,11 +50,14 @@ export function selectLook(value){
  try{localStorage.setItem('axo-pet-render',value);}catch{}
 }
 const rings=new Map(),paint=new Map();
-function ring(p,c,y,r,w){
- const key=w/r;
+function ring(p,c,y,r,w,pulse=false){
+ const key=w/r,id=c+(pulse?'-pulse':'');
  if(!rings.has(key))rings.set(key,new T.TorusGeometry(1,key,6,96));
- if(!paint.has(c))paint.set(c,new T.MeshBasicMaterial({color:c,toneMapped:false}));
- const a=new T.Mesh(rings.get(key),paint.get(c));p.add(a);a.position.y=y;a.scale.setScalar(r);a.rotation.x=Math.PI/2;return a;
+ // Range indicators can cross an airborne rival's face on a lower deck.
+ // Keep the radius true and let the silhouettes show through.
+ if(!paint.has(id))paint.set(id,new T.MeshBasicMaterial({color:c,toneMapped:false,
+  transparent:pulse,opacity:pulse?.54:1,depthWrite:!pulse}));
+ const a=new T.Mesh(rings.get(key),paint.get(id));p.add(a);a.position.y=y;a.scale.setScalar(r);a.rotation.x=Math.PI/2;return a;
 }
 // Passive flourishes are separate from hit flashes and never move the hurtbox.
 // Reuse geometry and unlit paint across all bouts, including spectator changes.
@@ -109,6 +126,8 @@ function boot(){
  const stage=temple(scene),film=lens(scene);
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  const mobile=matchMedia('(pointer:coarse)');
+ const point=new T.Vector3();
+ let bounds,flag;
  let width,height,host,figures=[],mode,action=-Infinity,spin=0,drag,targets,pulses=[],marks=[];
  let seat=0,localPush=0,tracking={},landscape;
  let impacts,markers,objects,roster='',zoom=1,lastFrame=-100,quality=2,slow=0,samples=0,arrival=-Infinity;
@@ -124,8 +143,14 @@ function boot(){
   width=host.clientWidth;height=host.clientHeight;
   if(!width||!height)return;
   setResolution();
+  if(host.dataset.paused)host.dataset.redraw='true';
   const free=mode==='reef',duel=mode==='duel';
+  camera.clearViewOffset();
   camera.aspect=width/height;
+  if(free&&bounds&&bounds.clientHeight>=120){
+   const h=bounds.clientHeight;
+   camera.setViewOffset(width,h,0,-bounds.offsetTop,width,height);
+  }
   camera.position.set(0,free?14.81:duel?3.09:2.36,free?17.1:duel?9.73:7.09);
   camera.up.set(0,1,0);
   camera.lookAt(0,free?0:duel?1.52:1.614,0);
@@ -152,7 +177,8 @@ function boot(){
   drag=undefined;
  };
  function animate(time){
-  if(!host?.isConnected||!width||!height||document.hidden)return;
+  if(!host?.isConnected||!width||!height||document.hidden||host.dataset.paused&&!host.dataset.redraw)return;
+  delete host.dataset.redraw;
   const duel=mode==='duel',live=mode==='reef',since=time-action;
   const moving=live||since<3560||drag!==undefined,dt=time-lastFrame;
   if(dt<(moving?12:reduced.matches?180:29))return;
@@ -186,7 +212,7 @@ function boot(){
     if(targets.sky)cy=2.92;
     distance=Math.max(distance,42/camera.aspect);
    }else if(!cut){
-    const focus=framing(tracking,targets,camera.aspect,dt,reduced.matches||wideView);
+    const focus=framing(tracking,targets,camera.aspect,dt,reduced.matches||wideView,seat);
     cx=focus.x;cy=focus.y;cz=focus.z;
     distance=focus.distance*(1+.12*reveal);
     pitch=focus.pitch+(targets.sky?.17:-.252)*reveal;
@@ -239,7 +265,8 @@ function boot(){
     f.fx(0,1.34,.9,progress);
    }else if(live){
     const x=targets.players[i],m=f.model,tech=techniques[f.kind];
-    if(targets.hunt)m.scale.setScalar(i===targets.hunt.turn?.878:.551);
+    const actorSize=targets.hunt&&i===targets.hunt.turn?.878:targets.mode==='duel'?.638:.551;
+    m.scale.setScalar(actorSize*(camera.aspect<1.12&&!cut?1.09:1));
     const finalBlow=cut&&cut.a===i?targets.finish.hit:null;
     const pose=animation(f.track,x,targets.frame,cut?t:time*.001,tech.windup,reduced.matches,
      targets.over,targets.over&&wins(targets,i),cut,finalBlow);
@@ -321,13 +348,27 @@ function boot(){
   figures.forEach(f=>{if(!f.decal)holdTool(f,duel?f.strike:attack);});
   stage.frame(renderer,camera,mode,targets?.radius||6,t,quality===2,live?targets.stretch:1,live?(targets.vault||targets.rugs||targets.hunt?targets.mode:modes[targets.mode]?.venue):null,!!(live&&targets.sky));
   film(body,shot);
+  if(flag){
+   const actor=targets.players[seat];
+   flag.hidden=!!(cut||targets.over||!actor?.lives);
+   if(!flag.hidden){
+    const pos=figures[seat].model.position;
+    const h=figures[seat].model.scale.x*3.48;
+    camera.updateMatrixWorld();
+    point.copy(pos);
+    point.y+=h*Math.cos(pitch);point.z-=h*Math.sin(pitch);
+    point.project(camera);
+    flag.style.transform='translate3d('+Math.round((1+point.x)*width/2)+'px,'+Math.round((1-point.y)*height/2)+'px,0)';
+   }
+  }
   renderer.render(scene,camera);
   film(0,2);
  }
  renderer.setAnimationLoop(animate);
  function show(el,kind,models,game,player=0){
   if(el===host&&kind==='reef'&&game&&models.length===figures.length){targets=game;return;}
-  const hash=JSON.stringify([look,kind,kind==='reef'?game.mode:null,!!game?.field,player,models.map(m=>[m.species,m.gear,m.level])]);
+  const style=el.dataset.ink?'ink':look;
+  const hash=JSON.stringify([style,kind,kind==='reef'?game.mode:null,!!game?.field,player,models.map(m=>[m.species,m.gear,m.level])]);
   if(el===host&&hash===roster){targets=game;return;}
   seat=player;localPush=0;tracking={};
   obs.disconnect();lastFrame=-100;host=el;mode=kind;spin=0;action=-Infinity;targets=game;drag=undefined;
@@ -343,20 +384,22 @@ function boot(){
    objects=kind==='reef'?installations(field,game):null;
    landscape=kind==='reef'?skyline(field,game):null;
    models.forEach(({species,gear,level},i)=>{
-    const f=look==='hd'?paintedFighter(field,species,gear,level,mode==='reef'):look==='ink'?createDecal(field,species,gear||{},mode==='reef',level):puppet(field,species,gear,level,mode==='reef');
+    const f=style==='hd'?paintedFighter(field,species,gear,level,mode==='reef'):style==='ink'?createDecal(field,species,gear||{},mode==='reef',level):puppet(field,species,gear,level,mode==='reef');
     f.tint=pets[species].color;
     attachFX(field,f,f.tint,mode==='duel',i,mode==='reef'?player===i:undefined);figures.push(f);
     if(mode==='reef'){
      f.model.scale.setScalar(game.mode==='duel'?.638:.551);f.model.position.set(game.players[i].x,0,game.players[i].z);
      f.traitEffect=traitEffect(field,formOf(gear));
      marks.push(ring(field,game.vault?teamColors[game.players[i].side]:i===player?'#c2ff42':['#ffe59c','#ff7184','#66c8ff','#da8aff'][i],.1,.84,i===player ? .084:.034));
-     pulses.push(ring(field,pets[species].color,.14,1,.054));pulses[i].visible=false;
+     pulses.push(ring(field,pets[species].color,.14,1,.023,true));pulses[i].visible=false;
     }
    });
   }
   // A rematch can reuse its meshes, never its stride or old position.
   if(kind==='reef')for(const f of figures)f.track={};
-  size();obs.observe(el);animate(performance.now());
+  bounds=kind==='reef'?el.parentNode.querySelector('#playBounds'):null;
+  flag=bounds&&el.parentNode.querySelector('#playerFlag');
+  size();obs.observe(el);if(bounds)obs.observe(bounds);animate(performance.now());
  }
  return {show,animateMove:()=>{action=performance.now();arrival=-Infinity;}};
 }
@@ -368,7 +411,10 @@ export function display(el,kind,models,game,player){
  if(look==='ink'&&pending.has(el)){
   pending.delete(el);delete el.dataset.loading;
  }
- const assets=look==='ink'?[]:models.map(m=>look==='hd'?sheet(m.gear):loadRunner(kind==='reef',formOf(m.gear)));
+ const assets=el.dataset.ink?[]:rigs(models,kind==='reef');
+ if(kind==='reef'&&assets.some(a=>a.error||(!a.rig&&el.dataset.timeout))){
+  el.dataset.ink='true';return display(el,kind,models,game,player);
+ }
  const asset=assets.find(a=>a.error||!a.rig);
  if(asset?.error){el.dataset.fallback='true';return;}
  if(asset){
