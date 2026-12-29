@@ -14,6 +14,7 @@ import {createSentinel} from './axo-sentinel.mjs';
 import {createSentinelPush} from './axo-sentinel-push.mjs';
 import {createWalletFlow} from './axo-wallet-flow.mjs';
 import {createTradingDesk} from './axo-trading-desk.mjs';
+import {createTrackedPoolReader} from './axo-tracked-pools.mjs';
 import {createTraderLab} from './axo-trader-lab.mjs';
 import {createRaidRoom} from './axo-raid-room.mjs';
 import {communityAsset} from './axo-community-store.mjs';
@@ -212,6 +213,7 @@ const traderLab=createTraderLab({file:path.join(runtimeRoot,'private','axo-forwa
 await traderLab.load();
 const marketArt=createMarketArt(publicSources);
 const tradingDesk=createTradingDesk({
+ trackedReader:createTrackedPoolReader(),
  getArt:marketArt.get,
  signalBook,traderLab,getHatchery:ecosystemApi.latestHatchery,
  getPools:paperPublicPools,getChain:chain=>chainApi.local(chain),getHead:chainRpc.localHead,getContract:chainRpc.token,
@@ -255,7 +257,7 @@ const researchPetScout=createScoutResearch({
  ingest:rows=>discoveryMemory.ingest(rows),
  enqueue:(project,priority)=>intelligence.evidence.enqueue(project,priority)
 });
-const pets=createPetService({token:chainRpc.token,research:researchPetScout,file:path.join(runtimeRoot,'private','pet-preview.json'),auth:holderAuth,communityQuest:raids.questsEnabled?raids.petQuest:null,snapshot:()=>tradingDesk.snapshot()});
+const pets=createPetService({communityPools:tradingDesk.sentinelRows,token:chainRpc.token,research:researchPetScout,file:path.join(runtimeRoot,'private','pet-preview.json'),auth:holderAuth,communityQuest:raids.questsEnabled?raids.petQuest:null,snapshot:()=>tradingDesk.snapshot()});
 raids.start();pets.start();
 const intelligence=createIntelligenceRuntime({scouts:pets.scouts,rushAwards:pets.rushAwards,telegram,sentinel,tradingDesk,positionMonitor,root,store:durable,auth:holderAuth,hatchery:()=>ecosystemApi.latest(),profiles:projectProfiles,security:securityApi,development:reboundDevelopment,origin:p=>launchpadApi.exact(p)?.originEvidence,attention:p=>({chain:p.chain,address:p.address,source:p.url||'https://dexscreener.com/'+p.chain+'/'+p.pair,observedAt:p.seenAt,paidBoosts:Number.isSafeInteger(p.boosts)?p.boosts:null,providerListed:true,meaning:'DEX Screener exact-pool sighting; paid boosts are promotion, not organic attention. GM/GN/FOMO integrations are unresolved.'}),sectors:()=>state.feeds['market-sectors'],changes:()=>changeLedger.context(),bounces:reboundApi,positions:(chain,address)=>portfolioApi.scan(chain,address),review:()=>strategyReview.context(),coordination:builderCoordination,getCachedProject:p=>chainApi.exact({...p,pool:p.pool||p.pair})||launchpadApi.exact({...p,pool:p.pool||p.pair}),getProject:async p=>isExactAxo(p)?(await ecosystemApi.snapshot()).market:projectData.primary(p)});
 discoveryMemory=createDiscoveryMemory({file:path.join(runtimeRoot,'axo-discovery-memory.json'),store:durable,risk:p=>intelligencePulse.local(p),progression:p=>observationBook.view(p)});await discoveryMemory.ready();

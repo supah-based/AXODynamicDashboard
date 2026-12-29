@@ -9,10 +9,12 @@
  const motion=()=>!quiet&&!reduced.matches&&!document.hidden;
  const panel=document.createElement('dialog');
  panel.className='ax-preferences';panel.setAttribute('aria-labelledby','axDisplayTitle');
- panel.innerHTML='<div class="ax-pref-title"><h2 id="axDisplayTitle">Display & shortcuts</h2><button class="btn" aria-label="Close settings" autofocus>×</button></div>'+
+ panel.innerHTML='<div class="ax-pref-title"><h2 id="axDisplayTitle">Display, sound & shortcuts</h2><button class="btn" aria-label="Close settings" autofocus>×</button></div>'+
   '<label><span><b>Compact layout</b><small>Fit more rows in view with closer spacing.</small></span><input type="checkbox" role="switch" data-compact></label>'+
   '<label><span><b>Reduce motion</b><small data-motion-note>Stop ticker movement and use instant switches.</small></span><input type="checkbox" role="switch" data-quiet></label>'+
   '<label><span><b>Single-key shortcuts</b><small>Use J, K and / on the Trading Desk.</small></span><input type="checkbox" role="switch" data-keys></label>'+
+  '<label><span><b>Interface sounds</b><small>Soft taps for navigation and selections. Silent during live voice.</small></span><input type="checkbox" role="switch" data-ax-sound></label>'+
+  '<label class="ax-volume"><span>Volume <output data-ax-volume-label></output></span><input type="range" min="0" max="100" step="1" data-ax-volume></label>'+
   '<h3>Trading Desk</h3><dl><div><dt>Next or previous setup</dt><dd><kbd>J</kbd> <kbd>K</kbd></dd></div>'+
   '<div><dt>Search pools</dt><dd><kbd>/</kbd></dd></div><div><dt>Find streams & projects</dt><dd><kbd>'+(navigator.platform.includes('Mac')?'⌘':'Ctrl')+' K</kbd></dd></div>'+
   '<div><dt>Close a panel</dt><dd><kbd>Esc</kbd></dd></div></dl><small>Preferences stay on this device.</small>';
@@ -31,7 +33,8 @@
   if(source)source.media=quiet?'all':'(prefers-reduced-motion: reduce)';
   requestAnimationFrame(()=>{layout();axoRibbonMeasure();});
  }
- panel.addEventListener('change',()=>{
+ panel.addEventListener('change',e=>{
+  if(e.target.matches('[data-ax-sound],[data-ax-volume]'))return;
   compact=density.checked;
   if(!reduced.matches)quiet=still.checked;
   keys=shortcuts.checked;
@@ -41,6 +44,76 @@
  });
  panel.addEventListener('click',e=>{if(e.target===panel||e.target.closest('button'))panel.close();});
  reduced.addEventListener('change',apply);
+
+ // Tiny nonmusical contact sounds. Never use a market refresh, server response,
+ // notification, order or synthetic click as an audio trigger.
+ const soundKey='axo-interface-audio-v1',sound=panel.querySelector('[data-ax-sound]');
+ const volume=panel.querySelector('[data-ax-volume]'),level=panel.querySelector('[data-ax-volume-label]');
+ let audio,master,lastTick=-Infinity,sleepTimer;
+ function soundControls(){
+  volume.disabled=!sound.checked;
+  level.value=volume.value+'%';
+  if(master)master.gain.setTargetAtTime(sound.checked?Number(volume.value)/100:0,audio.currentTime,.007);
+ }
+ function preferences(){
+  let v={};
+  try{v=JSON.parse(localStorage.getItem(soundKey))||{enabled:localStorage.getItem('axo-pet-muted')!=='1'};}catch{}
+  volume.value=Number.isFinite(v.volume)?Math.max(0,Math.min(v.volume,100)):32;
+  sound.checked=v.enabled!==false;
+  soundControls();
+ }
+ preferences();
+ window.addEventListener('storage',e=>{if(e.key===soundKey)preferences();});
+ const taps={page:[622,400,.084],select:[870,520,.06],save:[680,1030,.11],back:[502,295,.082]};
+ function tap(name){
+  if(!sound.checked||volume.value==='0'||document.hidden||!window.AudioContext||
+   (typeof axoLive!=='undefined'&&axoLive)||document.querySelector('.axo-voice-active'))return;
+  const stamp=performance.now();
+  if(stamp-lastTick<95)return;
+  lastTick=stamp;
+  try{
+   if(!audio||audio.state==='closed'){
+    audio=new AudioContext({latencyHint:'interactive'});
+    master=audio.createGain();master.gain.value=Number(volume.value)/100;master.connect(audio.destination);
+   }
+   if(audio.state==='suspended')audio.resume().catch(()=>{});
+   const t=audio.currentTime,[from,to,duration]=taps[name];
+   // A soft low body plus a much quieter, short inharmonic rim.
+   for(const [ratio,strength,len] of [[1,.085,duration],[2.46,.014,duration*.38]]){
+    const body=audio.createOscillator(),gain=audio.createGain();
+    body.frequency.setValueAtTime(from*ratio,t);
+    body.frequency.exponentialRampToValueAtTime(to*ratio,t+len);
+    gain.gain.setValueAtTime(0,t);
+    gain.gain.linearRampToValueAtTime(strength,t+.004);
+    gain.gain.exponentialRampToValueAtTime(.00005,t+len);
+    body.connect(gain);gain.connect(master);
+    body.onended=()=>{body.disconnect();gain.disconnect();};
+    body.start(t);body.stop(t+len+.005);
+   }
+   clearTimeout(sleepTimer);
+   sleepTimer=setTimeout(()=>{if(audio?.state==='running')audio.suspend().catch(()=>{});},15000);
+  }catch{/* Navigation is independent of audio support. */}
+ }
+ for(const input of [sound,volume])input.addEventListener('change',e=>{
+  soundControls();
+  try{localStorage.setItem(soundKey,JSON.stringify({enabled:sound.checked,volume:Number(volume.value)}));}catch{}
+  if(e.isTrusted)tap('select');
+ });
+ volume.addEventListener('input',soundControls);
+ document.addEventListener('click',e=>{
+  if(!e.isTrusted||e.button!==0||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey)return;
+  const el=e.composedPath().find(node=>node.matches?.('button,a,summary'));
+  if(!el||el.disabled||el.matches('[aria-disabled=true]'))return;
+  if(el.matches('[data-stream-back],[data-remove-metric],[data-act=cancel]'))tap('back');
+  else if(el.matches('[data-save-metric],[data-watch],[data-act=pin],[data-mq-fav]'))tap('save');
+  else if(el.matches('[data-common-stream],[data-stream-home],[data-stream-shortcut],[data-path],[data-desk-page],[data-trader-tab],[data-stream-section],[data-explore-stream],[data-ax-display]'))tap('page');
+  else if(el.matches('[data-desk-chain],[data-trader-chain],[data-mq-mode],[data-mq-project],[data-open-metric],[data-card-jump],[data-rotation-chain],[data-find-stream]'))tap('select');
+  else if(e.composedPath().some(node=>node.matches?.('axo-scout-hub,axo-alpha-radar,axo-raid-room'))&&
+   el.matches('[data-go],[data-filter],[data-network],[data-profile],[data-market],[data-page],summary,[data-act=edit],[data-act=compose]'))tap('select');
+ },true);
+ document.addEventListener('visibilitychange',()=>{
+  if(document.hidden&&audio?.state==='running')audio.suspend().catch(()=>{});
+ });
  // A static contour texture, never used as a market chart.
  const waves=Array.from({length:26},(_,i)=>
   '<path d="M0 '+(72-i)+ ' C125 '+(84-i*5)+' 145 '+(4+i*4)+' 250 '+(27+i*1.6)+

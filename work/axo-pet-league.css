@@ -35,7 +35,7 @@ body[data-screen=league]{background:#061320;color:#f5fbff}
 .foxPicks span,.foxLast,.foxMeta{font-size:12px}
 .foxPicks span{display:block}
 .foxPicks b{display:block;color:#ffcb88}
-#content .leagueWrap button:is(:hover,:focus-visible) :is(small,b){color:#112737}
+#content .leagueWrap button:is(:hover,:focus-visible) :is(small,strong,b,span){color:#112737}
 .foxMeta{margin-top:12px;color:#90d3d8}
 .foxLast{display:block;margin:10px 0;color:#ffcf97}
 #content .leagueQuests button{margin-top:9px;border-width:1px 0 0;display:grid;align-items:center;gap:12px;grid-template-columns:27px 1fr auto;width:100%;text-align:left;background:transparent;border-radius:0;padding:10px 0 1px}
@@ -51,6 +51,25 @@ body[data-screen=league]{background:#061320;color:#f5fbff}
 .leagueFind{margin:15px 0;border-top:1px solid #699aac42;padding-top:12px}
 .leagueFind b{display:block;font-size:13px;margin:6px 0;color:#c5ff76}
 .leagueFind a{overflow-wrap:anywhere}
+.scoutBridge{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px;padding:13px 20px;border-radius:8px 22px;border:1px solid #61beaa69;background:radial-gradient(ellipse at 2% 0%,#1d646c80,transparent 58%),linear-gradient(120deg,#0b3042,#092030)}
+.scoutBridge svg{filter:drop-shadow(0 3px 10px #41ffe540)}
+.scoutRep{overflow-wrap:anywhere}
+.scoutRep strong{font:800 18px/1.3 Geist,system-ui}
+.scoutRep b{color:var(--lime);font-weight:950}
+.scoutRep small{color:#c2dfe5;margin-top:3px}
+.scoutRoutes,.scoutResearch:not([hidden]){display:flex;align-items:center;gap:8px}
+#content :is(.scoutRoutes,.scoutResearch) a{min-height:44px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;line-height:1.2;font-size:14px;font-weight:800;border:1px solid #48acb983;border-radius:7px 12px;color:#dcf7ff;padding:9px 14px;background:#082333}
+#content .scoutRoutes a:last-child,#content .scoutResearch a{background:#a4f5e1;color:#071f2e}
+#content :is(.scoutRoutes,.scoutResearch) a:is(:hover,:focus-visible){color:#071524;background:var(--lime)}
+.scoutResearch{flex-wrap:wrap;margin:10px 0}
+.scoutResearch small{color:#b4d2df;font:550 12px/1.35 Geist,system-ui;flex:1 1 152px}
+@media(max-width:850px){
+ .scoutBridge{padding:12px;gap:10px;grid-template-columns:auto minmax(0,1fr)}
+ .scoutBridge svg{width:39px;height:42px}
+ .scoutRep strong{font-size:16px}
+ .scoutRoutes{grid-column:1/-1;gap:6px}
+ #content .scoutRoutes a{font-size:clamp(11px,3.35vw,14px);padding:6px 2px;text-align:center;flex:1 1 auto}
+}
 @media(max-width:850px){
  .leagueGrid{grid-template-columns:minmax(0,1fr)}
  #content .leagueWrap{gap:12px;padding-top:10px}

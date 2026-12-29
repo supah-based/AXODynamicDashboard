@@ -63,7 +63,7 @@
   task('Wallet & AXO access','holder tier allowance limits voice sign in connect',()=>void axoHolderPanel()),
   task('Save this stream','bookmark shortcut',()=>axoSaveStreamPanel()),
   task('Manage saved streams','rename shortcuts',()=>axoManageStreams()),
-  task('Display & keyboard','reduce motion shortcuts compact spacing settings',()=>document.querySelector('[data-ax-display]')?.click())
+  task('Display & keyboard · Sound','reduce motion shortcuts compact spacing settings audio mute volume interface sounds',()=>document.querySelector('[data-ax-display]')?.click())
  ];
  let lookup=null,quick=[];
  const shortId=s=>s.slice(0,6)+'…'+s.slice(-5);

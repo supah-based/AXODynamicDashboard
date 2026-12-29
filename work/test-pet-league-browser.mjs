@@ -45,6 +45,9 @@ try{
  await p.goto(site);
  await p.locator('#foxGame [data-fox="start"]').filter({hasText:'Sign in'}).waitFor();
  assert.equal(await p.locator('.leagueRank').count(),0);
+ assert.match(await p.locator('.scoutRep').innerText(),/Sign in/i);
+ assert.deepEqual(await p.locator('.scoutRoutes a').evaluateAll(links=>links.map(a=>new URL(a.href).searchParams.get('room'))),['today','scout','alpha']);
+ assert.equal(await p.locator('[data-research-slot] a').count(),0);
  active=true;
  for(let i=1;i<=3;i++){
   const wallet=addr(i+20),offer=await service.scouts.prepare(wallet,{chain:'base',reference:addr(i),pool:addr(i+10)});
@@ -54,6 +57,19 @@ try{
  at+=hour;
  await service.review();await p.reload();
  await p.locator('.leagueRank.mine').waitFor();
+ await p.locator('.scoutRep b').waitFor();
+ assert.match(await p.locator('.scoutRep').innerText(),/5 reputation.*Gem Hunter/i);
+ const compose=new URL(await p.locator('.leagueFind .scoutResearch a').getAttribute('href'),site);
+ assert.deepEqual(Object.fromEntries(compose.searchParams),{
+  view:'compact-intel',stream:'home',room:'alpha',compose:'1',chain:'base',address:addr(1)
+ });
+ active=false;
+ await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+ await p.locator('.scoutRep').filter({hasText:'Record unavailable'}).waitFor();
+ assert.equal(await p.locator('[data-research-slot] a').count(),0);
+ active=true;
+ await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+ await p.locator('.leagueFind .scoutResearch a').waitFor();
  await p.locator('axo-alpha-radar .status.up').first().waitFor();
  assert.match(await p.locator('.leagueFind').innerText(),/9 PET XP.*3 EPOCH XP/i);
  assert.match(await p.locator('axo-alpha-radar a.market').first().getAttribute('href'),/stream=project.*chain=base.*address=.*pool=/);
@@ -68,7 +84,7 @@ try{
    for(const width of [1366,1024,844,390,320]){
     await p.setViewportSize({width,height:width===844?390:890});
     await p.waitForTimeout(150);
-    const bad=await p.evaluate(()=>[document.documentElement,document.querySelector('.leagueWrap'),document.querySelector('nav'),...document.querySelectorAll('.leagueBlock,.foxPicks')].filter(n=>n.scrollWidth>n.clientWidth+3).map(n=>n.tagName+'.'+n.className+' '+n.scrollWidth+'/'+n.clientWidth));
+    const bad=await p.evaluate(()=>[document.documentElement,document.querySelector('.leagueWrap'),document.querySelector('nav'),...document.querySelectorAll('.leagueBlock,.foxPicks,.scoutBridge,.scoutRoutes')].filter(n=>n.scrollWidth>n.clientWidth+3).map(n=>n.tagName+'.'+n.className+' '+n.scrollWidth+'/'+n.clientWidth));
     if(width===1366||width===390||bad.length)await capture('hunt-'+width);
     if(bad.length)layouts.push({width,bad});
    }
@@ -78,6 +94,8 @@ try{
   await p.locator('.foxTrail .hit').nth(i).waitFor();
  }
  await p.reload();await p.getByText('Fox caught!').waitFor();
+ await p.locator('.scoutRep').filter({hasText:'Fox Tracker'}).waitFor();
+ assert.equal(await p.locator('.scoutRep b').textContent(),'8');
  assert.match(await p.locator('.leagueRank.mine').innerText(),/8 pts/i);
  const scoutLink=await p.locator('axo-alpha-radar .scout').first().getAttribute('href');
  await p.locator('.leagueActions [data-action="pickScout"]').click();

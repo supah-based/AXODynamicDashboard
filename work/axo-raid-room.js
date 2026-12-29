@@ -295,7 +295,7 @@ class ScoutCalls extends HTMLElement {
  disconnectedCallback(){clearInterval(this.timer);}
 }
 customElements.define('axo-scout-calls',ScoutCalls);
-if(['pet','raid','radar'].includes(params.get('room'))){
+if(['pet','raid','radar','today','alpha','scout'].includes(params.get('room'))){
  const page=params.get('room')==='raid'?'raids':params.get('room');
  window.axoDeskShowPage?.(page);
 }

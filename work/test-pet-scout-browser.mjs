@@ -25,6 +25,12 @@ async function fits(){
 const previews=[],requests=[];let offer;
 try{
  await page.route('**/api/pet/state',r=>r.fulfill({json:local()}));
+ await page.route('**/api/pet/community?summary=1',r=>{
+  assert.equal(r.request().method(),'GET');
+  return r.fulfill({json:{owner,mine:{},eligible:(pet.scouts||[]).map(row=>({
+   id:row.id,chain:row.chain,address:row.address,reason:row.share?null:'No pool yet'
+  }))}});
+ });
  await page.route('**/api/pet/action',r=>{
   const d=r.request().postDataJSON();assert.equal(d.owner,owner);assert.equal(d.action,'hideScout');
   pet.scouts.find(s=>s.id===d.id).share=false;return r.fulfill({json:local()});
@@ -65,9 +71,15 @@ try{
  await page.waitForFunction(()=>!document.querySelector('#denError')?.textContent);
  assert.deepEqual(requests,[{owner,id:'2',share:true,radar:true}]);
  assert.deepEqual(await page.locator('.scoutXP strong').allTextContents(),['+4','+0']);
+ const research='.scoutResearch a';
+ const composer=new URL(await get(research).getAttribute('href'),home);
+ assert.deepEqual(Object.fromEntries(composer.searchParams),{
+  view:'compact-intel',stream:'home',room:'alpha',compose:'1',chain:'base',address:newAddress
+ });
  await page.setViewportSize({width:390,height:844});await fits();await screenshot('ScoutReceipt');
  await tap('.scoutReview [data-nav=log]');await get('.scoutHistory').waitFor();
  assert.match(await get('.scoutHistory').textContent(),/Epoch XP \+0/);
+ await get('.scoutHistory .scoutResearch a').waitFor();
  await tap('[data-hide-scout]');await page.locator('[data-hide-scout]').waitFor({state:'detached'});
  assert(!pet.scouts[0].share);
  await tap('nav [data-nav=den]');await tap('[data-den=scout]');
@@ -92,6 +104,8 @@ try{
  await fits();await action('send');await page.getByText('Mint fed',{exact:true}).waitFor();
  assert.deepEqual(await page.locator('.scoutXP strong').allTextContents(),['+8','+8']);
  assert.match(await get('.scoutReview').innerText(),/442113231/);
+ await get('.scoutResearch small').filter({hasText:'No pool yet'}).waitFor();
+ assert.equal(await page.locator(research).count(),0);
  await fits();await screenshot('SolanaXP');assert.equal(requests.length,3);
  assert.equal(previewXP(pet),0);assert.deepEqual(errors,[]);
  console.log('Scout passed in Chrome • exact pool, pasted address override, cancel, opt-in and unshare, separate native and mint receipts, desktop and narrow mobile.');

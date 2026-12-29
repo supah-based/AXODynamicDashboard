@@ -22,7 +22,9 @@
  }
  restore(axoPersonal.value?.preferences?.dashboard);
  const settings=()=>structuredClone(prefs);
+ const todayFirst=()=>{try{return localStorage.getItem('axo-today-start')==='yes';}catch{return false;}};
  function commit(v){
+  if(v.start)try{localStorage.removeItem('axo-today-start');}catch{}
   prefs=M.preferences(v);scope='';order=[];limit=10;
   if(ready())axoPersonalDirty();
   else if(!axoPersonal.owner){
@@ -39,7 +41,7 @@
    '<label>Trading style<select name="style">'+Object.entries(M.styles).map(([v,label])=>'<option value="'+v+'" '+(prefs.style===v?'selected':'')+'>'+label+'</option>').join('')+'</select></label>'+
    '<fieldset><legend>Preferred chains</legend><div class="fy-flex">'+chainOptions()+'</div><p>Leave empty for all chains. The desk’s chain filter always takes priority.</p></fieldset>'+
    '<label>Discover outside your preferences<select name="explore">'+[0,1,2].map(n=>'<option value="'+n+'" '+(n===prefs.explore?'selected':'')+'>'+(n?n+' in 5 when available':'No reserved slots')+'</option>').join('')+'</select></label>'+
-   '<label><input type="checkbox" name="start" '+(prefs.start?'checked':'')+'> Open For you first on Home</label>'+
+   '<label><input type="checkbox" name="start" '+(prefs.start&&!todayFirst()?'checked':'')+'> Open For you first on Home</label>'+
    '<label><input type="checkbox" name="adapt" '+(prefs.adapt?'checked':'')+'> Use recent activity and alert feedback</label>'+
    '<p>'+(!ready()?'Guest choices stay on this device. Sign in and enable AXO memory for activity learning.':
     memoryActive()?'With memory on, recent chains and tools get a small boost. Mark alerts useful or noise to tune the inbox.':
@@ -198,14 +200,14 @@
   if(visited===axoPersonal.owner&&visited!==null)return;
   visited=axoPersonal.owner;
   if(visited)record('Visited Streams');
-  if(prefs.start&&axoStream.type==='home'&&!new URLSearchParams(location.search).has('room'))axoDeskShowPage('personal');
+  if(prefs.start&&!todayFirst()&&axoStream.type==='home'&&!new URLSearchParams(location.search).has('room'))axoDeskShowPage('personal');
   else refresh();
  }
  window.addEventListener('axo:personal-ready',resetOwner);
  window.addEventListener('axo:wallet-state',()=>{if(!ready()){dialog.close();order=[];refresh();}});
  const prioritize=(inbox)=>M.alerts(inbox?.rows||[],active());
  window.AxoForYou={view,settings,restore,profilePanel,telegramPanel,prioritize,active};
- axoDeskShowPage(prefs.start?'personal':'markets');
+ axoDeskShowPage(todayFirst()?'today':prefs.start?'personal':'markets');
  resetOwner();
  fetch('/api/telegram/status',{cache:'no-store'}).then(r=>r.ok?r.json():{}).then(d=>{
   telegram=d||{};

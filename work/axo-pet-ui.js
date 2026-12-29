@@ -1,4 +1,4 @@
-import {leagueScreen,mountLeague} from './league.js';
+import {leagueScreen,mountLeague,mountCommunity} from './league.js';
 import {createHatchery} from './hatchery.js';
 import {createContractScout} from './scout.js';
 import {openRanks} from './ranks.js';
@@ -97,7 +97,8 @@ const petName=()=>hatchery.active(p)?.name||p.nickname||kitFor(p).name;
 const activeDuel=()=>p.battle&&!p.battle.result;
 const shownBattle=()=>(activeDuel()||p.battle?.species===p.species&&p.battle.form===formOf(p.gear))?p.battle:begin(p,s.now);
 const lvl=()=>level(previewXP(p));
-const scout=createContractScout({read:()=>({owner:s?.owner,chain,selected:active(),entries:p?.scouts}),esc,chains,link,deep,draw,access,hatchery,refresh,notice});
+const scout=createContractScout({read:()=>({owner:s?.owner,chain,selected:active(),entries:p?.scouts}),esc,chains,link,deep,draw,access,hatchery,refresh,notice,
+ onConfirmed:r=>denSound(r.source==='hatchery'?'yum':'correct',formOf(p.gear))});
 const den=createDen({hatchery,scout,read:()=>({p,s,name:petName(),rank:lvl(),now:Date.now()+clockOffset}),esc,draw,update,pantry,quests,renderSetting,styleButtons,locked:()=>busy});
 let rushMode='',stopLab=null;
 function leaveLab(){stopLab?.();stopLab=null;}
@@ -106,7 +107,7 @@ const rush=scoutRush({scoutControls,
  read:()=>s,now:()=>Date.now()+clockOffset,esc,chains,deep,
  initialChain:tab==='log'?new URLSearchParams(location.search).get('chain'):'',
  pet:()=>({name:petName(),image:portraitPath(p.species,p.gear)}),
- action:cue=>cue==='refresh'?refresh(true):denSound(cue==='hit'?'train':'miss',formOf(p.gear)),
+ action:cue=>cue==='refresh'?refresh(true):denSound(cue==='hit'?'correct':'miss',formOf(p.gear)),
  open:(pool,k)=>{
   key=pool.key;chain=pool.chain;metric=k==='liquidity'?'liquidity':'volume1';
   call='';share=false;tab='den';
@@ -247,7 +248,12 @@ function changePanel(locker){
  if(!duelCode)history.replaceState(null,'',location.pathname+(locker?'#fighter':'#battle'));
  draw();$('content').scrollTop=0;
 }
+// The Streams composer opens a separate tab. Recheck eligibility on return.
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden&&s?.owner)void mountCommunity(s.owner,esc);
+});
 function mount(){
+ void mountCommunity(s.owner,esc);
  if(tab==='den'||tab==='gear'||tab==='passport'){
   display($('habitat'),'solo',[look()]);
   if(tab==='den')den.mount();else dressLocker({pet:p,owner:s.owner,now:s.now});
@@ -490,7 +496,7 @@ async function click(d){
   const start=d.fox==='start';
   await update(start?{action:'huntStart'}:{action:'huntPick',id:d.id,step:Number(d.step),pick:Number(d.fox)});
   const last=s.league?.mine?.hunt?.moves?.at(-1);
-  denSound(start?'open':last?.pick===last?.best?'train':'miss',formOf(p.gear));
+  denSound(start?'open':last&&last.pick===last.best?s.league.mine.hunt.done?'train':'correct':'miss',formOf(p.gear));
   $('foxGame')?.querySelector('h2')?.focus({preventScroll:true});
   $('foxGame')?.scrollIntoView({block:'nearest'});
   return;
@@ -539,7 +545,9 @@ async function click(d){
  if(d.action==='demo'||d.action==='demoPet'||d.action==='demoChain'){preview(d.action);return;}
  if(d.form!==undefined){
   if(tab==='den')den.reset();
-  await update({action:'gear',slot:'form',choice:+d.form});if(tab!=='battle')bounce();return;
+  await update({action:'gear',slot:'form',choice:+d.form});
+  if(tab!=='battle')bounce();
+  denSound('hello',formOf(p.gear));return;
  }
  if(d.action==='expand')return toggleScreen();
  if(d.nav){

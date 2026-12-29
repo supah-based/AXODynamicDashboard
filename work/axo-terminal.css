@@ -92,6 +92,9 @@ html[data-theme] body .ax-preferences label{border-bottom:1px solid var(--ax-div
 .ax-preferences h3{margin-top:20px;font-size:14px;color:var(--ax-strong)}
 .ax-preferences small{display:block;color:var(--ax-muted);line-height:1.55;margin-top:3px}
 .ax-preferences dd{flex-shrink:0}
+.ax-preferences .ax-volume input[type=range]{width:49%;min-width:80px;accent-color:var(--ax-action);margin:0}
+.ax-preferences .ax-volume output{color:var(--ax-strong);font-size:12px;font-variant-numeric:tabular-nums}
+.ax-preferences .ax-volume:has(:disabled){opacity:.6}
 .ax-preferences input[role=switch]{appearance:none;display:block;cursor:pointer;background:var(--ax-border);border-radius:99px;width:42px;height:24px;padding:4px;box-sizing:border-box;flex:none}
 .ax-preferences input[role=switch]::after{content:"";display:block;width:16px;height:16px;border-radius:50%;background:var(--ax-text)}
 .ax-preferences input[role=switch]:checked{background:var(--ax-action)}

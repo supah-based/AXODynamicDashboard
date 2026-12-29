@@ -25,6 +25,12 @@
 
  function publicUrl(s,base){
   const url=new URL(base,location.origin),p=url.searchParams;
+  if(s.type!=='home'&&['today','scout','alpha'].includes(p.get('room'))){
+   for(const name of ['room','profile','compose','pickChain','pickAddress'])p.delete(name);
+  }
+  if(s.type==='home'&&p.get('room')==='alpha'&&p.get('compose')==='1'&&p.has('address')){
+   p.set('pickChain',p.get('chain')||'');p.set('pickAddress',p.get('address'));
+  }
   for(const key of fields)p.delete(key);
   if(!shareable(s))return url;
   if(s.type!=='home')p.set('stream',s.type);
@@ -167,6 +173,11 @@
   if(!shareable(s))return;
   const base=new URL(location.pathname,location.origin);
   if(new URLSearchParams(location.search).get('view')==='compact-intel')base.searchParams.set('view','compact-intel');
+  const current=new URL(location.href).searchParams;
+  if(s.type==='home'&&['today','scout','alpha'].includes(current.get('room'))){
+   base.searchParams.set('room',current.get('room'));
+   if(current.get('room')==='scout'&&current.has('profile'))base.searchParams.set('profile',current.get('profile'));
+  }
   const url=publicUrl(s,base.href).href;
   try{await navigator.clipboard.writeText(url);toast('Stream link copied.');}
   catch{open('<h2 id="drawerTitle">Stream link</h2><label for="axoShareUrl">Copy this link</label><input id="axoShareUrl" class="wide" readonly value="'+esc(url)+'">');$('axoShareUrl')?.select();}

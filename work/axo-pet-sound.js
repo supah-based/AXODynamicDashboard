@@ -10,7 +10,7 @@ const beds=[0,1,2,3,4,1,0,2];
 const strikes=[.918,1.048,.48,.622,.527];
 let arsenal,decoding;
 const voices=['water','zip','cut','coin','spring','zip','water','cut'];
-let context,buffer,master,environment,loading,resuming,muted=false,session=0;
+let context,buffer,master,environment,loading,resuming,muted=false,session=0,activated=false;
 const mix={effects:78,world:44};
 for(const key of Object.keys(mix))try{
  const n=localStorage.getItem('axo-arena-'+key);
@@ -22,7 +22,7 @@ function balance(){
  environment.gain.setTargetAtTime(.42*mix.world/100,context.currentTime,.018);
 }
 export function audioControls(el){
- for(const [key,title] of [['effects','Fight effects'],['world','Arena ambience']]){
+ for(const [key,title] of [['effects','Pet & fight effects'],['world','Arena ambience']]){
   const label=document.createElement('label'),input=document.createElement('input');
   label.textContent=title;input.type='range';input.min=0;input.max=100;input.value=mix[key];
   input.oninput=()=>{
@@ -42,8 +42,8 @@ export function silence(){
  for(const source of sources)try{source.stop();}catch{}
  sources.clear();
 }
-export function arm(){
- if(muted||document.hidden||!window.AudioContext)return;
+export function arm(clips=true){
+ if(!activated||muted||document.hidden||!window.AudioContext)return;
  try{
   if(!context){
    context=new AudioContext({latencyHint:'interactive'});
@@ -54,6 +54,7 @@ export function arm(){
    master.connect(limiter).connect(context.destination);environment.connect(limiter);
   }
   if(context.state==='suspended')resuming=context.resume().catch(()=>{});
+  if(!clips)return;
   if(!decoding)decoding=fetch('/pet/ultimate-fx.wav').then(r=>{
    if(!r.ok)throw Error('Missing finishing effects');
    return r.arrayBuffer();
@@ -70,6 +71,8 @@ export function soundButton(){
  '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9v6h4l5 4V5L7 9Z"/><path class="audible" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="silent" d="m16 9 6 6m-6 0 6-6"/></svg></button>';
 }
 for(const type of ['pointerdown','keydown','click'])document.addEventListener(type,e=>{
+ if(e.isTrusted)activated=true;
+ const arena=document.body.classList.contains('inArena');
  if(e.target.closest?.('[data-audio]')){
   if(type!=='click')return;
   muted=!muted;
@@ -77,16 +80,71 @@ for(const type of ['pointerdown','keydown','click'])document.addEventListener(ty
   for(const b of document.querySelectorAll('[data-audio]')){
    b.title=label();b.setAttribute('aria-label',label());b.setAttribute('aria-pressed',String(!muted));
   }
-  if(muted)silence();else arm();
- }else if(document.body.classList.contains('inArena'))arm();
+  if(muted)silence();else arm(arena);
+ }else if(!context||context.state==='suspended'||arena)arm(arena);
 },true);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)silence();});
+// Each form uses a different bend, timbre and breath. Fast taps cannot
+// stack multiple voices over the same call.
+//                   start, bend, end (Hz), length (s), waveform, flutter
+const calls=[
+ [345,735,506,.176,'sine',16],       // AXO bubbles
+ [690,1060,640,.103,'sine',25],     // Runner peep
+ [380,685,326,.248,'triangle',9],   // Cat mew
+ [276,502,210,.143,'triangle',18],  // Shiba yip
+ [141,225,129,.220,'triangle',29],  // Frog croak
+ [555,832,410,.168,'sine',20],      // Penguin squeak
+ [179,247,158,.254,'sine',8],       // Capy coo
+ [410,890,483,.192,'triangle',33]   // Bandit chatter
+];
+const touch={
+ open:[285,374,182,.053],splash:[350,701,636,.071],light:[930,1090,748,.074],
+ guard:[280,166,107,.088],pulse:[385,534,325,.068],burst:[213,621,169,.101],
+ miss:[342,256,184,.115],correct:[492,829,782,.106],go:[153,426,191,.132],
+ pickup:[373,766,913,.108]
+};
+let chatterAt=-Infinity,touchAt=-Infinity;
+function chirp(shape,amount,shift){
+ const [from,bend,end,span,wave='sine',flutter=0]=shape;
+ const t=context.currentTime,osc=context.createOscillator(),gain=context.createGain();
+ const freq=osc.frequency,env=gain.gain;
+ osc.type=wave;
+ freq.setValueAtTime(from*shift,t);
+ freq.exponentialRampToValueAtTime(bend*shift,t+span*.39);
+ freq.exponentialRampToValueAtTime(end*shift,t+span);
+ env.setValueAtTime(0,t);
+ env.linearRampToValueAtTime(amount,t+.008);
+ if(flutter){
+  // Flutter the amplitude during the call, then fade before stopping.
+  for(let i=1;i<2*span*flutter*.74;i++)
+   env.linearRampToValueAtTime(amount*(i%2?.46:.93),t+i/(2*flutter));
+ }
+ env.exponentialRampToValueAtTime(.0001,t+span);
+ osc.connect(gain).connect(master);sources.add(osc);
+ osc.onended=()=>{sources.delete(osc);osc.disconnect();gain.disconnect();};
+ osc.start(t);osc.stop(t+span+.005);
+}
 export function denSound(cue,form){
- arm();
- const effects={splash:'water',light:'coin',yum:'coin',snack:'tap',care:'water',rest:'air',train:'coin',pulse:'tap',guard:'cut',burst:'zip',miss:'tap',open:'air'};
- const pitch=[1.33,1.52,1.2,1.45,.95,1.28,.84,1.18][form];
- play(effects[cue]||voices[form],0,cue==='open'?.18:.32,cue==='miss'?.64:pitch,0);
- if(['train','yum','care'].includes(cue))play('spring',.11,.16,pitch*1.1,0);
+ if(muted||!activated||document.hidden||!mix.effects)return;
+ arm(false);
+ if(!master||!context?.createOscillator)return;
+ const at=performance.now(),ticket=session;
+ const call=!Object.hasOwn(touch,cue);
+ const playCue=()=>{
+  if(session!==ticket||muted||document.hidden||context.state!=='running'||!mix.effects||
+     performance.now()-at>150||sources.size>=24)return;
+  if(call){
+   if(at-chatterAt<340)return;
+   chatterAt=at;
+  }else{
+   if(at-touchAt<85)return;
+   touchAt=at;
+  }
+  const shift=({rest:.68,care:.94,train:1.04,snack:.91,yum:1.14,trick:1.09})[cue]||1;
+  try{chirp(call?calls[form]||calls[0]:touch[cue],cue==='rest'?.043:call?.092:cue==='open'?.032:.063,shift);}catch{}
+ };
+ if(context.state==='running')playCue();
+ else if(resuming)void resuming.then(playCue);
 }
 function take(key){return typeof key==='number'?arsenal:buffer;}
 function play(key,when,volume,rate,pan,skip=0){
@@ -249,7 +307,10 @@ function movement(g,you){
   if(Math.ceil(-g.frame/ticks)<Math.ceil(-since/ticks))play('tap',0,.52,1.34,0);
   return;
  }
- if(since<0&&g.frame<ticks/2){play('cut',0,.47,.86,0);play('boom',.023,.27,1.41,0);}
+ if(since<0&&g.frame<ticks/2){
+  if(buffer){play('cut',0,.47,.86,0);play('boom',.023,.27,1.41,0);}
+  else denSound('go');
+ }
  g.players.forEach((p,i)=>{
   const prior=strides[i],up=p.vy>.06&&p.h>0,ground=!!(p.h===0||p.deck>=0);
   if(prior&&prior.lives&&p.lives&&g.frame-since<=6){
@@ -261,9 +322,10 @@ function movement(g,you){
     play('tap',0,volume*1.26,g.sky?1.13:.79,pan);
     if(prior.vy<-.38)play('hit',.006,volume*.63,.7,pan);
    }
-   if(i===you&&p.cool===0&&prior.cool>0)play('coin',0,.17,1.65,0);
+   if(i===you&&p.notice&&p.flash>=37&&p.flash>prior.flash)denSound('pickup');
+   else if(i===you&&p.cool===0&&prior.cool>0)play('coin',0,.17,1.65,0);
   }
-  strides[i]={lives:p.lives,up,ground,vy:p.vy,airUsed:p.airUsed,slip:p.evade,cool:p.cool};
+  strides[i]={lives:p.lives,up,ground,vy:p.vy,airUsed:p.airUsed,slip:p.evade,cool:p.cool,flash:p.flash||0};
  });
 }
 let last=0,previousFrame=-1;

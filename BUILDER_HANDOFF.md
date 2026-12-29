@@ -2,6 +2,8 @@
 
 Updated 2026-12-29
 
+[AXO 0.3.57 · Today, scout profiles, Community Alpha and five-chain paper trading](docs/OPENCLAW_RELEASE_0.3.57.md) adds opt-in research sharing, reputation, Pet handoffs and exact-pool monitoring for the existing Streams paper experiment. Reconcile any separate VPS sniper work and preserve the operator ledger and the paper lab before rollout. Keep a single writer. No live execution is included.
+
 [AXO 0.3.56 · AXO Raids services](docs/OPENCLAW_RELEASE_0.3.56.md) adds a dedicated `/raids` section, Telegram project setup, holder polls, community events, [X Studio](docs/PROJECT_X.md) and [PACKT](docs/PACKT.md). Review lock eligibility, messaging permissions, host OAuth configuration and private state before activation. Each original X publication requires manager review. No engagement exchange is part of the service.
 
 [AXO 0.3.55 · Scout League, Alpha Radar and Project Raids](docs/OPENCLAW_RELEASE_0.3.55.md) integrates private discovery receipts, weekly standings, a timed daily Fox Hunt and opt-in market tracking. [AXO.pet PR #34](https://github.com/supah-based/axo-pet/pull/34) reports separate discovery amounts through the existing Hatchery. GemPad verification and holder posting require [operator setup](docs/PROJECT_RAIDS.md). Keep Telegram publishing disabled until a qualifying lock and a test chat are verified.

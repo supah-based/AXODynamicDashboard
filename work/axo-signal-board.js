@@ -19,7 +19,7 @@ function axoSignalBoard({rowFor,money,pct,tone,share,stamp,asOf,chainMark,watchL
  }
  function tabs(page){
   return '<div class="sb-tabs" role="group" aria-label="Trading Desk view">'+
-   [...(window.AxoMarkets?[['markets','Markets'],...(window.AxoForYou?[['personal','For you']]:[]),['positions','Positions']]:[]),['setups','Setups'],['pools','All pools'],['radar','Alpha Radar'],['hatchery','Hatchery'],['pet','AXO Pet'],['raids','AXO Raids'],['results','Results']].map(([key,title])=>
+   [['today','AXO Today'],['alpha','Alpha Feed'],...(page==='scout'?[['scout','Scout profile']]:[]),...(window.AxoMarkets?[['markets','Markets'],...(window.AxoForYou?[['personal','For you']]:[]),['positions','Positions']]:[]),['setups','Setups'],['pools','All pools'],['radar','Alpha Radar'],['hatchery','Hatchery'],['pet','AXO Pet'],['raids','AXO Raids'],['results','Results']].map(([key,title])=>
     '<button type="button" data-desk-page="'+key+'" aria-pressed="'+(page===key)+'">'+title+(key==='positions'?window.AxoPositions?.badge()||'':'')+'</button>').join('')+'</div>';
  }
  function pager(ranked,current){

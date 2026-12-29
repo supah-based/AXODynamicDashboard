@@ -74,6 +74,8 @@ async function modelPayload(filename){
  return packed.get(filename);
 }
 const assets={
+ '/scout-hub.js':'work/axo-scout-hub.js','/scout-views.js':'work/axo-scout-views.js',
+ '/scout-hub.css':'work/axo-scout-hub.css','/today-data.js':'work/axo-today-data.js',
  '/pet/app.webmanifest':'work/axo-pet.webmanifest','/pet/axo-192.png':'outputs/axo-pet/axo-192.png','/pet/axo-512.png':'outputs/axo-pet/axo-512.png',
  '/pet/scout.js':'work/axo-pet-scout-ui.js',
  '/pet/access.js':'work/axo-pet-access.js','/pet/hatchery.js':'work/axo-pet-hatchery.js',

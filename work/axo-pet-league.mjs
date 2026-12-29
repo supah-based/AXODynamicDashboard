@@ -16,8 +16,22 @@ const delta=(a,b)=>numeric(b)&&Number.isFinite(a/b)?(a/b-1)*100:null;
 function season(data,owner,t){
  const records=data.league??={};
  const team=records[owner]??={alias:names[randomInt(names.length)]+' '+randomBytes(4).toString('hex').toUpperCase()};
- if(team.start!==monday(t))Object.assign(team,{start:monday(t),discoveries:[],hunts:{},calls:[],hunt:null});
+ if(team.start!==monday(t)){
+  // Carry only earned totals into reputation. Weekly ranks and private
+  // discovery records always reset, even after several weeks away.
+  if(team.start!=null)team.prior=leagueTotals(team);
+  Object.assign(team,{start:monday(t),discoveries:[],hunts:{},calls:[],hunt:null});
+ }
  return team;
+}
+export function leagueTotals(team){
+ const scores={finds:0,sustained:0,forecasts:0,hunts:0};
+ if(!team)return scores;
+ const {finds,held,calls,trails}=summary(team,team.start);
+ for(const [key,value] of Object.entries({finds,sustained:held,forecasts:calls,hunts:trails})){
+  scores[key]=value+(team.prior?.[key]||0);
+ }
+ return scores;
 }
 export function discovery(data,owner,r,pools,t){
  if(r.source!=='hatchery'||r.status!=='confirmed'||!Number.isSafeInteger(r.petXP)||r.petXP<=0||r.firstScout===false||t<r.at||monday(r.at)!==monday(t))return;

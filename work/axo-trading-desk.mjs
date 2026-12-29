@@ -137,7 +137,7 @@ function coverage(chain,rows,getChain,getHead,at){
 
 export function createTradingDesk({
  getPools,getChain=()=>null,getRisk=()=>null,getSimulation=()=>null,getProgression=()=>null,
- getMarkets=()=>null,getChanges=()=>[],getHead=()=>null,getContract=null,signalBook=null,traderLab=null,getHatchery=null,getArt=()=>({}),now=Date.now
+ getMarkets=()=>null,getChanges=()=>[],getHead=()=>null,getContract=null,signalBook=null,traderLab=null,trackedReader=null,getHatchery=null,getArt=()=>({}),now=Date.now
 }){
  let cached,scored;
  function marketSample(){
@@ -196,16 +196,21 @@ export function createTradingDesk({
   return followups;
  }
  async function monitor(){
-  const held=new Set(traderLab?.tracked(true).map(Desk.poolKey));
-  if(held.size)await traderLab.monitor(followPools(getPools(),held,now()));
+  if(!traderLab)return;
+  const active=traderLab.tracked();
+  // Warm pending orders too. This runs on the monitor clock, never on a
+  // page request, and the broad signal scan never waits for a network read.
+  if(trackedReader&&active.length)await trackedReader.refresh(active);
+  const held=traderLab.tracked(true);
+  if(held.length)await traderLab.monitor(followPools([...getPools(),...(trackedReader?.current(held)||[])],new Set(held.map(Desk.poolKey)),now()));
  }
  async function scan(){
   if(!signalBook&&!traderLab)return;
   cached=null;
   const sample=marketSample();
   // Follow exact pools even after they roll out of the public, bounded shortlist.
-  const pools=getPools(),tracked=new Set(traderLab?.tracked().map(Desk.poolKey));
-  const followups=followPools(pools,tracked,sample.asOf);
+  const pools=getPools(),tracked=traderLab?.tracked()||[];
+  const followups=followPools([...pools,...(trackedReader?.current(tracked)||[])],new Set(tracked.map(Desk.poolKey)),sample.asOf);
   await Promise.all([signalBook?.observe(sample,pools),traderLab?.observe(sample,followups)]);
   scored=null;
  }

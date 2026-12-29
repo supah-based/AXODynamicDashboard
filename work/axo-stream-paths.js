@@ -45,8 +45,9 @@ function axoStreamPaths({board,items,jump}){
    link('home','Trading Desk');link('paper','AXO Trader');break;
   case 'home':
    title='Market home';hint='Scan projects, review a trade or track your positions.';
-   for(const [key,label,icon] of [['markets','Markets','pulse'],['personal','For you','spark'],['positions','My positions','chart'],['setups','Active setups','target'],['pools','All pools','layers'],['radar','Alpha Radar','target'],['hatchery','Hatchery picks','people'],['pet','AXO Pet','spark'],['raids','AXO Raids','people'],['results','Paper results','chart']]){
+   for(const [key,label,icon] of [['today','AXO Today','spark'],['alpha','Community Alpha','people'],['scout','Scout profile','star'],['markets','Markets','pulse'],['personal','For you','spark'],['positions','My positions','chart'],['setups','Active setups','target'],['pools','All pools','layers'],['radar','Alpha Radar','target'],['hatchery','Hatchery picks','people'],['pet','AXO Pet','spark'],['raids','AXO Raids','people'],['results','Paper results','chart']]){
     const tab=desk(key);
+    if(key==='scout'&&!tab){add('desk-scout',label,'people',()=>window.axoDeskCommunity('scout'));continue;}
     if(tab)add('desk-'+key,label,icon,()=>switchDesk(key),tab.getAttribute('aria-pressed')==='true');
    }
    if(!views.length)section('action-desk','Trading Desk','target');

@@ -28,18 +28,92 @@ function usable(r,at){
  try{return !!Stream.exact(p,true);}catch{return false;}
 }
 const blocked=r=>r.risk?.excluded||['flagged','blocked','excluded','warning'].includes(r.risk?.status)||r.execution?.status==='restriction';
-function candidate(r,style,at){
- const p=r.project,t=p.transactions?.m5,d=p.changes?.m5,h=p.change1;
- if(blocked(r)||r.promoted||!Assets.isSuggestedProject(p)||!positive(p.marketCap)||p.marketCap>25e6||
-    p.liquidity<50000||!(p.volume5>=2000)||!(t?.buys>0&&t.sells>0)||t.buys+t.sells<20||
-    !Number.isFinite(d)||!Number.isFinite(h)||d<.5||d>20||h>=100)return null;
+// Entry screens are evaluated on both the signal and the later fill. "Target"
+// is a rule threshold, not a forecast of the return on this token.
+const reserveHours=6,reserveDelay=reserveHours*60*minute;
+function candidate(r,rule,at,limit,stats,cooldown,assessEntry){
+ const p=r.project,t=p.transactions?.m5,d=p.changes?.m5,h=p.change1,style=rule.key;
+ if(blocked(r))return 'Risk restriction';
+ if(r.promoted||!Assets.isSuggestedProject(p))return 'Promotion or excluded asset';
+ if(!positive(p.marketCap))return 'Missing market cap';
+ if(p.marketCap>25e6)return 'Market cap above $25M';
+ if(p.liquidity<50000)return 'Liquidity below $50k';
+ if(!(p.volume5>=2000))return '5m volume missing or below $2k';
+ if(!(t?.buys>0&&t.sells>0)||t.buys+t.sells<20)return 'Need 20 two-sided trades in 5m';
+ if(!Number.isFinite(d)||!Number.isFinite(h))return 'Missing 5m or 1h move';
+ if(d<.5||d>20||h>=100||p.change24>=300)return 'Outside price window';
+ if(r.activity?.liquidityChange<=-25||r.holders?.concentration?.share>=.5)return 'Depth or concentration risk';
  const share=t.buys/(t.buys+t.sells),pace=r.activity?.pace;
- if(style==='scalp'&&!(h>0&&d<=12&&share>=.55&&pace>=1.5))return null;
- if(style==='flip'&&!(h<=-3&&h>=-35&&share>=.53))return null;
- if(style==='break'&&!(h>=2&&d>=2&&share>=.57&&Desk.fresh(p.createdAt,at,72*60*minute)))return null;
- return {row:r,score:Math.min(d,8)+share*20+Math.min(pace||0,5)+Math.log1p(p.volume5),
-  reason:'5m +'+d.toFixed(1)+'% · 1h '+h.toFixed(1)+'% · '+Math.round(share*100)+'% buys'};
+ if(style==='scalp'&&!(h>0&&d<=12&&share>=.55&&pace>=1.5))return 'No scalp pattern';
+ if(style==='flip'&&!(h<=-3&&h>=-35&&share>=.53))return 'No dip recovery';
+ if(style==='break'&&!(h>=2&&d>=2&&share>=.57&&Desk.fresh(p.createdAt,at,72*60*minute)))return 'No young breakout';
+ if(cooldown.has(Desk.tokenKey(p)))return 'Token cooling or awaiting recovery';
+ const amount=Math.floor(Math.min(limit,p.liquidity*.1,p.volume5*.5));
+ if(amount<1000)return 'Insufficient size';
+ const fee=cost(amount,p),friction=200*fee/(amount+fee);
+ if(!(friction<Math.min(rule.stop,rule.target/2)))return 'Round trip too expensive';
+ const evidence=assessEntry(r,at);
+ if(!evidence||evidence.expiresAt<=at)return 'Entry evidence rejected';
+ if(stats.risk<=.5&&(!evidence.checked||share<.6||t.buys+t.sells<25))return 'Need stronger screened activity';
+ const score=Math.min(d,8)+share*20+Math.min(pace||0,5)+Math.log1p(p.volume5)+
+  evidence.conviction*.1+(evidence.checked?3:0)+(r.activity?.sustained?2:0)-friction*3;
+ return {row:r,score,amount,fee,evidence,friction,
+  reason:'5m +'+d.toFixed(1)+'% · 1h '+h.toFixed(1)+'% · '+Math.round(share*100)+'% buys · '+friction.toFixed(2)+'% est. costs'};
 }
+// Repeated losses apply to the token on the chain, including alternate pools.
+// Keep the strategies independent for ordinary misses outside of that window.
+function cooling(lanes,at){
+ const out=new Set(),losses=new Map();
+ for(const l of lanes){
+  for(const p of l.reserved||[])out.add(Desk.tokenKey(p));
+  for(const t of l.results){
+   if(t.pnl>=0||!Desk.fresh(t.closedAt,at,6*day))continue;
+   const token=Desk.tokenKey(t);
+   const times=losses.get(token)||[];
+   times.push(t.closedAt);losses.set(token,times);
+  }
+  for(const miss of l.recentMisses||[])if(Desk.fresh(miss.at,at,10*minute))out.add(Desk.tokenKey(miss));
+ }
+ for(const [token,times] of losses){
+  times.sort((a,b)=>b-a);
+  if(at-times[0]<day/4||times.length>=2&&times[0]-times[1]<=3*day&&at-times[0]<3*day)out.add(token);
+ }
+ return out;
+}
+const addReason=(counts,reason)=>{counts[reason]=(counts[reason]||0)+1;};
+const topReason=counts=>Object.keys(counts).sort((a,b)=>counts[b]-counts[a])[0]||'No pools in sample';
+function scanChain(lanes,raw,all,at,assessEntry){
+ const cooldown=cooling(lanes,at);
+ const seen=raw.length,rows=[...new Set(raw.filter(r=>usable(r,at)).map(r=>all.get(quoteKey(r.project))))];
+ const fresh=rows.length,counts=()=>fresh<seen?{'Stale or incomplete quote':seen-fresh}:{};
+ const rejections=counts(),accepted=new Set(),scans=[];
+ for(const lane of lanes){
+  const rule=styles.find(s=>s.key===lane.style),stats=summary(lane);
+  const limit=Math.floor(Math.min(5000,lane.cash*.1)*stats.risk);
+  const reasons=counts(),picks=new Map();
+  for(const row of rows){
+   const item=candidate(row,rule,at,limit,stats,cooldown,assessEntry);
+   if(typeof item==='string')addReason(reasons,item);
+   else accepted.add(row);
+   picks.set(row,item);
+  }
+  const eligible=[...picks.values()].filter(i=>typeof i!=='string').sort((a,b)=>b.score-a.score);
+  const best=eligible.find(i=>!lane.lastObservation||i.row.project.seenAt>lane.lastObservation);
+  const reason=lane.open?'Managing position':lane.order?'Awaiting a later quote':
+   paused(lane,at)?'Risk pause':best?'Entry candidate':eligible.length?'Awaiting newer observation':topReason(reasons);
+  lane.scan={at,seen,fresh,qualified:eligible.length,reason,rejections:reasons};
+  scans.push({lane,limit,stats,best,picks,cooldown});
+ }
+ for(const row of rows)if(!accepted.has(row)){
+  const why=scans.map(s=>s.picks.get(row));
+  addReason(rejections,why.every(s=>s.startsWith('No '))?'No matching pattern':why.find(s=>!s.startsWith('No '))||why[0]);
+ }
+ const qualified=new Set([...accepted].map(r=>Desk.tokenKey(r.project))).size;
+ const reason=qualified?(scans.find(s=>s.lane.scan.reason==='Entry candidate')||scans.find(s=>s.best))?.lane.scan.reason||'Awaiting newer observation':topReason(rejections);
+ return {scans,diagnostic:{at,seen,fresh,qualified,reason,rejections}};
+}
+const quoteKey=p=>JSON.stringify([key(p),p.provider||null]);
+const paused=(lane,at)=>at<lane.pauseUntil||lane.cash<lane.dayStart*.95||lane.cash<seed*.8;
 function exitQuote(open,r,at){
  const p=r?.project;
  if(!usable(r,at)||blocked(r)||p.seenAt<(open.lastMarkAt||open.entryAt)||!(p.transactions?.m5?.sells>0))return null;
@@ -56,27 +130,75 @@ function summary(lane){
  const proven=n>=30&&days>=7&&tokens>=10&&train>0&&test>1&&average>1&&lane.maxDrawdown<10&&
   rows.reduce((v,r)=>v+r.returnPct,0)>Math.max(...rows.map(r=>r.returnPct));
  // Adjust only subsequent paper sizing. Do not select on future results or escalate to live.
- const risk=n>=10&&tail<=0 ? .5 : proven ? 1 : .75;
+ const fills=lane.closed+Number(!!lane.open)+(lane.reserved?.length||0),attempts=fills+lane.missed;
+ const fillRate=attempts?fills/attempts:null,hitRate=n?rows.filter(t=>t.pnl>0).length/n:null;
+ const net=rows.reduce((s,t)=>s+t.pnl,0),recent=rows.slice(-10).reduce((s,t)=>s+t.pnl,0);
+ const reason=lane.reserved?.length?'Unpriced position':n>=10&&(tail<=0||recent<=0)?'Weak last 10 after costs':
+  attempts>=20&&fillRate<.25?'Low fill reliability':'';
+ const risk=reason ? .5 : proven ? 1 : .75;
+ const sizingReason=reason||(proven?'Validated across samples':'Building evidence');
  const runners=rows.filter(t=>t.plan.level!=='standard'),paired=runners.filter(t=>t.plan.baseline?.closedAt);
  const lift=paired.reduce((sum,t)=>sum+t.pnl-t.plan.baseline.pnl,0);
- return {n,tokens,days,train,test,average,risk,proven:proven&&risk===1,runners:runners.length,paired:paired.length,lift};
+ return {n,tokens,days,train,test,average,risk,sizingReason,fillRate,hitRate,net,proven:proven&&risk===1,runners:runners.length,paired:paired.length,lift};
 }
 function trackDrawdown(lane){
  const realized=lane.cash+basis(lane.open);
  lane.high=Math.max(lane.high,realized);
  lane.maxDrawdown=Math.max(lane.maxDrawdown,100*(lane.high-realized)/lane.high);
 }
-function step(lane,all,rows,at,assessEntry){
- const rule=styles.find(s=>s.key===lane.style);
+function startDay(lane,at){
  if(lane.day!==Math.floor(at/day)){lane.day=Math.floor(at/day);lane.dayStart=lane.cash+basis(lane.open);}
+}
+function finish(lane,pos,q,rule,at){
+ const pnl=(pos.plan?.received||0)+q.net-pos.debit;
+ const closed={...identity(pos),rule:rule.label,entryAt:pos.entryAt,signalAt:pos.signalAt,closedAt:q.markAt,
+  price:pos.price,exitPrice:q.mark,exitReason:pos.exit.reason,exitSignalAt:pos.exit.at,reason:pos.reason,
+  debit:pos.debit,pnl,returnPct:pnl/pos.debit*100,costs:pos.fee+(pos.plan?.fees||0)+q.fee,checked:pos.checked,
+  ...(pos.plan?{plan:pos.plan}:{}),finalNet:q.net,finalFee:q.fee};
+ if(pos.reservedAt){
+  closed.reservedAt=pos.reservedAt;closed.recoveredAt=q.markAt;
+  lane.recovered=(lane.recovered||0)+1;
+  lane.recoveryNet=(lane.recoveryNet||0)+q.net;
+ }else lane.open=null;
+ lane.cash+=q.net;lane.costs+=closed.costs;
+ lane.closed++;if(pnl>0)lane.wins++;
+ lane.results.push(closed);lane.results=lane.results.slice(-120);
+ lane.pauseUntil=Math.max(lane.pauseUntil,at+5*minute);trackDrawdown(lane);
+}
+const overdue=(pos,at)=>at-Math.max(pos.lastMarkAt||pos.quote?.markAt||pos.entryAt,
+ Math.min(pos.exit&&!pos.exit.parts?pos.exit.at:Infinity,pos.until))>=reserveDelay;
+// The full entry was debited on fill. Removing remaining basis marks the
+// unpriced position at zero, without fabricating a sale or changing cash.
+function quarantine(lane,pos,at){
+ pos.reservedAt=at;
+ (lane.reserved??=[]).push(pos);
+ lane.open=null;lane.pauseUntil=Math.max(lane.pauseUntil,at+5*minute);
+ trackDrawdown(lane);
+}
+function recover(lane,all,at){
+ if(!lane.reserved?.length)return false;
+ const count=lane.reserved.length;
+ lane.reserved=lane.reserved.filter(pos=>{
+  const q=exitQuote(pos,all.get(quoteKey(pos)),at);
+  if(!q||q.markAt<=Math.max(pos.reservedAt,pos.exit.at,pos.entryAt))return true;
+  startDay(lane,at);
+  finish(lane,pos,q,styles.find(s=>s.key===lane.style),at);
+  return false;
+ });
+ return lane.reserved.length<count;
+}
+function step(lane,all,at,assessEntry,scan){
+ const rule=styles.find(s=>s.key===lane.style);
+ startDay(lane,at);
  const order=lane.order;
- const quoteFor=t=>all.get(JSON.stringify([key(t),t.provider||null]));
+ const quoteFor=t=>all.get(quoteKey(t));
  if(lane.open){
   const pos=lane.open,r=quoteFor(pos),q=exitQuote(pos,r,at);
   if(!q){
    if(!pos.missingSince)pos.missingSince=at;
    pos.quote=null;
    if((!pos.exit||pos.exit.parts)&&(blocked(r||{})||at>=pos.until))pos.exit={at,reason:blocked(r||{})?'Risk flagged':'Time limit'};
+   if(pos.exit&&!pos.exit.parts&&overdue(pos,at))quarantine(lane,pos,at);
    return;
   }
   pos.missingSince=null;
@@ -94,51 +216,45 @@ function step(lane,all,rows,at,assessEntry){
     pos.exit=decideExit(pos,rule,pos.quote,r.project,at);
     return;
    }
-   const pnl=(pos.plan?.received||0)+q.net-pos.debit;
-   const closed={...identity(pos),rule:rule.label,entryAt:pos.entryAt,signalAt:pos.signalAt,closedAt:q.markAt,
-    price:pos.price,exitPrice:q.mark,exitReason:pos.exit.reason,exitSignalAt:pos.exit.at,reason:pos.reason,
-    debit:pos.debit,pnl,returnPct:pnl/pos.debit*100,costs:pos.fee+(pos.plan?.fees||0)+q.fee,checked:pos.checked,
-    ...(pos.plan?{plan:pos.plan}:{}),finalNet:q.net,finalFee:q.fee};
-   lane.cash+=q.net;lane.costs+=closed.costs;
-   lane.closed++;if(pnl>0)lane.wins++;
-   lane.results.push(closed);lane.results=lane.results.slice(-120);
-   lane.pauseUntil=at+5*minute;lane.open=null;trackDrawdown(lane);return;
+   finish(lane,pos,q,rule,at);return;
   }
   pos.exit=decideExit(pos,rule,q,r.project,at);
   return;
  }
+ if(!scan)return;
  if(order){
   const r=quoteFor(order),p=r?.project;
   const skip=reason=>{
    lane.lastMiss={...identity(order),at,reason};lane.order=null;lane.missed++;
+   lane.recentMisses=[...(lane.recentMisses||[]).filter(m=>Desk.fresh(m.at,at,10*minute)),lane.lastMiss].slice(-24);
+   lane.scan.reason=reason;
   };
   if(r&&blocked(r))return skip('Risk restriction');
   if(at-order.signalAt>3*minute)return skip('No qualifying quote within 3m');
   if(!p||p.seenAt<=order.signalAt)return;
   if(p.price>order.price*1.03)return skip('Price ran above the 3% entry limit');
-  if(!candidate(r,lane.style,at))return skip('Momentum or liquidity no longer qualifies');
-  const evidence=assessEntry(r,at);
-  if(!evidence)return skip('Entry evidence rejected');
+  if(paused(lane,at))return skip('Risk pause');
+  const fill=candidate(r,rule,at,Math.min(order.limit,scan.limit),scan.stats,scan.cooldown,assessEntry);
+  if(typeof fill==='string')return skip(fill);
+  const {amount,fee,evidence}=fill;
   const plan=makePlan(rule,p,evidence);
-  const amount=Math.floor(Math.min(order.limit,p.liquidity*.1,p.volume5*.5));
-  const fee=cost(amount,p),debit=amount+fee,units=amount/100/p.price;
-  if(amount<1000||debit>lane.cash||!positive(units))return skip('Insufficient depth or available cash');
+  const debit=amount+fee,units=amount/100/p.price;
+  if(debit>lane.cash||!positive(units))return skip('Insufficient depth or available cash');
   lane.order=null;
   lane.cash-=debit;
   lane.open={...identity(p),signalAt:order.signalAt,entryAt:p.seenAt,price:p.price,units,debit,fee,
    reason:order.reason,until:p.seenAt+plan.minutes*minute,checked:evidence.checked,plan,
    exit:null,quote:null,missingSince:null};
   lane.open.quote=exitQuote(lane.open,r,at);
+  lane.scan.reason='Managing position';
   return;
  }
- if(at<lane.pauseUntil||lane.cash<lane.dayStart*.95||lane.cash<seed*.8)return;
- const best=rows.map(r=>candidate(r,lane.style,at)).filter(Boolean).sort((a,b)=>b.score-a.score)[0];
- if(!best)return;
- const p=best.row.project;
- if(p.seenAt<=lane.lastObservation)return;
+ if(paused(lane,at)||!scan.best)return;
+ const {best,limit}=scan,p=best.row.project;
  lane.lastObservation=p.seenAt;
  lane.flags++;
- lane.order={...identity(p),signalAt:at,price:p.price,reason:best.reason,limit:Math.floor(Math.min(5000,lane.cash*.1)*summary(lane).risk)};
+ lane.order={...identity(p),signalAt:at,price:p.price,reason:best.reason,limit};
+ lane.scan.reason='Awaiting a later quote';
 }
 function validLane(a,l){
  const count=n=>Number.isSafeInteger(n)&&n>=0;
@@ -146,8 +262,22 @@ function validLane(a,l){
  if(a?.chain!==l.chain||a.style!==l.style||!Array.isArray(a.results)||a.order&&a.open)return false;
  if(![a.cash,a.high,a.costs,a.closed,a.wins,a.missed,a.flags,a.dayStart,a.pauseUntil].every(count)||
     a.high<seed||a.wins>a.closed||a.results.length!==Math.min(a.closed,120)||!Number.isFinite(a.maxDrawdown))return false;
- if(a.open&&!(matches(a.open)&&positive(a.open.entryAt)&&positive(a.open.until)&&positive(a.open.units)&&
-    count(a.open.debit)&&count(a.open.fee)&&(!a.open.exit||positive(a.open.exit.at))&&validPlan(a.open)))return false;
+ const validPosition=p=>matches(p)&&positive(p.entryAt)&&positive(p.until)&&positive(p.units)&&
+  count(p.debit)&&count(p.fee)&&(!p.exit||positive(p.exit.at))&&validPlan(p);
+ if(a.open&&!validPosition(a.open))return false;
+ if(!count(a.recovered??0)||!count(a.recoveryNet??0)||(a.recovered||0)>a.closed)return false;
+ const occupied=new Set();
+ if(a.open||a.order)occupied.add(Desk.tokenKey(a.open||a.order));
+ if(a.reserved!==undefined){
+  if(!Array.isArray(a.reserved))return false;
+  for(const p of a.reserved){
+   if(!validPosition(p)||p.quote||p.closedAt||!p.exit||p.exit.parts||!positive(p.reservedAt)||
+      p.reservedAt<p.exit.at||!overdue(p,p.reservedAt)||occupied.has(Desk.tokenKey(p))||
+      a.results.some(r=>r.entryAt===p.entryAt&&key(r)===key(p)))return false;
+   occupied.add(Desk.tokenKey(p));
+  }
+ }
+ if(a.recentMisses!==undefined&&(!Array.isArray(a.recentMisses)||!a.recentMisses.every(m=>m.chain===a.chain&&positive(m.at)&&Stream.exact(m,true))))return false;
  if(a.order&&!(matches(a.order)&&count(a.order.limit)))return false;
  return a.results.every(p=>matches(p)&&positive(p.exitPrice)&&positive(p.closedAt)&&Number.isSafeInteger(p.pnl)&&Number.isFinite(p.returnPct)&&validPlan(p));
 }
@@ -167,9 +297,9 @@ export function createTraderLab({file=null,legacyFile=null,enabled=true,now=Date
    state={...saved,version:2};
   }catch(e){if(e.code!=='ENOENT')fault=true;}
  }
- const tracked=(heldOnly=false)=>state.lanes.flatMap(l=>{
+ const tracked=(heldOnly=false)=>!enabled||fault?[]:state.lanes.flatMap(l=>{
   const t=l.open||(!heldOnly&&l.order);
-  return t?[identity(t)]:[];
+  return [...(t?[identity(t)]:[]),...(l.reserved||[]).map(identity)];
  });
  async function observe(sample,followups=[],heldOnly=false){
   const at=now();
@@ -180,27 +310,34 @@ export function createTraderLab({file=null,legacyFile=null,enabled=true,now=Date
    const all=new Map();
    for(const r of [...rows,...followups]){
     if(!usable(r,at))continue;
-    const id=JSON.stringify([key(r.project),r.project.provider||null]),previous=all.get(id);
+    const id=quoteKey(r.project),previous=all.get(id);
     if(!previous||r.project.seenAt>previous.project.seenAt||r.project.seenAt===previous.project.seenAt&&blocked(r))all.set(id,r);
    }
    if(heldOnly){
-    // Between broad scans only advance an existing position when an independent
-    // observation arrived. Never open another order or change the scan clock.
+    // Never open a position or advance the broad clock on exit-only checks.
     let updated=false;
     for(const lane of next.lanes){
+     if(recover(lane,all,at))updated=true;
      const pos=lane.open;
      if(!pos)continue;
-     const r=all.get(JSON.stringify([key(pos),pos.provider||null]));
-     if(!r||r.project.seenAt<=(pos.lastCheckAt||pos.lastMarkAt||pos.entryAt))continue;
-     pos.lastCheckAt=r.project.seenAt;
-     step(lane,all,[],at,assessEntry);
+     const r=all.get(quoteKey(pos));
+     if(r&&r.project.seenAt>(pos.lastCheckAt||pos.lastMarkAt||pos.entryAt))pos.lastCheckAt=r.project.seenAt;
+     else if(!overdue(pos,at))continue;
+     step(lane,all,at,assessEntry);
      updated=true;
     }
     if(!updated)return;
    }else{
     next.coverage=Object.fromEntries(Desk.CHAIN_IDS.map(chain=>[chain,rows.filter(r=>r.project.chain===chain).length]));
     next.asOf=at;next.startedAt??=at;
-    for(const lane of next.lanes)step(lane,all,rows.filter(r=>r.project.chain===lane.chain),at,assessEntry);
+    next.diagnostics={};
+    for(const chain of Desk.CHAIN_IDS){
+     const lanes=next.lanes.filter(l=>l.chain===chain);
+     for(const lane of lanes){startDay(lane,at);recover(lane,all,at);}
+     const {scans,diagnostic}=scanChain(lanes,sample.rows.filter(r=>r.project?.chain===chain),all,at,assessEntry);
+     next.diagnostics[chain]=diagnostic;
+     for(const scan of scans)step(scan.lane,all,at,assessEntry,scan);
+    }
    }
    if(file){
     await fs.mkdir(path.dirname(file),{recursive:true});
@@ -217,13 +354,17 @@ export function createTraderLab({file=null,legacyFile=null,enabled=true,now=Date
   const at=now();
   const status=fault?'storage error':!enabled?'paused':!state.asOf?'waiting':!Desk.fresh(state.asOf,at,3*minute)?'dated':'running';
   const lanes=state.lanes.map(l=>{
-   const {results,open,...rest}=l;
+   const {results,open,reserved=[],recentMisses,...rest}=l;
+   const reserve=reserved.reduce((total,t)=>total+basis(t),0);
    const quote=status==='running'&&open?.quote&&Desk.fresh(open.quote.markAt,at,2*minute)?open.quote:null;
    const realized=l.cash+basis(open)-seed;
-   return {...rest,open:open?{...open,quote,basis:basis(open)}:null,stats:summary(l),recent:results.slice(-10).reverse(),
+   return {...rest,reserve,recovered:l.recovered||0,recoveryNet:l.recoveryNet||0,reserved:reserved.map(t=>({
+    ...identity(t),debit:t.debit,basis:basis(t),entryAt:t.entryAt,reservedAt:t.reservedAt,missingSince:t.missingSince,
+    reason:t.exit.reason,received:t.plan?.received||0,fees:t.fee+(t.plan?.fees||0)
+   })),open:open?{...open,quote,basis:basis(open)}:null,stats:summary(l),recent:results.slice(-10).reverse(),
     paused:seed+realized<Math.max(seed*.8,l.dayStart*.95),realized};
   });
-  return {version:state.version,mode:'paper-only',status,asOf:state.asOf,startedAt:state.startedAt,coverage:state.coverage||{},seed,styles,lanes};
+  return {version:state.version,mode:'paper-only',status,asOf:state.asOf,startedAt:state.startedAt,coverage:state.coverage||{},diagnostics:state.diagnostics||{},reserveHours,seed,styles,lanes};
  }
  const monitor=rows=>observe({asOf:now(),rows:[]},rows,true);
  return {observe,load,view,tracked,monitor};

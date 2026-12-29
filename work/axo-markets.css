@@ -116,7 +116,10 @@ html[data-theme] :is(#board,body) {
  & .mq-badge {border-radius:20px;background:var(--ax-action);color:var(--ax-action-ink);padding:1px 5px;font-size:10px}
  & .mq-unread, & .mq-fill [data-status=confirmed]{color:var(--ax-strong)}
  & .mq-fill [data-status=failed]{color:var(--ax-red)}
- & .sb-tabs{display:flex;flex-wrap:wrap;min-width:0;max-width:100%}
+ & .sb-tabs{display:flex;flex-wrap:nowrap;min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:thin}
+ @media(min-width:801px){
+  & .axo-desk-marketline .sb-tabs{flex:1 1 0%}
+ }
  @media(min-width:801px) and (max-width:1650px){
   & .axo-desk-marketline:has([data-desk-page="pet"]) {column-gap:9px}
   & .axo-desk-marketline .sb-tabs [data-desk-page]{padding-inline:7px}

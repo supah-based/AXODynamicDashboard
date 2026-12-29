@@ -159,7 +159,7 @@ export function createRushDuel({read,esc,chains,deep,openLogin,draw,refresh,chai
   // selection buttons mounted so the player doesn't lose a tap or keyboard focus.
   const rosterOnly=!phaseChange&&!connecting&&r.phase==='question'&&r.players[r.you].locked===state.players[state.you].locked;
   if(phaseChange||r.players[r.you].locked)pending=null;
-  if(phaseChange&&r.phase==='reveal')sound(r.answers[r.you]===r.winner?'train':'miss');
+  if(phaseChange&&r.phase==='reveal')sound(r.answers[r.you]===r.winner?'correct':'miss');
   if(phaseChange&&r.phase==='countdown'){$('scoutRanks')?.close();$('scoutRewards')?.close();}
   if(phaseChange&&r.phase==='question')sound('open');
   code=r.id;attempt=0;connecting=false;state=r;warning='';closed=false;

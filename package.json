@@ -1,6 +1,6 @@
 {
   "name": "axo-local-research-dashboard",
-  "version": "0.3.56",
+  "version": "0.3.57",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.34.7",
@@ -8,6 +8,9 @@
     "node": ">=24"
   },
   "scripts": {
+    "test:interface-audio": "node work/test-interface-sound-browser.mjs && node work/test-pet-sound-browser.mjs",
+    "test:scout-hub": "node work/test-scout-community.mjs && node work/test-today-data.mjs && node work/test-scout-hub-browser.mjs",
+    "test:sniper-lab": "node work/test-tracked-pools.mjs && node work/test-trader-calibration.mjs && node work/test-axo-trader.mjs && node work/test-trader-runners.mjs && node work/test-trader-sniper-browser.mjs",
     "test:scout-league": "node work/test-pet-league.mjs && node work/test-pet-league-browser.mjs",
     "test:raid-services": "node work/test-project-x.mjs && node work/test-project-raids.mjs && node work/test-packt.mjs && node work/test-raid-services-browser.mjs && node work/test-x-studio-browser.mjs && node work/test-packt-browser.mjs",
     "test:project-raids": "node work/test-project-lock.mjs && node work/test-project-raids.mjs && node work/test-raid-room.mjs && node work/test-project-raids-browser.mjs",

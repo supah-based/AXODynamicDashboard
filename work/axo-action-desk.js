@@ -8,7 +8,33 @@
  let flowWindow='h1',signalsExpanded=false,rotationWindow='m5',rotationChain=null;
  let manualPoll=false;
  let deskPage='setups',outcomeHours=1,selectedSignal=null;
+ let activeHub=null;
+ const communityPages=['today','alpha','scout'],roomPages=['pet','raids','radar',...communityPages];
  window.axoDeskShowPage=page=>{deskPage=page;paint();};
+ function showPage(page,params={}){
+  axoResetBoardGeometry();
+  deskPage=page;
+  const dest=new URL(location.href);
+  if(dest.searchParams.has('room')||roomPages.includes(page)){
+   for(const k of ['room','round','create','projectRaid','raidTab','packt','xResult','communityId','activity','quest','profile','compose','pickChain','pickAddress'])dest.searchParams.delete(k);
+   if(roomPages.includes(page))dest.searchParams.set('room',page==='raids'?'raid':page);
+   if(page==='scout'&&params.profile)dest.searchParams.set('profile',params.profile);
+   if(page==='alpha'&&params.compose)dest.searchParams.set('compose','1');
+   if(dest.hash.startsWith('#invite=')||dest.hash==='#passport')dest.hash='';
+   history.replaceState(history.state,'',dest);
+  }
+  paint();
+  if(page==='hatchery')void window.AxoHatcheryHeat?.refresh?.();
+  const active=root()?.querySelector('.axo-desk-marketline [data-desk-page="'+page+'"]');
+  active?.focus({preventScroll:true});
+  if(active)active.parentNode.scrollLeft+=active.getBoundingClientRect().left-active.parentNode.getBoundingClientRect().left-
+   (active.parentNode.clientWidth-active.offsetWidth)/2;
+ }
+ window.axoDeskCommunity=(page,params)=>{
+  if(!communityPages.includes(page))return;
+  showPage(page,params);
+  if(root()?.getBoundingClientRect().top<30)root().scrollIntoView({block:'start'});
+ };
  const rotationStates={
   broadening:['Broadening','Volume pace is rising across the sample and most comparable pools are advancing.'],
   cooling:['Cooling','Volume pace has slowed and few comparable pools are advancing.'],
@@ -102,7 +128,7 @@
   };
  }
  function overview(){
-  if(['pet','raids','radar'].includes(deskPage))return '<div class="axo-desk-marketline">'+signalBoard.tabs(deskPage)+'</div>';
+  if(roomPages.includes(deskPage))return '<div class="axo-desk-marketline">'+signalBoard.tabs(deskPage)+'</div>';
   if(!sample)return window.AxoMarkets&&error?'<div class="axo-desk-marketline">'+signalBoard.tabs(deskPage)+
    '<small>Market data unavailable</small><button type="button" class="btn" data-desk-refresh>Retry</button></div>':'';
   const bar=breadth(Date.now());
@@ -353,7 +379,7 @@
  }
  function paintBoard(view,now){
   const board=view.querySelector('[data-signal-board]'),browser=view.querySelector('[data-pool-browser]');
-  const visible=['pet','raids','radar'].includes(deskPage)||!!sample?.signals&&deskPage!=='pools'||deskPage==='positions'&&!!window.AxoPositions||deskPage==='personal'&&!!window.AxoForYou;
+  const visible=roomPages.includes(deskPage)||!!sample?.signals&&deskPage!=='pools'||deskPage==='positions'&&!!window.AxoPositions||deskPage==='personal'&&!!window.AxoForYou;
   view.dataset.activeDesk=visible?deskPage:'pools';
   browser.hidden=visible;board.hidden=!visible;
   if(!visible){if(board.childElementCount)patchContent(board,'');return;}
@@ -362,13 +388,24 @@
   const openDetails=board.querySelector('[data-signal-detail]')?.open;
   const openHeat=new Set([...board.querySelectorAll('[data-crew-heat][open]')].map(n=>n.dataset.crewHeat));
   if(deskPage==='radar'&&!customElements.get('axo-alpha-radar'))void import('/pet/radar.js').catch(()=>{});
-  const material=deskPage==='radar'?'<axo-alpha-radar style="display:block;width:100%;grid-column:1/-1"><a href="/pet/#league">Open Scout League and Alpha Radar ↗</a></axo-alpha-radar>':deskPage==='raids'?'<axo-raid-room style="display:block;width:100%;grid-column:1/-1"></axo-raid-room>':
+  const hub=communityPages.includes(deskPage);
+  if(hub&&!customElements.get('axo-scout-hub'))void import('/scout-hub.js').catch(()=>{
+   const fallback=board.querySelector('axo-scout-hub');
+   if(fallback)fallback.innerHTML='<a href="">Reconnect to AXO</a>';
+  });
+  const profile=deskPage==='scout'?new URL(location.href).searchParams.get('profile')||'':'';
+  const material=hub?'<axo-scout-hub data-page="'+deskPage+'" data-route="'+esc(profile)+'" style="display:block;width:100%;min-width:0;grid-column:1/-1">Loading AXO…</axo-scout-hub>':deskPage==='radar'?'<axo-alpha-radar style="display:block;width:100%;grid-column:1/-1"><a href="/pet/#league">Open Scout League and Alpha Radar ↗</a></axo-alpha-radar>':deskPage==='raids'?'<axo-raid-room style="display:block;width:100%;grid-column:1/-1"></axo-raid-room>':
    deskPage==='pet'?'<axo-pet-host style="display:block;width:100%;grid-column:1/-1"></axo-pet-host>':
    deskPage==='markets'&&window.AxoMarkets?AxoMarkets.view(sample,filters.chain):
    deskPage==='personal'&&window.AxoForYou?AxoForYou.view(sample,filters.chain):
    deskPage==='positions'&&window.AxoPositions?AxoPositions.view(sample,filters.chain):
    signalBoard.render(sample,deskPage,filters.chain,outcomeHours,selectedSignal,now,
    rows=>signalCards(Desk.signals(rows,now,flowWindow)));
+  // Reuse a mounted discussion across synchronous board rebuilds, including its draft.
+  if(hub&&activeHub&&!activeHub.isConnected&&!activeHub.stop?.signal.aborted&&
+     activeHub.dataset.page===deskPage&&activeHub.dataset.route===profile){
+   board.replaceChildren(activeHub);painted.set(board,material);
+  }
   if(patchContent(board,material)){
    const detail=board.querySelector('[data-signal-detail]');
    if(openDetails&&detail&&oldLead===board.querySelector('[data-signal-lead]')?.dataset.signalLead)detail.open=true;
@@ -376,6 +413,8 @@
    if(openRules&&rules)rules.open=true;
    for(const node of board.querySelectorAll('[data-crew-heat]'))if(openHeat.has(node.dataset.crewHeat))node.open=true;
   }
+  activeHub=hub?board.querySelector('axo-scout-hub'):null;
+  activeHub?.updateMarket?.(sample,error);
   const refresh=board.querySelector('[data-signal-refresh]');
   if(refresh)refresh.disabled=loading;
  }
@@ -723,21 +762,7 @@
    const row=rowFor(button.dataset.crewSetup);
    if(row)openDesk(row.project.chain,button.dataset.crewSetup);
   }else if(button.hasAttribute('data-desk-page')){
-   axoResetBoardGeometry();
-   deskPage=button.dataset.deskPage;
-   const dest=new URL(location.href);
-   if(dest.searchParams.has('room')||['pet','raids','radar'].includes(deskPage)){
-    for(const k of ['room','round','create','projectRaid','raidTab','packt','xResult','communityId','activity','quest'])dest.searchParams.delete(k);
-    if(['pet','raids','radar'].includes(deskPage))dest.searchParams.set('room',deskPage==='radar'?'radar':deskPage==='pet'?'pet':'raid');
-    if(dest.hash.startsWith('#invite=')||dest.hash==='#passport')dest.hash='';
-    history.replaceState(history.state,'',dest);
-   }
-   paint();
-   if(deskPage==='hatchery')void window.AxoHatcheryHeat?.refresh?.();
-   const active=root()?.querySelector('.axo-desk-marketline [data-desk-page="'+deskPage+'"]');
-   active?.focus({preventScroll:true});
-   if(active)active.parentNode.scrollLeft+=active.getBoundingClientRect().left-active.parentNode.getBoundingClientRect().left-
-    (active.parentNode.clientWidth-active.offsetWidth)/2;
+   showPage(button.dataset.deskPage);
   }else if(button.hasAttribute('data-outcome-window')){
    outcomeHours=Number(button.dataset.outcomeWindow);selectedSignal=null;paint();
   }else if(button.matches('[data-select-signal],[data-cycle-signal]')){

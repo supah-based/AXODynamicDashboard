@@ -22,6 +22,30 @@ html[data-theme] body .tr-board .tr-chain .btn[aria-pressed=true],html[data-them
 .tr-totals dd {font-size:clamp(20px,2vw,30px);letter-spacing:-.03em;font-weight:720;margin:5px 0;}
 .tr-board .gain {color:var(--ax-green);}
 .tr-board .loss {color:var(--ax-red);}
+.tr-sniper{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;container-type:inline-size}
+.tr-sniper .tr-chain{display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+html[data-theme] body .tr-board .tr-sniper .btn{display:grid;align-content:center;justify-items:start;gap:4px;padding:10px 12px;min-width:0;white-space:normal;text-align:left}
+.tr-sniper .btn>span{display:flex;gap:5px;align-items:center;font-size:13px;font-weight:650;line-height:1.2}
+.tr-sniper .btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.tr-sniper .btn b{font-size:21px;font-weight:750;letter-spacing:-.02em}
+.tr-sniper .btn small{font-weight:550;line-height:1.25}
+.tr-scan-note,.tr-reserve-summary{display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap;font-size:12px;line-height:1.5;color:var(--ax-muted);overflow-wrap:anywhere}
+.tr-scan-note summary{color:var(--ax-strong);cursor:pointer}
+.tr-scan-note details[open]{flex-basis:100%}
+.tr-scan-note details span{display:inline-block;margin:4px 10px 0 0;padding:4px 7px;background:var(--ax-inset);border-radius:6px}
+.tr-reserve-summary{padding:9px 12px;border-radius:8px;border:1px solid var(--ax-border);background:var(--ax-inset)}
+.tr-reserve-summary b{font-size:14px}
+@container (max-width:780px){
+ .tr-sniper .tr-chain{grid-template-columns:repeat(3,minmax(0,1fr))}
+ html[data-theme] body .tr-board .tr-sniper .btn{padding:8px;gap:2px}
+ .tr-sniper .btn>span{font-size:12px}
+}
+@container (max-width:380px){
+ html[data-theme] body .tr-board .tr-sniper .btn{padding:7px;gap:3px}
+ .tr-sniper .btn svg{display:none}
+ .tr-sniper .btn>span,.tr-sniper .btn small{font-size:11px}
+}
+@container (max-width:255px){.tr-sniper .tr-chain{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .tr-scans {display:flex;align-items:baseline;gap:6px 16px;flex-wrap:wrap;font-size:12px;color:var(--ax-muted);overflow-wrap:anywhere;}
 .tr-scans b {color:var(--ax-text);}
 .tr-scans small {flex-basis:100%;}

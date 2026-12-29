@@ -1,11 +1,12 @@
 // Scouts go through the private Streams session. The arcade cannot award Hatchery XP.
+import {researchSlot} from './league.js';
 const quest='https://axo.pet/hatchery?view=quests#quest-feed-contract';
 const $=id=>document.getElementById(id);
 const short=s=>s.slice(0,6)+'…'+s.slice(-5);
 const xp=n=>Number.isSafeInteger(n)?'+'+n:'—';
 const jewel='<i class="denArt" aria-hidden="true" style="background-position:0 100%"></i>';
 
-export function createContractScout({read,esc,chains,link,deep,draw,access,hatchery,refresh,notice}){
+export function createContractScout({read,esc,chains,link,deep,draw,access,hatchery,refresh,notice,onConfirmed}){
  let draft='',review=null,receipt=null;
  function reset(value=''){draft=value;review=null;receipt=null;}
  function target(researchOnly=false){
@@ -57,6 +58,7 @@ export function createContractScout({read,esc,chains,link,deep,draw,access,hatch
    '<p>AXO.pet sets the reward. A submission can use your daily quest and may earn zero XP.</p>';
   const mintInfo=nativeMint?'<p>Solana · Finalized slot '+esc(r.slot)+'</p>':'';
   const buttons=receipt?`<p>${r.share?'Shared in Pet scouts for 24 hours.':'Private receipt.'} ${link(deep(r),'Open project')}</p>
+    ${!sol&&r.petXP>0?researchSlot(r,esc):''}
     <button class="go" data-nav="log">Scout log <span>→</span></button><button class="minor" data-nav="league">Scout League ↗</button><button class="minor" data-den="back">Done</button>`:
    `<p>After confirmation, Streams will research this token when a matching market is available.</p>
     <label class="opt"><input id="shareScout" type="checkbox"> Share with Pet scouts and Alpha Radar for 24h. Your wallet and XP stay private.</label>
@@ -73,9 +75,9 @@ export function createContractScout({read,esc,chains,link,deep,draw,access,hatch
    const sol=r.source==='solana',confirmed=r.status==='confirmed';
    const label=sol?'Mint · Slot '+esc(r.slot):confirmed?'Pet XP '+xp(r.petXP)+' · Epoch XP '+xp(r.epochXP):'XP unconfirmed';
    return `<div class="scoutEntry"><div class="between"><strong>${link(deep(r),esc(r.symbol||short(r.address)))} · ${esc(chains[r.chain])}</strong>
-    ${r.share&&confirmed?'<button class="minor" data-hide-scout="'+esc(r.id)+'">Unshare</button>':''}</div>
+    ${r.share&&confirmed?'<button class="minor" data-hide-scout="'+esc(r.id)+'">Stop 24h share</button>':''}</div>
     <code>${esc(r.address)}</code><b>${label}</b>
-    <p>${status(r)} · ${new Date(r.at).toLocaleString()}</p></div>`;
+    <p>${status(r)} · ${new Date(r.at).toLocaleString()}</p>${!sol&&confirmed&&r.petXP>0?researchSlot(r,esc):''}</div>`;
   }).join('')}</section>`;
  }
  function repaint(){
@@ -108,7 +110,7 @@ export function createContractScout({read,esc,chains,link,deep,draw,access,hatch
    const r=next.receipt;
    if(!r||r.id!==offer.id||r.address!==offer.address||r.chain!==offer.chain||r.source!==offer.source||r.status!=='confirmed')
     throw Error('Check Scout log for the receipt before retrying.');
-   receipt=r;review=null;draft='';repaint();
+   receipt=r;review=null;draft='';repaint();onConfirmed?.(r);
    await refresh();
   }catch(e){
    if(action==='send'){review=null;await refresh(true);}

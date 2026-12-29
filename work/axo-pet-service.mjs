@@ -1,4 +1,5 @@
 import {alphaRadar,leagueView,reviewLeague,recordForecast,playHunt} from './axo-pet-league.mjs';
+import {communityAction,communityPending,communityView,reviewCommunity} from './axo-scout-community.mjs';
 import {createScoutLedger,sharedScouts} from './axo-pet-scout.mjs';
 import {createRushAwards} from './axo-pet-rush-awards.mjs';
 import {prepareRushRanks,rushRanks} from './axo-pet-ranks.mjs';
@@ -31,6 +32,11 @@ export function petPools(sample,t){
  }
  return pools;
 }
+// Publishing a price baseline is stricter than displaying a game candidate.
+// Inconsistent windows or a provider conflict cannot be recorded as outcomes.
+function communityMarkets(sample,t){
+ return petPools({rows:(sample?.rows||[]).filter(row=>!row?.quality||row.quality==='current')},t);
+}
 function outcome(h,pools,t){
  if(h.result||t<h.at+hour)return;
  const s=pools.get(Stream.key(h));
@@ -55,7 +61,7 @@ export function publicCalls(db,t){
  }
  return [...groups.values()].sort((a,b)=>b.hour-a.hour||(b.higher+b.lower)-(a.higher+a.lower)).slice(0,24);
 }
-export function createPetService({file,auth,snapshot,communityQuest,token,research,now=Date.now,rushSecret=process.env.AXO_SCOUT_RUSH_SECRET}){
+export function createPetService({file,auth,snapshot,communityPools,communityQuest,token,research,now=Date.now,rushSecret=process.env.AXO_SCOUT_RUSH_SECRET}){
  const db=store(file,()=>({version:1,players:{}})),rates=new Map();
  let timer;
  function identity(req){
@@ -67,14 +73,33 @@ export function createPetService({file,auth,snapshot,communityQuest,token,resear
  const rushAwards=createRushAwards({db,now,secret:rushSecret});
  const scouts=createScoutLedger({db,now,pools:()=>petPools(snapshot(),now()),token,research});
  const social=xLinker({db,identity,now});
+ function currentCommunityMarkets(t){
+  // Keep profile privacy and withdrawal usable during market-feed outages.
+  try{return communityMarkets(snapshot(),t);}catch{return new Map();}
+ }
  async function review(){
   await scouts.retry();
   const time=now(),state=await db.read();
   const queued=Object.values(state.league||{}).some(s=>s.discoveries.some(r=>!r.closed&&time-r.at<8*24*hour));
-  if(!queued&&!Object.values(state.players).some(p=>p.history.some(h=>!h.result&&time>=h.at+hour)))return;
-  const pools=petPools(snapshot(),time);
+  if(!queued&&!communityPending(state,time)&&!Object.values(state.players).some(p=>p.history.some(h=>!h.result&&time>=h.at+hour)))return;
+  const sample=snapshot(),pools=petPools(sample,time);
+  // A published pool may fall outside the 36-row per-chain desk sample.
+  // Ask the local market cache for just the missing identities. Keep the
+  // original League, Fox Hunt and forecast samples unchanged.
+  const missing=new Map();
+  if(communityPools)for(const p of state.scoutCommunity?.posts||[]){
+   if(!p.marks.some(m=>m.status==='pending'))continue;
+   const key=Stream.key(p);
+   if(!pools.has(key))missing.set(key,{chain:p.chain,address:p.address,pair:p.pool});
+  }
+  const reviewPools=communityPending(state,time)?communityMarkets(sample,time):pools;
+  if(missing.size){
+   const extra=communityPools([...missing.values()]);
+   for(const [key,p] of communityMarkets({rows:extra},time))if(missing.has(key))reviewPools.set(key,p);
+  }
   await db.update(s=>{
    let changed=reviewLeague(s,pools,time);
+   if(reviewCommunity(s,reviewPools,time))changed=true;
    for(const [owner,p] of Object.entries(s.players))for(const h of p.history){
     const patch=outcome(h,pools,time);
     if(patch){Object.assign(h,patch);recordForecast(s,owner,h,time);changed=true;}
@@ -101,19 +126,36 @@ export function createPetService({file,auth,snapshot,communityQuest,token,resear
     return send(res,{calls:publicCalls(data,now()),scouts:sharedScouts(data,now())});
    }
    const owner=identity(req);
+   const community=u.pathname==='/api/pet/community';
+   async function researchView(){
+    const data=await db.read(),t=now();
+    check(identity(req)===owner,'Wallet session changed. Refresh first.',401);
+    return send(res,communityView(data,owner,owner?currentCommunityMarkets(t):null,t,{
+     profile:u.searchParams.get('profile'),summary:u.searchParams.get('summary')==='1'
+    }));
+   }
+   if(community&&req.method==='GET')return await researchView();
    if(u.pathname==='/api/pet/radar'&&req.method==='GET'){
     const data=await db.read(),t=now();
     return send(res,alphaRadar(data,petPools(snapshot(),t),t));
    }
    if(u.pathname==='/api/pet/ranks'&&req.method==='GET')return send(res,rushRanks(await db.read(),owner,now()));
    if(u.pathname==='/api/pet/state'&&req.method==='GET')return send(res,await view(owner));
-   check(['/api/pet/action','/api/pet/social'].includes(u.pathname),'Not found.',404);
+   check(community||['/api/pet/action','/api/pet/social'].includes(u.pathname),'Not found.',404);
    const d=await body(req);
    check(owner&&d.owner===owner,'Your wallet session changed. Refresh first.',401);
    const time=now();
    for(const [k,v] of rates)if(v.until<=time)rates.delete(k);
    const a=rates.get(owner)||{count:0,until:time+60000};rates.set(owner,a);
    check(++a.count<=48,'Take a short break and try again.',429);
+   if(community){
+    await db.update(data=>{
+     check(identity(req)===owner,'Wallet session expired.',401);
+     const t=now();
+     communityAction(data,owner,d,['publish','note'].includes(d.action)?currentCommunityMarkets(t):null,t);
+    });
+    return await researchView();
+   }
    if(u.pathname==='/api/pet/social')return await social.action(req,res,owner,d);
    let receipt;
    if(d.action==='quest'){
