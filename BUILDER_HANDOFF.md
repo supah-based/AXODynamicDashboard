@@ -2,6 +2,8 @@
 
 Updated 2026-12-29
 
+[AXO 0.3.48 · Solana discovery XP](docs/OPENCLAW_RELEASE_0.3.48.md) adds signed Solana mint feeds to the game alongside [AXO Pet PR #31](https://github.com/supah-based/axo-pet/pull/31). Install the host adapter and verify staging before enabling Solana XP. Until the signed Hatchery advertises support, mints continue to use Streams research only.
+
 [AXO 0.3.47 · Contract feeding](docs/OPENCLAW_RELEASE_0.3.47.md) connects My pet → Scout directly to the signed AXO.pet contract quest on Robinhood, Base, Arc and BNB Chain. Solana mints go to Streams research only. Preserve the private pet store, forward both new scout POST routes and deploy the Pet UI with the server. Preview and cancel for a production smoke check without consuming a daily quest.
 
 [AXO 0.3.46 · The treehouse](docs/OPENCLAW_RELEASE_0.3.46.md) adds eight pet personalities, four interactive rituals, friendship tricks and a signed AXO.pet connection. AXO.vision supplies weekly standings. Keep the existing private saves and the Hatchery routes. Deploy the game, artwork and server together after matches finish. Arcade hearts and play XP stay separate from verified Hatchery progress.

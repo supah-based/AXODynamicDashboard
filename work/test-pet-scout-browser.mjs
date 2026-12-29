@@ -12,7 +12,8 @@ const mint='So11111111111111111111111111111111111111112';
 const native={name:'Pip',lineage:'Emerald Protocol Builder',xp:521,level:6,streak:8,epochXp:14,epoch:'AXO-2026-W53',
  vitals:{energy:70,curiosity:88,happiness:86,bond:74},actions:Object.fromEntries(['cuddle','train','play','rest'].map(k=>[k,{available:true,done:false}]))};
 const local=()=>({now:Date.now(),owner,pet,calls:[],candidates:[{key:'base:'+address+':'+pool,chain:'base',address,pool,symbol:'TEST',price:3,liquidity:42000,volume1:932,provider:'Test',explorer:'https://basescan.org/address/'+address,seenAt:Date.now()}]});
-const passport=()=>({connected:true,passportReady:true,checkedAt:Date.now(),wallet:owner,pet:native,scout:{available:true}});
+let solanaScout=null;
+const passport=()=>({solanaScout,connected:true,passportReady:true,checkedAt:Date.now(),wallet:owner,pet:native,scout:{available:true}});
 const get=s=>page.locator(s).first(),tap=async s=>get(s).click(),action=k=>tap('[data-scout="'+k+'"]');
 const screenshot=async name=>{
  if(process.env.AXO_CAPTURE_DIR)await page.screenshot({path:process.env.AXO_CAPTURE_DIR+'/'+name+'.png'});
@@ -33,13 +34,17 @@ try{
   const d=r.request().postDataJSON();previews.push(d);
   const sol=d.chain==='solana';
   offer={id:String(previews.length),address:d.reference,chain:d.chain,pool:d.pool||null,symbol:d.pool?'TEST':null,expires:Date.now()+120000,
-   source:sol?'solana':'hatchery',slot:sol?442113211:null};
+   source:sol&&!d.hatchery?'solana':'hatchery',slot:sol?442113211:null};
   return r.fulfill({json:{wallet:owner,offer,gate:{available:true}}});
  });
  await page.route('**/api/hatchery-heat/scout',r=>{
   const d=r.request().postDataJSON();requests.push(d);
   const receipt={...offer,at:Date.now(),status:'confirmed',queued:true,share:d.share};
   if(offer.chain!=='solana'){Object.assign(receipt,{petXP:4,epochXP:0,epoch:native.epoch});native.xp+=4;}
+  if(offer.chain==='solana'&&offer.source==='hatchery'){
+   Object.assign(receipt,{petXP:8,epochXP:8,epoch:native.epoch,slot:442113231});
+   solanaScout.remainingToday--;native.xp+=8;native.epochXp+=8;
+  }
   pet.scouts??=[];pet.scouts.unshift(receipt);
   return r.fulfill({json:{...passport(),receipt}});
  });
@@ -74,6 +79,20 @@ try{
  await action('send');await page.getByText('Mint verified',{exact:true}).waitFor();
  assert.equal(await page.locator('.scoutXP').count(),0);
  assert.deepEqual(requests[1],{owner,id:'3',share:false});
+ solanaScout={dailyLimit:3,remainingToday:2,gate:{available:true}};
+ await page.reload();await tap('[data-den=scout]');await tap('[data-chain=solana]');await input.fill(mint);
+ await page.getByText('Review mint for XP',{exact:false}).first().waitFor();
+ await action('research');await get('[data-scout=send]').waitFor();
+ assert.equal(previews[3].hatchery,undefined);
+ assert.match(await get('.scoutReview').innerText(),/No Hatchery XP/);
+ await action('cancel');await action('review');await get('[data-scout=send]').waitFor();
+ assert.deepEqual(previews[4],{owner,chain:'solana',reference:mint,hatchery:true});
+ assert.match(await get('.scoutReview').innerText(),/Feed Pip/);
+ assert.equal(requests.length,2);
+ await fits();await action('send');await page.getByText('Mint fed',{exact:true}).waitFor();
+ assert.deepEqual(await page.locator('.scoutXP strong').allTextContents(),['+8','+8']);
+ assert.match(await get('.scoutReview').innerText(),/442113231/);
+ await fits();await screenshot('SolanaXP');assert.equal(requests.length,3);
  assert.equal(previewXP(pet),0);assert.deepEqual(errors,[]);
  console.log('Scout passed in Chrome • exact pool, pasted address override, cancel, opt-in and unshare, separate native and mint receipts, desktop and narrow mobile.');
 }finally{await browser.close();}

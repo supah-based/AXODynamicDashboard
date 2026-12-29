@@ -55,7 +55,7 @@
   catch(e){if(version===generation){notice=e.message;if((!e.status||e.status>=500)&&state?.projects){const p=state.projects.find(p=>p.address===a);if(p){p.canVote=false;p.uncertain=true;}}if(e.status===401)state=null;}}
   finally{if(version===generation){busy=false;paint();}}
  }
- window.AxoHatcheryHeat={markup,refresh,passport,connect};
+ window.AxoHatcheryHeat={markup,refresh,passport,connect,solanaEnabled:()=>!!(state?.connected&&state.wallet===wallet()&&state.solanaScout)};
  document.addEventListener('click',e=>{const b=e.target.closest('[data-hatchery-score],[data-hatchery-connect],[data-hatchery-refresh]');if(!b)return;e.preventDefault();if(b.disabled)return;if(b.hasAttribute('data-hatchery-connect'))void connect();else if(b.hasAttribute('data-hatchery-refresh'))void refresh(true);else void vote(b.dataset.hatcheryAddress,Number(b.dataset.hatcheryScore));});
  window.addEventListener('axo:wallet-state',sync);window.addEventListener('axo:holder-access',sync);
  const base=axoGoStream;axoGoStream=function(...args){base(...args);if(axoStream.type==='hatchery')void refresh();};

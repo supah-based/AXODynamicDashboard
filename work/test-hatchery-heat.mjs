@@ -4,6 +4,7 @@ import {Wallet} from 'ethers';
 import {SiweMessage} from 'siwe';
 import {createHatcheryHeat,heatJudgment} from './axo-hatchery-heat.mjs';
 
+import Networks from './axo-hatchery-networks.cjs';
 import {createScoutLedger,sharedScouts,readScoutReceipt,scoutGate} from './axo-pet-scout.mjs';
 let clock=Date.now(),mode='',posts=0,delay=null,observed=[];
 const owner=Wallet.createRandom(),other=Wallet.createRandom(),token='0x'+'a'.repeat(40);
@@ -45,6 +46,17 @@ const upstream=async(url,options)=>{
  }
  if(route==='/api/hatchery/feed'&&b.taskId==='auto_chain_project'){
   assert.deepEqual(Object.keys(b).sort(),['data','taskId','type']);
+  if(b.data.startsWith('solana:')){
+   assert.equal(b.type,'contract_scout');
+   const mint=b.data.slice(Networks.solanaNetwork.length+1);
+   scoutPosts.push(b.data);
+   const nomination={id:'fixture-sol',chain:'solana',caipNetworkId:Networks.solanaNetwork,address:mint,subjectKey:b.data,
+    status:'VERIFIED_CHAIN_RESEARCH_NOMINATION',petXpAwarded:8,epochXpAwarded:8,xpAwarded:8,
+    proof:{slot:303,program:'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',strength:'FINALIZED_INITIALIZED_MINT',source:'SOLANA_MAINNET_RPC'}};
+   d.crossChainNominations.push(nomination);d.solanaScout.remainingToday--;
+   d.pet.xp+=8;d.ledger.currentEpochXp+=8;
+   return Response.json({result:{nomination,petXpAwarded:8,epochXpAwarded:8,epochId:d.ledger.currentEpochId}});
+  }
   assert.equal(b.type,'contract_scout');assert.match(b.data,/^eip155:(4663|8453|56|5042):0x[0-9a-f]{40}$/);
   const [,id,address]=b.data.split(':');scoutPosts.push(b.data);
   if(mode==='drop_feed')throw Error('response lost');
@@ -185,6 +197,33 @@ try{
  }
  assert.equal(research.length,6);assert.equal(sharedScouts(data,clock).length,2);
  assert.equal(data.players[wallet].scouts.filter(r=>r.status==='pending').length,2);
+ clock+=60001;mode='';
+ const solXP=()=>preview('solana',mint,{hatchery:true});
+ const baseline=scoutPosts.length;
+ assert.equal((await solXP()).data.code,'quest_unavailable');
+ source.solanaScout={version:1,caipNetworkId:Networks.solanaNetwork,remainingToday:2,dailyLimit:3};
+ const guard=await solXP();assert.equal(guard.data.offer.source,'hatchery');
+ source.solanaScout.remainingToday=0;
+ assert.equal((await confirm(guard)).status,409);
+ source.solanaScout.remainingToday=2;
+ assert.equal(scoutPosts.length,baseline);
+ const pre=structuredClone(source),rated=await solXP();
+ const savedMint=await confirm(rated);
+ assert.equal(savedMint.status,200,JSON.stringify(savedMint.data));
+ assert.equal(scoutPosts.at(-1),Networks.solanaNetwork+':'+mint);
+ assert.equal(savedMint.data.receipt.slot,303);
+ assert.equal(savedMint.data.receipt.petXP,8);assert.equal(savedMint.data.receipt.epochXP,8);
+ assert.equal(savedMint.data.solanaScout.remainingToday,1);
+ assert.equal(savedMint.data.pet.xp,pre.pet.xp+8);assert.equal(savedMint.data.pet.epochXp,pre.ledger.currentEpochXp+8);
+ assert.ok(savedMint.data.nominations.some(n=>n.chain==='solana'&&n.address===mint));
+ assert.equal((await solXP()).data.code,'already_scouted');
+ const response={result:{nomination:source.crossChainNominations.at(-1),petXpAwarded:8,epochXpAwarded:8,epochId:source.ledger.currentEpochId}};
+ for(const change of [{address:mint.toLowerCase()},{subjectKey:'wrong'},{caipNetworkId:'solana:devnet'},{epochXpAwarded:0},{proof:{slot:0}}]){
+  const altered=structuredClone(response);Object.assign(altered.result.nomination,change);
+  assert.throws(()=>readScoutReceipt(rated.data.offer,pre,altered,source));
+ }
+ assert.throws(()=>readScoutReceipt(rated.data.offer,pre,response,pre));
+ console.log('Native Solana XP passed • signed capability, no silent fallback, prior research, exact finalized receipt and both awards.');
  console.log('Contract scouts passed • four signed EVM chains, RPC mint gating, zero vs missing XP, exact receipts, privacy and market retries.');
  console.log('Private AXO.pet vitals, care locks, owner binding, confirmed receipts and uncertain retries passed.');
  console.log('PASS: native Hatchery challenge/signature/session binding, owner isolation, cold/hot judgments, passport/current AXO/task/window gates, serial votes, exact receipts, duplicate prevention, ambiguous-response lock and unhatched state.');

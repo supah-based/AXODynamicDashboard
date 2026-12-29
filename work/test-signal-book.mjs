@@ -200,6 +200,11 @@ for(const {chain,chainId,address} of scopes){
  if(chain==='solana'){
   assert.deepEqual(Crew.reference(mint),p);
   assert.equal(Crew.handoff(p),null);
+  const solUrl=new URL(Crew.handoff(p,true)),bound=solUrl.searchParams.get('contract');
+  assert.equal(bound,Crew.solanaNetwork+':'+mint);
+  assert.deepEqual(Crew.reference(bound),p);
+  assert.throws(()=>Crew.reference(bound,'arc'));
+  assert.throws(()=>Crew.reference('https://solscan.io/token/'+mint+'?cluster=devnet'));
  }else{
   const url=new URL(Crew.handoff(p));
   assert.equal(url.searchParams.get('contract'),'eip155:'+chainId+':'+address);

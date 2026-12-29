@@ -3,6 +3,7 @@
  if(typeof module==='object'&&module.exports)module.exports=factory();
  else root.AxoHatcheryNetworks=factory();
 })(globalThis,function(){
+ const solanaNetwork='solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp';
  const networks={
   robinhood:{name:'Robinhood',id:4663,host:'robinhoodchain.blockscout.com'},
   base:{name:'Base',id:8453,host:'basescan.org'},
@@ -45,10 +46,12 @@
   if(selected&&!Object.hasOwn(networks,selected))throw Error('Choose a supported network.');
   let chain=selected,a=value;
   const bound=/^eip155:(\d+):(0x[0-9a-f]{40})$/i.exec(value);
-  if(bound){chain=chainFor(bound[1]);a=bound[2];}
+  if(value.startsWith(solanaNetwork+':')){chain='solana';a=value.slice(solanaNetwork.length+1);}
+  else if(bound){chain=chainFor(bound[1]);a=bound[2];}
   else if(/^https:\/\//i.test(value)){
    const u=new URL(value),match=/^\/(?:address|token|account)\/([a-z0-9]+)\/?$/i.exec(u.pathname);
-   chain=keys.find(k=>networks[k].host===u.hostname);
+   chain=u.hostname==='explorer.solana.com'?'solana':keys.find(k=>networks[k].host===u.hostname);
+   if(chain==='solana'&&(u.search||u.hash))throw Error('Use a mainnet Solana mint or unqualified mainnet explorer link.');
    if(!chain||!match||u.port||u.username||u.password)throw Error('Use an exact mainnet token or contract link.');
    a=match[1];
   }else if(!selected&&mint(a))chain='solana';
@@ -58,15 +61,15 @@
   if(!project)throw Error(chain==='solana'?'Enter an exact Solana mint.':'Enter an exact EVM token address.');
   return project;
  }
- function handoff(project){
+ function handoff(project,solanaEnabled=false){
   const p=exact(project?.chain,project?.address);
-  if(!p||p.chain==='solana')return null;
-  const bound='eip155:'+networks[p.chain].id+':'+p.address;
+  if(!p||p.chain==='solana'&&solanaEnabled!==true)return null;
+  const bound=(p.chain==='solana'?solanaNetwork:'eip155:'+networks[p.chain].id)+':'+p.address;
   return 'https://axo.pet/hatchery?'+new URLSearchParams({view:'quests',contract:bound})+'#quest-feed-contract';
  }
  function explorer(p){
   if(!exact(p?.chain,p?.address))return null;
   return 'https://'+networks[p.chain].host+(p.chain==='solana'?'/token/':'/address/')+p.address;
  }
- return {networks,keys,chainFor,resolve,exact,reference,handoff,explorer};
+ return {networks,keys,chainFor,resolve,exact,reference,handoff,explorer,solanaNetwork};
 });

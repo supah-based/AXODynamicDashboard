@@ -10,7 +10,7 @@
  function actions(project){
   const p=Crew.exact(project?.chain,project?.address);
   if(!p)return '';
-  const href=Crew.handoff(p);
+  const href=Crew.handoff(p,window.AxoHatcheryHeat?.solanaEnabled?.());
   return (href?'<a class="btn" target="_blank" rel="noopener noreferrer" href="'+esc(href)+'">Open Hatchery form ↗</a>':'')+
    '<button type="button" class="btn" data-scout-research="'+esc(JSON.stringify(p))+'">Research in Streams</button>';
  }
@@ -51,8 +51,8 @@
    '<form data-eco-feed-form><input aria-label="Project address or explorer link" name="projectReference" maxlength="500" required autocomplete="off" spellcheck="false" '+
    'value="'+esc(draft)+'" placeholder="'+(scope==='solana'?'Solana mint or Solscan link':'Token address, explorer link or EIP-155 ID')+'">'+
    '<button type="submit" class="btn">Scout project</button></form><div data-scout-preview aria-live="polite">'+preview()+'</div>'+
-   '<small>'+(scope==='solana'?'Solana mints use Streams peer research. Native Hatchery XP and heat votes are unavailable.':
-    'Preview the network and token before sharing. '+(!scope?'Solana uses Streams peer research. ':'')+'Hatchery confirms nominations and XP.')+'</small>'+
+   '<small>'+(scope==='solana'?'Verify a mainnet mint for research. Sign in to Hatchery to check Solana XP availability.':
+    'Preview the network and token before sharing. '+(!scope?'Use an exact Solana mint or EVM token. ':'')+'Hatchery confirms nominations and XP.')+'</small>'+
    '<div data-scout-pools>'+suggestions(sample||latest,now,scope)+'</div></section>';
  }
  document.addEventListener('input',e=>{

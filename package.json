@@ -1,6 +1,6 @@
 {
   "name": "axo-local-research-dashboard",
-  "version": "0.3.47",
+  "version": "0.3.48",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.34.7",

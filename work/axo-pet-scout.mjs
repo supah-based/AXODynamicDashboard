@@ -13,8 +13,15 @@ const epoch=v=>typeof v==='string'&&/^AXO-\d{4}-W\d{2}$/.test(v);
 const amount=v=>Number.isSafeInteger(v)&&v>=0&&v<=1000000;
 const uncertain=()=>error('scout_uncertain','Check AXO.pet before trying again. The exact receipt could not be confirmed.',502);
 
-export function scoutGate(d,now){
- const q=d?.dailyContractQuest,canonical=d?.canonicalAxoCorroboration;
+export function solanaScout(d){
+ const c=d?.solanaScout;
+ if(c?.version!==1||c.caipNetworkId!==Networks.solanaNetwork||c.dailyLimit!==3||
+    !Number.isInteger(c.remainingToday)||c.remainingToday<0||c.remainingToday>c.dailyLimit)return null;
+ return {remainingToday:c.remainingToday,dailyLimit:c.dailyLimit};
+}
+
+export function scoutGate(d,now,solana=false){
+ const q=solana?null:d?.dailyContractQuest,canonical=d?.canonicalAxoCorroboration;
  const next=Date.parse(q?.nextAvailableAt),active=d?.player?.accountStatus?.suspended!==true;
  const complete=q?.completedToday===true;
  let reason='';
@@ -22,6 +29,11 @@ export function scoutGate(d,now){
  else if(!active)reason='Hatchery account paused.';
  else if(d.player?.participation?.complete!==true&&d.dailyPromotionQuest?.prerequisitesMet!==true)reason='Complete your Crew Passport first.';
  else if(canonical?.complete!==true&&canonical?.questAccessComplete!==true)reason='Make your current AXO heat call first.';
+ else if(solana){
+  const support=solanaScout(d);
+  if(!support)reason='Solana XP is unavailable on this Hatchery.';
+  else if(!support.remainingToday)reason='Cross-chain scout limit reached. Resets at 00:00 UTC.';
+ }
  else if(!q||!complete&&q.available!==true&&!(q.coolingDown===true&&next<=now))reason='The Hatchery scout is not ready.';
  if(!reason&&!complete&&next>now)reason='The Hatchery scout is cooling down.';
  return {available:!reason,reason,completed:complete,next:Number.isFinite(next)?next:null};
@@ -32,7 +44,7 @@ export function scoutGate(d,now){
 export function readScoutReceipt(target,before,response,after){
  const result=response?.result,n=result?.nomination;
  if(!result||!after?.hatched||!after?.pet||before.pet?.lineage?.label!==after.pet.lineage?.label)throw uncertain();
- const robin=target.chain==='robinhood';
+ const sol=target.chain==='solana',robin=target.chain==='robinhood';
  if(!robin&&!n||robin&&n)throw uncertain();
  const declared=[n,result.project,result.contract,result.receipt,result].filter(v=>v&&typeof v==='object');
  let matched=false;
@@ -41,7 +53,7 @@ export function readScoutReceipt(target,before,response,after){
   if((v.chainId!=null||v.chain!=null)&&chain!==target.chain)throw uncertain();
   const address=v.address??v.contractAddress??v.tokenAddress;
   if(address!=null){
-   if(!Networks.exact(target.chain,address)||address.toLowerCase()!==target.address)throw uncertain();
+   if(Networks.exact(target.chain,address)?.address!==target.address)throw uncertain();
    if(chain===target.chain)matched=true;
   }
  }
@@ -55,9 +67,18 @@ export function readScoutReceipt(target,before,response,after){
  const epochXP=result.epochXpAwarded??n?.epochXpAwarded??null;
  const source=result.epochId??n?.epochId??null;
  if(!amount(petXP)||epochXP!==null&&!amount(epochXP)||source!==null&&!epoch(source))throw uncertain();
+ if(sol){
+  const valid=item=>item?.chain==='solana'&&item.address===target.address&&item.caipNetworkId===Networks.solanaNetwork&&
+   item.subjectKey===Networks.solanaNetwork+':'+target.address&&item.status==='VERIFIED_CHAIN_RESEARCH_NOMINATION'&&
+   item.petXpAwarded===petXP&&item.epochXpAwarded===epochXP&&item.proof?.strength==='FINALIZED_INITIALIZED_MINT'&&
+   item.proof.source==='SOLANA_MAINNET_RPC'&&Number.isSafeInteger(item.proof.slot)&&item.proof.slot>0&&
+   ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA','TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'].includes(item.proof.program);
+  if(!valid(n)||!epoch(source)||epochXP==null||!n.id||typeof n.id!=='string'||n.id.length>120||present(before)||
+    !Array.isArray(list(after))||!list(after).some(i=>i.id===n.id&&valid(i)&&i.proof.slot===n.proof.slot&&i.proof.program===n.proof.program))throw uncertain();
+ }
  const current=after.ledger?.currentEpochId;
  if(source&&current&&source!==current&&source!==before.ledger?.currentEpochId)throw uncertain();
- return {petXP,epochXP,epoch:source||(epoch(current)&&before.ledger?.currentEpochId===current?current:null)};
+ return {petXP,epochXP,...(sol?{slot:n.proof.slot,nominationId:n.id}:{}),epoch:source||(epoch(current)&&before.ledger?.currentEpochId===current?current:null)};
 }
 
 export function sharedScouts(data,now){
@@ -94,7 +115,8 @@ export function createScoutResearch({snapshot,fetchMarket,ingest,enqueue,now=Dat
 }
 
 export function createScoutLedger({db,now,pools,token,research}){
- const seen=(p,target)=>p?.scouts?.some(r=>same(r,target)&&day(r.at)===day(now()));
+ const seen=(p,target)=>p?.scouts?.some(r=>same(r,target)&&day(r.at)===day(now())&&
+   !(target.chain==='solana'&&target.source==='hatchery'&&r.source==='solana'));
  const exists=()=>error('already_scouted','This token already has a scout or a pending receipt today. See Scout log.');
  function market(target){
   const rows=[...pools().values()].filter(c=>c.chain===target.chain);
@@ -112,6 +134,7 @@ export function createScoutLedger({db,now,pools,token,research}){
    if(!chains.includes(target.chain))throw Error();
    if(input.pool)target=Stream.exact({...target,pool:input.pool},true);
   }catch{throw error('bad_identity','Check the token address and network. Use a valid Solana mint or an exact EVM token.',400);}
+  target.source=target.chain==='solana'&&input.hatchery!==true?'solana':'hatchery';
   if(seen((await db.read()).players[owner],target))throw exists();
   const row=market(target),sol=target.chain==='solana';
   let check;
@@ -122,7 +145,7 @@ export function createScoutLedger({db,now,pools,token,research}){
   }
   if(!sol&&check?.status==='unconfirmed')throw error('no_code','No deployed contract was found on this chain.');
   return {id:id(),chain:target.chain,address:target.address,pool:row?.pool||null,symbol:row?.symbol||null,
-   source:sol?'solana':'hatchery',slot:sol?check.height:null,expires:now()+120000};
+   source:target.source,slot:sol?check.height:null,expires:now()+120000};
  }
  async function reserve(owner,target,share){
   market(target);

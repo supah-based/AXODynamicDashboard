@@ -1,4 +1,4 @@
-import {scoutGate,readScoutReceipt} from './axo-pet-scout.mjs';
+import {scoutGate,readScoutReceipt,solanaScout} from './axo-pet-scout.mjs';
 import Crew from './axo-hatchery-networks.cjs';
 import {SiweMessage} from 'siwe';
 import {verifyMessage} from 'ethers';
@@ -86,9 +86,10 @@ export function createHatcheryHeat({session,scouts,fetchImpl=fetch,now=Date.now}
   return {version:1,connected:c.connected,wallet:c.owner,checkedAt:c.checkedAt||null,hatched:d?.hatched===true,passportReady:passport,
    pet:companion(c,d,passport,now()),
    scout:c.connected&&d?scoutGate(d,now()):null,
+   solanaScout:c.connected&&solanaScout(d)?{...solanaScout(d),gate:scoutGate(d,now(),true)}:null,
    nominations:c.connected&&Array.isArray(d?.crossChainNominations)?d.crossChainNominations.slice(0,40).flatMap(n=>{
     const chain=Crew.resolve(n),p=Crew.exact(chain,n?.address);
-    if(!p||chain==='solana')return [];
+    if(!p||chain==='solana'&&n.caipNetworkId!==Crew.solanaNetwork)return [];
     return [{...p,xp:Number.isSafeInteger(n.xpAwarded)&&n.xpAwarded>=0?n.xpAwarded:null}];
    }):[],
    projects:c.connected?(d?.projectQuests||[]).slice(0,200).flatMap(p=>{const a=Crew.resolve(p,'robinhood')==='robinhood'&&address(p?.address);if(!a)return [];const done=p.completedByPlayer===true,gate=canonical?.required===true&&canonical?.complete!==true&&canonical?.questAccessComplete!==true&&a!==address(canonical?.address),uncertain=c.uncertain.has(a)&&!done;
@@ -136,12 +137,12 @@ export function createHatcheryHeat({session,scouts,fetchImpl=fetch,now=Date.now}
       throw fail('expired_preview','Check the contract again before feeding.',409);
      const offer=preview?await scouts.prepare(c.owner,input):saved;
      live(req,c);
-     const solana=offer.chain==='solana';
+     const solana=offer.chain==='solana',nativeFeed=offer.source==='hatchery';
      let before,gate;
-     if(!solana){
+     if(nativeFeed){
       if(!c.connected)throw fail('hatchery_sign_in_required','Sign in to AXO.pet first.',401);
       before=await board(req,c);
-      const current=view(c,before);gate=current.scout;
+      const current=view(c,before);gate=solana?scoutGate(before,now(),true):current.scout;
       if(!current.pet||!gate?.available)throw fail('quest_unavailable',gate?.reason||'Verify your Hatchery pet first.',409);
       if(current.nominations.some(p=>p.chain===offer.chain&&p.address===offer.address)||
        offer.chain==='robinhood'&&current.projects.some(p=>p.address===offer.address))
@@ -155,8 +156,8 @@ export function createHatcheryHeat({session,scouts,fetchImpl=fetch,now=Date.now}
      let award,attempted=false,received=false;
      try{
       live(req,c);
-      if(!solana){
-       const data='eip155:'+Crew.networks[offer.chain].id+':'+offer.address;
+      if(nativeFeed){
+       const data=(solana?Crew.solanaNetwork:'eip155:'+Crew.networks[offer.chain].id)+':'+offer.address;
        attempted=true;
        const result=await native(c,'/api/hatchery/feed',{type:'contract_scout',taskId:'auto_chain_project',data});
        received=true;live(req,c);c.checkedAt=0;
