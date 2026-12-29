@@ -186,7 +186,7 @@ class AxoPetHost extends HTMLElement {
   const frame=this.frame=document.createElement('iframe');
   frame.allowFullscreen=true;
   frame.title='AXO Pet · Habitat and Arena';frame.style.cssText='display:block;width:100%;height:880px;border:0;border-radius:16px';
-  const invite=location.hash.match(/^#invite=([\w-]{24})$/);
+  const invite=location.hash.match(/^#(?:invite|rush)=([\w-]{24})$/);
   const focus=location.hash==='#log'&&params.get('chain');
   frame.src='/pet/'+(focus?'?chain='+encodeURIComponent(focus):'')+(invite||['#passport','#battle','#log','#gear'].includes(location.hash)?location.hash:'');
   this.listen=e=>{

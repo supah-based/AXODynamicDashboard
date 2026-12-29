@@ -135,5 +135,6 @@ export function createPetService({file,auth,snapshot,communityQuest,token,resear
    return send(res,await view(owner));
   }catch(e){return fail(res,e);}
  }
- return {handle,review,start,stop,scouts,attach:server=>attachPetArena(server,{db,identity,now})};
+ const pools=()=>petPools(snapshot(),now());
+ return {handle,review,start,stop,scouts,attach:server=>attachPetArena(server,{db,identity,now,pools})};
 }

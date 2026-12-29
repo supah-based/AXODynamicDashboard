@@ -65,6 +65,27 @@ const tiny=s=>s.slice(0,5)+'…'+s.slice(-4);
 const orderFor=mode=>['whale','bags','ball'].includes(mode)?['volume1','liquidity','turnover']:
  ['rug','rugfall','wallet'].includes(mode)?['turnover','volume1','liquidity']:Object.keys(lessons);
 
+export {lessons,measure,format};
+export function poolCard(p,i,round,answer,{esc,deep,expired=false,duel=false,lock=null}){
+  const done=!!answer,correct=done&&i===round.winner;
+  const label=i?'B':'A',metric=round.metric;
+  const values=round.values||round.pair.map(row=>measure(row,metric));
+  const width=100*values[i]/Math.max(...values);
+  const control=duel?'data-duel-pick="'+i+'" aria-keyshortcuts="'+label+' '+(i+1)+'"'+(lock!=null?' disabled':''):'data-rush="'+i+'"';
+  const score=correct?'Higher':answer?.index===i?'Your pick':'Lower';
+  const stats=['liquidity','volume1'].map(k=>`<span class="rushValue">${icon(k)}${k==='liquidity'?'Liquidity':'1h volume'}<strong>${dollars(p[k])}</strong></span>`).join('');
+  return `<article class="rushSide side${label} ${correct?'higher':''}">
+   <${done?'div':'button type="button" '+control} class="rushPick${lock===i?' isLocked':''}">
+    <span class="rushToken"><i>${label}</i><b>${esc(p.symbol)}</b></span>
+    <span class="rushAddress" title="${esc(p.pool)}">Pool ${esc(tiny(p.pool))}</span>
+    ${stats}
+    ${done?`<span class="rushMeasure">${score}<strong>${format(values[i],metric)}</strong></span><i class="rushGauge"><i style="--pct:${width}%"></i></i>`:`<span class="rushVote">${lock===i?'✓ Locked '+label:lock!=null?'—':'Pick '+label+' &nbsp; →'}</span>`}
+   </${done?'div':'button'}>
+   <small>${esc(p.provider||'Streams')} · ${clock(p.seenAt)}</small>
+   ${duel?'':done&&expired?'<small>Snapshot expired</small>':done?`<div class="rushTake"><button data-rush="scout${i}">Scout ${label}</button><a href="${esc(deep(p))}" target="_blank" rel="noopener noreferrer">Streams ↗</a></div>`:''}
+  </article>`;
+ }
+
 export function scoutRush({read,now,esc,chains,deep,action,open,pet,initialChain}){
  let round,history=[],filter=Object.hasOwn(chains,initialChain)?initialChain:'',order=orderFor(),expired=false,timeout;
  const used=new Set();
@@ -78,23 +99,6 @@ export function scoutRush({read,now,esc,chains,deep,action,open,pet,initialChain
   expired=false;
   round=drawRound(read().candidates,now(),order[history.length],filter,used);
  }
- function card(p,i,answer){
-  const done=!!answer,correct=done&&i===round.winner;
-  const label=i?'B':'A',metric=round.metric;
-  const width=100*round.values[i]/Math.max(...round.values);
-  const score=correct?'Higher':answer?.index===i?'Your pick':'Lower';
-  const stats=['liquidity','volume1'].map(k=>`<span class="rushValue">${icon(k)}${k==='liquidity'?'Liquidity':'1h volume'}<strong>${dollars(p[k])}</strong></span>`).join('');
-  return `<article class="rushSide side${label} ${correct?'higher':''}">
-   <${done?'div':'button type="button" data-rush="'+i+'"'} class="rushPick">
-    <span class="rushToken"><i>${label}</i><b>${esc(p.symbol)}</b></span>
-    <span class="rushAddress" title="${esc(p.pool)}">Pool ${esc(tiny(p.pool))}</span>
-    ${stats}
-    ${done?`<span class="rushMeasure">${score}<strong>${format(round.values[i],metric)}</strong></span><i class="rushGauge"><i style="--pct:${width}%"></i></i>`:`<span class="rushVote">Pick ${label} &nbsp; →</span>`}
-   </${done?'div':'button'}>
-   <small>${esc(p.provider||'Streams')} · ${clock(p.seenAt)}</small>
-   ${done&&expired?'<small>Snapshot expired</small>':done?`<div class="rushTake"><button data-rush="scout${i}">Scout ${label}</button><a href="${esc(deep(p))}" target="_blank" rel="noopener noreferrer">Streams ↗</a></div>`:''}
-  </article>`;
- }
  function render(){
   const answer=round?.answer;
   const step=Math.min(2,history.length-Number(!!answer)),active=order[step];
@@ -102,7 +106,7 @@ export function scoutRush({read,now,esc,chains,deep,action,open,pet,initialChain
   const done=history.length===3,score=history.filter(r=>r.correct).length;
   const guide=pet();
   const options=Object.entries(chains).map(([v,n])=>`<option value="${v}" ${filter===v?'selected':''}>${n}</option>`).join('');
-  return `<div class="rushStripe"><span class="rushSource">AXO Streams</span>
+  return `<div class="rushStripe"><button class="rushChallenge" data-duel="host" title="Challenge a friend to three rounds for pet play XP"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 3l5 1 11 11-4 4L4 8zM21 3l-5 1-3 3M8 12l-4 4 4 4 3-4m-9 5 4-4m12 0 4 4M3 12l8 9m2 0 8-9"/></svg><span>Challenge <i>a friend</i><small>1v1 · Pet XP</small></span></button>
    <select aria-label="Scout Rush chain" id="rushChain"><option value="">All chains</option>${options}</select>
    <button data-rush="readings">My log ↓</button></div>
    <div class="rushSteps">${order.map((k,i)=>`<span class="${i===step?'current':''} ${history[i]?(history[i].correct?'passed':'reviewed'):''}">${history[i]?.correct?'✓':history[i]?'×':'0'+(i+1)} ${lessons[k][0]}</span>`).join('')}</div>
@@ -110,7 +114,7 @@ export function scoutRush({read,now,esc,chains,deep,action,open,pet,initialChain
    <button class="rushNext" data-rush="refresh">Refresh readings</button> <button data-nav="battle">Play Arena</button></div>`:`
    <div class="rushQuestion"><small>${chains[round.pair[0].chain]} &nbsp; / &nbsp; ${answer?(done?'FINAL SCORE':label):'ROUND '+(step+1)+' OF 3'}</small>
    <h2 tabindex="-1">${answer?(done?score+' / 3 · '+(score===3?'Perfect run!':'Run complete'):answer.correct?'Good read!':'Take another look'):question}</h2></div>
-   <div class="rushDuel">${round.pair.map((p,i)=>card(p,i,answer)).join('')}<span class="rushVs" aria-hidden="true">VS</span></div>
+   <div class="rushDuel">${round.pair.map((p,i)=>poolCard(p,i,round,answer,{esc,deep,expired})).join('')}<span class="rushVs" aria-hidden="true">VS</span></div>
    <div class="rushCoach"><img alt="" src="${esc(guide.image)}"><p><b>${esc(guide.name)} &nbsp; / &nbsp; ${answer?(answer.correct?'Correct':'Review'):'Hint'}</b>${answer?why:hint}</p></div>
    ${answer?`<div class="rushEnd">${done?'<button data-nav="battle">Play Arena</button>':''}<button class="rushNext" data-rush="${done?'again':'next'}">${done?'Play again':'Next round'} →</button></div>`:''}`}
   `;
@@ -138,7 +142,7 @@ export function scoutRush({read,now,esc,chains,deep,action,open,pet,initialChain
  function screen(){
   if(!expired&&!round)deal();
   return `<section class="rushStage" aria-label="Scout Rush">
-    <header class="rushTitle"><span>Market training</span><h1>Scout <em>Rush</em></h1></header>
+    <header class="rushTitle"><span>Solo training</span><h1>Scout <em>Rush</em></h1></header>
     <div id="rush">${render()}</div></section>`;
  }
  async function handle(key){

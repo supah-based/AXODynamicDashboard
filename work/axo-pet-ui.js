@@ -1,6 +1,7 @@
 import {createHatchery} from './hatchery.js';
 import {createContractScout} from './scout.js';
 import {scoutRush} from './rush.js';
+import {createRushDuel,rushInvite} from './duel.js';
 import {dressLocker} from './locker.js';
 import {createDen} from './den.js';
 import {createAccess} from './access.js';
@@ -47,7 +48,7 @@ async function api(action){
 let clockOffset=0;
 function apply(next,paint=true){
  clockOffset=next.now-Date.now();
- if(s?.owner!==next.owner)rush.reset(rushMode);
+ if(s?.owner!==next.owner){rush.reset(rushMode);rushDuel.ownerChanged(next.owner);}
  if(s?.owner!==next.owner){den.reset();share=false;call='';hatchery.reset();leaveLab();stopArena(false);if(tab==='live')tab='battle';}
  // A refreshed market observation must be reviewed before a new feed.
  if(key&&s?.candidates.find(c=>c.key===key)?.seenAt!==next.candidates.find(c=>c.key===key)?.seenAt){call='';share=false;}
@@ -72,7 +73,8 @@ async function refresh(redrawOnFailure=false){
 }
 function today(){return p.history.filter(h=>day(s.now)===day(h.at));}
 let duelCode=/^#invite=([\w-]{24})$/.exec(location.hash)?.[1]||sessionStorage.getItem('axo-reef-room')||'';
-if(duelCode){tab='battle';fightRoom=false;}
+if(rushInvite){duelCode='';tab='log';fightRoom=false;}
+else if(duelCode){tab='battle';fightRoom=false;}
 let tryLevel=10,challenge='vault',format='match',ante=0;
 let stageType='arcade';
 try{
@@ -110,6 +112,10 @@ const rush=scoutRush({
  }
 });
 const rushURL=()=>'/pet/'+(rush.filter?'?chain='+encodeURIComponent(rush.filter):'')+'#log';
+const rushDuel=createRushDuel({
+ read:()=>s,esc,chains,deep,openLogin:()=>access.open(),draw,refresh,chain:()=>rush.filter,
+ soloURL:rushURL,sound:cue=>denSound(cue,formOf(p.gear))
+});
 const look=()=>({species:p.species,gear:p.gear,level:tab==='gear'?tryLevel:tab==='den'?hatchery.active(p)?.level||lvl():lvl()});
 const tier=i=>i===10?'Awakened':i>=9?'Adept':i>=6?'Pathfinder':i>=3?'Scout':'Baby';
 const btn=(action,txt,cls='minor')=>'<button class="'+cls+'" data-action="'+action+'">'+txt+'</button>';
@@ -241,9 +247,9 @@ function changePanel(locker){
 function mount(){
  if(tab==='den'||tab==='gear'||tab==='passport'){
   display($('habitat'),'solo',[look()]);
-  if(tab==='den')den.mount();else dressLocker();
+  if(tab==='den')den.mount();else dressLocker({pet:p,owner:s.owner,now:s.now});
  }
- else if(tab==='log')rush.watch();
+ else if(tab==='log'){if(rushDuel.active)rushDuel.mount();else rush.watch();}
  else if(tab==='battle'){
   if(!fightRoom){
    updateFormat(challenge,format,s.owner);showStage(challenge);display($('champ'),'solo',[look()]);return;
@@ -403,7 +409,7 @@ function journal(){
 function draw(){
  $('content').setAttribute('aria-busy','false');
  document.body.classList.toggle('inArena',tab==='live'||tab==='battle');
- $('expand').href=tab==='log'?rushURL():tab==='live'?'/pet/#battle':'/pet/#'+tab;
+ $('expand').href=tab==='log'?rushDuel.duelURL():tab==='live'?'/pet/#battle':'/pet/#'+tab;
  access.account();
  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.nav===(tab==='live'?'battle':tab))));
  const stage=tab==='battle'&&fightRoom&&$('duel');
@@ -411,7 +417,7 @@ function draw(){
  $('audioDock').innerHTML=tab==='live'?'':soundButton();
  const previous=tab==='den'&&$('nest')?$('habitat'):null;
  const scroll=$('denPanel')?.querySelector('.denScroll')?.scrollTop;
- $('content').innerHTML=tab==='den'?den.screen():tab==='live'?'<div id="reef"></div>':tab==='battle'?fightRoom?'<div class="lockerTop"><button data-action="toPlay">‹ &nbsp;Back to play</button><button data-action="expand" class="expandFight" aria-label="Exit fullscreen">⛶</button><b>Fighter select &nbsp; / &nbsp; Daily duel</b></div>'+arena():lobby():tab==='log'?rush.screen()+'<div class="layout" id="rushLog">'+journal()+calls()+'</div>':'<div class="layout">'+habitat(tab==='gear')+(tab==='gear'?wardrobe():collection())+'</div>';
+ $('content').innerHTML=tab==='den'?den.screen():tab==='live'?'<div id="reef"></div>':tab==='battle'?fightRoom?'<div class="lockerTop"><button data-action="toPlay">‹ &nbsp;Back to play</button><button data-action="expand" class="expandFight" aria-label="Exit fullscreen">⛶</button><b>Fighter select &nbsp; / &nbsp; Daily duel</b></div>'+arena():lobby():tab==='log'?(rushDuel.active?rushDuel.screen():rush.screen()+'<div class="layout" id="rushLog">'+journal()+calls()+'</div>'):'<div class="layout">'+habitat(tab==='gear')+(tab==='gear'?wardrobe():collection())+'</div>';
  if(previous&&previous.querySelector('canvas')&&previous.inert===$('habitat').inert)$('habitat').replaceWith(previous);
  if(scroll&&$('denPanel'))$('denPanel').querySelector('.denScroll').scrollTop=scroll;
  if(stage&&$('duel')&&!stage.dataset.fallback&&!stage.dataset.loading)$('duel').replaceWith(stage);
@@ -475,6 +481,8 @@ document.addEventListener('keydown',e=>{
  if(button&&!button.disabled){e.preventDefault();button.click();}
 });
 async function click(d){
+ if(tab==='log'&&d.duel)return rushDuel.handle(d.duel);
+ if(tab==='log'&&d.duelPick!==undefined)return rushDuel.pick(Number(d.duelPick));
  if(d.rush&&tab==='log')return rush.handle(d.rush);
  if(d.action==='pickScout'){
   tab='den';if(!duelCode)history.replaceState(null,'',location.pathname+'#den');
@@ -519,6 +527,7 @@ async function click(d){
  }
  if(d.action==='expand')return toggleScreen();
  if(d.nav){
+  if(tab==='log'&&!rushDuel.guard(d.nav))return;
   if(d.nav==='log'){
    rushMode=d.training?challenge:'';
    rush.reset(rushMode);

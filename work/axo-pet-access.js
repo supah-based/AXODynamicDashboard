@@ -49,7 +49,7 @@ export function createAccess(state,refresh,notice){
    const signature=await req('personal_sign',[hex,address]);
    await call('auth/verify',{message,signature});
   }else{
-   const dest='/?view=compact-intel&stream=home&room=pet'+(/^#invite=[\w-]{24}$/.test(location.hash)?location.hash:'#battle');
+   const dest='/?view=compact-intel&stream=home&room=pet'+(/^#(?:invite|rush)=[\w-]{24}$/.test(location.hash)||location.hash==='#log'?location.hash:'#battle');
    window.top.location.href=dest;return;
   }
   await refresh();

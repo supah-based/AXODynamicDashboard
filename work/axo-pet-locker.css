@@ -110,6 +110,47 @@
 .petLocker .plate p{color:#d9cebb;margin-top:8px}
 .petLocker .rankHeading{font:italic 820 18px/1.2 Geist;letter-spacing:-.025em;margin:23px 0 10px;display:flex;align-items:center;justify-content:space-between}
 .petLocker .rankHeading span{color:#adc4d7;font:590 12px/1.2 Geist;letter-spacing:0}
+.petLocker .scoutRecord{
+ padding:10px var(--inset) 12px;border-bottom:1px solid #68dbdd47;
+ background:linear-gradient(100deg,#123b48,#0a2335 60%,#0a1a2e);color:#eafaff
+}
+.petLocker .scoutRecord header{
+ display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap
+}
+.petLocker .scoutRecord h3{
+ display:flex;align-items:center;gap:4px;
+ font:italic 940 clamp(18px,1.52vw,23px)/1 Geist;letter-spacing:-.04em;text-transform:uppercase;margin:0
+}
+.petLocker .scoutRecord h3:before{
+ content:"";width:11px;height:13px;margin-right:4px;transform:skewX(-19deg);
+ background:repeating-linear-gradient(90deg,#65f4ff 0 3px,transparent 3px 5px)
+}
+.petLocker .scoutRecord em{color:var(--lime)}
+.petLocker .scoutRecord button{
+ display:flex;align-items:center;gap:8px;min-height:34px;
+ padding:6px 11px;font:730 12px/1.1 Geist;color:#97f9ed;
+ border:1px solid #60f2e766;border-radius:7px 2px;background:#0a1929
+}
+.petLocker .scoutRecord button span{font-size:18px;line-height:1}
+.petLocker .scoutRecord button:is(:hover,:focus-visible){color:#052631;background:#94f9e8}
+.petLocker .scoutRecord p{font-size:13px;line-height:1.35;color:#c5dbea;margin:5px 0 0}
+.petLocker .scoutProgress,.petLocker .scoutProgress dl{
+ display:grid;grid-template-columns:3fr minmax(152px,2fr);gap:12px;align-items:center;margin:8px 0 0
+}
+.petLocker .scoutProgress dl{grid-template-columns:1fr .9fr minmax(74px,1.4fr);gap:8px;margin:0}
+.petLocker .scoutProgress dl>div{display:flex;flex-direction:column-reverse;gap:4px}
+.petLocker .scoutProgress dd{
+ font:italic 860 23px/1 Geist;font-variant-numeric:tabular-nums;margin:0;letter-spacing:-.025em;overflow-wrap:anywhere
+}
+.petLocker .scoutProgress dt,.petLocker .scoutDaily small{font:580 11px/1.3 Geist;color:#accadd}
+.petLocker .scoutDaily{padding-left:12px;border-left:1px solid #628da361;font:590 12px/1.3 Geist}
+.petLocker .scoutDaily strong{font:820 14px/1.3 Geist;color:var(--lime)}
+.petLocker .scoutDaily meter{
+ display:block;appearance:none;width:100%;height:6px;background:#355169;border:0;border-radius:4px;margin:5px 0
+}
+.petLocker .scoutDaily meter::-webkit-meter-bar{height:6px;border:0;border-radius:4px;background:#355169}
+.petLocker .scoutDaily meter::-webkit-meter-optimum-value{background:linear-gradient(90deg,#55eada,var(--lime));border-radius:4px}
+.petLocker .scoutDaily meter::-moz-meter-bar{background:linear-gradient(90deg,#55eada,var(--lime));border-radius:4px}
 .petLocker .steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:0}
 .petLocker .steps>div{
  --grade:#92acc3;position:relative;gap:6px;flex-direction:column;border:1px solid #6280a23a;
@@ -145,6 +186,7 @@
  :is([data-screen=gear],[data-screen=passport]) #gameShell .shell{max-width:660px}
  .petLocker{--inset:14px;grid-template-columns:minmax(0,1fr);gap:12px}
  .petLocker .card.den{display:contents}
+ .petLocker .scoutRecord{border:1px solid #68dbdd47;border-radius:12px 4px}
  .petLocker .kitStage,.petLocker .kitControls{border-radius:12px 4px;border:1px solid var(--edge);overflow:hidden}
  .petLocker .kitStage{position:sticky;top:0;padding-top:33px;z-index:3;box-shadow:0 8px 20px #020b18aa}
  .petLocker .kitStage .solo{min-height:0;height:clamp(157px,calc(33dvh - 33px),312px)}
@@ -161,6 +203,16 @@
 }
 @media(max-width:520px){
  .petLocker{--inset:12px;gap:8px}
+ .petLocker .scoutProgress{grid-template-columns:1fr;gap:9px}
+ .petLocker .scoutProgress dl{grid-template-columns:1fr .8fr 1.1fr}
+ .petLocker .scoutDaily{
+  display:grid;grid-template-columns:auto auto;align-items:center;justify-content:space-between;
+  padding:0;border:0
+ }
+ .petLocker .scoutDaily meter{grid-column:span 2;grid-row:2;margin:5px 0 0}
+ .petLocker .scoutDaily small{font-size:10px}
+ .petLocker .scoutRecord h3{font-size:16px}
+ .petLocker .scoutRecord button{font-size:11px;padding-inline:8px;min-height:38px;gap:5px}
  .petLocker .kitControls .lineup{grid-template-columns:repeat(4,minmax(0,1fr))}
  .petLocker .kitControls .schools{grid-template-columns:repeat(3,minmax(0,1fr))}
  .petLocker .kitControls .schools button{grid-template-columns:27px auto;grid-template-rows:auto;padding:6px 3px;gap:3px;font-size:11px}

@@ -2,6 +2,8 @@
 
 Updated 2026-12-29
 
+[AXO 0.3.53 · Scout Rush duels](docs/OPENCLAW_RELEASE_0.3.53.md) adds two-player invitations, shared live market questions, private picks, rematches and persistent pet play XP. Deploy the server and Pet client together after matches finish. Preserve pet data and the existing Arena WebSocket route. Hatchery epoch XP and token balances are unchanged.
+
 [AXO 0.3.52 · Move Lab and Scout Rush](docs/OPENCLAW_RELEASE_0.3.52.md) adds four practice drills, a three-round game using Streams pool readings, a full eleven-game selector and refreshed pet animation, arena scenery, Gear and Passport. Deploy the Pet assets, updated client and new server routes together. No XP or payment changes.
 
 [AXO 0.3.51 · Arena combat and knockouts](docs/OPENCLAW_RELEASE_0.3.51.md) removes the animated crowds, older spectator galleries and crowd sounds. Earlier taps can now chain into a strike or skill, and a clean lift opens a jump pursuit. The decisive replay starts from actual contact. Drain running matches and deploy the Pet client and room server together.

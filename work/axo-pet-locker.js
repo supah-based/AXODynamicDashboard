@@ -1,3 +1,5 @@
+import {day} from './battle.js';
+
 // Static enamel icons for the two choices in each cosmetic slot.
 // Each item has a silhouette, shadow facets, colored insert and highlight.
 const gold='#ffbd48',ice='#55eaff',rose='#ff6557',violet='#ac86ff';
@@ -56,6 +58,29 @@ function passport(steps){
  steps.before(h);
  if(current)current.setAttribute('aria-current','step');
 }
+// Scout Rush contributes to game progress on the signed Streams pet.
+// Keep it separate from the verified Hatchery level and epoch.
+function scoutRecord({owner,pet,now}){
+ const panel=document.createElement('section');
+ panel.className='scoutRecord';
+ panel.setAttribute('aria-labelledby','scoutRecordTitle');
+ panel.innerHTML='<header><h3 id="scoutRecordTitle">Scout <em>Rush</em></h3>'+
+  '<button type="button" data-nav="log">Play Scout Rush <span aria-hidden="true">›</span></button></header>';
+ if(!owner){
+  panel.insertAdjacentHTML('beforeend','<p>Sign in to challenge friends, track your record and earn pet play XP.</p>');
+  return panel;
+ }
+ const record=pet?.rush;
+ const count=n=>Number.isSafeInteger(n)&&n>=0?n:0;
+ const earned=Number.isFinite(now)&&record?.day===day(now)?Math.min(count(record.earned),24):0;
+ const stats=[['Duels',record?.games],['Wins',record?.wins],['Correct reads',record?.correct]];
+ panel.insertAdjacentHTML('beforeend','<div class="scoutProgress"><dl aria-label="Lifetime record">'+
+  stats.map(([label,n])=>'<div><dt>'+label+'</dt><dd>'+count(n).toLocaleString()+'</dd></div>').join('')+
+  '</dl><div class="scoutDaily"><div><strong>'+earned+' / 24</strong> play XP today</div>'+
+  '<meter aria-label="Scout Rush play XP today" min="0" max="24" value="'+earned+'"></meter>'+
+  '<small>Resets at 00:00 UTC</small></div></div>');
+ return panel;
+}
 // Fitting or changing a lineage rebuilds the panel. Keep keyboard
 // navigation on the chosen item after a refresh, including slider steps.
 let restore;
@@ -73,7 +98,7 @@ function keyboard(layout){
  layout.addEventListener('click',keep);
  layout.addEventListener('change',keep);
 }
-export function dressLocker(){
+export function dressLocker(state={}){
  const layout=document.querySelector('#content .layout');
  if(!layout||layout.classList.contains('petLocker'))return;
  const closet=layout.querySelector('.closet'),steps=layout.querySelector('.steps');
@@ -86,6 +111,9 @@ export function dressLocker(){
  const controls=document.createElement('section');controls.className='kitControls';
  controls.append(...Array.from(den.children).slice(1));den.append(controls);
  if(closet)wardrobe(closet);
- if(steps)passport(steps);
+ if(steps){
+  passport(steps);
+  hero.after(scoutRecord(state));
+ }
  keyboard(layout);
 }

@@ -4,6 +4,7 @@ import {id} from './axo-community-store.mjs';
 import {settings,startBout,stepRoom,eventState} from './axo-pet-club.mjs';
 import {fighter,clamp,ticks,cheers} from './axo-pet-reef.mjs';
 import {createPet,day,formOf} from './axo-pet-battle.mjs';
+import {createRushRooms} from './axo-pet-rush-server.mjs';
 
 // A tap can arrive in the same server tick as its release. Preserve the edge
 // for one simulation step, then return to the newest held button states.
@@ -13,9 +14,10 @@ function readInput(s,at){
  s.pending=null;
  return at-s.last>320?{}:packet;
 }
-export function attachPetArena(server,{db,identity,now=Date.now}){
+export function attachPetArena(server,{db,identity,now=Date.now,pools}){
  const wss=new WebSocketServer({noServer:true,maxPayload:1024,perMessageDeflate:false});
  const rooms=new Map(),connected=new Map();
+ const rush=createRushRooms({db,verify,now,pools});
  function broadcast(r){
   for(const [i,p] of r.seats.entries()){
    if(p.socket?.readyState!==1||p.socket.bufferedAmount>32000)continue;
@@ -50,7 +52,8 @@ export function attachPetArena(server,{db,identity,now=Date.now}){
  async function join(ws,req,owner,u){
   const reject=msg=>ws.close(4003,msg);
   ws.on('error',()=>ws.terminate());
-  if(!owner||connected.has(owner))return reject('Already connected. Close the other arena first.');
+  const previous=connected.get(owner);
+  if(!owner||previous&&!rush.resume(previous,owner,u))return reject('Already connected. Close the other arena first.');
   connected.set(owner,ws);
   let r,seat;
   ws.on('close',()=>{
@@ -59,6 +62,11 @@ export function attachPetArena(server,{db,identity,now=Date.now}){
   });
   const pet=(await db.read()).players[owner]||createPet();
   if(ws.readyState!==1)return;
+  if(u.searchParams.get('mode')==='rush'){
+   if([...rooms.values()].some(room=>!room.finished&&room.seats.some(s=>s.owner===owner)))return reject('Close the open Arena match first.');
+   return rush.join(ws,req,owner,u,pet);
+  }
+  if(rush.occupied(owner))return reject('Rejoin your Scout Rush duel or wait for it to close.');
   const code=u.searchParams.get('invite');
   if(code){
    r=rooms.get(code);
@@ -134,6 +142,7 @@ export function attachPetArena(server,{db,identity,now=Date.now}){
  let tick=0;
  const loop=setInterval(()=>{
   tick++;
+  rush.tick();
   for(const r of rooms.values()){
    if(now()-r.created>600000||r.ended&&now()-r.ended>90000||!r.game&&!r.seats[0]?.socket&&now()-r.seats[0]?.left>30000){endRoom(r);continue;}
    if(tick%ticks===0){
@@ -151,5 +160,5 @@ export function attachPetArena(server,{db,identity,now=Date.now}){
   }
  },1000/ticks);
  loop.unref();
- return ()=>{clearInterval(loop);for(const r of rooms.values())endRoom(r);wss.close();};
+ return ()=>{clearInterval(loop);rush.stop();for(const r of rooms.values())endRoom(r);wss.close();};
 }
