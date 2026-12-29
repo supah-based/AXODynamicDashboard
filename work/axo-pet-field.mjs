@@ -1,6 +1,7 @@
 // One copy of the rules runs in practice and on the room server. All coordinates
 // are in ground-plane metres. No client-supplied contact, item or clock data.
 export const ticks=30;
+export const ringRadius=6.7;
 export const powers={
  gas:{title:'Gas rush',icon:'ϟ',color:'#ffe261',seconds:5,info:'Run 40% faster.'},
  cover:{title:'Cold wallet',icon:'⬡',color:'#57f5ff',seconds:7,info:'Absorb the next enemy hit.'},
@@ -44,7 +45,7 @@ function position(g){
    // The two high terraces always leave a central gap, even in a
    // shrinking duel. Low platforms clear the towers while staying
    // within a single jump (1.488).
-   const r=(high?1.61:1.43)*size,span=g.stretch*g.radius/6;
+   const r=(high?1.76:1.58)*size,span=g.stretch*g.radius/6;
    const x=side*(high?r+.22*size+span*.54*(1+Math.sin(phase)):span*(4.08+.31*Math.cos(phase)));
    const z=(high?-3.96+.34*Math.cos(phase):3.02+.36*Math.sin(phase))*g.radius/6;
    const h=high?2.36+.31*Math.cos(phase):1.432+.042*Math.sin(phase);
@@ -62,7 +63,7 @@ function position(g){
  }
 }
 export function resetExtras(p){
- p.deck=-1;p.airUsed=0;p.jumpHeld=false;p.drop=0;p.ignore=-1;p.spring=0;p.bounce=0;p.buff=null;p.left=0;p.notice=null;p.flash=0;
+ p.deck=-1;p.airUsed=0;p.jumpHeld=false;p.jumpBuffer=0;p.ledge=0;p.downHeld=false;p.drop=0;p.ignore=-1;p.spring=0;p.bounce=0;p.buff=null;p.left=0;p.notice=null;p.flash=0;
 }
 function grant(p,kind){
  if(kind==='refund'){

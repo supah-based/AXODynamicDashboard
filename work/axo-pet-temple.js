@@ -246,6 +246,103 @@ function atmosphere(parent){
   particles.instanceMatrix.needsUpdate=true;
  };
 }
+// Printed enamel in the world. The hood, axolotl gills and eye highlights
+// stay readable at small sizes. No extra image request or per-frame raster.
+const labelQuad=new T.PlaneGeometry(1,1),printCache=new Map();
+export function enamel(key,w,h,draw){
+ if(printCache.has(key))return printCache.get(key);
+ const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+ const ctx=canvas.getContext('2d');draw(ctx,w,h);
+ const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=8;
+ const mat=new T.MeshBasicMaterial({map:tex,toneMapped:false,alphaTest:.39,side:T.DoubleSide});
+ printCache.set(key,mat);return mat;
+}
+export function crest(ctx,x,y,r){
+ ctx.save();ctx.translate(x,y);ctx.scale(r/100,r/100);
+ const line='#070f18',lime='#bcff39';
+ ctx.lineCap=ctx.lineJoin='round';
+ const fill=(shape,color,border=line,w=4)=>{
+  ctx.fillStyle=color;ctx.fill(shape);
+  if(w){ctx.strokeStyle=border;ctx.lineWidth=w;ctx.stroke(shape);}
+ };
+ const egg=(x,y,w,h,c,b,t,a=0)=>{
+  const p=new Path2D();p.ellipse(x,y,w,h,a,0,tau);fill(p,c,b,t);
+ };
+ fill(new Path2D('M-80 46 Q-91 -86 -5 -94 Q56 -96 78 2 L84 48 Q13 111 -80 46Z'),line,lime,7);
+ egg(0,19,73,61,'#233342');
+ for(const s of [-1,1]){
+  ctx.save();ctx.scale(s,1);
+  for(let i=0;i<3;i++){
+   ctx.save();ctx.translate(48,16);ctx.rotate(i*.55-.49);
+   fill(new Path2D('M-2 -10 L15 -18 Q45 -18 66 -39 L62 -21 L73 -26 Q66 8 24 11 L-5 17Z'),'#ff719b',line,5);
+   fill(new Path2D('M1 -4 Q35 -5 54 -18 Q47 -4 9 10Z'),'#ffc1ba',line,0);
+   ctx.restore();
+  }
+  ctx.restore();
+ }
+ egg(0,18,67,48,'#fff0c7',line,6);
+ for(const s of [-1,1]){
+  egg(s*33,16,16,21,line);
+  egg(s*33,22,10,11,'#07cc8c',line,0);
+  egg(s*32,15,7,10,line,line,0);
+  egg(s*30-3,8,5,6,'#ffffff',line,0);
+  egg(s*47,36,9,4,'#ff95a8',line,0);
+ }
+ ctx.strokeStyle=line;ctx.lineWidth=5;ctx.stroke(new Path2D('M-12 33 Q0 46 12 33'));
+ ctx.restore();
+}
+export const mascot=()=>enamel('hood',384,256,c=>crest(c,192,132,124));
+export function badge(parent,w,x,y,z){
+ return mesh(parent,labelQuad,mascot(),x,y,z,w,w/1.5,1);
+}
+function pitLane(stage){
+ // The two inlaid lanes scale with the ring even during sudden death.
+ const art=enamel('pit-lane',1536,1536,(c,w,h)=>{
+  c.translate(w/2,h/2);
+  const arc=(r,angle,len,color,width)=>{
+   c.strokeStyle=color;c.lineWidth=width;c.beginPath();c.arc(0,0,r,angle-len,angle+len);c.stroke();
+  };
+  for(let j=0;j<2;j++){
+   c.rotate(Math.PI);
+   arc(703,Math.PI/2,.84,'#091725',71);
+   arc(744,Math.PI/2,.85,'#aeff36',5);
+   arc(666,Math.PI/2,.83,'#758888',4);
+   for(const side of [-1,1]){
+    for(let i=0;i<22;i++){
+     c.save();c.rotate(side*(.284+i*.024));
+     c.fillStyle=i%6===0?'#64dfc7':i<4?'#b8ff44':'#30515d';
+     c.transform(1,0,side*.37,1,-side*260,0);
+     c.fillRect(-4,684,9,38);c.restore();
+    }
+   }
+   c.save();c.translate(0,704);if(!j)c.rotate(Math.PI);c.scale(.71,1);crest(c,-114,2,47);
+   c.font='italic 1000 88px Arial';c.fillStyle='#beff48';c.fillText('AXO',-41,31);
+   c.restore();
+  }
+ });
+ const print=mesh(stage,labelQuad,art,0,.022,0,2,2,1);print.rotation.x=-Math.PI*.5;
+ return print;
+}
+// Moon Gate's tournament banners hang in the wings so the fighters and
+// the sightline up the steps stay clear.
+function gateFlags(root){
+ const flag=enamel('gate-flag',256,512,c=>{
+  c.fillStyle='#0a1a29';c.fill(new Path2D('M0 0H256V508L128 449L0 508Z'));
+  c.strokeStyle='#c2fb55';c.lineWidth=8;
+  c.stroke(new Path2D('M11 0V490L128 433L245 490V0 M11 38H245'));
+  crest(c,128,165,94);
+  c.fillStyle='#bcff47';c.font='italic 1000 77px Arial';c.textAlign='center';c.fillText('AXO',128,317);
+  c.fillStyle='#ff84a9';
+  for(let i=0;i<3;i++)c.fillRect(81+i*38,354,18,38);
+ });
+ const groupRoot=group(root);
+ for(const s of [-1,1]){
+  const rail=group(groupRoot);rail.position.set(s*5.38,2.97,-4.32);rail.rotation.y=-s*.32;
+  mesh(rail,cube,brass,0,.04,0,1.58,.089,.092);
+  mesh(rail,labelQuad,flag,0,-1.16,0,1.16,2.32,1);
+ }
+ return groupRoot;
+}
 export function temple(scene){
  const world=group(scene),stage=group(world),stone=wetStone(stage);
  mesh(stage,cylinder,iron,0,-.098,0,1,.215,1);
@@ -253,12 +350,14 @@ export function temple(scene){
  mesh(stage,cylinder,brass,0,-.115,0,1.004,.012,1.004);
  mesh(stage,cylinder,mint,0,-.068,0,1.003,.009,1.003);
  const rim=mesh(stage,new T.TorusGeometry(1,.0065,6,144),light(0x99ffe0),0,.017,0);rim.rotation.x=Math.PI/2;
+ const lane=pitLane(stage),flags=gateFlags(world);
  const {lamps,parts}=lanterns(world),gust=wind(world),drift=anchors(world),ambient=atmosphere(world),horizon=surroundings(world);
  return {world,resize:stone.resize,frame(renderer,camera,mode,radius,t,reflections,stretch=1,venue,skyline=false){
   const duel=mode==='duel',reef=mode==='reef';
   const r=reef?radius:duel?4.7:1.75;
   horizon(mode,venue,r,stretch,camera,t,skyline);
-  stage.visible=!skyline;
+  stage.visible=!skyline;lane.visible=reef;flags.visible=duel;
+  flags.rotation.y=.013*Math.sin(t*1.86);
   stage.scale.set(r*stretch,1,r);
   rim.visible=reef;rim.material.color.setHex(radius<4.2?0xff6253:venue==='launch'?0xffc763:venue==='tank'?0x75edff:0x73ffe0);
   lamps.visible=duel;parts.forEach((s,i)=>s.material.opacity=.86+.094*Math.sin(t*3+i*8));

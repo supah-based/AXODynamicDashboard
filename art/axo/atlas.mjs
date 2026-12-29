@@ -3,12 +3,12 @@
 import {chromium} from 'playwright';
 import path from 'node:path';
 import {readFile,writeFile} from 'node:fs/promises';
-const source=process.argv[2];
-if(!source)throw Error('Supply the folder containing the five arena-*.png sheets.');
+const [source,...selected]=process.argv.slice(2);
+if(!source)throw Error('Supply the folder containing the input PNG sheets and optional pet names.');
 const browser=await chromium.launch({channel:process.env.AXO_CHROME_CHANNEL||'chrome',headless:true});
 try{
  const page=await browser.newPage();
- for(const key of ['launch','tank']){
+ if(!selected.length)for(const key of ['launch','tank']){
   const name='venue-'+key;
   const bytes=await readFile(path.join(source,name+'.png'));
   const src=await page.evaluate(async data=>{
@@ -19,7 +19,7 @@ try{
   },'data:image/png;base64,'+bytes.toString('base64'));
   await writeFile('outputs/axo-pet/'+name+'.webp',Buffer.from(src.split(',')[1],'base64'));
  }
- for(const key of ['axo','runner','cat','pup','frog'])for(const set of ['arena','motion','action']){
+ for(const key of selected.length?selected:['axo','runner','cat','pup','frog'])for(const set of ['arena','motion','action']){
   const name=set+'-'+key;
   const bytes=await readFile(path.join(source,name+'.png'));
   const {atlas,portrait,limits}=await page.evaluate(async src=>{

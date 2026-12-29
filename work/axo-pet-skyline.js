@@ -2,7 +2,7 @@
 // the danger strip and the ball use the exact positions from the room.
 import * as T from './three.module.js';
 import {batch} from './props.js';
-import {glow} from './temple.js';
+import {glow,enamel,badge,crest} from './temple.js';
 import {skyWidth,goalX,goalY,goalRadius} from './axo-pet-sky.mjs';
 import {kits} from './axo-pet-combat.mjs';
 const pi=Math.PI,tau=2*pi;
@@ -21,8 +21,8 @@ function part(p,geo,m,x=0,y=0,z=0,sx=1,sy=sx,sz=sx){
  const a=new T.Mesh(geo,m);p.add(a);a.position.set(x,y,z);a.scale.set(sx,sy,sz);return a;
 }
 const skins={
- climb:[0x153950,0x35687c,0x31ffe7,0xfbc874],
- wallet:[0x21274e,0x505491,0x8be4ff,0xff75b5],
+ climb:[0x153950,0x35687c,0x50ffdf,0xbaff32],
+ wallet:[0x21274e,0x505491,0x8be4ff,0xff88ad],
  ball:[0x322137,0x8b4937,0xffbc41,0x79f6fc]
 };
 const cache=new Map();
@@ -45,13 +45,14 @@ function platform(mode,width,floor){
   }
   for(const side of [-1,1]){
    plate(ridge,side*(w-.144),-.176,0,.24,.31,2*d+.082);
+   plate(0x061924,side*(w-.52),-.31,d+.034,.948,.301,.076,side*.11);
    plate(0x1d152c,side*(w-.31),-.39,0,.35,.29,d*1.65,-side*.67);
    if(mode==='wallet'){
     a(disc,base,side*(w-.413),-.376,0,.277,.323,.277);
     a(disc,hue,side*(w-.413),-.564,0,.192,.087,.192);
    }else if(mode==='climb'){
-    plate(0xbd682b,side*(w-.162),-.177,.012,.122,.42,d*2.15);
-    plate(0xd48a48,side*(w-.129),-.34,0,.181,.172,2*d+.08,.45*side);
+    plate(0x337173,side*(w-.162),-.177,.012,.122,.42,d*2.15);
+    plate(0x34716c,side*(w-.129),-.34,0,.181,.172,2*d+.08,.45*side);
    }else{
     for(let i=0;i<4;i++)plate(0xfe9d34,side*(w-.194-i*.157),-.198,d+.054,.073,.207,.046,.53);
    }
@@ -75,6 +76,8 @@ function platform(mode,width,floor){
    a(box,i%2?hue:aux,x,-.203,d+.047,floor?.514:.19,.048,.045);
   }
   for(const sign of [-1,1]){
+   // Gill-shaped vents sit below the surface, clear of landing edges.
+   for(let j=0;j<3;j++)a(box,[0xe66895,0xffa4af,0xbbfa4a][j],sign*(w-.34-.194*j),-.282,d+.089,.086,.238,.046,0,0,sign*-.53);
    a(box,aux,sign*(w-.068),-.014,0,.063,.06,2*d+.07);
    const count=floor?9:2;
    for(let j=0;j<count;j++){
@@ -100,15 +103,89 @@ function sign(p,label,c,w,x,y,z){
  }
  return part(p,labelPlane,lettering.get(key),x,y,z,w,w/6,1);
 }
+// Recessed runway panels and luminous landing marks. One enamel map per
+// venue and deck type, shared by every moving platform in the room.
+function runway(parent,mode,w,floor){
+ const colors=skins[mode],hex=n=>'#'+n.toString(16).padStart(6,'0');
+ const hue=hex(colors[2]),aux=hex(colors[3]),d=floor?2.36:1.04;
+ const deck=enamel('steel:'+mode+floor,floor?2048:768,512,(c,W,H)=>{
+  const wash=c.createLinearGradient(0,0,0,H);
+  wash.addColorStop(0,'#1b3847');wash.addColorStop(.31,hex(colors[0]));
+  wash.addColorStop(.8,'#0e2031');wash.addColorStop(1,'#293647');
+  c.fillStyle=wash;c.fillRect(0,0,W,H);
+  const n=floor?16:6,step=W/n;
+  for(let j=0;j<n;j++){
+   const x=j*step;
+   c.fillStyle='#061320';c.fillRect(x,0,4,H);
+   c.fillStyle='#91b6b942';c.fillRect(x+4,0,4,H);
+   for(const y of [65,443]){
+    c.fillStyle='#10212a';c.fillRect(x+12,y,step-24,9);
+    c.fillStyle='#95bbbe77';c.fillRect(x+12,y,step-24,3);
+   }
+   for(const dx of [18,step-19])for(const y of [103,407]){
+    c.fillStyle='#91b7b4';c.fillRect(x+dx,y,6,6);
+   }
+  }
+  for(const y of [13,482]){
+   c.fillStyle=hue;c.fillRect(7,y,W-14,10);
+   c.fillStyle='#08121c';c.fillRect(0,y+11,W,5);
+  }
+  for(const s of [-1,1]){
+   c.save();c.translate(s===1?0:W,H*.5);c.scale(s,1);
+   c.fillStyle='#09131d';c.fillRect(0,-201,step*1.13,402);
+   for(let j=0;j<3;j++){
+    c.fillStyle=j===1?aux:hue;
+    c.fill(new Path2D('M0 -124L38 -124L92 0L38 124L0 124L55 0Z'));c.translate(55,0);
+   }
+   if(floor){
+    c.fillStyle='#bafd47';c.fillRect(86,-126,6,252);
+    c.fillStyle='#719aa999';c.fillRect(102,-126,381,6);c.fillRect(102,120,381,6);
+   }
+   c.restore();
+  }
+  if(floor){
+   c.fillStyle='#132536';c.fillRect(W*.5-244,48,488,H-96);
+   c.fillStyle='#769394';c.fillRect(W*.5-244,48,3,H-96);c.fillRect(W*.5+241,48,3,H-96);
+   c.globalAlpha=.63;
+   c.strokeStyle=hue;c.lineWidth=6;c.beginPath();c.arc(W*.5,H*.5,167,0,tau);c.stroke();
+   c.strokeStyle=aux;c.lineWidth=12;
+   for(let i=0;i<12;i++){
+    c.beginPath();c.arc(W*.5,H*.5,185,i*tau/12,i*tau/12+.214);c.stroke();
+   }
+   c.fillStyle=hue;c.fill(new Path2D('M922 305L1024 134L1126 305L1024 229Z'));
+  }
+ });
+ const top=part(parent,labelPlane,deck,0,.005,0,2*w-.1,d*1.97,1);top.rotation.x=-pi*.5;
+ if(floor){
+  badge(parent,1.34,0,-.565,2.482).rotation.x=-.14;
+  for(const s of [-1,1]){
+   const panel=sign(parent,s<0?'AXO':'ARENA','#beff46',2.51,2.02*s,-.525,2.458);
+   panel.scale.y=.559;
+  }
+ }else{
+  const face=enamel('vent:'+mode,768,96,(c,W,H)=>{
+   c.fillStyle='#061421';c.fillRect(0,0,W,H);
+   for(let k=0;k<2;k++){
+    c.save();if(k){c.translate(W,0);c.scale(-1,1);}
+    const shine=c.createLinearGradient(0,0,295,0);
+    shine.addColorStop(0,hue);shine.addColorStop(1,'#153641');
+    c.fillStyle=shine;c.fillRect(0,28,299,14);
+    for(let i=0;i<9;i++)c.fillRect(8+i*33,57,20,7);
+    c.restore();
+   }
+   crest(c,384,50,48);
+  });
+  part(parent,labelPlane,face,0,-.225,d+.075,w*1.22,.344,1);
+ }
+}
 function pads(parent,g){
  const floor=group(parent),hue=skins[g.mode][2];
  const construct=(root,w,base)=>{
   const {plates,lights}=platform(g.mode,w,base);
-  part(root,plates,core);part(root,lights,paint);
+  part(root,plates,core);part(root,lights,paint);runway(root,g.mode,w,base);
  };
  construct(floor,skyWidth,true);
- sign(floor,{climb:'▲ PUMP IT',wallet:'HOT WALLET',ball:'LAUNCHBALL'}[g.mode],
-  '#'+hue.toString(16).padStart(6,'0'),4.18,0,-.553,2.447);
+
  const tiles=g.sky.pads.map(p=>{
   const root=group(parent);construct(root,p.w,false);
   const halo=glow(root,hue,1.66,0,-.39,0,.63);
@@ -126,9 +203,9 @@ function pads(parent,g){
  const wall=group(parent);
  const amber=bright(0xff395c),up=bright(0x75ff77);
  const strip=part(wall,box,amber,0,.049,0,skyWidth*2,.068,2.92);
- const beams=Array.from({length:16},(_,i)=>part(wall,gem,amber,(i-7.5)*1.13,0,.64,.187,.47,.12));
- const warn=sign(wall,'SELL-OFF','#ff9477',3.24,0,-.524,2.48);
- const rally=sign(wall,'BULL RUN','#b9ff66',3.24,0,-.524,2.48);
+ const beams=Array.from({length:16},(_,i)=>part(wall,gem,amber,(i-7.5)*skyWidth/8.25,0,.64,.187,.47,.12));
+ const warn=sign(wall,'SELL-OFF','#ff9477',6.68,0,-.55,2.68);
+ const rally=sign(wall,'BULL RUN','#b9ff66',6.68,0,-.55,2.68);
  return (s,t,still)=>{
   tiles.forEach((f,i)=>f(s.pads[i],i,t,s.beacon));
   wall.visible=!!s.storm;
@@ -145,10 +222,19 @@ function pads(parent,g){
 function climb(parent){
  const root=group(parent),jewel=part(root,gem,bright(0xffd048),0,1.06,0,.276,.492,.276);
  glow(root,0xffad39,2.4,0,.963,0,.81);
+ const guide=group(parent),marker=bright(0xa6fff6);
+ const next=sign(guide,'NEXT','#a6fff6',1.71,0,.49,0);next.scale.y=.39;
+ const stripe=part(guide,box,marker,0,.026,0,1,.047,.09);
+ for(const side of [-1,1])part(guide,box,marker,side*.084,.159,0,.22,.047,.045,0).rotation.z=side*.51;
  const banner=sign(root,'▲ HOLD','#fff18e',1.73,0,.428,0);
  const border=part(root,hoop,bright(0xffcd46),0,1.074,0,.552);
  return (s,t)=>{
   const b=s.beacon,p=s.pads[b.pad];
+  guide.visible=b.upcoming!=null;
+  if(guide.visible){
+   const pad=s.pads[b.upcoming];
+   guide.position.set(pad.x,pad.h,-.161);stripe.scale.x=2*pad.w;
+  }
   root.position.set(p.x,p.h,-.73);
   jewel.rotation.y=t*3.67;jewel.position.y=1.09+.071*Math.sin(t*4.79);
   border.rotation.y=.56*Math.sin(t*2.61);
@@ -240,7 +326,7 @@ function payload(root,sky){
  // The symbols face the camera even on the return flight.
  const badge=group(root);
  badge.rotation.x=sky?-.17:-.67;
- const decals=['FUD','GAS','×9','$','SELL'].map((word,i)=>{
+ const decals=['FUD','GAS','×9','$','SELL','ICE','ZEN','REKT'].map((word,i)=>{
   const o=sign(badge,word,kits[i].color,.766,0,0,0);
   o.scale.y=.39;return o;
  });
@@ -251,10 +337,10 @@ function payload(root,sky){
   badge.position.set(s.x,s.h+(sky?.063:.263),s.z+.43);
   decals.forEach((v,i)=>{v.visible=i===s.form;});
   body.position.set(s.x,s.h,s.z);body.rotation.y=Math.atan2(-s.dz,s.dx);
-  head.geometry=[glass,gem,spark,disc,box][s.form];head.material=streak.material=bright(color);
+  head.geometry=[glass,gem,spark,disc,box,gem,glass,disc][s.form];head.material=streak.material=bright(color);
   head.scale.set(.309,s.form===3?.089:.236,s.form===4?.054:.228);
   head.rotation.set(s.form===3?1.23:t*7,t*5,t*12);
-  trace.material.color.set(color);circle.visible=!!s.bounces;
+  trace.material.color.set(color);circle.visible=!!s.bounces||!!s.returning;
  };
 }
 function slam(root){

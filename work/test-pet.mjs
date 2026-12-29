@@ -105,8 +105,8 @@ try{
  await api(2,{...d,share:false,call:'lower'});
  assert.equal((await api(0)).calls[0].higher,1);assert.equal((await api(0)).calls[0].lower,0);
  assert(!(JSON.stringify((await api(0)).calls)).includes(addr(1)+'"'));assert.equal((await api(0)).pet,null);
- await api(1,{action:'gear',slot:'form',choice:4});
- for(const choice of [5,-1,'3',null])await api(1,{action:'gear',slot:'form',choice},409);
+ for(const choice of [5,6,7,4])await api(1,{action:'gear',slot:'form',choice});
+ for(const choice of [8,-1,'3',null])await api(1,{action:'gear',slot:'form',choice},409);
  await api(1,{action:'gear',slot:'face',choice:1});
  await api(1,{action:'gear',slot:'__proto__',choice:1},409);
  await api(1,{action:'begin'});await api(1,{action:'move',move:'burst',turn:1,number:1},409);

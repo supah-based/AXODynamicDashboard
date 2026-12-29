@@ -1,3 +1,4 @@
+import {coats} from './axo-pet-battle.mjs';
 import fs from 'node:fs/promises';
 import {gzip} from 'node:zlib';
 import {promisify} from 'node:util';
@@ -81,16 +82,16 @@ const assets={
  '/pet/impacts.js':'work/axo-pet-impacts.js','/pet/sound.js':'work/axo-pet-sound.js',
  '/pet/arena-fx.wav':'outputs/axo-pet/arena-fx.wav',
  '/pet/animation.js':'work/axo-pet-animation.mjs',
- ...Object.fromEntries(['axo','runner','cat','pup','frog'].map(key=>['/pet/action-'+key+'.webp','outputs/axo-pet/action-'+key+'.webp'])),
+ ...Object.fromEntries(coats.map(key=>['/pet/action-'+key+'.webp','outputs/axo-pet/action-'+key+'.webp'])),
  '/pet/world.js':'work/axo-pet-world.js',
  '/pet/axo-pet-field.mjs':'work/axo-pet-field.mjs','/pet/props.js':'work/axo-pet-props.js',
  '/pet/decals.js':'work/axo-pet-decals.js','/pet/sprites.js':'work/axo-pet-sprites.js',
- ...Object.fromEntries(['axo','runner','cat','pup','frog'].map(key=>['/pet/motion-'+key+'.webp','outputs/axo-pet/motion-'+key+'.webp'])),
- ...Object.fromEntries(['axo','runner','cat','pup','frog'].flatMap(key=>['','-idle'].map(suffix=>{
+ ...Object.fromEntries(coats.map(key=>['/pet/motion-'+key+'.webp','outputs/axo-pet/motion-'+key+'.webp'])),
+ ...Object.fromEntries(coats.flatMap(key=>['','-idle'].map(suffix=>{
   const filename='arena-'+key+suffix+'.webp';
   return ['/pet/'+filename,'outputs/axo-pet/'+filename];
  }))),
- ...Object.fromEntries(['axo','runner','cat','pup','frog'].flatMap(key=>
+ ...Object.fromEntries(coats.flatMap(key=>
   Array.from({length:6},(_,i)=>['/pet/ink/'+key+'-'+i+'.webp','outputs/axo-pet/ink-'+key+'-'+i+'.webp']))),
  '/pet/pals.glb':'outputs/axo-pet/pals.glb','/pet/pals-lite.glb':'outputs/axo-pet/pals-lite.glb',
  '/pet/choreography.js':'work/axo-pet-choreography.js','/pet/elements.js':'work/axo-pet-elements.js',

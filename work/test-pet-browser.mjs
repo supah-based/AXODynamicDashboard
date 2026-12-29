@@ -51,7 +51,8 @@ try{
  await button('chain','base').waitFor();
  assert.equal(await button('chain','base').getAttribute('aria-pressed'),'true');
  assert.equal(await page.locator('#pool').inputValue(),'base:'+wallet+':'+wallet);
- await click('species','3');await click('action','care');
+ await click('species','3');await click('form','6');await click('action','care');
+ await page.locator('.petChatter').getByText(/Zen restored/).waitFor();
  await click('action','train');await button('answer','guard').waitFor();
  await click('action','train');await click('call','higher');await click('action','feed');
  // With other candidates the den advances to the next unfed token.
@@ -60,7 +61,9 @@ try{
  await page.getByText('Already fed this token',{exact:false}).waitFor();
  await nav('log');await page.getByText('Practice',{exact:true}).waitFor();
  await page.reload();await page.locator('#habitat canvas').waitFor();
- await page.locator('.den h2').getByText('Amethyst').waitFor();
+ await page.locator('.den .kicker').first().getByText(/Amethyst/).waitFor();
+ await page.locator('.den h2').getByText('Capy').waitFor();
+ assert.equal(await button('form',6).getAttribute('aria-pressed'),'true');
  await click('action','name');await page.locator('#nickname').fill('Rio');
  await page.locator('#naming [type=submit]').click();await page.locator('.den h2').getByText('Rio').waitFor();
  await nav('gear');await page.locator('[data-slot=head]').first().click();await page.locator('[data-slot=tool]').first().click();

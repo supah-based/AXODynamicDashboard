@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {advance,capacity,cpu,fighter,modes,reef,ticks} from './axo-pet-reef.mjs';
+import {advance,capacity,cpu,fighter,modes,reef,ticks,ringRadius} from './axo-pet-reef.mjs';
 import {blocked,contacts,collect,fieldTick} from './axo-pet-field.mjs';
 
 function setup(mode='duel',arcade=true){
@@ -83,13 +83,13 @@ for(const mode of ['classic','duel','bags','rug','diamond']){
  const {g,a}=setup(mode);
  const rails=g.field.props.filter(o=>o.kind==='rail');
  for(const rail of rails){
-  assert(rail.r>=1.4);
+  assert(rail.r>=1.57);
   place(a,rail,1.37);a.h=rail.h-.08;a.vy=-.3;
   contacts(g,a,rail.h+.12);assert.equal(g.field.props[a.deck],rail);
  }
  a.deck=-1;
  for(g.frame=0;g.frame<=90*ticks;g.frame++){
-  g.radius=6-Math.max(0,g.frame-45*ticks)/(45*ticks)*2.6;fieldTick(g);
+  g.radius=ringRadius-Math.max(0,g.frame-45*ticks)/(45*ticks)*(ringRadius-3.4);fieldTick(g);
   for(const [i,rail] of rails.entries()){
    assert(Math.abs(rail.x)>rail.r+.1);
    if(i<2)assert(rail.h>1.38&&rail.h<=1.488);
@@ -100,7 +100,7 @@ let rounds=0;
 for(const mode of Object.keys(modes)){
  const clean=setup(mode,false);advance(clean.g,[]);assert(!clean.g.field);
  for(let i=0;i<6;i++)for(let n=2;n<=capacity(mode);n++){
-  const ps=Array.from({length:n},(_,j)=>fighter((i+j)%6));
+  const ps=Array.from({length:n},(_,j)=>fighter((i+j)%6,{form:(i+j)%8}));
   const game=reef(ps,mode);
   while(!game.over&&game.frame<90*ticks){
    advance(game,ps.map((_,j)=>cpu(game,j)));

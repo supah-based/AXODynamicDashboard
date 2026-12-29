@@ -13,8 +13,36 @@ const setup=(form,species=0,distance=1.89)=>{
 const tick=(g,n,u={},v={})=>{for(let i=0;i<n;++i)advance(g,[u,v]);};
 const punches=g=>g.impacts.filter(e=>e.kind==='hit');
 const attack={pulse:true};
-assert.equal(new Set(kits.flatMap(k=>[k.super.name,k.ultimate.name])).size,10);
-assert.equal(new Set(kits.flatMap(k=>k.combo.map(h=>h.name))).size,15);
+// New signatures have gameplay effects beyond their presentation.
+{
+ const {a,b,g}=setup(5,0,4.73);tick(g,1,{pet:true,x:1});tick(g,kits[5].super.windup);
+ assert(b.damage===kits[5].super.hit&&a.x>2);
+}
+{
+ const {a,b,g}=setup(6);
+ a.guardHP=24;a.guardRest=22;tick(g,1,{pet:true});tick(g,kits[6].super.windup);
+ assert.equal(a.guardHP,69);assert(b.vy>.25);
+}
+{
+ for(const buff of ['gas','cover']){
+  const {a,b,g}=setup(7);b.buff=buff;b.left=36;
+  tick(g,1,{pet:true});tick(g,kits[7].super.windup);
+  if(buff==='cover'){assert(!a.buff&&!b.damage);continue;}
+  assert.equal(a.buff,'gas');assert.equal(a.left,36);
+  assert(!b.buff&&!b.left);assert.equal(b.damage,18);
+ }
+ const {a,b,g}=setup(7);b.buff='pump';b.left=40;
+ tick(g,1,{pet:true});tick(g,kits[7].super.windup,{}, {block:true});
+ assert(!a.buff&&!b.damage);assert.equal(b.buff,'pump');
+}
+{
+ const {a,b,g}=setup(7,0,7);b.z=3;
+ tick(g,1,{toss:true,x:1});tick(g,18);
+ assert(g.shots[0]?.returning&&g.shots[0].dx<0);
+ b.x=4;b.z=0;tick(g,9);assert.equal(b.damage,kits[7].toss.hit);assert(!a.damage);
+}
+assert.equal(new Set(kits.flatMap(k=>[k.super.name,k.ultimate.name])).size,2*kits.length);
+assert.equal(new Set(kits.flatMap(k=>k.combo.map(h=>h.name))).size,3*kits.length);
 assert.equal(formOf({form:-1}),0);
 assert.equal(formOf({form:'2'}),0);
 for(const [form,k] of kits.entries()){
@@ -229,7 +257,7 @@ for(const [form,k] of kits.entries()){
  draw.a.x=-9;draw.b.x=9;tick(draw.g,1);
  assert(draw.g.over&&!draw.g.finish);
 }
-for(let form=0;form<5;form++){
+for(let form=0;form<kits.length;form++){
  const pet={...createPet(),gear:{form}};
  const b=begin(pet,0);step(b,'vault');
  assert.equal(b.hp,100);assert.equal(b.power,0);assert.equal(b.log[0].strike,7);
@@ -250,7 +278,7 @@ for(const enemy of [0,20]){
  assert(Math.abs(clock.beat(clock.ms)-1)<1e-8);
  assert(clock.beat(at*t.ms+580)-at<.07);
 }
-console.log('Combat passed • 30 fighter/style pairings, air combos, guard breaks, dodge counters, armor, daily duels and immutable KO replay.');
+console.log('Combat passed • 48 fighter/style pairings, air combos, guard breaks, dodge counters, armor, daily duels and immutable KO replay.');
 
 // Repeatable tuning check, independent of render speed. Swap sides as well
 // as styles. Bot win rates are diagnostics, not targets for human matches.

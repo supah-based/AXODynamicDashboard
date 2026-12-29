@@ -53,15 +53,34 @@ try{
  const last=sessionStorage.getItem('axo-pet-game');
  if(Object.hasOwn(modes,last))challenge=last;
 }catch{}
-const rivalGear=i=>({form:[4,3,2,4,0,1][i]});
+// A daily opponent keeps the same body for the full match, including reloads.
+function rivalGear(){
+ const dayIndex=Math.floor(Date.parse(shownBattle().day)/86400000);
+ const form=dayIndex%forms.length;
+ return {form:form===formOf(p.gear)?(form+1)%forms.length:form};
+}
+const petName=()=>p.nickname||kitFor(p).name;
 const activeDuel=()=>p.battle&&!p.battle.result;
-const shownBattle=()=>(activeDuel()||p.battle?.species===p.species)?p.battle:begin(p,s.now);
+const shownBattle=()=>(activeDuel()||p.battle?.species===p.species&&p.battle.form===formOf(p.gear))?p.battle:begin(p,s.now);
 const lvl=()=>level(previewXP(p));
+// The same pet follows you from the den to the arena. Use today’s care
+// state for its reactions, without changing progression or the NFT.
+const chatter=[
+ ['One more bubble?', 'I found a shortcut through the reef.'],
+ ['Catch me if you can.', 'Race you to the top deck!'],
+ ['One lap. Then a nap.', 'Nine lives, zero sell orders.'],
+ ['Such snacks. Much wow.', 'Diamond paws reporting for duty.'],
+ ['The pond is quiet. Too quiet.', 'Time to test my liquidity grab.'],
+ ['My ice is melting. Quick, a cuddle!', 'Cold storage is full. Let’s slide.'],
+ ['Please don’t wake the tangerine.', 'Zen restored. Even the dips look calm.'],
+ ['I definitely didn’t open that crate.', 'Found a lid. It comes back when I throw it.']
+];
 function careState(){
  const current=k=>p.routine?.[k]?.day===day(s.now);
  const fed=today().length;
  const mood=current('care')&&fed&&current('rest')?'Thriving':current('care')?'Happy':fed?'Curious':'Ready to scout';
- return '<div class="needs"><b>'+mood+'</b><span>'+fed+'/3 fed</span><span>'+(current('rest')?'Rested':'Needs rest')+'</span><span>'+(current('train')?'Trained':'Training due')+'</span></div>';
+ const line=chatter[formOf(p.gear)][current('care')||fed||current('train')?1:0];
+ return '<p class="petChatter" style="--pet:'+kitFor(p).color+'"><b>'+esc(petName())+'</b> '+line+'</p><div class="needs"><b>'+mood+'</b><span>'+fed+'/3 fed</span><span>'+(current('rest')?'Rested':'Needs rest')+'</span><span>'+(current('train')?'Trained':'Training due')+'</span></div>';
 }
 const look=()=>({species:p.species,gear:p.gear,level:tab==='gear'?tryLevel:lvl()});
 const tier=i=>i===10?'Awakened':i>=9?'Adept':i>=6?'Pathfinder':i>=3?'Scout':'Baby';
@@ -85,7 +104,7 @@ function styleButtons(){
 }
 function cast(){
  const st=styles[p.species],kit=kitFor(p);
- return '<section class="casting"><div class="selection"><div class="between"><strong>Pick a fighter</strong>'+renderSetting()+'</div>'+lineup()+
+ return '<section class="casting"><div class="selection"><div class="between"><strong>Choose your pet</strong>'+renderSetting()+'</div>'+lineup()+
   '</div><div class="selection"><div class="between"><strong>'+st.name+'</strong><span>'+st.motion+'</span></div>'+styleButtons()+
   '</div><button style="--fighter:'+kit.color+'" title="'+st.ultimate+' · '+techniques[p.species].text+'" data-action="demo" class="demo"><small>▶ Preview ultimate</small>'+kit.ultimate.name+'</button></section>'+
  '<div class="fightKit" style="--fighter:'+kit.color+'">'+
@@ -105,11 +124,11 @@ function quests(){
 function habitat(gear=false){
  const pet=pets[p.species],rank=gear?tryLevel:lvl();
  const xp=previewXP(p);
- return '<article class="card den" style="--glow:'+pet.color+'"><div class="between"><div><span class="kicker">'+pet.affinity+'</span><h2>'+esc(p.nickname||pet.name)+(gear?'':btn('name','Edit'))+'</h2></div><span class="tag">'+(gear?'Try on · Lv '+rank:'Play · Lv '+rank)+'</span></div>'+
+ return '<article class="card den" style="--glow:'+pet.color+'"><div class="between"><div><span class="kicker">'+kitFor(p).name+' · '+pet.name+' · '+pet.affinity+'</span><h2>'+esc(petName())+(gear?'':btn('name','Edit'))+'</h2></div><span class="tag">'+(gear?'Try on · Lv '+rank:'Play · Lv '+rank)+'</span></div>'+
  '<div class="stage solo" id="habitat" tabindex="0" role="button" aria-label="Greet your pet. Drag to turn." title="Tap to greet · Drag to turn">'+portrait(p.species,p.gear,getLook())+'</div>'+
- '<div class="between"><b>Fighter</b>'+renderSetting()+'</div>'+lineup()+
+ '<div class="between"><b>Choose a pet</b>'+renderSetting()+'</div>'+lineup()+
  '<div class="between"><b>'+styles[p.species].name+'</b><span>'+styles[p.species].ultimate+'</span></div>'+styleButtons()+
- '<p class="small">Free-play looks and styles. Your NFT stays the same.</p>'+
+ '<p class="small">Switch pets freely. XP, feeds and gear stay with you.</p>'+
  (gear?'<div class="growth"><div class="between"><b>Preview level</b><span>'+tier(rank)+' · Lv '+rank+'</span></div><input type="range" min="1" max="10" value="'+rank+'" id="level" aria-label="Growth preview level"><p class="small">HD uses signature outfits. Customize gear and growth in 3D or Ink. Level 10 unlocks NFT gear.</p></div>':
  careState()+'<div class="growth">'+xpBar(xp)+'<p class="small">'+(levels[rank]?levels[rank]-xp+' play XP to your next level':'Fully grown')+' · '+p.feeds+' feeds · '+p.wins+' duel wins</p></div><div class="care">'+
  Object.entries(routines).map(([k,label])=>'<button data-action="'+k+'" '+(p.routine?.[k]?.day===day(s.now)?'disabled':'')+'>'+label+(p.routine?.[k]?.day===day(s.now)?' ✓':' +5')+'</button>').join('')+'</div>'+
@@ -133,7 +152,7 @@ function collection(){
 }
 const practiceLabel=()=>capacity(challenge)===2?'Practice vs 1 bot':'Practice vs 3 bots';
 const venueLabel=()=>modes[challenge].title||venues[modes[challenge].venue];
-const fieldTip=()=>modes[challenge].title?'Jump twice to climb. Press ↓ to drop.'+(stageType==='arcade'?' Red floor blasts, green launches. Follow the drop beams.':' Fixed platforms, no floor events or drops.'):stageType==='arcade'?terrain[modes[challenge].venue]:'No props or boosts. The selected game’s rules still apply.';
+const fieldTip=()=>modes[challenge].title?'Jump twice to climb. Tap ↓ to drop or fast-fall.'+(stageType==='arcade'?' Red floor blasts, green launches. Follow the drop beams.':' Fixed platforms, no floor events or drops.'):stageType==='arcade'?terrain[modes[challenge].venue]:'No props or boosts. The selected game’s rules still apply.';
 function stagePicker(){
  return '<div class="fieldOptions"><div class="stageToggle" role="group" aria-label="Arena rules">'+
   pick('stage','Power-ups &amp; terrain','arcade',stageType)+pick('stage','Plain stage','plain',stageType)+'</div><p id="fieldTip">'+fieldTip()+'</p></div>'+
@@ -142,13 +161,13 @@ function stagePicker(){
 }
 function arcade(){
  const tag={climb:'Hold the moving gold',wallet:'Pass it before it burns',ball:'Score in either gate',duel:'Settle the FUD',classic:'Last pet standing',rug:'Dodge the dump',bags:'Stack 7 coins',diamond:'Own the floor'};
- const art={climb:'axo',wallet:'cat',ball:'pup',duel:'axo',classic:'frog',rug:'pup',bags:'cat',diamond:'runner'};
+ const art={climb:'axo',wallet:'penguin',ball:'pup',duel:'axo',classic:'frog',rug:'capy',bags:'bandit',diamond:'runner'};
  return '<section class="arcade" aria-label="Community arcade"><div class="between"><h2>Community arcade</h2><button class="visitWorld" data-action="tour">⟳ Tour 3D arena</button></div>'+
   '<div class="games">'+['climb','wallet','ball','classic','duel','rug','bags','diamond'].map(k=>{
    const m=modes[k];
    return '<button data-mode="'+k+'" data-venue="'+m.venue+'" aria-pressed="'+(k===challenge)+'"><img loading="lazy" src="/pet/arena-'+art[k]+'-idle.webp" alt=""><small>'+(m.title?'Platform · ':'')+(capacity(k)===2?'1 vs 1':'2–4 pets')+'</small><b>'+m.name+'</b><span>'+tag[k]+'</span></button>';
   }).join('')+'</div><details class="quickFight"><summary>Arcade moves <span>Jump · Throw · Slam · Counter</span></summary>'+
-  '<div><p><b>J twice · Double jump</b> Save the second tap for recovery. In platform games, ↓ drops through the floor beneath you.</p>'+
+  '<div><p><b>J twice · Double jump</b> Save the second tap for recovery. In platform games, tap ↓ to drop one level or fall faster after the apex.</p>'+
   '<p><b>R · '+kitFor(p).toss.name+'</b> '+kitFor(p).toss.tip+' A timed parry sends it back.</p>'+
   '<p><b>C · Pump it</b> Launch a rival. Use C in midair for Panic sell, a diving shockwave.</p>'+
   '<p><b>J + Attack</b> Jump close to a rival and hold Attack for '+kitFor(p).air.map(m=>m.name).join(' → ')+'.</p>'+
@@ -186,8 +205,8 @@ function mount(){
  if(tab==='den'||tab==='gear')display($('habitat'),'solo',[look()]);
  else if(tab==='battle'){
   const b=shownBattle();
-  display($('duel'),'duel',[{species:b.species,gear:p.gear,level:b.stage},{species:b.foe,gear:rivalGear(b.foe),level:6}],b);
-  if(!$('duel').firstChild)$('duel').innerHTML=portrait(b.species,p.gear,getLook())+portrait(b.foe,rivalGear(b.foe),getLook());
+  display($('duel'),'duel',[{species:b.species,gear:p.gear,level:b.stage},{species:b.foe,gear:rivalGear(),level:6}],b);
+  if(!$('duel').firstChild)$('duel').innerHTML=portrait(b.species,p.gear,getLook())+portrait(b.foe,rivalGear(),getLook());
  }
 }
 const active=()=>s.candidates.find(c=>c.key===key);
@@ -228,11 +247,11 @@ function pantry(){
  '<div class="source">'+esc(c.provider)+' · '+stamp(c.seenAt)+' local · Pool '+short(c.pool)+'</div>'+
  '<div class="call"><h3>'+metrics[metric]+' in one hour?</h3><div class="row">'+pick('call','↗ Higher','higher',call)+pick('call','↘ Lower','lower',call)+'</div></div>'+
  (s.owner?'<label class="opt"><input type="checkbox" id="share" '+(share?'checked':'')+'> Include my call in the public Streams tally without my wallet address.</label>':'<p class="opt">Guest feeds stay on this device. Verify a wallet to share new calls in Streams.</p>')+
- '<button class="go" data-action="feed" '+(!call||done||history.length>=3?'data-locked="yes" disabled':'')+'>'+(history.length>=3?'Daily feeds complete':done?'Already fed this token':'Feed '+pets[p.species].name)+' <span>'+history.length+'/3 today</span></button><p class="small">One feed per token daily · Resets 00:00 UTC</p></article>';
+ '<button class="go" data-action="feed" '+(!call||done||history.length>=3?'data-locked="yes" disabled':'')+'>'+(history.length>=3?'Daily feeds complete':done?'Already fed this token':'Feed '+esc(petName()))+' <span>'+history.length+'/3 today</span></button><p class="small">One feed per token daily · Resets 00:00 UTC</p></article>';
 }
 function fighter(kind,name,hp,tag){
  const you=tag==='hero',c=you?'#bafa53':'#ff9670';
- return '<div class="fighter '+tag+'" style="--glow:'+c+'"><div class="insignia"><img alt="" src="'+portraitPath(kind,you?p.gear:rivalGear(kind),getLook())+'"></div>'+
+ return '<div class="fighter '+tag+'" style="--glow:'+c+'"><div class="insignia"><img alt="" src="'+portraitPath(kind,you?p.gear:rivalGear(),getLook())+'"></div>'+
  '<div class="rail"><div><h3>'+esc(name)+'</h3><span>'+(you?'You':'Rival')+'</span><b>'+hp+' HP</b></div>'+
  '<div class="life" role="meter" aria-label="'+esc(name)+' health" aria-valuenow="'+hp+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+hp+'%"></i></div></div></div>';
 }
@@ -252,7 +271,7 @@ function arena(){
  const hp=ready?'':'<div class="charge"><span>Energy <b>'+b.power+'/4</b></span><div>'+[1,2,3,4].map(i=>'<i class="'+(b.power>=i?'lit':'')+'"></i>').join('')+'</div></div>';
  return '<article class="card arena"><div class="pit">'+
   '<div class="stage duel" id="duel" aria-hidden="true"></div>'+
-  '<div class="fighters">'+fighter(b.species,p.nickname||pets[b.species].name,b.hp,'hero')+fighter(b.foe,b.name,b.enemy,'rival')+'</div>'+
+  '<div class="fighters">'+fighter(b.species,petName(),b.hp,'hero')+fighter(b.foe,b.name,b.enemy,'rival')+'</div>'+
   '<div class="recap" aria-hidden="true"></div>'+
   '<div class="fieldHUD '+(ready?'ready':'')+'"><div class="battleInfo" aria-live="polite"><h2>'+intro+'</h2><p>'+info+'</p></div>'+
   (ready?'<button class="start" data-action="begin">'+(b.result?'Battle again':'Start battle')+' <span>→</span></button>':hp)+'</div></div>'+
@@ -268,7 +287,7 @@ function preview(which){
  function demo(){
   const label=move==='pet'?dailyKit(b).super.name:move==='pulse'?dailyPulse(b).name:dailyKit(b).ultimate.name;
   step(b,move);
-  display($('duel'),'duel',[{...look(),species:b.species},{species:b.foe,gear:rivalGear(b.foe),level:6}],b);
+  display($('duel'),'duel',[{...look(),species:b.species},{species:b.foe,gear:rivalGear(),level:6}],b);
   bounce();
   feedback(move,{label},b,move==='pulse'&&b.turn<=3?demo:null);
  }
@@ -409,7 +428,7 @@ async function click(d){
   return;
  }
  if(d.action==='name'){
-  const dlg=$('rename'),field=$('nickname');field.value=p.nickname||pets[p.species].name;
+  const dlg=$('rename'),field=$('nickname');field.value=petName();
   dlg.showModal();field.select();return;
  }
  if(d.action==='sync'){
@@ -452,7 +471,7 @@ async function click(d){
   await update({action:'quest',kind:d.quest});bounce();notice('Quest complete · +5 play XP');return;
  }
  if(d.action==='feed'){
-  const c=active(),name=p.nickname||pets[p.species].name;
+  const c=active(),name=petName();
   await update({action:'feed',key:c.key,seenAt:c.seenAt,metric,call,share});
   key='';share=false;call='';draw();bounce();notice(name+' gained 20 play XP · '+c.symbol+' is in your scout log.');return;
  }

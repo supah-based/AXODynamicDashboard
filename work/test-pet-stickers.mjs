@@ -35,13 +35,13 @@ try{
  await page.goto(home+'/pet/#battle');
  await page.locator('#duel canvas').waitFor();
  assert.equal(await button('render','hd').getAttribute('aria-pressed'),'true');
- assert.equal(await page.locator('[data-form]').count(),5);
+ assert.equal(await page.locator('[data-form]').count(),8);
  assert.equal(await page.locator('[data-species]').count(),6);
- for(let i=0;i<6;i++){
-  await click('form',i%5);await click('species',i);
+ for(let i=0;i<8;i++){
+  await click('form',i);await click('species',Math.min(5,i));
   await page.waitForFunction(()=>!document.querySelector('#duel')?.dataset.loading);
-  const ultimate=['Whale Wake','Gas Wars','Short Squeeze','Much Moon','Rug Pull'][i%5];
-  const special=['Whale Bid','Gas Boost','Bear Trap','Diamond Paws','Liquidity Grab'][i%5];
+  const ultimate=['Whale Wake','Gas Wars','Short Squeeze','Much Moon','Rug Pull','Cold Storage','Chill Yield','Dumpster Dive'][i];
+  const special=['Whale Bid','Gas Boost','Bear Trap','Diamond Paws','Liquidity Grab','Ice Slide','Zen Reserve','Loot Swipe'][i];
   assert((await button('action','demo').textContent()).includes(ultimate));
   assert((await button('action','demoPet').textContent()).includes(special));
   const index=await page.evaluate(()=>window.clips.length);
@@ -52,8 +52,8 @@ try{
   assert.equal(await page.evaluate(()=>localStorage.getItem('axo-pet-preview-1')),old);
   const fx=await page.evaluate(index=>window.clips.slice(index).filter(c=>c.atlas===12),index);
   assert.equal(fx.length,1,ultimate+' should have one signature sound');
-  assert.equal(fx[0].at,(i%5)*2.4);
-  if(i<5){
+  assert.equal(fx[0].at,[0,1,2,3,4,1,0,2][i]*2.4);
+  {
    await click('action','demoPet');
    await page.locator('.demo:enabled').waitFor();
    assert.equal(await page.evaluate(()=>localStorage.getItem('axo-pet-preview-1')),old);
@@ -113,7 +113,7 @@ try{
  await click('stage','arcade');assert(await page.locator('.fieldGuide').isVisible());
  assert(await page.evaluate(async()=>{
   const {sheet}=await import('./sprites.js');
-  const all=await Promise.all([0,1,2,3,4].map(async form=>{
+  const all=await Promise.all([0,1,2,3,4,5,6,7].map(async form=>{
    const atlas=sheet({form});await atlas.loading;await atlas.motionReady;
    return [atlas.rig,atlas.motion,atlas.action].every(x=>x?.image.width===1536&&x?.image.height===1024);
   }));
@@ -190,5 +190,5 @@ try{
  await click('move','pulse');assert.equal((await recent()).strike,9);
  assert.equal(await page.locator('.finalWord').count(),0);
  assert.deepEqual(errors,[]);
- console.log('Chrome passed • 90 poses, pet specials, sound, mute persistence, three arena tours, all ten signature moves, eight responsive challenges, camera switch, ranged and slam controls, ultimates and all three renderers.');
+ console.log('Chrome passed • 144 poses, pet specials, sound, mute persistence, three arena tours, all sixteen signature moves, eight responsive challenges, camera switch, ranged and slam controls, ultimates and all three renderers.');
 }finally{await browser.close();}

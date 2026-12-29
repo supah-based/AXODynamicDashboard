@@ -133,11 +133,11 @@ function boot(){
     if(!tour.paused&&!drag)tour.yaw+=Math.min(dt,92)*.000178;
     yaw=tour.yaw;pitch=tour.pitch;
    }else{yaw=-.296*reveal;pitch-=.252*reveal;}
-   let distance=22.62*(tour?1.18+.32*Math.abs(Math.sin(yaw)):1+.15*reveal);
+   let distance=22.62*(tour?1.29+.32*Math.abs(Math.sin(yaw)):1+.15*reveal);
    let cx=0,cy=tour?.58:0,cz=0;
    if(tour){
     if(targets.sky)cy=2.92;
-    distance=Math.max(distance,37/camera.aspect);
+    distance=Math.max(distance,42/camera.aspect);
    }else if(!cut){
     const focus=framing(tracking,targets,camera.aspect,dt,reduced.matches||wideView);
     cx=focus.x;cy=focus.y;cz=focus.z;

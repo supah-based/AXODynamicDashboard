@@ -39,7 +39,9 @@ export function actions(g,p,i,u,x,z,strikes,skill,recovery){
  if(!p.pulse)p.hooked=false;
  if(p.follow&&!--p.follow)clearChain(p);
  if(p.airChain&&!airborne(p))clearChain(p);
- const jump=u.jump&&!p.jumpHeld;p.jumpHeld=!!u.jump;
+ const jump=p.jumpBuffer>0;
+ const down=g.sky&&u.z>.5&&!p.downHeld;
+ p.downHeld=!!(g.sky&&u.z>.5);
  if(p.stun){p.diving=false;lower(p);clearChain(p);p.queued=p.buffer=p.counter=0;return;}
  if(!u.block&&!p.blocking&&!p.guardRest)p.guardHP=Math.min(defense.max,p.guardHP+2);
  function strike(move){
@@ -59,7 +61,9 @@ export function actions(g,p,i,u,x,z,strikes,skill,recovery){
  }
  if(p.cast){
   if(!--p.cast){
-   p.guard=0;strike(4);
+   p.guard=0;
+   if(form===6)p.guardHP=Math.min(defense.max,p.guardHP+45);
+   strike(4);
    if(kit.echo)p.echo=7;
   }
   return;
@@ -87,13 +91,18 @@ export function actions(g,p,i,u,x,z,strikes,skill,recovery){
  }
  lower(p);
  const grounded=p.h===0||p.deck>=0;
- if(g.sky&&u.z>.5&&p.deck>=0){
-  p.ignore=p.deck;p.deck=-1;p.drop=6;p.vy=-.175;
- }else if(jump&&grounded){
+ if(down&&p.deck>=0){
+  p.ignore=p.deck;p.deck=-1;p.drop=6;p.vy=-.175;p.ledge=p.jumpBuffer=0;
+ }else if(jump&&(grounded||p.ledge)){
+  p.jumpBuffer=p.ledge=0;
   p.vy=p.buff==='moon'?.458:g.sky?.411:.34;
  }else if(jump&&p.airUsed<(p.buff==='moon'?2:1)){
-  p.airUsed++;p.vy=p.buff==='moon'?.447:.377;
+  p.jumpBuffer=0;p.airUsed++;p.vy=p.buff==='moon'?.447:.377;
   p.vx=p.vx*.57+.12*x;p.vz=p.vz*.57+.12*z;
+ }else if(down&&!grounded&&p.vy<=.035){
+  // Tap down after the apex for a quick landing. Holding it never
+  // sends you through the next platform.
+  p.vy=Math.min(p.vy,-.49);p.ledge=0;
  }
  if(readyToStrike(p)&&(u.smash&&!p.smashCool||u.toss&&!p.tossCool)){
   clearChain(p);aim(g,p,x,z);p.buffer=p.queued=0;
@@ -120,15 +129,19 @@ export function actions(g,p,i,u,x,z,strikes,skill,recovery){
  }else if(p.buffer<0&&available){
   clearChain(p);p.cast=kit.super.windup;p.petCool=kit.super.cool;p.queued=p.buffer=0;
   aim(g,p,x,z);
-  if(form===1){
-   p.vx=.58*p.aimX;p.vz=.58*p.aimZ;p.inv=Math.max(p.inv,5);
+  if(form===5){
+   // The tuck protects the start of the slide. The last three ticks
+   // remain punishable and a poor line can still carry you off the edge.
+   p.vx=.65*p.aimX;p.vz=.65*p.aimZ;p.inv=Math.max(p.inv,3);
+  }else if(form===1){
+   p.vx=.58*p.aimX;p.vz=.58*p.aimZ;p.inv=Math.max(p.inv,4);
   }else if(form===3){p.guard=1;p.vx*=.25;p.vz*=.25;}
  }else if(p.queued&&available){
   aim(g,p,x,z);p.hooked=false;
-  const aerial=airborne(p)||u.jump&&p.vy>0;
+  const aerial=airborne(p)||p.vy>0;
   strike((aerial?6:0)+(canLink(p)?p.chain+1:1));
  }
- const speed=p.buff==='gas'?.0532:.038;
+ const speed=(p.buff==='gas'?.0532:.038)*(g.sky?1.09:1);
  p.vx+=x/mag*speed;p.vz+=z/mag*speed;
 }
 export function event(g,kind,i,j,move,damage=0){
@@ -148,12 +161,15 @@ function projectiles(g,attacks){
   const prior={...s};
   const age=g.frame-s.born,kit=kits[s.form],spec=kit.toss;
   const speed=spec.speed+(s.form===1?Math.min(.38,age*.015):0);
+  if(s.form===7&&age===18&&!s.bounces){s.dx*=-1;s.dz*=-1;s.returning=true;}
   s.x+=s.dx*speed;s.z+=s.dz*speed;
   if(s.form===2){
    s.h+=s.vy;s.vy-=.039;
    if(s.h<=.23){s.h=.23;s.vy=.312;}
   }
   if(s.form===4)s.h=s.base+.63*Math.sin(age*.374);
+  if(s.form===5)s.h=Math.max(.31,s.base-age*.095);
+  if(s.form===6)s.h=s.base-.46+.59*Math.abs(Math.sin(age*.224));
 
   if(Math.abs(s.x)>12||Math.abs(s.z)>8||blocked(g,prior,s))return false;
   let index=-1,min=.877;
@@ -175,7 +191,7 @@ function projectiles(g,attacks){
  });
 }
 export function resolveMelee(g,strikes){
- const ps=g.players,attacks=[],interrupted=new Set();
+ const ps=g.players,attacks=[],interrupted=new Set(),looted=new Set();
  projectiles(g,attacks);
  // Resolve simultaneous attacks against the same positions and cover.
  for(const s of strikes){
@@ -235,6 +251,12 @@ export function resolveMelee(g,strikes){
   }
   if(q.guard||hasShield(q)){
    q.guard=0;if(move!==11)clearChain(p);event(g,'block',i,j,move);continue;
+  }
+  // One steal per swipe. Cover, guard and dodge resolve first. Only the
+  // remaining duration changes hands. No effect on XP, gear or wallets.
+  if(move===4&&formOf(p.gear)===7&&q.buff&&q.left&&!looted.has(i)){
+   looted.add(i);p.buff=p.notice=q.buff;p.left=q.left;p.flash=42;
+   q.buff=q.notice=null;q.left=q.flash=0;
   }
   if(light){
    p.chain=stage;p.airChain=air;p.follow=air?15:24;p.opponent=j;

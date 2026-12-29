@@ -121,7 +121,7 @@ export function signature(parent,form){
  const body=form===0?surface('#1eb4d7','#00648e'):form===3?surface('#f09515','#814700'):paint(kits[form].color);
  const tip=form===0?surface('#a1eaff','#328ebb'):form===3?surface('#ffe176','#b7630c'):paint('#ffffce');
  const parts=Array.from({length:form===2?3:form===4?2:10},(_,i)=>
-  mesh(root,[globe,box,slash,coin,globe][form],i%4===0?tip:body));
+  mesh(root,[globe,box,slash,coin,globe,box,globe,coin][form],i%4===0?tip:body));
  if(form===4){body.color.set('#fe698b');tip.color.set('#ff9a94');}
  return function draw(x,y,z,dx,dz,reach,t){
   root.visible=t>=0&&t<1;
@@ -146,6 +146,11 @@ export function signature(parent,form){
     m.position.set(reach*.65+Math.cos(a)*u*1.59,.48+1.73*Math.sin(3*t)*(.52+.59*Math.abs(Math.cos(i))),Math.sin(a)*u*1.19);
     m.rotation.set(t*9+i,t*11,a);
     m.scale.setScalar(.14*fade);
+   }else if(form>=5){
+    const ang=a+u*(form===7?-5:3),r=.95*Math.sin(3*t),chip=form===5;
+    m.position.set(reach*(.7+.3*u)+Math.cos(ang)*r,.23+u*(chip?1.54:2.33)+.45*Math.sin(i),Math.sin(ang)*r);
+    m.rotation.set(i,t*8,ang);
+    m.scale.set(.108,chip?.46:.133,chip?.05:.132).multiplyScalar(fade);
    }else{
     const distance=reach*(1-t*t);
     m.position.set(i?distance:distance*.5,.92,.07);

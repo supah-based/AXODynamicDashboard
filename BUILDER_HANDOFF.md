@@ -1,6 +1,8 @@
 # AXO Streams — Builder AI Handoff
 
-Updated 2026-12-28
+Updated 2026-12-29
+
+[AXO 0.3.44 · Pet arcade](docs/OPENCLAW_RELEASE_0.3.44.md) adds Penguin, Capy and Bandit, expands all eight playfields and updates jump timing and objectives. Let active rooms finish, deploy the room server and Pet web assets together, restart Streams and refresh cached scripts. Existing pets keep their progress.
 
 [AXO 0.3.43 · Wider platforms](docs/OPENCLAW_RELEASE_0.3.43.md) increases landing space across the eight arcade games and adjusts platform travel and camera framing. Deploy the room server and Pet web assets together after active matches finish, restart Streams and refresh cached scripts.
 

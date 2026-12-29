@@ -1,18 +1,21 @@
 // The skyline games use a vertical plane in the existing 3D world. All
 // platforms, hazards, objectives and scores advance on the authoritative tick.
+import {formOf} from './axo-pet-combat.mjs';
 import {ticks,hasShield} from './axo-pet-field.mjs';
 
 export const skyModes={
- climb:{name:'Candle Climb',title:'Bull Market',venue:'reef',lives:5,goal:'Own the gold platform alone for 12 seconds total. The beacon moves every 8 seconds.'},
+ climb:{name:'Candle Climb',title:'Bull Market',venue:'reef',lives:5,goal:'Own the gold platform alone for 12 seconds total. Gold moves every 8 seconds. Watch for NEXT.'},
  wallet:{name:'Hot Wallet',title:'Cold Storage',venue:'tank',lives:3,goal:'Hit someone to pass the burning wallet. Holding it at zero costs a life. Last pet standing wins.'},
  ball:{name:'Launchball',title:'Gasworks',venue:'launch',lives:6,goal:'Strike the ball through either gate. Last touch scores. First to 3 goals or last standing wins.'}
 };
-export const skyWidth=9.35,goalX=8.74,goalY=1.94,goalRadius=1.34;
+// Grow the runways and landing surfaces together, preserving jump heights.
+const runway=1.12;
+export const skyWidth=9.35*runway,goalX=skyWidth-.61,goalY=1.94,goalRadius=1.34;
 export const beaconGoal=12*ticks,ballGoal=3;
 // [centre, surface, half-width, horizontal excursion, vertical excursion]
 // Keep a gap between adjacent pads at the extremes of their travel.
 // The same half-width drives collision, the 3D mesh and the fallback map.
-const plans={
+const layout={
  climb:[[-5.96,1.66,2.52,.56,0],[5.96,1.66,2.52,-.56,0],[0,2.19,2.12,.66,.41],
   [-3.73,3.98,2.14,-.71,.24],[3.73,3.98,2.14,.71,.24],[0,5.96,2.53,0,.32]],
  wallet:[[-5.85,1.98,2.56,.80,.33],[5.85,1.98,2.56,-.80,.33],[0,1.42,2,0,.19],
@@ -20,6 +23,9 @@ const plans={
  ball:[[-4.34,1.69,2.36,.52,.33],[4.34,1.69,2.36,-.52,.33],[0,3.16,2.42,0,.54],
   [-5.95,4.19,1.94,.46,.22],[5.95,4.19,1.94,-.46,.22]]
 };
+const plans=Object.fromEntries(Object.entries(layout).map(([name,rows])=>[
+ name,rows.map(([x,h,w,mx,my])=>[x*runway,h,w*runway,mx*runway,my])
+]));
 export function buildSky(g,dynamic){
  const pads=plans[g.mode].map(([x,h,w])=>({x,h,w}));
  g.sky={pads,dynamic,storm:null};
@@ -31,7 +37,7 @@ export function buildSky(g,dynamic){
 }
 export function lineUp(g,p,i){
  const n=g.players.length;
- p.z=0;p.x=(i%2?1:-1)*(n<3?4.7:i<2?6.31:2.17);
+ p.z=0;p.x=(i%2?1:-1)*runway*(n<3?4.7:i<2?6.31:2.17);
  p.aimZ=0;p.aimX=-Math.sign(p.x);
 }
 // A jump tap can spend one air recovery after leaving a surface. Holding
@@ -51,9 +57,14 @@ export function land(g,p,before){
 const relay=[2,3,1,5,0,4];
 export function skyTick(g){
  const s=g.sky;
- if(s.beacon&&g.frame>=s.beacon.next){
-  s.beacon.pad=relay[Math.floor(g.frame/(8*ticks))%relay.length];
-  s.beacon.next+=8*ticks;
+ if(s.beacon){
+  const b=s.beacon,leg=8*ticks,round=Math.floor(g.frame/leg);
+  if(g.frame>=b.next){
+   b.pad=relay[round%relay.length];b.next=(round+1)*leg;
+  }
+  // The host and the preview use the same schedule. Only the gold deck
+  // awards time, even while the next destination is telegraphed.
+  b.upcoming=b.next-g.frame<=2*ticks?relay[(round+1)%relay.length]:null;
  }
  if(!s.dynamic)return;
  for(const [i,pad] of s.pads.entries()){
@@ -91,7 +102,9 @@ function wallet(g,w,eliminate){
  const reset=()=>{
   const alive=ps.flatMap((p,i)=>p.lives?[i]:[]);
   if(alive.length<2){w.owner=null;return;}
-  w.owner=alive[w.round%alive.length];w.round++;w.at=g.frame+8*ticks;w.passed=g.frame;
+  // Skip the last carrier on a new fuse, even after a nonfatal ring-out.
+  const eligible=alive.filter(i=>i!==w.previous);
+  w.owner=eligible[w.round%eligible.length];w.round++;w.at=g.frame+8*ticks;w.passed=g.frame;
  };
  if(w.owner==null||!ps[w.owner].lives){reset();return;}
  // One deliberate pass per hit, even on a multi-target sweep. A ground
@@ -105,7 +118,8 @@ function wallet(g,w,eliminate){
  }
 }
 export function resetWallet(g,i){
- if(g.sky?.wallet?.owner===i)g.sky.wallet.owner=null;
+ const w=g.sky?.wallet;
+ if(w?.owner===i){w.previous=i;w.owner=null;}
 }
 function ball(g,b){
  if(b.wait>0){b.wait--;return;}
@@ -119,7 +133,7 @@ function ball(g,b){
  if(strikes.length&&strikes[0].d!==strikes[1]?.d){
   const i=strikes[0].i,a=p[i],sign=Math.sign(b.x-a.x)||Math.sign(a.aimX)||1;
   b.owner=i;b.hit=g.frame;
-  b.vx=sign*(a.swing===5?.656:a.swing===4?.553:.443);
+  b.vx=sign*runway*(a.swing===5?.656:a.swing===4?.553:.443);
   // A jab is a low drive. Launchers lob, slams spike, E and F aim
   // a faster shot at the far post. A blocking pet can still save it.
   const frames=Math.max(2,(goalX-sign*b.x)/Math.abs(b.vx));
@@ -157,26 +171,40 @@ export function objectives(g,eliminate){
 export function skyCPU(g,i,q){
  const s=g.sky,p=g.players[i],b=s.ball,w=s.wallet,c=s.beacon;
  const threat=Math.abs(q.x-p.x)<2.33&&Math.abs(q.h-p.h)<1.17;
+ const defend=c&&p.deck===c.pad&&p.vy===0;
  const avoiding=w&&w.owner!==i&&g.players[w.owner]?.lives;
- let goal=b&&!b.wait?b:c?s.pads[c.pad]:q;
- if(avoiding&&Math.abs(p.x)<6.4){
+ // Track a short lead on a moving ball rather than chasing its last position.
+ let goal=b&&!b.wait?{x:b.x+Math.max(-1.6,Math.min(1.6,b.vx*4)),h:b.h-.66}:c?s.pads[c.pad]:q;
+ if(avoiding&&Math.abs(p.x)<skyWidth-2.95){
   const carrier=g.players[w.owner];
-  goal={x:Math.sign(p.x-carrier.x||1)*6.8,h:carrier.h<1.6?2:0};
+  goal={x:Math.sign(p.x-carrier.x||1)*(skyWidth-2.48),h:carrier.h<1.6?2:0};
  }
  if(w&&w.owner===i)goal=q;
+ if(c?.upcoming!=null&&!defend&&i%2===1&&c.next-g.frame<33)goal=s.pads[c.upcoming];
+ // Seek a nearby landing when it costs no objective time. Never abandon
+ // a live ball, an uncontested beacon, or a wallet that needs passing.
+ if(!p.buff&&!threat&&(avoiding||b?.wait)){
+  const loot=g.field?.drops.find(d=>d.ready<=g.frame+8&&d.until>g.frame+9&&Math.hypot(d.x-p.x,d.h-p.h)<3.15);
+  if(loot)goal=loot;
+ }
  const dx=goal.x-p.x,dh=goal.h-p.h,age=g.frame+i*14;
  const near=Math.abs(p.x)>skyWidth-1.21;
- const up=dh>.86&&Math.abs(dx)<4.2;
- const drop=p.deck>=0&&dh<-.87&&!p.stun;
+ const up=dh>.56&&Math.abs(dx)<4.2*runway;
+ const drop=p.deck>=0&&dh<-.87&&!p.stun&&!p.downHeld;
  const danger=s.storm&&!s.storm.bull&&s.storm.age>48&&s.storm.age<62&&p.h<.6;
  const ballNear=b&&!b.wait&&Math.hypot(p.x-b.x,p.h+.89-b.h)<1.73;
  const busy=p.charge||p.cast||p.pulse>13;
+ // Don't hop off a held beacon just because a challenger appears below.
+ const repel=defend&&Math.abs(p.x-q.x)<2.83&&Math.abs(q.h-p.h)<.94;
+ const slide=formOf(p.gear)===5&&!avoiding&&!defend&&Math.abs(p.h-q.h)<.94
+  &&Math.abs(p.x-q.x)>2.42&&Math.abs(p.x-q.x)<4.64&&dx*(q.x-p.x)>0;
+ const shoot=ballNear&&!busy&&!p.cool&&Math.abs(b.vx)<.13&&Math.abs(b.x-p.x)<1.12;
  return {x:near?-Math.sign(p.x):Math.abs(dx)<.44?0:Math.sign(dx)*.94,z:drop?1:0,
   jump:!drop&&!p.jumpHeld&&(danger||up&&p.vy<.113||near&&!p.h&&p.damage>72),
   dash:near&&p.vx*p.x>0&&!p.stun||avoiding&&threat&&age%27===4,
   block:!busy&&(threat&&q.charge>0&&q.charge<=4&&age%10<7||b&&b.owner!==i&&b.vx*(p.x-b.x)>0&&ballNear&&i%2===0),
   pulse:!!ballNear||threat&&age%17<12||!!p.counter,
-  special:threat&&!busy&&age%37<4,pet:threat&&!busy&&age%29<4,
-  toss:!busy&&!threat&&age%47<3&&Math.abs(q.h-p.h)<1.52,
-  smash:!busy&&Math.abs(q.x-p.x)<2.27&&age%19<4&&(!b||!ballNear)};
+  special:shoot||repel&&!busy||threat&&!busy&&age%37<4,pet:!busy&&(slide||threat&&age%29<4&&(!defend||p.x*dx<=0)),
+  toss:!busy&&!threat&&!slide&&age%47<3&&Math.abs(q.h-p.h)<1.52,
+  smash:!busy&&Math.abs(q.x-p.x)<2.27&&Math.abs(q.h-p.h)<1.8&&age%19<4&&(!b||!ballNear)};
 }

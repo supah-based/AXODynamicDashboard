@@ -1,6 +1,7 @@
 // Fit the heads, feet and objective in perspective, not just ground X/Z.
 // Ease inward slowly. Outward movement can outrun easing during a launch,
 // so require a smaller instantaneous safety margin as well.
+import {skyWidth,goalX,goalY} from './axo-pet-sky.mjs';
 const slope=Math.tan(33*Math.PI/360);
 const clamp=(x,low,high)=>Math.max(low,Math.min(x,high));
 const follow=(a,b,ms,lag)=>a+(b-a)*(1-Math.exp(-ms/lag));
@@ -14,7 +15,7 @@ export function framing(state,g,aspect,dt,fixed=false){
   add(p.x+p.vx*2.9,p.h+Math.max(p.vy,0)*3+1.6,p.z+p.vz*2.9,.55);
  }
  if(wide||!pts.length){
-  if(sky){add(-9.57,-.3,0,.7);add(9.57,7.88,0,.85);}
+  if(sky){add(-skyWidth-.22,-.3,0,.7);add(skyWidth+.22,7.88,0,.85);}
   else for(let j=0;j<12;j++){
    const k=j*Math.PI/6;
    add(g.stretch*g.radius*Math.cos(k),.82,g.radius*Math.sin(k),1.04);
@@ -26,12 +27,15 @@ export function framing(state,g,aspect,dt,fixed=false){
    add(ball.x,ball.h,0,.73);
    // Leave the scoring lanes in frame. Pull in gently on an active drive.
    const dir=ball.wait?ball.side:Math.abs(ball.vx)>.13?Math.sign(ball.vx):0;
-   for(const side of [-1,1])if(!dir||dir===side)add(side*8.74,2,0,1.63);
+   for(const side of [-1,1])if(!dir||dir===side)add(side*goalX,goalY,0,1.63);
   }
   if(beacon){
    const a=pads[beacon.pad];
    add(a.x-a.w,a.h,0,.21);add(a.x+a.w,a.h,0,.21);
    add(a.x,a.h+1,0,1.01);
+   if(beacon.upcoming!=null){
+    const dest=pads[beacon.upcoming];add(dest.x,dest.h+.44,0,1);
+   }
   }
   if(g.event)add(g.event.x,.65,g.event.z,g.event.radius||.76);
   // Keep the bottom warning strip visible without chasing every pickup.

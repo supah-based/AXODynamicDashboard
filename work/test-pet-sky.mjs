@@ -15,11 +15,38 @@ function perch(g,i,j,x=0){
  const pad=g.sky.pads[j];
  Object.assign(g.players[i],{x:pad.x+x,h:pad.h,deck:j,vx:0,vy:0});
 }
+// Forgive late and early taps without granting more recoveries.
+{
+ const g=room(),p=g.players[0],pad=g.sky.pads[0];
+ perch(g,0,0,pad.w+.04);p.vx=.18;advance(g,[]);
+ assert.equal(p.deck,-1);assert.equal(p.ledge,3);
+ advance(g,[{jump:true}]);assert(p.vy>.35);assert.equal(p.airUsed,0);
+ run(g,3,{jump:true});assert(!p.airUsed);
+ advance(g,[]);advance(g,[{jump:true}]);assert.equal(p.airUsed,1);
+ // A tight landing after a recovery queues a single next jump.
+ Object.assign(p,{x:pad.x,h:pad.h+.18,vy:-.24,vx:0,airUsed:1,jumpHeld:false});
+ advance(g,[{jump:true}]);assert.equal(p.deck,0);
+ advance(g,[{pulse:true}]);assert(p.vy>.35);assert.equal(p.swing,7);
+ assert.equal(p.jumpBuffer,0);assert.equal(p.airUsed,0);
+}
+{
+ const g=room(),p=g.players[0];
+ p.x=-3.13; // The gap between centre and side decks, clear of the landing test.
+ p.freeze=2;advance(g,[{jump:true}]);run(g,2);assert(p.h>0&&p.vy>0);
+ run(g,9);advance(g,[{z:1}]);assert(p.vy<-.49);
+ // One press drops through only one deck. Holding does not send the pet
+ // through the next. A deliberate drop has no free ledge jump.
+ perch(g,0,5);advance(g,[]);advance(g,[{z:1}]);
+ assert.equal(p.deck,-1);assert.equal(p.ledge,0);
+ run(g,15,{z:1});assert.equal(p.deck,2);
+}
+assert(skyWidth>10.4&&goalX<skyWidth);
+assert(reef([fighter(0),fighter(1)]).radius>6.6);
 // Landing width, clearance and camera framing use the same moving surfaces.
 for(const mode of Object.keys(skyModes)){
  const g=room(mode,true),{pads}=g.sky;
  const surface=Math.min(...pads.map(p=>p.w));
- assert(surface>=1.9,'Room for two fighters on each platform');
+ assert(surface>=2.12,'Room for two fighters on each platform');
  for(const [i,pad] of pads.entries())for(const sign of [-1,1]){
   const p={x:pad.x+sign*(pad.w-.01),h:pad.h-.08,vy:-.3};
   land(g,p,pad.h+.1);assert.equal(p.deck,i);
@@ -47,7 +74,10 @@ for(const mode of Object.keys(skyModes)){
  assert.notEqual(a.x,x);assert.equal(a.h,g.sky.pads[2].h);assert.equal(a.held,25);
  perch(g,1,2,-1);advance(g,[]);assert(g.sky.beacon.contested);assert.equal(a.held,25);
  const h=a.h;advance(g,[{z:1}]);assert(a.h<h&&a.deck===-1);assert.equal(g.sky.beacon.owner,1);
+ g.frame=178;advance(g,[]);assert.equal(g.sky.beacon.upcoming,null);
+ advance(g,[]);assert.equal(g.sky.beacon.upcoming,3);assert.equal(g.sky.beacon.pad,2);
  g.frame=239;advance(g,[]);assert.equal(g.sky.beacon.pad,3);
+ assert.equal(g.sky.beacon.upcoming,null);
  perch(g,0,3);a.held=beaconGoal-1;advance(g,[]);assert.equal(g.winner,0);
 }
 {
@@ -64,7 +94,7 @@ for(const mode of Object.keys(skyModes)){
  assert.equal(w.owner,0);a.x=-.8;b.x=.8;advance(g,[{pulse:true}]);
  assert.equal(w.owner,1);assert.equal(w.at,expiry);
  g.frame=expiry-1;advance(g,[]);assert.equal(b.lives,2);assert.equal(a.lives,3);
- assert.equal(w.burned,1);assert.equal(w.at,expiry+8*ticks);
+ assert.equal(w.burned,1);assert.equal(w.owner,0);assert.equal(w.at,expiry+8*ticks);
  g.players[w.owner].x=-12;advance(g,[]);assert.equal(w.at,g.frame+8*ticks);
  const last=w.owner;g.players[last].lives=1;g.frame=w.at-1;advance(g,[]);
  assert.equal(g.winner,1-last);
@@ -110,12 +140,12 @@ for(const mode of Object.keys(skyModes)){
 }
 {
  const paths=[];
- for(let i=0;i<5;i++){
+ for(let i=0;i<kits.length;i++){
   const g=room('climb',false,i),[a]=g.players;
   advance(g,[{toss:true}]);assert.equal(a.tossCool,stunt.toss);assert.equal(g.shots[0].form,i);
   run(g,7,{toss:true});assert.equal(g.shots.length,1);paths.push([g.shots[0].x,g.shots[0].h].join());
  }
- assert.equal(new Set(paths).size,5);
+ assert.equal(new Set(paths).size,kits.length);
  const g=room(),[a,b]=g.players;a.x=-1.52;b.x=1.52;advance(g,[{toss:true}]);
  run(g,5);advance(g,[{},{block:true}]);advance(g,[{},{block:true}]);
  assert(g.impacts.some(e=>e.kind==='parry'));assert.equal(g.shots[0].i,1);

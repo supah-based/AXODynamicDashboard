@@ -21,7 +21,7 @@ try{
   const {slots,pets}=await import('./battle.js');
   const result=[];
   function check(condition,message){if(!condition)throw Error(message);}
-  for(const form of [1,0,2,3,4])for(const light of [false,true]){
+  for(const form of [1,0,2,3,4,5,6,7])for(const light of [false,true]){
    const asset=loadRunner(light,form);
    await asset.loading;
    if(asset.error)throw asset.error;
@@ -46,7 +46,7 @@ try{
       visible.push(o.material.name);
       check(o.skeleton===skin(f).skeleton,'Detached clothing');
      }});
-     if(form!==1)check(visible.filter(n=>['Axo','Cat','Pup','Frog'].includes(n)).join()===['Axo','','Cat','Pup','Frog'][form],'Mixed forms');
+     if(form!==1)check(visible.filter(n=>['Axo','Cat','Pup','Frog'].includes(n)).join()===['Axo','','Cat','Pup','Frog','','',''][form],'Mixed forms');
      check(visible.filter(n=>n.startsWith('sig')).join()==='sig'+kind,'Incorrect lineage');
      check(visible.filter(n=>n.startsWith('kit')).join()===(choice?'':'kit'+kind),'Incorrect jacket');
      for(const [key] of slots){
@@ -87,5 +87,5 @@ try{
  await page.locator('[data-action=practice]').click();
  await page.locator('#map[data-fallback] .flat i').first().waitFor();
  assert.deepEqual(errors,[]);
- console.log('All five 3D forms at both resolutions passed for six lineages, gear, planted stances, independent poses and playable fallbacks.');
+ console.log('All eight 3D forms at both resolutions passed for six lineages, gear, planted stances, independent poses and playable fallbacks.');
 }finally{await browser.close();}

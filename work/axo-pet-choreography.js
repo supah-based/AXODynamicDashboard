@@ -128,6 +128,18 @@ function flourish(form,q,ult){
   p.lean=-.51*heave+.63*hit;p.turn=.44*load-.27*hit;
   p.reach=2.64*heave+.47*hit;p.offhand=2.48*heave+.68*hit;
   p.spin=.18*heave-.34*hit;
+ }else if(form===5){ // Tuck into a skid and drive up off the ice.
+  p.advance=2.27*sweep-.21*load;p.lift=.53*hit;
+  p.sink=.21*cut;p.kick=1.84*hit;p.lean=.88*cut-.47*hit;
+  p.offhand=-.8*sweep;p.spin=-.16*cut+.26*hit;
+ }else if(form===6){ // Float, then lift with both palms.
+  p.advance=.72*sweep;p.lift=.85*arc+.48*hit;
+  p.reach=1.84*hit;p.offhand=1.92*hit;
+  p.lean=.24*load-.41*hit;p.turn=.68*cut-.34*hit;
+ }else if(form===7){ // Vault into a diving somersault.
+  p.advance=1.72*sweep;p.lift=1.78*flight(q,.24,.999);
+  p.spin=-tau*roll;p.sink=.22*hit;p.lean=.64*hit;
+  p.reach=1.65*cut+.71*hit;p.offhand=1.32*cut;p.turn=-.3*load;
  }else{ // Lunge for the runner, plant both feet and jerk backwards.
   p.advance=1.26*cut-.28*hit;p.lift=.51*arc+.38*hit;
   p.lean=.65*cut-.57*hit;p.turn=-.54*cut+.66*hit;
@@ -139,11 +151,12 @@ function flourish(form,q,ult){
   const strike=rise(q,.53,.974)*(1-rise(q,1.016,1.32));
   const lunge=peak(q,.206,.694,1.11);
   p.twirl=0;p.tilt*=.48;p.spin*=.52;p.turn*=.56;p.sink*=.42;
-  p.advance=[.94*strike,2.29*strike,1.49*strike+.54*lunge,1.49*strike,1.02*lunge][form];
-  p.lift=[.81*strike,.19*lunge,.32*strike,.53*lunge,.18*lunge][form];
+  p.advance=[.94*strike,2.29*strike,1.49*strike+.54*lunge,1.49*strike,1.02*lunge,2.24*strike,.66*strike,1.8*strike][form];
+  p.lift=[.81*strike,.19*lunge,.32*strike,.53*lunge,.18*lunge,.066*lunge,.52*strike,.21*strike][form];
   if(form===0){p.reach=2.21*strike;p.lean=-.48*strike;p.offhand=.79*strike;}
   if(form===1){p.lean=.57*strike;p.reach=1.21*strike;p.kick=.48*strike;}
   if(form===2){p.reach=1.62*lunge;p.offhand=1.51*strike;p.kick=0;p.spin=.18*lunge-.24*strike;}
+  if(form===7){p.spin=.21*lunge-.22*strike;p.reach=1.86*strike;}
   if(form===4){p.lean=.69*lunge-.23*strike;p.kick=0;}
  }
  return p;
@@ -216,16 +229,17 @@ export function greet(f,t,spin,still,progress){
  const apex=peak(u,.214,.43,.715),reach=peak(u,.279,.44,.652);
  const idle=still?0:Math.sin(t*3+f.kind*.85);
  const axo=f.form===0,runner=f.form===1,cat=f.form===2,pup=f.form===3,frog=f.form===4;
- const lift=[.252,.18,.24,.21,.376][f.form]*leap;
- const lean=runner?-.175*apex:cat?.143*reach:pup?.111*apex:frog?.075*leap:0;
+ const lift=[.252,.18,.24,.21,.376,.164,.21,.343][f.form]*leap;
+ const penguin=f.form===5,capy=f.form===6,bandit=f.form===7;
+ const lean=penguin?.26*apex:capy?-.074*reach:bandit?.227*apex:runner?-.175*apex:cat?.143*reach:pup?.111*apex:frog?.075*leap:0;
  if(f.decal){
   const frame=still?0:Math.floor(t*(f.painted?60:20));
   f.paint(frame,{idle:idle*.61,flap:idle*.31+apex,wind,land,
-   win:axo?apex:0,rush:runner&&apex>.31,air:leap>.16,fall:u>.568,
-   lift:apex,tuck:.5*leap,upper:cat&&apex>.46,
+   win:axo||capy?apex:0,rush:(runner||penguin)&&apex>.31,air:leap>.16,fall:u>.568,
+   lift:apex,tuck:.5*leap,upper:(cat||bandit)&&apex>.46,
    strike:pup?reach:cat&&!f.painted?reach:0,kick:pup?1.32:0,
    blink:!still&&!leap&&t%5.1<.101},1);
-  f.model.position.set(runner?.17*apex:0,1.12+.024*idle+lift-.061*(wind+land),0);
+  f.model.position.set(penguin?.32*apex:runner?.17*apex:0,1.12+.024*idle+lift-.061*(wind+land),0);
   f.model.rotation.set(-.085,Math.tanh(spin)*.617+.081*Math.sin(t*.6),.022*idle+lean);
  }else{
   standby(f,t,spin,still,0);
@@ -233,11 +247,13 @@ export function greet(f,t,spin,still,progress){
   f.hips.position.y-=.088*(wind+land);
   f.body.rotation.z+=lean;
   f.body.rotation.x+=.29*runner*apex+.13*(wind+land);
+  if(capy)f.head.rotation.z+=.24*apex;
+  if(bandit)f.tail.rotation.z=.36*apex;
   f.head.rotation.x+=.16*wind-.21*apex+.163*land;
   f.hands.forEach((arm,j)=>{
    const side=j?1:-1;
-   arm.rotation.z+=side*apex*(axo?1.65:frog?.97:.49);
-   arm.rotation.x+=runner?.78*apex:cat&&j?-1.98*reach:-.41*leap;
+   arm.rotation.z+=side*apex*(penguin?1.21:capy?1.76:axo?1.65:frog?.97:.49);
+   arm.rotation.x+=runner?.78*apex:(cat||bandit)&&j?-1.98*reach:-.41*leap;
    f.legs[j].rotation.x-=pup&&j?1.48*reach:.51*leap;
    f.knees[j].rotation.x+=pup&&j?-.613*reach:.56*leap;
   });
@@ -436,6 +452,15 @@ export function featureCamera(camera,form,m,hit){
   cx=-1.38*push+.59*whip;cy=1.45+1.21*toss;
   dx=2.3-2.88*send;y=2.13-1.7*toss+2.17*whip;d=9.72-1.14*push;
   roll=.086*push-.084*whip;
+ }else if(form===5){
+  cx=-1.52*push+.52*send;cy=1.12+.65*whip;dx=2.4-4.9*send;
+  y=.93+1.6*whip;d=9.19-2.05*push;roll=-.089*push+.128*whip;
+ }else if(form===6){
+  const float=peak(q,.09,.63,1.19);cx=-1.46*push+.3*whip;
+  cy=1.67+.61*float;dx=3.2*Math.sin(q*3.4);d=9.31-1.42*float;y=1.75+2.99*float;
+ }else if(form===7){
+  const dive=peak(q,.248,.68,1.01);cx=-1.31*push+.48*whip;cy=1.42+1.16*dive;
+  dx=-2.3+4.4*send;y=1.73+3.01*dive;d=9.53-1.96*push;roll=.19*dive-.095*whip;
  }else{ // See the rug from above, snap down as the frog yanks it away.
   const high=peak(q,.04,.61,1.14);
   cx=-1.24*push+.36*whip;cy=1.32+.61*whip;

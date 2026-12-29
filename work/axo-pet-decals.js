@@ -175,6 +175,54 @@ function illustrator(c){
   }else part(49,62,-.13,()=>mouth(p,true));
   flush(-78,46);
  }
+ function penguin(p){
+  path('M-144 48Q-152 -36 -86 -92L-126 -108L-71 -109L-89 -139L-12 -115Q112 -112 141 9Q168 116 6 118Q-114 119 -144 48Z',p.fur,ink,9);
+  path('M-111 3Q-101 -93 20 -41Q112 -87 126 8C188 130 -159 152 -111 3Z',cream,null);
+  for(const a of [-1,1]){
+   const x=17+a*60;
+   eye(x,4,36,37,p,'#20bdf8',a);
+   if(!p.scared&&!p.hurt&&!p.win)part(x,-32,a*-.43,()=>path('M-36 0Q-10 -5 38 0',null,ink,13));
+  }
+  path('M-22 46Q21 5 88 47Q62 76 21 79Q-6 69 -22 46Z','#f39316',ink,6);
+  if(p.win||p.strike||p.hurt)part(28,55,.05,()=>mouth(p,true),.77);
+  else path('M-20 47Q7 67 86 47',null,ink,5);
+ }
+ function capy(p){
+  for(const a of [-1,1]){
+   egg(a*86,-78,33,39,'#9b5525',ink,7,a*.41);
+   dot(a*86,-78,20,23,'#552029');
+  }
+  path('M-144 16Q-136 -112 -44 -104C119 -112 131 -11 163 14Q182 109 34 110Q-119 132 -144 16Z',p.fur,ink,9);
+  for(const a of [-1,1]){
+   const x=5+a*68;
+   eye(x,-11,25,24,p,'#863c15',a);
+   if(!p.scared&&!p.hurt&&!p.win)part(x,-24,.043*a,()=>path('M-31 13L34 11Q29 -38 -28 -15Z','#bd7736',ink,5));
+  }
+  egg(44,55,104,52,'#b0693e',ink,5);
+  for(const a of [-1,1])dot(61+a*36,33,14,9,ink,-a*.5);
+  if(p.hurt||p.win||p.strike)part(53,63,0,()=>mouth(p,true));
+  else path('M-27 71Q70 81 110 67M65 45V75',null,ink,6);
+  if(!p.gear.head)part(-12,-123,p.flap*.19,()=>{
+   egg(0,0,35,28,'#ff9212',ink,6);egg(22,-30,26,9,'#94bf32',ink,4,-.23);dot(-13,-8,8,4,cream);
+  });
+ }
+ function bandit(p){
+  for(const a of [-1,1]){
+   egg(a*97,-72,47,63,'#92879f',ink,8,a*.71);
+   dot(a*97,-72,31,43,'#3b2744',a*.71);
+  }
+  egg(139,-85,14,17,gold,ink,4);dot(139,-85,7,9,ink);
+  path('M-129 -32Q-14 -145 132 -34L159 -14L143 -8L171 25L141 27L161 52Q14 169 -142 66L-171 39L-145 24L-178 -1Z',p.fur,ink,9);
+  path('M-134 54Q26 -1 151 51Q31 156 -134 54Z',pearl,null);
+  for(const a of [-1,1]){
+   const x=7+a*70;
+   egg(x,3,75,47,'#29223b',ink,6,.47*a);
+   eye(x,4,33,36,p,'#1edf9a',a);
+   if(!p.scared&&!p.hurt&&!p.win)part(x,-41,-.35*a,()=>path('M-42 0Q0 -7 33 0',null,pearl,12));
+  }
+  dot(15,35,21,14,ink);dot(10,31,6,3,pearl);
+  part(15,63,-.16,()=>mouth(p));
+ }
  function frog(p){
   path('M-132 12Q-139 -60 -72 -69L17 -58Q109 -78 131 14Q165 17 157 51Q151 73 120 79Q78 116 -15 108Q-98 104 -130 79Q-170 42 -132 12Z','#85c239',ink,9);
   path('M-137 48Q-90 47 17 26Q119 10 151 38Q152 83 92 87Q-57 134 -137 66Z','#deeb84',null);
@@ -287,7 +335,11 @@ function illustrator(c){
   part(-13+18*s-21*w-28*h,351+bounce,.11*p.idle-.22*w+.17*s-.29*h-.34*d+p.twist,()=>{
    part(-76,52,.21*flap,()=>{
     if(p.form===0||p.form===1)path('M2 -34Q-96 -5 -168 -94Q-217 -40 -165 4Q-130 64 -23 51Z',pink,ink,7);
-    if(p.form!==4){
+    if(p.form===7){
+     path('M0 50Q-184 81 -167 -85C-166 -173 -79 -149 -93 -88Q-111 -22 -12 -21Z',p.fur,ink,8);
+     path('M-149 -92L-109 -82M-144 -46L-101 -55M-108 4L-78 -29',null,ink,26);
+    }
+    if(p.form<4){
      path('M1 -20Q-119 47 -190 -64Q-183 44 -105 60Q-41 80 20 34Z',p.fur,ink,8);
      if(p.form===3)egg(-140,0,42,38,cream,ink,7);
      if(p.form===2)path('M-166 -3L-145 -9M-146 17L-128 8M-123 33L-110 19',null,cream,10);
@@ -299,6 +351,7 @@ function illustrator(c){
    const backY=-14-49*strike-64*v-52*b+32*w+35*d-88*p.lift+63*(p.kind===2?s:0);
    limb(54,-31,backX,backY,.34+.61*strike,p,s>.6);
    torso(p);
+   if(p.form>=5&&!p.gear.body)path('M-117 -79Q8 -40 108 -89L96 -39L35 -11L-98 -35Z',['#c7fb47','#2cbfbb','#a268ff'][p.form-5],ink,7);
    part(11+18*b,-150+15*w+12*d,-.038+.06*p.idle+.18*w-.11*s-.198*h+.19*d+.08*v,()=>{
     if(p.level>=6){
      path('M-174 -117L-163 -132L-155 -116L-141 -112L-156 -103L-163 -90L-169 -104L-181 -109Z',gold,ink,4);
@@ -307,6 +360,9 @@ function illustrator(c){
     if(p.form===2)cat(p);
     else if(p.form===3)shiba(p);
     else if(p.form===4)frog(p);
+    else if(p.form===5)penguin(p);
+    else if(p.form===6)capy(p);
+    else if(p.form===7)bandit(p);
     else axolotl(p,p.form===1);
     hat(p);
    });
@@ -343,7 +399,7 @@ export function inkFrame(out,raw,draw,form,kind,gear,state){
  const pose={idle:0,flap:0,step:0,blink:false,wind:0,strike:0,kick:0,hurt:0,
   down:0,win:0,block:0,twist:0,tuck:0,lift:0,scared:false,...state};
  draw({...pose,form,kind,gear,color:palette[kind],
-  fur:[cream,'#473957','#413d59','#f5a444','#94c53e'][form]});
+  fur:[cream,'#473957','#413d59','#f5a444','#94c53e','#292b4d','#d7924c','#887d98'][form]});
  r.globalCompositeOperation='source-atop';r.drawImage(grain(),-320,0);r.globalCompositeOperation='source-over';
  c.clearRect(0,0,size,size);
  for(let j=0;j<12;j++){

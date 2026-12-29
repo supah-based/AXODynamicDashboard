@@ -89,6 +89,10 @@
 .liveTop #clock{font:700 23px Space;color:#ffdd97;position:absolute;left:50%;transform:translateX(-50%)}
 .liveTop>div:last-child{display:flex;gap:8px}
 #map{height:clamp(320px,min(55cqw,55svh),680px);border-radius:0}
+.waiting .roster{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.waiting .roster strong{display:flex;align-items:center;gap:8px;background:#102131;border:1px solid #2e4653;padding:6px 12px;border-radius:12px;font-size:13px}
+.waiting .roster img{width:46px;height:46px;object-fit:contain}
+.waiting .roster small{display:block;color:#a6c4cd;margin-top:3px}
 #roster{display:grid;margin:0;grid-template-columns:repeat(var(--n,4),minmax(0,1fr));gap:1px;background:#354453;font-size:14px;overflow:hidden}
 #roster span{display:flex;gap:8px;align-items:center;justify-content:center;min-height:44px;background:linear-gradient(100deg,color-mix(in srgb,currentColor 13%,#0d1926),#0d1926)}
 #roster img{width:34px;height:34px;border-radius:50%;border:1px solid currentColor}
@@ -234,15 +238,25 @@
 
 /* Sticker tray and real-time events */
 .tide #challenge{width:auto;max-width:145px;color:#ffdc93;background:#182332;border-color:#74583b;font-size:12px;font-weight:650;padding:8px 7px;border-radius:8px}
-.casting{display:grid;grid-template-columns:1fr 1.18fr minmax(155px,.42fr);gap:clamp(12px,2.1vw,39px);align-items:end;background:linear-gradient(100deg,#132739,#0b1522 54%,#142139);border-top:1px solid #2b4658;padding:12px 2% 16px}
+.casting{display:grid;grid-template-columns:1.32fr 1fr minmax(155px,.42fr);gap:clamp(12px,2.1vw,39px);align-items:end;background:linear-gradient(100deg,#132739,#0b1522 54%,#142139);border-top:1px solid #2b4658;padding:12px 2% 16px}
 .selection{min-width:0}
 .selection>.between,.den>.between:not(:first-child){min-height:30px;font:650 13px Space,sans-serif;letter-spacing:.1px}
 .selection>.between>span,.den>.between:not(:first-child)>span{color:#91d7ce;font:550 12px Geist,sans-serif}
 .renderSetting{display:inline-flex;gap:3px;border-radius:8px;padding:2px;background:#060d16}
 .renderSetting button{font-size:11px;width:auto;padding:3px 11px;border-color:transparent;border-radius:6px;background:none;color:#b2c9d5}
 .renderSetting [aria-pressed=true]{background:#24404c;color:#c3ffe4}
-.lineup,.schools{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:6px}
+.lineup,.schools{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;margin-top:6px}
 .schools{grid-template-columns:repeat(6,minmax(0,1fr))}
+.petChatter{margin:8px 0 11px;padding:8px 10px;color:#c6dee6;background:#0b1826;border-left:3px solid var(--pet);border-radius:0 10px 10px 0;font:500 13px/1.45 Geist,sans-serif}
+.petChatter b{color:var(--pet);margin-right:5px}
+.den .lineup{grid-template-columns:repeat(4,minmax(0,1fr))}
+.casting .selection{container-type:inline-size}
+@container(max-width:440px){
+ .casting .lineup{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .casting .lineup button{min-height:59px;grid-template-rows:40px auto}
+ .casting .lineup img{width:44px;height:44px}
+}
+@container(min-width:441px) and (max-width:530px){.casting .lineup button{font-size:10px}}
 .den .schools,.den .lineup{margin-bottom:13px}
 .lineup button,.schools button{display:grid;grid-template-rows:48px auto;align-content:center;justify-items:center;align-items:center;min-height:74px;padding:0 0 4px;gap:1px;font-size:11px;letter-spacing:-.08px;border-radius:10px;color:#c9dfe9;background:#112030;border-color:#2b4157}
 .lineup img{width:53px;height:53px;max-width:82%;object-fit:contain;filter:drop-shadow(0 3px 3px #01081180);transition:transform .17s}

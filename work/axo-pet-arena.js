@@ -1,13 +1,15 @@
 import {kitFor,formMove,canLink,readyToStrike,defense,airborne,stunt} from './axo-pet-combat.mjs';
+import {skyWidth,goalX,goalY} from './axo-pet-sky.mjs';
 import {soundButton,beginAudio,matchSound,silence,finishSound,spotlight} from './sound.js';
-import {fighter,reef,cpu,advance,ticks,modes,modeOf,cheers,capacity,powers,terrain,venues,holdGoal,bagGoal,recovery,techniques} from './reef.js';
+import {fighter,reef,cpu,advance,ticks,ringRadius,modes,modeOf,cheers,capacity,powers,terrain,venues,holdGoal,bagGoal,recovery,techniques} from './reef.js';
 import {display,getLook,toggleCamera,isWide} from './scene.js';
 import {pets,styles,formOf,portraitPath} from './battle.js';
 import {finishFrame,contactMs,outMs,cutMs} from './axo-pet-finish.mjs';
 const $=id=>document.getElementById(id);
 const colors=['#ffc16c','#ff7184','#66c8ff','#da8aff'];
 let ws,interval,snapshot,stamp='',keys=new Set(),local=false,preview,invite='';
-let reel=0,watched=false;
+let reel=0,watched=false,rotation=0;
+const rotationOrder=[5,3,7,0,6,4,1,2];
 const still=matchMedia('(prefers-reduced-motion: reduce)');
 const tapped=new Set();
 function press(key){keys.add(key);tapped.add(key);}
@@ -60,7 +62,7 @@ function showCheer({seat,index}){
  const row=$('cheers'),player=snapshot?.game?.players[seat];
  if(!row||!player||!cheers[index])return;
  const label=document.createElement('span');
- label.textContent=(seat===snapshot.you?'You':'P'+(seat+1)+' · '+pets[player.species].name)+'  '+cheers[index];
+ label.textContent=(seat===snapshot.you?'You':'P'+(seat+1)+' · '+kitFor(player).name)+'  '+cheers[index];
  label.style.color=seat===snapshot.you?'#baff47':colors[seat];
  row.append(label);setTimeout(()=>label.remove(),2200);
 }
@@ -77,13 +79,17 @@ function reactions(){
  };
 }
 function stageHint(mode,arcade){
- if(mode.title)return 'Double jump to climb. Press ↓ to drop.'+(arcade?' Escape the red floor and ride the green launch.':' Fixed platforms, no drops.');
+ if(mode.title)return 'Double jump to climb. Tap ↓ to drop or fast-fall.'+(arcade?' Escape the red floor and ride the green launch.':' Fixed platforms, no drops.');
  return arcade?terrain[mode.venue]:'Plain ring · No pickups or obstacles.';
 }
 function objective(g,you){
  const {beacon:b,ball,wallet:w}=g.sky;
- const name=i=>i===you?'You':g.players.some((p,j)=>j!==i&&p.species===g.players[i].species)?'P'+(i+1):pets[g.players[i].species].name;
- if(b)return '◆ '+(b.contested?'Contested':b.owner===you?'Holding':b.owner!=null?name(b.owner)+' holding':'Claim gold')+' · Moves in '+Math.ceil((b.next-g.frame)/ticks)+'s';
+ const name=i=>i===you?'You':g.players.some((p,j)=>j!==i&&formOf(p.gear)===formOf(g.players[i].gear))?'P'+(i+1):kitFor(g.players[i]).name;
+ if(b){
+  const next=g.sky.pads[b.upcoming];
+  const direction=next?(next.x<-1?'Next left':next.x>1?'Next right':next.h>4?'Next top':'Next middle'):'Moves in';
+  return '◆ '+(b.contested?'Contested':b.owner===you?'Holding':b.owner!=null?name(b.owner)+' holding':'Claim gold')+' · '+direction+' '+Math.ceil((b.next-g.frame)/ticks)+'s';
+ }
  if(w&&g.frame-w.burnAt<19)return name(w.burned)+' · Wallet burned!';
  if(w&&w.owner!=null)return (w.owner===you?'Pass it!':name(w.owner)+' has wallet')+' · '+((w.at-g.frame)/ticks).toFixed(1)+'s';
  if(ball)return ball.wait?'GOAL · '+name(ball.scorer):ball.owner==null?'Hit the ball · Either gate':'Last touch · '+name(ball.owner);
@@ -91,10 +97,12 @@ function objective(g,you){
 }
 function flatSky(g,you){
  const {pads,ball,wallet,beacon}=g.sky;
- const tile=(p,t,c,w=0)=>'<i style="left:'+(50+p.x*4.68)+'%;bottom:'+(9+p.h*8.75)+'%;color:'+c+(w?';width:'+w*9.36+'%;background:currentColor;height:4px':'')+'">'+t+'</i>';
- return '<div class="skyFallback">'+tile({x:0,h:0},'',g.sky.storm?(g.sky.storm.bull?'lime':'#ff5972'):'silver',9.35)+
+ const scale=44/skyWidth;
+ const tile=(p,t,c,w=0)=>'<i style="left:'+(50+p.x*scale)+'%;bottom:'+(9+p.h*8.75)+'%;color:'+c+(w?';width:'+w*2*scale+'%;background:currentColor;height:4px':'')+'">'+t+'</i>';
+ return '<div class="skyFallback">'+tile({x:0,h:0},'',g.sky.storm?(g.sky.storm.bull?'lime':'#ff5972'):'silver',skyWidth)+
   pads.map((a,i)=>tile(a,'',beacon?.pad===i?'gold':'#8fcff3',a.w)).join('')+
-  (ball?tile({x:-8.74,h:1.9},'◯','lime')+tile({x:8.74,h:1.9},'◯','lime')+tile(ball,'⚽','gold'):'')+
+  (beacon?.upcoming!=null?tile(pads[beacon.upcoming],'NEXT','#a6fff6'):'')+
+  (ball?tile({x:-goalX,h:goalY},'◯','lime')+tile({x:goalX,h:goalY},'◯','lime')+tile(ball,'⚽','gold'):'')+
   (g.field?.drops||[]).map(d=>tile(d,powers[d.kind].icon,powers[d.kind].color)).join('')+
   g.shots.map(o=>tile(o,'✦','#fff')).join('')+
   g.players.map((a,i)=>!a.lives?'':tile(a,(wallet?.owner===i?'⚠ ':'')+(i===you?'You':i+1),i===you?'#baff47':colors[i])).join('')+'</div>';
@@ -148,15 +156,20 @@ function replay(game,you){
  play(start);
 }
 function render(data){
- const {game,you,online,players,xp}=data;snapshot=data;
+ const {game,you,online,players,forms,xp}=data;snapshot=data;
  const root=$('reef');if(!root)return;
  const mode=modeOf(game?.mode||data.mode),challenge=modes[mode],place=challenge.title||venues[challenge.venue];
  const diamond=mode==='diamond';
  if(!game){
-  const current=JSON.stringify([players,online,data.mode,you]);
+  const current=JSON.stringify([players,online,forms,data.mode,you]);
   if(current===stamp)return;stamp=current;
   const url=location.origin+'/pet/#invite='+data.id;
-  root.innerHTML='<div class="card waiting"><span class="kicker">Invite only · '+(capacity(mode)===2?'2':'2–4')+' players · '+place+'</span><h2>'+challenge.name+'</h2><p>'+challenge.goal+'</p><p>'+(stageHint(challenge,data.arcade))+'</p><p>Share this link privately. The host starts the match when everyone is here.</p><div class="roster">'+players.map((x,i)=>'<strong style="color:'+pets[x].color+'">P'+(i+1)+' · '+pets[x].name+(i===you?' · You':'')+(!online[i]?' · Offline':'')+'</strong>').join('')+'</div><div class="invite"><input aria-label="Private invite" readonly value="'+url+'"><button id="copy">Copy invite</button></div>'+(you===0?'<button class="go" id="start" '+(players.length<2||!online.every(Boolean)?'disabled':'')+'>Start match →</button>':'<p>Waiting for the host…</p>')+'<button class="minor" data-nav="battle">Leave</button></div>';
+  const seats=players.map((x,i)=>{
+   const gear={form:forms?.[i]},pet=kitFor({gear});
+   return '<strong style="color:'+pets[x].color+'"><img alt="" src="'+portraitPath(x,gear,getLook())+'"><span>P'+(i+1)+' · '+pet.name+
+    (i===you?' · You':'')+'<small>'+pets[x].name+(online[i]?'':' · Offline')+'</small></span></strong>';
+  }).join('');
+  root.innerHTML='<div class="card waiting"><span class="kicker">Invite only · '+(capacity(mode)===2?'2':'2–4')+' players · '+place+'</span><h2>'+challenge.name+'</h2><p>'+challenge.goal+'</p><p>'+(stageHint(challenge,data.arcade))+'</p><p>Share this link privately. The host starts the match when everyone is here.</p><div class="roster">'+seats+'</div><div class="invite"><input aria-label="Private invite" readonly value="'+url+'"><button id="copy">Copy invite</button></div>'+(you===0?'<button class="go" id="start" '+(players.length<2||!online.every(Boolean)?'disabled':'')+'>Start match →</button>':'<p>Waiting for the host…</p>')+'<button class="minor" data-nav="battle">Leave</button></div>';
   $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(url);$('copy').textContent='Copied';}catch{root.querySelector('input').select();}};
   if($('start'))$('start').onclick=()=>ws?.send('{"action":"start"}');
   return;
@@ -201,7 +214,7 @@ function render(data){
  if($('map').dataset.fallback||$('map').dataset.loading){
   const e=game.event,rx=game.radius*game.stretch,token=game.mode==='bags';
   const marker=!e?'':'<div class="fallbackEvent '+(token?'loot':diamond?'diamond':'zone')+'" style="left:'+(50+50*e.x/rx)+'%;top:'+(50+50*e.z/game.radius)+'%;width:'+(token?12:100*e.radius/rx)+'%">'+(token?'₿':diamond?'♦':'!')+'</div>';
-  $('map').innerHTML=game.sky?flatSky(game,you):'<div class="flat" style="aspect-ratio:'+game.stretch+';width:'+game.radius/6*100+'%">'+flatField(game)+marker+all.map((p,i)=>!p.lives?'':'<i style="left:'+(50+50*p.x/rx)+'%;top:'+(50+50*p.z/game.radius)+'%;background:'+(i===you?'#baff47':colors[i])+'">'+(i===you?'You':i+1)+'</i>').join('')+'</div>';
+  $('map').innerHTML=game.sky?flatSky(game,you):'<div class="flat" style="aspect-ratio:'+game.stretch+';width:'+game.radius/ringRadius*100+'%">'+flatField(game)+marker+all.map((p,i)=>!p.lives?'':'<i style="left:'+(50+50*p.x/rx)+'%;top:'+(50+50*p.z/game.radius)+'%;background:'+(i===you?'#baff47':colors[i])+'">'+(i===you?'You':i+1)+'</i>').join('')+'</div>';
  }
  const cue=$('objective'),note=!game.over&&game.frame>=0&&game.sky?objective(game,you):'';
  if(cue.textContent!==note)cue.textContent=note;
@@ -211,7 +224,7 @@ function render(data){
  const perk=$('perk');
  const message=bonus?bonus.icon+' '+bonus.title+(me.notice?' · '+bonus.info:' · '+Math.ceil(me.left/ticks)+'s'):'';
  if(perk.textContent!==message){perk.textContent=message;if(bonus)perk.style.color=bonus.color;}
- const hud=all.map((p,i)=>'<span class="'+(game.sky?.wallet?.owner===i?'burning':'')+'" style="color:'+(i===you?'#baff47':colors[i])+'">'+'<img alt="" src="'+portraitPath(p.species,p.gear,getLook())+'">'+(p.lives&&p.buff?'<i style="color:'+powers[p.buff].color+'" title="'+powers[p.buff].title+'">'+powers[p.buff].icon+'</i>':'')+(i===you?'You':pets[p.species].name)+' <em>'+(p.lives?'♥ ×'+p.lives:'')+'</em>'+(game.mode==='ball'?'<strong class="balance">⚽ '+p.bags+'/3</strong>':game.mode==='bags'?'<strong class="balance">● '+p.bags+'</strong>':diamond||game.sky?.beacon?'<strong class="balance">♦ '+(p.held/ticks).toFixed(1)+'s</strong>':'')+'<b>'+(p.lives?p.damage+'%':'Out')+'</b></span>').join('');
+ const hud=all.map((p,i)=>'<span class="'+(game.sky?.wallet?.owner===i?'burning':'')+'" style="color:'+(i===you?'#baff47':colors[i])+'">'+'<img alt="" src="'+portraitPath(p.species,p.gear,getLook())+'">'+(p.lives&&p.buff?'<i style="color:'+powers[p.buff].color+'" title="'+powers[p.buff].title+'">'+powers[p.buff].icon+'</i>':'')+(i===you?'You':kitFor(p).name)+' <em>'+(p.lives?'♥ ×'+p.lives:'')+'</em>'+(game.mode==='ball'?'<strong class="balance">⚽ '+p.bags+'/3</strong>':game.mode==='bags'?'<strong class="balance">● '+p.bags+'</strong>':diamond||game.sky?.beacon?'<strong class="balance">♦ '+(p.held/ticks).toFixed(1)+'s</strong>':'')+'<b>'+(p.lives?p.damage+'%':'Out')+'</b></span>').join('');
  if(stamp!==hud){$('roster').style.setProperty('--n',all.length);$('roster').innerHTML=hud;stamp=hud;}
  const clock=game.frame<0?'Ready · '+Math.ceil(-game.frame/ticks):game.over?'Finished':Math.ceil(90-game.frame/ticks)+'s';
  if($('clock').textContent!==clock)$('clock').textContent=clock;
@@ -220,7 +233,7 @@ function render(data){
   const votes=data.votes||[];
   const replay=local?'<button class="go" data-action="practice">Play again</button>':
     '<button class="go" id="rematch" '+(votes[you]?'disabled':'')+'>'+(votes[you]?'Waiting for rivals':'Vote for rematch')+' · '+votes.filter(Boolean).length+'/'+all.length+'</button>';
-  $('verdict').innerHTML='<h2>'+(game.winner===null?'Draw':game.winner===you?'You won!':pets[all[game.winner].species].name+' wins')+'</h2><p>'+all[you].ko+' knockouts'+(game.mode==='bags'?' · '+me.bags+' coins':game.mode==='ball'?' · '+me.bags+' goals':diamond||game.sky?.beacon?' · '+(me.held/ticks).toFixed(1)+'s held':'')+(xp?' · +10 play XP':local?' · Practice match':'')+'</p>'+replay+'<button class="minor" data-nav="battle">Back to arena →</button>';
+  $('verdict').innerHTML='<h2>'+(game.winner===null?'Draw':game.winner===you?'You won!':kitFor(all[game.winner]).name+' wins')+'</h2><p>'+all[you].ko+' knockouts'+(game.mode==='bags'?' · '+me.bags+' coins':game.mode==='ball'?' · '+me.bags+' goals':diamond||game.sky?.beacon?' · '+(me.held/ticks).toFixed(1)+'s held':'')+(xp?' · +10 play XP':local?' · Practice match':'')+'</p>'+replay+'<button class="minor" data-nav="battle">Back to arena →</button>';
   if($('rematch'))$('rematch').onclick=()=>{if(ws?.readyState===1)ws.send('{"action":"rematch"}');};
  }else{
   $('controls').hidden=false;
@@ -263,7 +276,7 @@ function render(data){
   const alert=tide?.age<0?'Purple tide from '+(tide.direction===1?'above':'below')+' in '+(-tide.age/ticks).toFixed(1)+'s':'Purple tide · Jump or take high ground';
   const challengeText=game.frame<0?challenge.goal:storm?warning:tide?alert:diamond?hold:game.mode==='bags'?'Collect '+bagGoal+' coins':game.mode==='rug'&&game.event?'Rug pull in '+((game.event.at-game.frame)/ticks).toFixed(1)+'s · Jump or dash':'';
   const status=me.stun&&!me.guardHP?'Guard broken':me.counter?'Counter · Press Attack':me.blocking?'Blocking · '+me.guardHP+'%':me.guardHP<18?'Release block to recharge':me.evade?'Dodge':me.cast?kit.super.name+'…':me.charge||me.burst?kit.ultimate.name+'!':
-   me.hooked&&readyToStrike(me)?'Reeled in · Attack now!':me.pulse>10?formMove(kit,me.swing)?.name:me.inv?'Shield active':chaining?'Keep attacking':game.sky?'Double jump · ↓ Drop':'Hold Space to combo';
+   me.hooked&&readyToStrike(me)?'Reeled in · Attack now!':me.pulse>10?formMove(kit,me.swing)?.name:me.inv?'Shield active':chaining?'Keep attacking':game.sky?airborne(me)?me.airUsed>=(me.buff==='moon'?2:1)?'↓ Fast-fall':'J · Air jump  /  ↓ Fast-fall':'Double jump · ↓ Drop':'Hold Space to combo';
   const message=!all[you].lives?'You’re out · Spectating':game.frame<0?challengeText:[challengeText,status].filter(Boolean).join(' · ');
   if($('verdict').textContent!==message)$('verdict').textContent=message;
   $('verdict').classList.toggle('danger',game.mode==='rug'&&!!game.event||!!storm&&!storm.bull);
@@ -295,7 +308,9 @@ export function enter(p,code,practice=false,mode='classic',arcade=true){
  stopArena();preview=p;invite=code;local=practice;
  const root=$('reef');root.replaceChildren();
  if(practice){
-  const bots=[3,2,4,0].filter(f=>f!==formOf(p.gear)).slice(0,capacity(mode)-1);
+  const first=rotation++%rotationOrder.length;
+  const bots=rotationOrder.slice(first).concat(rotationOrder.slice(0,first))
+   .filter(f=>f!==formOf(p.gear)).slice(0,capacity(mode)-1);
   const game=reef([fighter(p.species,p.gear),...bots.map((form,i)=>fighter((p.species+i+1)%6,{form}))],mode,arcade);
   const data={game,you:0};render(data);
   interval=setInterval(()=>{

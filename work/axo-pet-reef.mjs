@@ -1,10 +1,10 @@
 // Community arcade • the server and practice share a 30 Hz clock and a shrinking ring.
-import {ticks,buildField,resetExtras,fieldTick,contacts,collect,sweep,hasShield,routeBot} from './axo-pet-field.mjs';
+import {ticks,ringRadius,buildField,resetExtras,fieldTick,contacts,collect,sweep,hasShield,routeBot} from './axo-pet-field.mjs';
 import {resetFight,actions,resolveMelee,event} from './axo-pet-melee.mjs';
-import {kitFor,airborne} from './axo-pet-combat.mjs';
+import {kitFor,airborne,formOf} from './axo-pet-combat.mjs';
 import {buildSky,skyModes,skyWidth,skyTick,objectives,floorEvent,land,lineUp,resetWallet,skyCPU,ballGoal,beaconGoal} from './axo-pet-sky.mjs';
 import {recordFinish} from './axo-pet-finish.mjs';
-export {ticks,powers,terrain} from './axo-pet-field.mjs';
+export {ticks,ringRadius,powers,terrain} from './axo-pet-field.mjs';
 export const bagGoal=7;
 // All six techniques are available to every fighter. Timing is in ticks.
 export const recovery=8*ticks;
@@ -45,7 +45,7 @@ export function reef(players,mode='classic',arcade=true){
  if(players.length>capacity(mode))throw Error('Room capacity exceeded.');
  const stretch=mode==='duel'?1.18:1.55;
  players.forEach((p,i)=>{p.lives=modes[mode].lives||2;spawn(p,i,players.length,stretch);});
- const g={players,mode,stretch,shots:[],event:null,next:0,frame:-90,radius:6,over:false,winner:null,impacts:[],serial:0};
+ const g={players,mode,stretch,shots:[],event:null,next:0,frame:-90,radius:ringRadius,over:false,winner:null,impacts:[],serial:0};
  if(skyModes[mode]){
   buildSky(g,arcade);players.forEach((p,i)=>lineUp(g,p,i));
  }
@@ -64,17 +64,19 @@ export function cpu(game,i){
  const leap=game.mode==='rug'&&e&&e.at-game.frame<6+i&&Math.hypot(p.x-e.x,p.z-e.z)<e.radius;
  const route=routeBot(game,p,collect||q,i),target=route.goal;
  const x=target.x-p.x,z=target.z-p.z,d=Math.hypot(x,z)||1,theta=game.frame*.06+i;
- const close=Math.hypot(q.x-p.x,q.z-p.z)<2.1,danger=distance(game,p)>game.radius*.75;
+ const gap=Math.hypot(q.x-p.x,q.z-p.z);
+ const slide=formOf(p.gear)===5&&gap>2.42&&gap<4.64&&Math.abs(q.h-p.h)<.94;
+ const close=gap<2.1,danger=distance(game,p)>game.radius*.75;
  // Read a visible wind-up, occasionally cover a second hit, and spend a
  // successful defense on a response. Bots do not read player inputs.
- const swing=q.cast||q.charge,near=Math.hypot(q.x-p.x,q.z-p.z)<3.05;
+ const swing=q.cast||q.charge,near=gap<3.05;
  const threat=near&&(swing&&swing<=4||q.chain&&q.opponent===i&&q.pulse<17);
  const answer=p.counter&&near;
  const defend=threat&&Math.sin(theta*.51+i)>.4&&!answer;
  const dodge=defend&&(airborne(p)||p.guardHP<33||Math.cos(theta)>.71);
  return {x:danger?-p.x:x/d*.8+Math.cos(theta)*.4,z:danger?-p.z:z/d*.8+Math.sin(theta)*.4,
-  toss:!near&&game.frame>40&&Math.sin(theta*1.53)>.91,smash:near&&!p.chain&&game.frame>26&&(airborne(p)||q.h>p.h+.65)&&Math.sin(theta*1.8)>.2,
-  block:defend&&!dodge,pet:!p.petCool&&!p.chain&&game.frame>42+i*9&&Math.hypot(q.x-p.x,q.z-p.z)<kitFor(p).super.range-.23&&Math.cos(theta)<-.48,
+  toss:!near&&!slide&&game.frame>40&&Math.sin(theta*1.53)>.91,smash:near&&!p.chain&&game.frame>26&&(airborne(p)||q.h>p.h+.65)&&Math.sin(theta*1.8)>.2,
+  block:defend&&!dodge,pet:!p.petCool&&!p.chain&&game.frame>42+i*9&&(slide||gap<kitFor(p).super.range-.23&&Math.cos(theta)<-.48),
   special:close&&!p.cool&&game.frame>66+i*13&&Math.cos(theta)>.74,pulse:answer||route.open||p.chain>0||close&&Math.sin(theta)>.1,dash:dodge||danger&&p.damage>0,jump:route.jump||!!leap||!collect&&close&&!p.chain&&Math.sin(theta*1.6)>.72};
 }
 // Events use simulation frames only. The room host selects a rule set,
@@ -136,14 +138,18 @@ export function advance(g,inputs){
  if(g.over||++g.frame<0)return;
  const ps=g.players;
  if(g.sky)skyTick(g);
- else g.radius=6-Math.max(0,g.frame-45*ticks)/(45*ticks)*2.6;
+ else g.radius=ringRadius-Math.max(0,g.frame-45*ticks)/(45*ticks)*(ringRadius-3.4);
  telegraph(g);fieldTick(g);
  g.impacts=g.impacts.filter(e=>g.frame-e.at<14);
  const strikes=[],paused=new Set();
  for(const [i,p] of ps.entries()){
   if(!p.lives)continue;
-  if(p.freeze){paused.add(p);p.freeze--;continue;}
   const u=inputs[i]||{};
+  // Cache a rising edge even during hit-stop. One tap can buy only one jump.
+  if(u.jump&&!p.jumpHeld)p.jumpBuffer=4;
+  else if(p.jumpBuffer&&!p.freeze)p.jumpBuffer--;
+  p.jumpHeld=!!u.jump;
+  if(p.freeze){paused.add(p);p.freeze--;continue;}
   actions(g,p,i,u,clamp(u.x),g.sky?0:clamp(u.z),strikes,techniques[p.species],recovery);
  }
  resolveMelee(g,strikes);
@@ -162,7 +168,7 @@ export function advance(g,inputs){
  for(const [i,p] of ps.entries()){
   if(!p.lives)continue;
   if(paused.has(p))continue;
-  const before=p.h;
+  const before=p.h,wasOnDeck=p.deck>=0;
   p.h=Math.max(0,p.h+p.vy);p.vy=p.h?p.vy-.044:0;
   p.x+=p.vx;p.z+=p.vz;
   const drag=p.stun ? .94 : .80;p.vx*=drag;p.vz*=drag;
@@ -173,6 +179,11 @@ export function advance(g,inputs){
    contacts(g,p,before);
    if(distance(g,p)>g.radius+.18&&p.h===0)eliminate(i);
   }
+  // Walking off a moving platform is distinct from being launched or
+  // choosing to drop. The short grace period preserves the air jump.
+  if(wasOnDeck&&p.deck<0&&p.h>0&&p.vy<=0&&!p.stun&&!p.diving)p.ledge=3;
+  else if(p.deck>=0||!p.h||p.stun)p.ledge=0;
+  else if(p.ledge)p.ledge--;
  }
  // Keep rivals distinct at ground level. Jumping clears a close cluster.
  for(let i=0;i<ps.length;i++)for(let j=i+1;j<ps.length;j++){

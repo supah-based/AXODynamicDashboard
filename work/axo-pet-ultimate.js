@@ -399,9 +399,78 @@ function grab(g,live){
   lip.position.set(x+dx,y+dy,.637);lip.scale.set(.173,.15,.116).multiplyScalar(grab);
  };
 }
-const specials=[geyser,booster,bearTrap,diamond,grab];
-
-const builders=[whale,rocket,squeeze,moon,rug];
+// The same language of shape and colour at two scales. E is a short
+// readable tell. F gets the set piece, matched to the impact on q = 1.
+function glacier(g,big){
+ const ice=shell('#6ae9ff','#12628b'),frost=lit('#e4ffff'),spray=additive('#7aedff');
+ const wedge=instances(g,spike,ice,big?15:7,(m,i,q)=>{
+  const k=i/(big?14:6),h=peak(q,.23+.56*k,.61+.39*k,1.14+.32*k);
+  m.position.set(.13+k*3.65,h*(big?.67:.22),-.26+.42*cos(7*i));
+  m.rotation.set(.16*cos(i),i,-.41+.34*sin(q*3+i));
+  m.scale.set(.32,(big?1.41:.54)*(.76+.22*cos(i)+.33*k),.32).multiplyScalar(h);
+ });
+ const crown=instances(g,spike,frost,big?22:9,(m,i,q)=>{
+  const t=rise(q,.85,1.5),a=i*2.39,h=sin(pi*t);
+  m.position.set(3.21+1.66*cos(a)*t,.51+h*(1.46+.76*sin(i)),sin(a)*t);
+  m.rotation.set(a,q*7,a+q*3);m.scale.set(.09,.39,.09).multiplyScalar(h);
+ });
+ const skid=part(g,block,spray,1.55,.059,0,3.8,.046,1.05);
+ return q=>{wedge(q);crown(q);skid.scale.x=3.82*rise(q,.14,1);spray.opacity=peak(q,.06,.98,1.37);};
+}
+function citrus(g,big){
+ const zest=shell('#ff8c07','#bb4706'),leaf=shell('#a5f34f','#106948'),foam=additive('#89ffda');
+ const fruit=group(g);
+ part(fruit,unit,zest,0,0,0,.91,.819,.91);
+ part(fruit,unit,leaf,.25,.83,0,.397,.088,.211).rotation.z=.28;
+ part(fruit,unit,leaf,-.026,.766,0,.058,.182,.056).rotation.z=.26;
+ const ripples=instances(g,loop,foam,4,(m,i,q)=>{
+  const u=rise(q,.08+i*.144,1.13+i*.11);
+  m.position.set(1.47,.16+u*.36+i*.04,0);m.rotation.set(pi/2,0,0);
+  m.scale.setScalar(2.7*u);
+ });
+ const bubbles=instances(g,unit,foam,big?22:11,(m,i,q)=>{
+  const a=i*2.39+q*2,t=rise(q,.36+.17*sin(i),1.38);
+  m.position.set(1.77+cos(a)*(1.1+t),t*(2.5+sin(i)),sin(a)*.95);
+  m.scale.setScalar((.092+.07*cos(i))*sin(pi*t));
+ });
+ return q=>{
+  const u=rise(q,.18,1),pop=peak(q,.1,.79,1.34);
+  fruit.position.set(.27+u*3.04,1.28+sin(pi*u)*(big?2.36:.74)+rise(q,1,1.33)*1.31,-.23);
+  fruit.rotation.z=.31-.59*u+rise(q,1,1.41)*3;
+  fruit.scale.setScalar(pop*(big?1.18:.45));foam.opacity=.74*pop;
+  ripples(q);bubbles(q);
+ };
+}
+function heist(g,big){
+ const indigo=shell('#5b397b','#271345'),trim=lit('#ce96ff'),glint=lit('#ffd65d');
+ const lid=group(g);
+ part(lid,coin,indigo,0,0,0,.86,.63,.86);
+ part(lid,loop,trim,0,.081,0,.804).rotation.x=pi/2;
+ part(lid,block,trim,0,.124,0,.42,.09,.13);
+ const bin=group(g);bin.visible=big;
+ if(big){
+  const can=temps(new T.CylinderGeometry(.743,.572,1.52,12));
+  part(bin,can,indigo);
+  for(const z of [-1,1])part(bin,block,trim,0,.54,z*.72,.41,.13,.097);
+  for(const y of [-.61,.66])part(bin,loop,trim,0,y,0,.68+y*.112).rotation.x=pi/2;
+  for(let i=0;i<3;i++)part(bin,block,glint,(i-1)*.178,.12,.721,.079,.52,.064).rotation.z=-.29;
+ }
+ const loot=instances(g,coin,glint,big?15:6,(m,i,q)=>{
+  const u=rise(q,.86,1.49),a=i*2.39,h=sin(pi*u);
+  m.position.set(3.34-3.23*u+cos(a)*h,.87+h*(1.4+.84*cos(i)),sin(a)*1.04*h);
+  m.rotation.set(q*12+i,i,q*6);m.scale.setScalar(h*(.108+.065*sin(i)));
+ });
+ return q=>{
+  const u=rise(q,.26,1),v=rise(q,1,1.49);
+  lid.position.set(.36+3*u-2.84*v,1.41+sin(u*pi)*1.25+1.61*v,.31);
+  lid.rotation.set(.84,q*14,2*u+v);lid.scale.setScalar(peak(q,.12,.738,1.496)*(big?1:.73));
+  bin.position.set(.34+3.06*u,1.03+2.35*sin(u*pi)+.43*sin(v*pi),-.14);
+  bin.rotation.z=3.81*(1-u)-.76*v;bin.scale.setScalar(rise(q,.09,.51)*(1-rise(q,1.075,1.49)));
+  loot(q);
+ };
+}
+const specials=[geyser,booster,bearTrap,diamond,grab,g=>glacier(g,false),g=>citrus(g,false),g=>heist(g,false)];
+const builders=[whale,rocket,squeeze,moon,rug,g=>glacier(g,true),g=>citrus(g,true),g=>heist(g,true)];
 // Each cast reuses a single prop rig and a bounded particle buffer. The
 // last phase only punctuates successful contacts, including in replays.
 export function ultimate(parent,form,live){
@@ -488,6 +557,9 @@ export function replayAngle(form,t){
   case 1:return [-.386*lift,-.119*lift];
   case 2:return [.203*sin(12*t),.057*cos(10*t)];
   case 3:return [.21*(1-t),-.158+.58*lift];
+  case 5:return [-.26*sin(pi*t),-.132*lift];
+  case 6:return [.36*lift,.36*sin(pi*t)];
+  case 7:return [-.41*lift,.46*lift];
   default:return [-.31*(1-t),.57*lift];
  }
 }
@@ -501,7 +573,8 @@ export function liveLens(p,windup){
 }
 export function cameraAccent(form,level,player){
  const [lift,forward,track]=[
-  [-.059,1.02,.022],[-.037,1.49,.044],[.032,1.29,.038],[-.085,1.09,.016],[.087,.66,.021]
+  [-.059,1.02,.022],[-.037,1.49,.044],[.032,1.29,.038],[-.085,1.09,.016],[.087,.66,.021],
+  [-.078,1.2,.04],[.046,.82,.018],[.071,1.24,.033]
  ][form];
  const nudge=track*level;
  return {pitch:lift*level,push:forward*level,x:(player.x+player.aimX)*nudge,z:(player.z+player.aimZ)*nudge};

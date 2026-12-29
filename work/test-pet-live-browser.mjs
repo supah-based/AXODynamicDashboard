@@ -38,8 +38,11 @@ try{
  };
  const left=await signed(),right=await signed();
  await left.goto(home+'/pet/#battle');
+ await left.locator('[data-form="5"]').click();
+ await left.locator('[data-form="5"][aria-pressed=true]').waitFor();
  await left.locator('#challenge').selectOption('climb');
  await left.locator('[data-action=host]').click();
+ await left.locator('.waiting .roster').getByText(/Penguin/).waitFor();
  await right.goto(await left.locator('.invite input').inputValue());
  await right.locator('[data-action=invite]').click();
  await left.locator('#start').click();
@@ -48,6 +51,7 @@ try{
   await p.locator('#objective:not([hidden])').waitFor();
   assert.match(await p.locator('.liveTop').innerText(),/Candle Climb/);
   assert.equal(await p.locator('#roster .balance').count(),2);
+  assert.match(await p.locator('#roster img').first().getAttribute('src'),/penguin-/);
  }
  await left.waitForFunction(()=>parseInt(document.querySelector('#clock').textContent)<90);
  await left.keyboard.press('r');
@@ -93,12 +97,14 @@ try{
  await rival.keyboard.press('e');
  await rival.waitForFunction(()=>document.querySelector('#petStrike')?.textContent.endsWith('s'));
  await rival.waitForFunction(()=>document.querySelector('#verdict.danger'));
- await host.keyboard.down('j');
+ // Run diagonally into the open lane. Straight left walks into the solid
+ // launch tower, and holding jump does not repeat after a landing.
+ await host.keyboard.down('ArrowDown');
  await host.keyboard.down('ArrowLeft');
  await Promise.all([host,rival].map(p=>p.locator('.finalCut:not([hidden])').waitFor()));
  await host.locator('.skipCut').click();
  await host.waitForFunction(()=>document.querySelector('#roster span')?.innerText.includes('Out'));
- await host.keyboard.up('ArrowLeft');await host.keyboard.up('j');
+ await host.keyboard.up('ArrowLeft');await host.keyboard.up('ArrowDown');
  await rival.getByText('You won!').waitFor();
  await rival.locator('#rematch').click();
  await host.getByText('Vote for rematch · 1/2').waitFor();

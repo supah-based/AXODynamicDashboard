@@ -2,7 +2,7 @@
 // repeated instances and across rematches. The physics module owns all contact.
 import * as T from './three.module.js';
 import {powers} from './reef.js';
-import {glow} from './temple.js';
+import {glow,badge} from './temple.js';
 
 const tau=2*Math.PI,box=new T.BoxGeometry(),disc=new T.CylinderGeometry(1,1,1,40);
 const metal=new T.MeshStandardMaterial({vertexColors:true,metalness:.52,roughness:.36});
@@ -60,7 +60,7 @@ const lift=batch((add,ring,band)=>{
 });
 const top=batch((add,ring,band)=>{
  band(12,.889,.884,.3,.06,.12,0xffd376);
- for(const s of [-1,1])add(box,0xffdf8f,0,1.105,s*.182,.284,.026,.284,.785);
+ band(18,.768,1.104,.181,.019,.057,[0xbaff47,0x93f4ce,0xed819f]);
 });
 const thruster=batch((add,ring,band)=>{
  ring(1,.05,.1,iron);ring(.94,.126,.06,edge);ring(.84,.16,.04,0x132732);
@@ -102,8 +102,8 @@ const ledge=batch((add,ring,band)=>{
  band(4,.95,-.14,.287,.28,.138,brass);
 });
 const neon=batch((add,ring,band)=>{
- band(30,.976,-.069,.183,.068,.063,0x69f5ff);
- band(6,.613,.013,.235,.026,.057,0x94f8ff);
+ band(30,.976,-.069,.183,.068,.063,0xbaff47);
+ band(6,.613,.013,.235,.026,.057,0x65ece6);
  for(let i=0;i<2;i++)add(box,0xc0fff6,(i-.5)*.216,.024,0,.298,.032,.069,i?.622:-.622);
 });
 function terrace(root){
@@ -128,6 +128,7 @@ function terrace(root){
 function prop(parent,kind){
  if(kind==='rail')return terrace(parent);
  const root=group(parent),body=group(root),[a,b]=props[kind];
+ if(kind==='deck')badge(body,1.54,0,1.117,0).rotation.x=-Math.PI*.5;
  const ground=shadow(root,3.54);mesh(body,a,metal);const light=mesh(body,b,enamel);
  const tint={crate:0xff990c,jet:0x5bfc97,deck:0xffb03d,bumper:0xef1647}[kind];
  const beam=glow(body,tint,2.38,0,kind==='jet'?.23:.8,.02,.4);

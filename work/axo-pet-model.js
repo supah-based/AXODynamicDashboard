@@ -122,6 +122,21 @@ const petColor=`
  }else if(animal==4.){
   c=mix(vec3(.166,.505,.042),vec3(.49,.85,.132),smoothstep(605.,812.,rest.y));
   c=mix(c,vec3(.982,.920,.505),smoothstep(.17,.48,max(belly,front*spot(face,vec2(0.,574.),vec2(273.,102.)))));
+ }else if(animal==5.){
+  float bib=spot(face,vec2(88.,691.),vec2(86.,107.));
+  c=mix(vec3(.018,.021,.063),vec3(.95,.922,.875),smoothstep(.21,.26,max(belly,max(nose,bib*front))));
+  c=mix(c,vec3(1.,.337,.012),1.-smoothstep(74.,118.,rest.y));
+ }else if(animal==6.){
+  c=mix(vec3(.47,.19,.055),vec3(.78,.416,.139),smoothstep(262.,824.,rest.y));
+  c=mix(c,honey,.57*belly+.28*nose);
+  c=mix(c,vec3(.11,.046,.026),1.-smoothstep(77.,152.,rest.y));
+ }else if(animal==7.){
+  float brow=spot(face,vec2(99.,774.),vec2(88.,34.));
+  float band=spot(face,vec2(106.,697.-(face.x-106.)*.25),vec2(113.,61.));
+  c=mix(vec3(.135,.119,.167),vec3(.378,.36,.423),smoothstep(330.,906.,rest.y));
+  c=mix(c,vec3(.96,.887,.751),smoothstep(.26,.39,max(max(belly,nose),brow*front)));
+  c=mix(c,vec3(.023,.017,.041),smoothstep(.19,.28,band*front));
+  c=mix(c,vec3(.018,.016,.026),1.-smoothstep(74.,168.,rest.y));
  }else{
   c=mix(c,vec3(1.,.91,.73),belly+.82*nose);
   float mask=spot(face,vec2(0.,875.),vec2(186.,84.));
@@ -149,7 +164,7 @@ const palJaw=expression
  .replace('655.,687.','605.,644.')
  .replace('24.,41.','27.,53.')
  .replace('687.','644.');
-const anatomy={Axo:[0],Cat:[2],Pup:[3],Frog:[4],KitEyes:[0,2,3],PondEyes:[4],Membrane:[0],Fronds:[0]};
+const anatomy={Axo:[0],Cat:[2],Pup:[3],Frog:[4],KitEyes:[0,2,3,5,6,7],PondEyes:[4],Membrane:[0],Fronds:[0]};
 function surface(name,kind,glance,acting,form){
  const pal=form!==1;
  const animalEyes=name==='KitEyes'||name==='PondEyes';
@@ -165,6 +180,7 @@ function surface(name,kind,glance,acting,form){
  if(name.startsWith('kit')){mat.metalness=kind===0 ? .37:.12;mat.side=T.DoubleSide;}
  if(suit)mat.color.set(coats[kind]).multiplyScalar(1.34);
  if(pal&&['Pads','Toes'].includes(name)&&form===4)mat.color.set('#ccfd74');
+ if(name==='Toes'&&form>=5)mat.color.set([0xff9715,0x864d38,0x423e56][form-5]);
  if(wet)mat.emissive.set(0x371904).multiplyScalar(.52);
  if(name==='Membrane'){
   mat.transparent=true;mat.opacity=.81;mat.depthWrite=false;mat.side=T.DoubleSide;
@@ -215,6 +231,61 @@ export function disposeRig(root){
  skeletons.forEach(skeleton=>skeleton.dispose());
 }
 
+// Attach the new animal details to the existing skinned skeleton. Bone
+// coordinates here use the same 300 units per metre as the source model.
+// Shapes and materials are shared between the den, guests and room seats.
+const bean=new T.SphereGeometry(1,20,14),earring=new T.TorusGeometry(1,.217,7,24),fibres=new Map();
+function animalDetails(form,bones,gear){
+ const {Skull:head,Mouth:mouth,Spine:chest}=bones;
+ const patch=(bone,c,x,y,z,w,h,d,turn=0,tilt=0,geo=bean)=>{
+  if(!fibres.has(c))fibres.set(c,new T.MeshStandardMaterial({color:c,roughness:.48,metalness:c===0xffca36?.52:0}));
+  const o=new T.Mesh(geo,fibres.get(c));bone.add(o);o.castShadow=true;
+  o.position.set(x/300,y/300,z/300);o.scale.set(w/300,h/300,d/300);o.rotation.set(tilt,0,turn);
+  return o;
+ };
+ const dark=0x291e34;
+ if(form===5){
+  patch(mouth,0xff8821,0,17,29,59,20,43);
+  patch(mouth,0xe85216,0,-6,26,47,11,34);
+  for(const s of [-1,1]){
+   patch(head,0x211c39,s*99,237,135,63,12,16,.39*s);
+   patch(head,0x29304d,s*22,378,-34,19,57,23,.54*s,-.6);
+   if(!gear.body)patch(chest,0xb1e126,s*104,65,57,49,89,47,.23*s);
+  }
+  return;
+ }
+ if(form===6){
+  for(const s of [-1,1]){
+   patch(head,0xaa572b,s*146,320,-38,48,54,30,-s*.47);
+   patch(head,0x612c21,s*147,322,-19,30,37,18,-s*.47);
+   patch(head,0xac5324,s*105,207,172,54,19,16,.08*s);
+   patch(mouth,0xd18a45,s*39,19,39,62,54,59);
+   patch(mouth,0x51231f,s*31,43,91,13,9,12,.32*s);
+   patch(mouth,0xffe6c6,s*11,-29,76,10,14,9);
+  }
+  if(!gear.head){
+   patch(head,0xff8a0d,0,405,0,48,42,49);
+   patch(head,0x5d391c,0,449,0,4,13,4,.28);
+   patch(head,0x629427,25,448,1,29,6,14,-.38);
+  }
+ }else{
+  for(const s of [-1,1]){
+   patch(head,0x685e69,s*145,329,-28,63,99,43,-s*.53);
+   patch(head,dark,s*144,343,2,42,58,21,-s*.53);
+   patch(head,0xffedd8,s*108,242,134,53,13,14,.32*s);
+   patch(mouth,0xe9d7c6,s*29,23,23,46,24,28);
+  }
+  patch(mouth,dark,0,41,46,28,18,16);
+  patch(head,0xffca36,205,344,12,25,25,26,0,0,earring);
+  // A segmented brush follows both halves of the moving tail.
+  for(let i=0;i<8;i++){
+   const t=i/7,r=36+43*Math.sin(Math.PI*t*.9);
+   const p=i<4?bones.Tail:bones.TailEnd;
+   patch(p,i%2?dark:0x9c94a3,0,Math.sin(t*5+2.86)*67+(i<4?-18:77),(i<4?-25:157)-361*t,r,r,r*1.14);
+  }
+ }
+ if(!gear.body)patch(chest,form===6?0x20b2a1:0x7f37c4,0,157,5,153,41,137);
+}
 export function puppet(parent,kind,gear={},level=1,low=false){
  const form=formOf(gear),pal=form!==1;
  const model=new T.Group(),rig=clone(loadRunner(low,form).rig);
@@ -258,6 +329,7 @@ export function puppet(parent,kind,gear={},level=1,low=false){
   skeleton.boneInverses=skeleton.boneInverses.map(m=>m.clone());
   skeleton.calculateInverses();
  }
+ if(form>=5)animalDetails(form,bones,gear);
  bones.Skull.scale.set(headWidth,1,1).multiplyScalar(pal?(low?1.155:1.102):(low?1.175:1.074));
  if(pal)bones.Skull.position.y-=.107;
  bones.Spine.scale.x=[1,.98,1.045,.95,.93,1.048][kind];

@@ -142,11 +142,11 @@ export function exposureForForm(state,form,q,ult){
  const wind=peak(q,.03,.29,.55),attack=rise(q,.54,.88)*(1-rise(q,1.09,1.31));
  const active=q>.41&&q<1.38;
  const claw=form===2&&q>.48&&q<.77;
- const riseUp=(form===0&&q>.49&&q<1.07||form===3&&q>.37&&q<.81);
- const kick=(form===1||form===2)&&ult&&q>.81;
+ const riseUp=(form===0&&q>.49&&q<1.07||form===3&&q>.37&&q<.81||form===6&&q>.56&&q<1.16);
+ const kick=(form===1||form===2||form===5)&&ult&&q>.81;
  state.wind=wind;
  state.strike=Math.max(attack,claw?1:0);
- state.rush=active&&(form===1&&q<.81||form===2&&q>.77&&q<.85);
+ state.rush=active&&((form===1||form===5)&&q<.81||form===7&&q<.71||form===2&&q>.77&&q<.85);
  state.upper=riseUp;
  const move=ult?kits[form].ultimate:kits[form].super;
  state.action=state.rush?'dash':kick?'kick':move.pose;

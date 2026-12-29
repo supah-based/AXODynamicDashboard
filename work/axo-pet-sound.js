@@ -5,9 +5,11 @@ import {formOf} from './axo-pet-combat.mjs';
 const cuts={air:[0,.307],tap:[.357,.235],hit:[.642,.549],water:[1.241,.514],
  spring:[1.805,.94],coin:[2.795,.455],zip:[3.3,.877],boom:[4.227,1.324],cut:[5.601,.42]};
 // Each original is 2.4 s. Sync the actual impact in each take, not its start.
+// Layer the effects bank over a shared impact bed for the three new pets.
+const beds=[0,1,2,3,4,1,0,2];
 const strikes=[.918,1.048,.48,.622,.527];
 let arsenal,decoding;
-const voices=['water','zip','cut','coin','spring'];
+const voices=['water','zip','cut','coin','spring','zip','water','cut'];
 let context,buffer,master,loading,resuming,muted=false,session=0;
 const sources=new Set();
 try{muted=localStorage.getItem('axo-pet-muted')==='1';}catch{}
@@ -111,12 +113,12 @@ export function spotlight(form,hit,ult,pan=0,gain=1){
  const add=(name,after,level,speed,side)=>play(name,Math.max(0,hit+after),gain*level,speed,side);
  if(!ult){
   const cue=voices[form];
-  add(cue,-.29,.49,[1.33,1.51,1.42,.84,1.49][form],-.27);
-  add(['boom','air','cut','coin','water'][form],.058,.42,[1.37,.68,1.4,1.64,.92][form],.51);
+  add(cue,-.29,.49,[1.33,1.51,1.42,.84,1.49,1.16,.71,1.74][form],-.27);
+  add(['boom','air','cut','coin','water','cut','spring','coin'][form],.058,.42,[1.37,.68,1.4,1.64,.92,1.63,.65,1.31][form],.51);
   return;
  }
- const skip=Math.max(0,strikes[form]-hit);
- play(form,Math.max(0,hit-strikes[form]),gain*.89,1,pan,skip);
+ const bed=beds[form],skip=Math.max(0,strikes[bed]-hit);
+ play(bed,Math.max(0,hit-strikes[bed]),gain*.89,1,pan,skip);
  if(hit>.52)add('air',-.68,.41,.62,-.51);
  if(form===0){
   add('water',.017,.72,.72,pan);add('water',.267,.45,1.23,-pan);
@@ -127,10 +129,16 @@ export function spotlight(form,hit,ult,pan=0,gain=1){
   add('cut',.041,.74,.96,.48);
  }else if(form===3){
   for(const [i,pitch] of [1.32,.93,1.58].entries())add('coin',.074+i*.104,.49-i*.06,pitch,i===1?-.55:.53);
+ }else if(form===5){
+  add('cut',-.103,.62,1.56,-.52);add('coin',.042,.54,1.75,.41);add('cut',.16,.39,1.22,.28);
+ }else if(form===6){
+  add('spring',-.23,.48,.54,pan);add('water',.062,.61,.77,-.32);add('water',.21,.31,1.42,.51);
+ }else if(form===7){
+  add('zip',-.22,.44,1.48,-.58);add('hit',.03,.68,.67,.39);add('coin',.151,.46,1.27,-.28);
  }else{
   add('spring',.01,.57,.84,-.54);add('water',.116,.62,1.49,.4);
  }
- add('boom',.029,.54,[.8,1.17,1.41,.7,1.08][form],pan*.5);
+ add('boom',.029,.54,[.8,1.17,1.41,.7,1.08,1.54,.59,.9][form],pan*.5);
 }
 export function turnSound(b,timing){
  const log=b.log[0];if(!log||muted)return;
@@ -180,7 +188,7 @@ const charging=new Map();
 // Misses, blocks and cancellations never play the impact layer.
 function windup(p,local){
  if(!context||context.state!=='running'||!arsenal||muted||document.hidden||sources.size>=28)return;
- const form=formOf(p.gear);
+ const form=beds[formOf(p.gear)];
  const part=Math.min(.38,p.charge/ticks);
  if(part<.065)return;
  const start=[.194,.434,.062,0,.18][form];

@@ -32,23 +32,34 @@ const baselines=[
  [478,470,480,451,481,479],
  [491,482,489,422,486,479],
  [484,481,478,417,486,485],
- [474,472,473,442,476,477]
+ [474,472,473,442,476,477],
+ [488,489,488,472,486,490],[478,478,478,430,488,489],[491,482,491,473,500,491]
 ];
 const motionFeet=[
  [478,470,474,453,480,478],[479,481,486,434,478,480],
  [491,473,486,401,468,480],[484,476,475,426,476,488],
- [474,464,467,413,470,470]
+ [474,464,467,413,470,470],
+ [489,476,478,431,488,490],[480,473,472,421,476,489],[492,474,472,464,491,497]
 ];
 const actionFeet=[
  [466,468,437,480,468,463],[464,462,433,474,464,479],
  [483,483,457,489,486,483],[484,484,470,488,482,477],
- [467,468,408,489,470,469]
+ [467,468,408,489,470,469],
+ [471,468,442,482,470,481],[467,467,420,489,456,481],[479,472,438,498,456,460]
 ];
 const feet=[baselines,motionFeet,actionFeet];
 // Some long ears and one outstretched toe cross a 512 px cell boundary.
 function region(sheet,form,pose){
  const lower=pose>=3,col=pose%3;
  let split=512,x0=col*512+1,x1=(col+1)*512-1;
+ if(form===6){
+  if(!lower&&sheet!==1&&col>0){
+   if(col===1)x1-=16;else x0-=16;
+  }
+  split=sheet===1?492:sheet===0?497:492;
+ }else if(form===7){
+  split=sheet===2?486:501;
+ }
  if(sheet===0){
   if(col===0&&(form===2||form===3))split=501;
   if(form===4&&!lower&&col===2)x0-=19;
@@ -105,7 +116,7 @@ export function paintedFighter(parent,kind,gear,level,small){
  shadow.userData.contact=true;shadow.rotation.x=-Math.PI*.5;
  model.add(card,anchor);parent.add(model,shadow);
  let current=-1,face=1;
- const size=small?3.53:3.47;
+ const size=(small?3.53:3.47)*(form>=5?.93:1);
  function paint(frame,state,mirror){
   if(atlas.motion&&!maps[1])maps[1]=atlas.motion.clone();
   if(atlas.action&&!maps[2])maps[2]=atlas.action.clone();

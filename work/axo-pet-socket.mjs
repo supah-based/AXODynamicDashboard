@@ -2,7 +2,7 @@ import {WebSocketServer} from 'ws';
 import {isAxoOrigin,isAxoHost} from './axo-request-origin.mjs';
 import {id} from './axo-community-store.mjs';
 import {fighter,reef,advance,clamp,ticks,modeOf,capacity,cheers} from './axo-pet-reef.mjs';
-import {createPet,day} from './axo-pet-battle.mjs';
+import {createPet,day,formOf} from './axo-pet-battle.mjs';
 
 // A tap can arrive in the same server tick as its release. Preserve the edge
 // for one simulation step, then return to the newest held button states.
@@ -19,6 +19,7 @@ export function attachPetArena(server,{db,identity,now=Date.now}){
   for(const [i,p] of r.seats.entries()){
    if(p.socket?.readyState!==1||p.socket.bufferedAmount>32000)continue;
    p.socket.send(JSON.stringify({id:r.id,mode:r.mode,arcade:r.arcade,you:i,game:r.game,players:r.game?undefined:r.seats.map(s=>s.fighter.species),
+    forms:r.game?undefined:r.seats.map(s=>formOf(s.fighter.gear)),
     votes:r.game?.over?r.seats.map(s=>!!s.vote):undefined,online:r.seats.map(s=>!!s.socket),xp:p.xp}));
   }
  }
