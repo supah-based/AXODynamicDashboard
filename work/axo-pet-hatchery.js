@@ -20,10 +20,10 @@ export function createHatchery({read,esc,link,access,draw,notice}){
   return linked&&p.companion&&formOf(p.gear)===0&&p.species===lineage(linked)?linked:null;
  }
  async function request(route='',payload){
-  const r=await fetch('/api/hatchery-heat'+route,{cache:'no-store',signal:AbortSignal.timeout(route?35000:5000),
+  const r=await fetch('/api/hatchery-heat'+route,{cache:'no-store',signal:AbortSignal.timeout(route.startsWith('/scout')?85000:route?35000:5000),
     ...(payload?{method:'POST',headers:{'x-axo-request':'1','Content-Type':'application/json'},body:JSON.stringify(payload)}:{})});
   const result=await r.json();
-  if(!r.ok)throw Error(result.error||'AXO.pet is unavailable. Check your passport.');
+  if(!r.ok)throw Object.assign(Error(result.error||'AXO.pet is unavailable. Check your passport.'),{code:result.code});
   return result;
  }
  async function resume(force=false){
@@ -120,5 +120,13 @@ export function createHatchery({read,esc,link,access,draw,notice}){
   if(!a||!active(p)?.actions?.[a]?.available)return '';
   return `<button data-save-ritual="${kind}" class="denTrick nativeSave">Save ${labels[a]} on AXO.pet →</button>`;
  }
- return {reset,current,active,resume,connect,save,saveKey,panel,publicBoard,vitalBars,lineage};
+ async function scout(route,input){
+  const owner=wallet(),rev=revision;
+  if(!owner)throw changed();
+  const next=await request(route,{owner,...input});
+  if(rev!==revision||owner!==wallet()||next.wallet!==owner)throw changed();
+  if(next.receipt&&next.connected)data=next;
+  return next;
+ }
+ return {reset,current,active,resume,connect,save,saveKey,panel,publicBoard,vitalBars,lineage,scout};
 }

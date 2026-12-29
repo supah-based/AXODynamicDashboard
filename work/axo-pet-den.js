@@ -16,7 +16,7 @@ const label=(i,found)=>snacks[i]+(found?' · Favorite':'');
 const giveButton=(key,title,i,b,detail)=>`<button data-den="${key}" class="denChoice" ${b.done.includes(key)?'data-done':''}>
  ${art(i)}<strong>${title}</strong><small>${detail}</small></button>`;
 
-export function createDen({hatchery,read,esc,draw,update,pantry,quests,renderSetting,styleButtons,locked}){
+export function createDen({hatchery,scout,read,esc,draw,update,pantry,quests,renderSetting,styleButtons,locked}){
  let mode='',pane='',pending='',line='',combo=[],popped=0,petKey='',taps=0,started='',reward='',lastFocus='';
  const state=()=>{
   const {p,s,name,rank,now}=read(),form=formOf(p.gear),today=day(now);
@@ -24,6 +24,7 @@ export function createDen({hatchery,read,esc,draw,update,pantry,quests,renderSet
   return {p,s,name,rank,now,today,form,f,b:bond(p,form,today)};
  };
  function reset(){
+  scout.reset();
   line=mode=pane=pending=started=reward=lastFocus='';combo=[];popped=taps=0;
  }
  function welcome({f,b}){
@@ -97,7 +98,7 @@ export function createDen({hatchery,read,esc,draw,update,pantry,quests,renderSet
    const a=bond(p,i,c.today);
    return `<button data-form="${i}" aria-pressed="${form===i}"><img alt="" src="${portraitPath(p.species,{form:i})}"><span><strong>${esc(p.nicknames?.[i]||title)}</strong> · ${friends[i].trait}<small>${a.title} · ${a.hearts} ♥ · ${a.done.length}/4 today</small></span>${a.favorite?art(i):'<em>?</em>'}</button>`;
   }).join('')}</div>`;
-  const title={hatchery:'AXO.pet · Hatchery',scout:'Scout · 20 XP per call',quests:'Quest map',styles:'Style & lineage',bonds:'Friendship book'}[pane];
+  const title={hatchery:'AXO.pet · Hatchery',scout:'Scout · Contract lab',quests:'Quest map',styles:'Style & lineage',bonds:'Friendship book'}[pane];
   return `<dialog aria-label="${title}" id="denPanel"><div class="denTop"><strong>${title}</strong><button data-den="back" aria-label="Close">✕</button></div>
     <div class="denScroll">${pane==='hatchery'?hatchery.panel():pane==='styles'?look:pane==='scout'?pantry():pane==='quests'?quests():journal}</div><div id="denError" role="status"></div></dialog>`;
  }
@@ -130,12 +131,12 @@ export function createDen({hatchery,read,esc,draw,update,pantry,quests,renderSet
   if(!mode){
    const feeds=p.history.filter(h=>day(h.at)===today).length;
    return `<div class="denGames">${games.map(([k,title,i])=>giveButton(k,title,i,b,
-    k==='scout'?feeds+'/3 intel':k==='quests'?'Community':k==='snack'?(b.favorite?'♥ Found':'8 treats'):p.routine?.[k]?.day===today?'Practice':hatchery.active(p)?'+5 play XP':'+5 XP')).join('')}
+    k==='scout'?(feeds?feeds+'/3 calls':'Contracts'):k==='quests'?'Community':k==='snack'?(b.favorite?'♥ Found':'8 treats'):p.routine?.[k]?.day===today?'Practice':hatchery.active(p)?'+5 play XP':'+5 XP')).join('')}
     <button data-nav="battle" class="denPlay">▶ &nbsp;Arena</button></div>`;
   }
   let play='';
   if(mode==='snack'){
-   play=`<div class="denTray">${snacks.map((name,k)=>{
+   play=`<button data-den="scout" class="denCrystal" title="Feed a token contract">${art(12)}Contract</button><div class="denTray">${snacks.map((name,k)=>{
     const i=[4,2,7,0,6,3,1,5][k],found=i===form&&b.favorite;
     return `<button data-den="toss" data-snack="${i}" ${found?'data-loved':''} aria-label="${label(i,found)}" title="${label(i,found)}">${art(i)}<small>${snacks[i]}</small></button>`;
    }).join('')}</div>`;
@@ -168,7 +169,9 @@ export function createDen({hatchery,read,esc,draw,update,pantry,quests,renderSet
   </section>`;
  }
 
- function enter(key){
+ function enter(key,draft=''){
+  scout.reset(draft);
+  mode='';
   const c=state();
   pending='';combo=[];popped=0;started=c.today;reward='';line='';pane='';
   if(['scout','quests','styles','bonds','hatchery'].includes(key))pane=key;

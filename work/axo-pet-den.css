@@ -221,3 +221,40 @@
  .denRoster .denOptions .denLooks{font-size:clamp(10px,2.4vw,12px);padding-inline:1px}
 }
 @media(max-width:380px){.genLine span{font-size:10px}.genLine,.genLinks{font-size:11px}}
+
+/* Contract lab */
+.denScroll .pantry{min-height:0}
+.pantry[data-typed=true] .scoutMarket{display:none}
+.scoutContract,.scoutTarget,.scoutXP>div{
+ background:linear-gradient(112deg,#183d43,#0e2736 72%);border:1px solid #6be4cd47;border-radius:16px;padding:14px
+}
+.scoutContract,.scoutTarget,.scoutXP{margin:16px 0}
+.scoutHead{display:flex;align-items:center;gap:12px}
+.scoutHead .denArt{width:53px;filter:drop-shadow(0 3px 6px #00f5ff42)}
+.scoutHead h2,.scoutHead h3,.scoutPractice h3{margin:0}
+.scoutHead p,.scoutEntry p{font-size:13px;line-height:1.42;margin:4px 0 0;color:#c1d9e8}
+.scoutReview .minor{margin-top:10px;width:100%;min-height:40px}
+.scoutReview .opt{line-height:1.5}
+.scoutXP{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;font-size:13px}
+.scoutXP strong{display:block;color:#ceff77;font-size:28px;line-height:1.25}
+.scoutTarget code,.scoutEntry code{display:block;overflow-wrap:anywhere;white-space:normal;margin:7px 0;color:#d9faff;font-size:13px;user-select:all;line-height:1.5}
+.scoutTarget small{display:block;line-height:1.5;color:#bdd2e2}
+.scoutEntry{border-block-start:1px solid #bdd2e230;margin-top:12px;padding-top:12px;min-width:0}
+.scoutEntry b{color:#c6fd82;font-size:13px}
+.scoutHistory{padding-bottom:22px;min-width:0;overflow-wrap:anywhere}
+.scoutPractice{border-top:1px solid #bdd2e230;margin-top:4px;padding-top:16px}
+#denPanel [data-scout][aria-busy=true]{cursor:progress;opacity:.65}
+@media(max-width:500px){
+ .scoutHead .denArt{width:40px}.scoutContract,.scoutTarget{padding:10px}
+ .scoutHead h3{font-size:16px}.scoutHead p,.scoutReview .opt{font-size:12px}
+ .scoutContract .go{font-size:14px}.scoutContract .go span{font-size:11px}
+ .pantry .chains{gap:4px}.pantry .chains button{padding-inline:4px;font-size:11px}
+}
+
+.scoutReview .opt input{width:18px;height:18px;flex:none;margin:0 4px 0 0}
+.denCrystal{display:flex;align-items:center;gap:3px;position:absolute;right:0;z-index:1;background:#0b2836;color:#c5ff76;border:1px solid #65bc9e80;padding:7px 10px;font-size:13px}
+.denCrystal .denArt{width:24px}
+@media(min-width:831px){.denCrystal{top:0}}
+@media(max-width:1000px),(max-height:620px){.denCrystal{padding:6px;font-size:12px}.denCrystal .denArt{width:18px}}
+@media(max-width:830px) and (orientation:portrait),(max-width:640px) and (min-height:551px){.denCrystal{top:-42px}}
+@media(orientation:landscape) and (max-width:1000px),(orientation:landscape) and (max-height:550px){.denCrystal{top:-15px;font-size:11px}}

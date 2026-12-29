@@ -208,10 +208,17 @@ class ScoutCalls extends HTMLElement {
   const render=async()=>{
    try{
     const r=await fetch('/api/pet/calls',{cache:'no-store'});if(!r.ok)return;
-    const {calls}=await r.json();if(!this.isConnected)return;
+    const {calls=[],scouts=[]}=await r.json();if(!this.isConnected)return;
     root.replaceChildren();
-    if(!calls.length)return;
-    root.innerHTML='<style>:host{display:block;margin:12px 0;font:13px/1.5 system-ui}a{display:block;color:inherit;text-decoration:none;padding:8px 0;border-bottom:1px solid #87999044}a:hover{text-decoration:underline}</style><b>Pet scouts · 24h</b><div>Shared 1h forecasts. Separate from conviction.</div>';
+    if(!calls.length&&!scouts.length)return;
+    root.innerHTML='<style>:host{display:block;margin:12px 0;font:13px/1.5 system-ui}a{display:block;color:inherit;text-decoration:none;padding:8px 0;border-bottom:1px solid #87999044}a:hover{text-decoration:underline}</style><b>Pet scouts · 24h</b>';
+    for(const c of scouts){
+     const a=document.createElement('a');
+     a.href='/?'+new URLSearchParams({view:'compact-intel',stream:'project',chain:c.chain,address:c.address,...(c.pool?{pool:c.pool}:{})});
+     a.textContent=(c.symbol||c.address.slice(0,6)+'…'+c.address.slice(-4))+' · '+c.chain+' · '+(c.source==='solana'?'Verified mint':'Hatchery scout')+' ↗';
+     a.title=c.address;root.append(a);
+    }
+    if(calls.length){const caption=document.createElement('div');caption.textContent='Shared 1h forecasts. Separate from conviction.';root.append(caption);}
     for(const c of calls.slice(0,5)){
      const a=document.createElement('a');a.href='/?'+new URLSearchParams({view:'compact-intel',stream:'project',chain:c.chain,address:c.address,pool:c.pool});
      a.textContent=c.symbol+' · '+c.chain+' · '+({volume1:'1h volume',price:'Price',liquidity:'Liquidity'})[c.metric]+'  ↑ '+c.higher+'  ↓ '+c.lower+' · '+new Date(c.hour).toISOString().slice(11,16)+' UTC · '+c.matched+' matched / '+c.missed+' missed · '+c.flat+' flat · '+c.missing+' missing';

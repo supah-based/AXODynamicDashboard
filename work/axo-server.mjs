@@ -17,6 +17,7 @@ import {createTradingDesk} from './axo-trading-desk.mjs';
 import {createTraderLab} from './axo-trader-lab.mjs';
 import {createRaidRoom} from './axo-raid-room.mjs';
 import {communityAsset} from './axo-community-store.mjs';
+import {createScoutResearch} from './axo-pet-scout.mjs';
 import {createPetService} from './axo-pet-service.mjs';
 import {createTelegramReporter} from './axo-telegram.mjs';
 import {createSignalBook} from './axo-signal-book.mjs';
@@ -248,9 +249,15 @@ const telegram=createTelegramReporter({
 });
 await telegram.restore();
 const raids=createRaidRoom({file:path.join(runtimeRoot,'private','raid-room.json'),auth:holderAuth});
-const pets=createPetService({file:path.join(runtimeRoot,'private','pet-preview.json'),auth:holderAuth,communityQuest:raids.questsEnabled?raids.petQuest:null,snapshot:()=>tradingDesk.snapshot()});
+const researchPetScout=createScoutResearch({
+ snapshot:()=>tradingDesk.snapshot(),
+ fetchMarket:projectData.primary,
+ ingest:rows=>discoveryMemory.ingest(rows),
+ enqueue:(project,priority)=>intelligence.evidence.enqueue(project,priority)
+});
+const pets=createPetService({token:chainRpc.token,research:researchPetScout,file:path.join(runtimeRoot,'private','pet-preview.json'),auth:holderAuth,communityQuest:raids.questsEnabled?raids.petQuest:null,snapshot:()=>tradingDesk.snapshot()});
 raids.start();pets.start();
-const intelligence=createIntelligenceRuntime({telegram,sentinel,tradingDesk,positionMonitor,root,store:durable,auth:holderAuth,hatchery:()=>ecosystemApi.latest(),profiles:projectProfiles,security:securityApi,development:reboundDevelopment,origin:p=>launchpadApi.exact(p)?.originEvidence,attention:p=>({chain:p.chain,address:p.address,source:p.url||'https://dexscreener.com/'+p.chain+'/'+p.pair,observedAt:p.seenAt,paidBoosts:Number.isSafeInteger(p.boosts)?p.boosts:null,providerListed:true,meaning:'DEX Screener exact-pool sighting; paid boosts are promotion, not organic attention. GM/GN/FOMO integrations are unresolved.'}),sectors:()=>state.feeds['market-sectors'],changes:()=>changeLedger.context(),bounces:reboundApi,positions:(chain,address)=>portfolioApi.scan(chain,address),review:()=>strategyReview.context(),coordination:builderCoordination,getCachedProject:p=>chainApi.exact({...p,pool:p.pool||p.pair})||launchpadApi.exact({...p,pool:p.pool||p.pair}),getProject:async p=>isExactAxo(p)?(await ecosystemApi.snapshot()).market:projectData.primary(p)});
+const intelligence=createIntelligenceRuntime({scouts:pets.scouts,telegram,sentinel,tradingDesk,positionMonitor,root,store:durable,auth:holderAuth,hatchery:()=>ecosystemApi.latest(),profiles:projectProfiles,security:securityApi,development:reboundDevelopment,origin:p=>launchpadApi.exact(p)?.originEvidence,attention:p=>({chain:p.chain,address:p.address,source:p.url||'https://dexscreener.com/'+p.chain+'/'+p.pair,observedAt:p.seenAt,paidBoosts:Number.isSafeInteger(p.boosts)?p.boosts:null,providerListed:true,meaning:'DEX Screener exact-pool sighting; paid boosts are promotion, not organic attention. GM/GN/FOMO integrations are unresolved.'}),sectors:()=>state.feeds['market-sectors'],changes:()=>changeLedger.context(),bounces:reboundApi,positions:(chain,address)=>portfolioApi.scan(chain,address),review:()=>strategyReview.context(),coordination:builderCoordination,getCachedProject:p=>chainApi.exact({...p,pool:p.pool||p.pair})||launchpadApi.exact({...p,pool:p.pool||p.pair}),getProject:async p=>isExactAxo(p)?(await ecosystemApi.snapshot()).market:projectData.primary(p)});
 discoveryMemory=createDiscoveryMemory({file:path.join(runtimeRoot,'axo-discovery-memory.json'),store:durable,risk:p=>intelligencePulse.local(p),progression:p=>observationBook.view(p)});await discoveryMemory.ready();
 let paperUniverseRefreshAt=0,paperUniverseRefreshing=false;
 async function refreshPaperUniverse(){if(paperUniverseRefreshing||Date.now()-paperUniverseRefreshAt<300000)return;const paper=await paperApi.status();if(!paper.enabled||!paper.background)return;paperUniverseRefreshing=true;paperUniverseRefreshAt=Date.now();try{await projectScreens.snapshot({kind:'bluechip'});}catch{}finally{paperUniverseRefreshing=false;}}

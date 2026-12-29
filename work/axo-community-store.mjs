@@ -75,6 +75,7 @@ async function modelPayload(filename){
 }
 const assets={
  '/pet/app.webmanifest':'work/axo-pet.webmanifest','/pet/axo-192.png':'outputs/axo-pet/axo-192.png','/pet/axo-512.png':'outputs/axo-pet/axo-512.png',
+ '/pet/scout.js':'work/axo-pet-scout-ui.js',
  '/pet/access.js':'work/axo-pet-access.js','/pet/hatchery.js':'work/axo-pet-hatchery.js',
  '/pet/axo-pet-friends.mjs':'work/axo-pet-friends.mjs','/pet/den.js':'work/axo-pet-den.js','/pet/den.css':'work/axo-pet-den.css',
  ...Object.fromEntries(['lookout','treasures','dreams'].map(key=>['/pet/den-'+key+'.webp','outputs/axo-pet/den-'+key+'.webp'])),

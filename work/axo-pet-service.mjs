@@ -1,3 +1,4 @@
+import {createScoutLedger,sharedScouts} from './axo-pet-scout.mjs';
 import {xLinker} from './axo-pet-social.mjs';
 import {attachPetArena} from './axo-pet-socket.mjs';
 import Stream from './axo-stream-schema.cjs';
@@ -48,7 +49,7 @@ export function publicCalls(db,t){
  }
  return [...groups.values()].sort((a,b)=>b.hour-a.hour||(b.higher+b.lower)-(a.higher+a.lower)).slice(0,24);
 }
-export function createPetService({file,auth,snapshot,communityQuest,now=Date.now}){
+export function createPetService({file,auth,snapshot,communityQuest,token,research,now=Date.now}){
  const db=store(file,()=>({version:1,players:{}})),rates=new Map();
  let timer;
  function identity(req){
@@ -57,8 +58,10 @@ export function createPetService({file,auth,snapshot,communityQuest,now=Date.now
   check(/^0x[\da-f]{40}$/i.test(s?.address),'Wallet verification failed.',401);
   return s.address.toLowerCase();
  }
+ const scouts=createScoutLedger({db,now,pools:()=>petPools(snapshot(),now()),token,research});
  const social=xLinker({db,identity,now});
  async function review(){
+  await scouts.retry();
   const time=now(),state=await db.read();
   if(!Object.values(state.players).some(p=>p.history.some(h=>!h.result&&time>=h.at+hour)))return;
   const pools=petPools(snapshot(),time);
@@ -83,7 +86,10 @@ export function createPetService({file,auth,snapshot,communityQuest,now=Date.now
  async function handle(req,res,u){
   if(!u.pathname.startsWith('/api/pet/'))return false;
   try{
-   if(req.method==='GET'&&u.pathname==='/api/pet/calls')return send(res,{calls:publicCalls(await db.read(),now())});
+   if(req.method==='GET'&&u.pathname==='/api/pet/calls'){
+    const data=await db.read();
+    return send(res,{calls:publicCalls(data,now()),scouts:sharedScouts(data,now())});
+   }
    const owner=identity(req);
    if(u.pathname==='/api/pet/state'&&req.method==='GET')return send(res,await view(owner));
    check(['/api/pet/action','/api/pet/social'].includes(u.pathname),'Not found.',404);
@@ -116,6 +122,9 @@ export function createPetService({file,auth,snapshot,communityQuest,now=Date.now
      const s=petPools(snapshot(),now()).get(d.key);
      check(s&&!s.excluded&&s.seenAt===d.seenAt,'This pool has changed. Refresh and check the new reading.',409);
      try{feed(p,s,d,now());}catch(e){check(false,e.message,409);}
+    }else if(d.action==='hideScout'){
+     const entry=p.scouts?.find(r=>r.id===d.id);check(entry,'Scout record unavailable.',409);
+     entry.share=false;
     }else if(d.action==='unshare'){
      const h=p.history.find(x=>x.at===d.at&&Stream.key(x)===d.key);
      check(h,'Entry unavailable.',404);h.share=false;
@@ -126,5 +135,5 @@ export function createPetService({file,auth,snapshot,communityQuest,now=Date.now
    return send(res,await view(owner));
   }catch(e){return fail(res,e);}
  }
- return {handle,review,start,stop,attach:server=>attachPetArena(server,{db,identity,now})};
+ return {handle,review,start,stop,scouts,attach:server=>attachPetArena(server,{db,identity,now})};
 }

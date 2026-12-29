@@ -4,6 +4,7 @@ import {Wallet} from 'ethers';
 import {SiweMessage} from 'siwe';
 import {createHatcheryHeat,heatJudgment} from './axo-hatchery-heat.mjs';
 
+import {createScoutLedger,sharedScouts,readScoutReceipt,scoutGate} from './axo-pet-scout.mjs';
 let clock=Date.now(),mode='',posts=0,delay=null,observed=[];
 const owner=Wallet.createRandom(),other=Wallet.createRandom(),token='0x'+'a'.repeat(40);
 const sessions=new Map([['one',{id:'one',address:owner.address,expiresAt:clock+3600000}],['two',{id:'two',address:other.address,expiresAt:clock+3600000}]]);
@@ -42,6 +43,19 @@ const upstream=async(url,options)=>{
   }
   return Response.json(d);
  }
+ if(route==='/api/hatchery/feed'&&b.taskId==='auto_chain_project'){
+  assert.deepEqual(Object.keys(b).sort(),['data','taskId','type']);
+  assert.equal(b.type,'contract_scout');assert.match(b.data,/^eip155:(4663|8453|56|5042):0x[0-9a-f]{40}$/);
+  const [,id,address]=b.data.split(':');scoutPosts.push(b.data);
+  if(mode==='drop_feed')throw Error('response lost');
+  if(mode==='reject_feed')return Response.json({error:'not_accepted'},{status:409});
+  if(id==='4663'){
+   d.projectQuests.push({address,accepting:true});return Response.json({result:{xpAwarded:4}});
+  }
+  const nomination={chainId:Number(id),address:mode==='wrong_token'?token:address};
+  d.crossChainNominations.push(nomination);
+  return Response.json({result:{nomination,petXpAwarded:4,epochXpAwarded:mode==='zero'?0:2,epochId:d.ledger.currentEpochId}});
+ }
  if(route==='/api/hatchery/feed'){
   posts++;assert.equal(b.taskId,'server-chosen-current-task');assert.equal(b.data,token);assert.equal(b.type,'contract_scout');assert.deepEqual({...b,taskId:undefined,type:undefined,data:undefined},{...heatJudgment(b.heatScore),taskId:undefined,type:undefined,data:undefined});
   if(delay)await delay;if(mode==='timeout')throw Error('network reset');if(mode==='empty')return new Response('');if(mode==='rejected')return Response.json({error:'hatchery_crew_passport_required'},{status:403});
@@ -50,7 +64,11 @@ const upstream=async(url,options)=>{
  }
  throw Error('unexpected route');
 };
-const api=createHatcheryHeat({now:()=>clock,session:req=>{const s=sessions.get(req.headers['x-test-owner']||'one');if(!s)throw Object.assign(Error('Sign in'),{status:401});return s;},fetchImpl:upstream});
+const scoutPosts=[],research=[],data={players:{}},pools=new Map();
+const scouts=createScoutLedger({now:()=>clock,db:{read:async()=>data,update:async fn=>fn(data)},pools:()=>pools,
+ token:async ({chain})=>({kind:chain==='solana'?'mint':'contract',status:mode==='no_code'?'unconfirmed':'available',height:111,observedAt:mode==='stale'?clock-500000:clock}),
+ research:async p=>{research.push(p);return {queued:mode!=='no_market',pool:p.pool||token,symbol:'Test'};}});
+const api=createHatcheryHeat({scouts,now:()=>clock,session:req=>{const s=sessions.get(req.headers['x-test-owner']||'one');if(!s)throw Object.assign(Error('Sign in'),{status:401});return s;},fetchImpl:upstream});
 const server=http.createServer(async(req,res)=>{if(!await api.handle(req,res,new URL(req.url,'http://localhost'))){res.writeHead(404);res.end();}});await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const base='http://127.0.0.1:'+server.address().port;
 async function call(route='',body,headers={}){return new Promise((resolve,reject)=>{const q=http.request(base+'/api/hatchery-heat'+route,{method:body===undefined?'GET':'POST',headers:{host:'127.0.0.1:43187',origin:'http://127.0.0.1:43187','content-type':'application/json','x-axo-request':'1',cookie:'dashboard-private-cookie=never-forward',...headers}},r=>{let raw='';r.on('data',x=>raw+=x);r.on('end',()=>{try{const data=JSON.parse(raw);assert.equal(r.headers['cache-control'],'private, no-store');assert.ok(!JSON.stringify(data).includes('private-upstream-secret'));resolve({status:r.statusCode,data});}catch(e){reject(e);}});});q.on('error',reject);q.end(body===undefined?undefined:JSON.stringify(body));});}
@@ -107,6 +125,67 @@ try{
  mode='no_receipt';assert.equal((await call('/care',{...care,action:'rest'})).status,502);
  mode='';assert.equal((await call('/care',{...care,action:'rest'})).status,409);
  assert.equal((await call('',undefined,{'x-test-owner':'two'})).data.pet,null);
+ sessions.set('one',{id:'scout-session',address:owner.address,expiresAt:clock+3600000});
+ const wallet=owner.address.toLowerCase(),sample='0x'+'b'.repeat(40),pair='0x'+'e'.repeat(40),mint='So11111111111111111111111111111111111111112';
+ const preview=(chain,reference=sample,extra={})=>call('/scout-preview',{chain,reference,owner:wallet,...extra});
+ const confirm=(r,extra={})=>call('/scout',{owner:wallet,id:r.data.offer.id,...extra});
+ const seen=observed.length;
+ // Signed Streams only. No AXO.pet login or XP for Solana.
+ mode='no_code';assert.equal((await preview('solana',mint)).data.code,'mint_unverified');
+ mode='stale';assert.equal((await preview('solana',mint)).status,409);
+ mode='no_market';const sol=await preview('solana',mint);
+ assert.equal(sol.status,200);assert.equal(sol.data.offer.slot,111);
+ const committed=await confirm(sol,{share:true});assert.equal(committed.status,200);
+ assert.equal(committed.data.receipt.address,mint);
+ assert.equal('petXP' in committed.data.receipt,false);assert.equal(observed.length,seen);
+ assert.equal(research.length,1);assert.deepEqual(research[0],{chain:'solana',address:mint,pool:null});
+ assert.equal((await confirm(sol)).status,409);
+ assert.equal((await preview('solana',mint)).data.code,'already_scouted');
+ assert.equal((await preview('arc')).status,401);
+ mode='';clock+=121000;await scouts.retry();await new Promise(r=>setImmediate(r));
+ assert.equal(research.length,2);assert.equal(data.players[wallet].scouts[0].queued,true);
+ assert.equal((await preview('base','eip155:56:'+sample)).status,400);
+ assert.equal((await preview('base',sample,{owner:other.address})).status,401);
+ source.dailyContractQuest={available:true};assert.equal((await login()).data.scout.available,true);
+ assert.equal((await preview('base',token)).data.code,'known_scout');
+ mode='no_code';assert.equal((await preview('arc')).data.code,'no_code');mode='';
+ pools.set('b',{chain:'base',address:sample,pool:pair,symbol:'Sample'});
+ assert.equal((await preview('base',pair)).data.code,'pool_address');
+ const old=await preview('base',sample,{pool:pair});clock+=120001;
+ assert.equal((await confirm(old)).status,409);
+ const clean=await preview('base');assert.equal((await confirm(clean,{petXP:900})).status,409);
+ const stale=await preview('base');pools.clear();assert.equal((await confirm(stale)).data.code,'changed');
+ const valid=await preview('base');mode='canonical';assert.equal((await confirm(valid)).status,409);
+ assert.equal(scoutPosts.length,0);
+ assert.equal(scoutGate({...source,player:{...source.player,accountStatus:{suspended:true}}},clock).available,false);
+ assert.equal(scoutGate({...source,dailyContractQuest:{completedToday:true,available:false}},clock).available,true);
+ for(const [chain,id] of Object.entries({base:8453,arc:5042,bsc:56,robinhood:4663})){
+  mode=chain==='arc'?'zero':'';
+  const review=await preview(chain,'eip155:'+id+':'+sample);
+  assert.equal(review.status,200);assert.equal(review.data.offer.chain,chain);
+  const r=await confirm(review,{share:chain==='arc'});
+  assert.equal(r.status,200,JSON.stringify(r.data));assert.equal(scoutPosts.at(-1),'eip155:'+id+':'+sample);
+  const a=r.data.receipt;
+  assert.equal(a.petXP,4);assert.equal(a.epochXP,chain==='arc'?0:chain==='robinhood'?null:2);
+  assert.equal(a.epoch,'AXO-2026-W53');assert.equal(a.address,sample);
+  assert.equal((await confirm(review)).status,409);
+  assert.deepEqual(research.at(-1),{address:sample,chain,pool:null});
+ }
+ assert.equal(scoutPosts.length,4);assert.equal(data.players[wallet].history.length,0);
+ assert.equal(sharedScouts(data,clock).length,2);
+ for(const r of sharedScouts(data,clock))assert.deepEqual(Object.keys(r).sort(),['address','chain','pool','source','symbol']);
+ assert.equal(sharedScouts(data,clock+86400000).length,0);
+ assert.throws(()=>readScoutReceipt({chain:'base',address:sample},source,{result:{nomination:{chainId:56,address:sample},xpAwarded:3}},source));
+ clock+=60001;
+ for(const [i,m] of ['drop_feed','wrong_token','reject_feed'].entries()){
+  const a='0x'+String(i+1).repeat(40);
+  mode=m;const r=await preview('arc',a);const outcome=await confirm(r,{share:true});
+  assert.equal(outcome.status,m==='reject_feed'?409:502);
+  assert.equal((await preview('arc',a)).status,m==='reject_feed'?200:409);
+ }
+ assert.equal(research.length,6);assert.equal(sharedScouts(data,clock).length,2);
+ assert.equal(data.players[wallet].scouts.filter(r=>r.status==='pending').length,2);
+ console.log('Contract scouts passed • four signed EVM chains, RPC mint gating, zero vs missing XP, exact receipts, privacy and market retries.');
  console.log('Private AXO.pet vitals, care locks, owner binding, confirmed receipts and uncertain retries passed.');
  console.log('PASS: native Hatchery challenge/signature/session binding, owner isolation, cold/hot judgments, passport/current AXO/task/window gates, serial votes, exact receipts, duplicate prevention, ambiguous-response lock and unhatched state.');
 }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}

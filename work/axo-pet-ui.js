@@ -1,4 +1,5 @@
 import {createHatchery} from './hatchery.js';
+import {createContractScout} from './scout.js';
 import {createDen} from './den.js';
 import {createAccess} from './access.js';
 import {traits} from './axo-pet-traits.mjs';
@@ -21,7 +22,7 @@ const money=n=>n>0?'$'+(n<.001?Number(n.toPrecision(4)):new Intl.NumberFormat('e
 const short=s=>s.slice(0,6)+'…'+s.slice(-4);
 const stamp=t=>new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
 const ref=h=>[h.chain,h.address,h.pool].join(':');
-const deep=p=>'/?'+new URLSearchParams({view:'compact-intel',stream:'project',chain:p.chain,address:p.address,pool:p.pool});
+const deep=p=>'/?'+new URLSearchParams({view:'compact-intel',stream:'project',chain:p.chain,address:p.address,...(p.pool?{pool:p.pool}:{})});
 const link=(url,txt)=>'<a target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">'+txt+' ↗</a>';
 const pick=(k,label,v,current)=>'<button data-'+k+'="'+esc(v)+'" aria-pressed="'+(v===current)+'">'+label+'</button>';
 const embedded=window.parent!==window;
@@ -56,10 +57,12 @@ async function refresh(redrawOnFailure=false){
  try{
   const next=await api(),resume=next.owner&&(!s||s.owner!==next.owner||tab==='den'||tab==='passport');
   const switched=s&&s.owner!==next.owner;
+  const joining=switched&&!s.owner&&next.owner&&tab==='den'&&$('feedSearch')?{draft:scout.draft}:null;
   apply(next,!resume);
   if(resume){
    if(switched)$('content').textContent='Checking your pet…';
    await hatchery.resume();draw();
+   if(joining)den.enter('scout',joining.draft);
   }
  }
  catch{if(s){if(redrawOnFailure)draw();notice('Refresh failed. Check your connection.');}else apply({offline:true,now:Date.now(),candidates:[],calls:[]});}
@@ -86,7 +89,8 @@ const petName=()=>hatchery.active(p)?.name||p.nickname||kitFor(p).name;
 const activeDuel=()=>p.battle&&!p.battle.result;
 const shownBattle=()=>(activeDuel()||p.battle?.species===p.species&&p.battle.form===formOf(p.gear))?p.battle:begin(p,s.now);
 const lvl=()=>level(previewXP(p));
-const den=createDen({hatchery,read:()=>({p,s,name:petName(),rank:lvl(),now:Date.now()+clockOffset}),esc,draw,update,pantry,quests,renderSetting,styleButtons,locked:()=>busy});
+const scout=createContractScout({read:()=>({owner:s?.owner,chain,selected:active(),entries:p?.scouts}),esc,chains,link,deep,draw,access,hatchery,refresh,notice});
+const den=createDen({hatchery,scout,read:()=>({p,s,name:petName(),rank:lvl(),now:Date.now()+clockOffset}),esc,draw,update,pantry,quests,renderSetting,styleButtons,locked:()=>busy});
 const look=()=>({species:p.species,gear:p.gear,level:tab==='gear'?tryLevel:tab==='den'?hatchery.active(p)?.level||lvl():lvl()});
 const tier=i=>i===10?'Awakened':i>=9?'Adept':i>=6?'Pathfinder':i>=3?'Scout':'Baby';
 const btn=(action,txt,cls='minor')=>'<button class="'+cls+'" data-action="'+action+'">'+txt+'</button>';
@@ -234,7 +238,7 @@ function searchContract(form){
  const exact=s.candidates.filter(c=>c.chain==='solana'?c.address===addr:c.address.toLowerCase()===addr.toLowerCase());
  output.replaceChildren();
  if(!exact.length){
-  output.textContent='No fresh, eligible pool for this contract. Check the address or refresh the feed.';return;
+  output.textContent='No fresh pool found. Select the chain and review the pasted address directly.';return;
  }
  if(exact.length===1){pickPool(exact[0]);return;}
  output.textContent='Which pool?';
@@ -246,27 +250,31 @@ function searchContract(form){
  }
 }
 function pickPool(c){
+ scout.reset();
  chain=c.chain;key=c.key;call='';share=false;draw();
  $('pool')?.focus();notice(chains[c.chain]+' · '+c.symbol+' · '+short(c.address));
 }
 function pantry(){
+ const review=scout.panel();if(review)return review;
  const filtered=s.candidates.filter(c=>c.chain===chain);
  const history=today(),fed=c=>history.some(h=>c.chain===h.chain&&c.address===h.address);
  if(!filtered.find(c=>c.key===key)){key=(filtered.find(c=>!fed(c))||filtered[0])?.key||'';call='';share=false;}
  const c=active(),done=c&&fed(c);
- const header='<div class="between"><h2>Feed intel</h2><button class="minor" data-action="refresh">Refresh ↻</button></div>'+
-  '<p>Choose a pool or find a token across all five chains. Predict one change over the next hour for play XP. Original Contract Crystals use '+link('https://axo.pet/hatchery?view=quests#quest-feed-contract','AXO.pet')+'.</p>'+
-  '<form class="feedSearch" id="feedSearch"><input required type="search" maxlength="96" spellcheck="false" autocomplete="off" aria-label="Token contract or mint" placeholder="Paste contract or mint"><button type="submit">Find</button></form><div id="feedMatches" role="status"></div><div class="chains">'+Object.entries(chains).map(([v,n])=>pick('chain',n,v,chain)).join('')+'</div>';
+ const header='<div class="between"><h2>Scout a project</h2><button class="minor" data-action="refresh">Refresh ↻</button></div>'+
+  '<div class="chains">'+Object.entries(chains).map(([v,n])=>pick('chain',n,v,chain)).join('')+'</div>'+
+  '<form class="feedSearch" id="feedSearch"><input required type="search" maxlength="500" spellcheck="false" autocomplete="off" aria-label="Token contract or mint" placeholder="Paste contract or mint" value="'+esc(scout.draft)+'"><button type="submit">Find</button></form><div id="feedMatches" role="status"></div>';
+ const start='<article class="card pantry" data-typed="'+!!scout.draft.trim()+'">'+header;
  const empty='<div class="quiet">'+crystal(0)+'<h3>'+(s.offline?'Offline training':'Waiting for a fresh pool')+'</h3><p>No eligible '+chains[chain]+' pools in the last ten minutes. Try another chain or practice in the arena.</p><button data-nav="battle">Try a battle →</button></div>';
- if(!c)return '<article class="card pantry">'+header+empty+'</article>';
+ if(!c)return start+scout.controls()+'<div class="scoutMarket">'+empty+'</div></article>';
  if(!c[metric])metric='price';
- return '<article class="card pantry">'+header+'<label for="pool">Pool · '+filtered.length+' available</label><select id="pool">'+filtered.map(v=>'<option value="'+esc(v.key)+'" '+(v===c?'selected':'')+'>'+esc(v.symbol)+' · '+short(v.address)+' · '+short(v.pool)+(fed(v)?' · Fed':'')+'</option>').join('')+
- '</select><div class="links">'+link(deep(c),'Open project')+link(c.explorer,'Contract')+(c.hatchery?link(c.hatchery,'Feed contract on AXO.pet'):'')+'</div>'+
+ return start+'<div class="scoutMarket"><label for="pool">Or choose a pool · '+filtered.length+' available</label><select id="pool">'+filtered.map(v=>'<option value="'+esc(v.key)+'" '+(v===c?'selected':'')+'>'+esc(v.symbol)+' · '+short(v.address)+' · '+short(v.pool)+(fed(v)?' · Fed':'')+'</option>').join('')+
+ '</select><div class="links">'+link(deep(c),'Open project')+link(c.explorer,'Contract')+(c.hatchery?link(c.hatchery,'AXO.pet form'):'')+'</div></div>'+scout.controls()+
+ '<section class="scoutMarket scoutPractice"><h3>1h forecast · 20 play XP</h3>'+
  '<div class="readings">'+Object.entries(metrics).map(([m,title],i)=>'<button aria-pressed="'+(metric===m)+'" data-metric="'+m+'" '+(c[m]?'':'disabled')+'>'+crystal(i)+'<span>'+title+'</span><b>'+money(c[m])+'</b></button>').join('')+'</div>'+
  '<div class="source">'+esc(c.provider)+' · '+stamp(c.seenAt)+' local · Pool '+short(c.pool)+'</div>'+
  '<div class="call"><h3>'+metrics[metric]+' in one hour?</h3><div class="row">'+pick('call','↗ Higher','higher',call)+pick('call','↘ Lower','lower',call)+'</div></div>'+
  (s.owner?'<label class="opt"><input type="checkbox" id="share" '+(share?'checked':'')+'> Include my call in the public Streams tally without my wallet address.</label>':'<p class="opt">Guest feeds stay on this device. Verify a wallet to share new calls in Streams.</p>')+
- '<button class="go" data-action="feed" '+(!call||done||history.length>=3?'data-locked="yes" disabled':'')+'>'+(history.length>=3?'Daily feeds complete':done?'Already fed this token':'Feed '+esc(petName()))+' <span>'+history.length+'/3 today</span></button><p class="small">One feed per token daily · Resets 00:00 UTC</p></article>';
+ '<button class="go" data-action="feed" '+(!call||done||history.length>=3?'data-locked="yes" disabled':scout.draft.trim()?'disabled':'')+'>'+(history.length>=3?'Daily feeds complete':done?'Already fed this token':'Save prediction')+' <span>'+history.length+'/3 today</span></button><p class="small">One feed per token daily · Resets 00:00 UTC</p></section></article>';
 }
 function fighter(kind,name,hp,tag){
  const you=tag==='hero',c=you?'#bafa53':'#ff9670';
@@ -366,7 +374,7 @@ function calls(){
 }
 function journal(){
  const count=result=>p.history.filter(h=>h.result===result).length;
- return '<article class="card"><div class="between"><h2>My readings</h2><button class="minor" data-action="refresh">Refresh ↻</button></div><p>'+(s.owner?'Same pool, first reading 60–70 minutes later. Missing data stays ungraded.':'Private practice log. Sign in for automatic one-hour reviews.')+'</p>'+
+ return '<article class="card">'+scout.journal(p.scouts)+'<div class="between"><h2>My readings</h2><button class="minor" data-action="refresh">Refresh ↻</button></div><p>'+(s.owner?'Same pool, first reading 60–70 minutes later. Missing data stays ungraded.':'Private practice log. Sign in for automatic one-hour reviews.')+'</p>'+
  '<div class="tally"><b>'+count('matched')+' matched</b><b>'+count('missed')+' missed</b><b>'+count('flat')+' flat</b><b>'+count('missing')+' missing</b></div>'+
  (p.history.map((h,i)=>'<div class="entry"><div>'+link(deep(h),esc(h.symbol))+' · '+chains[h.chain]+' · '+esc(h.call)+'<p>'+metrics[h.metric]+' '+money(h.value)+' · '+new Date(h.at).toLocaleString()+'</p></div><div><b>'+(h.result?esc(h.result)+(h.mark?' · '+money(h.mark):''):s.owner?'Review from '+stamp(h.at+3600000):'Practice')+'</b>'+(h.share?'<button class="minor" data-hide="'+i+'">Unshare</button>':'')+'</div></div>').join('')||'<div class="quiet"><h3>Feed your pet to start a log.</h3><button data-nav="den">Choose a pool →</button></div>')+'</article>';
 }
@@ -438,6 +446,8 @@ document.addEventListener('keydown',e=>{
  if(button&&!button.disabled){e.preventDefault();button.click();}
 });
 async function click(d){
+ if(d.scout)return scout.handle(d.scout);
+ if(d.hideScout)return update({action:'hideScout',id:d.hideScout});
  if(d.stage){
   stageType=d.stage==='plain'?'plain':'arcade';
   try{sessionStorage.setItem('axo-pet-stage',stageType);}catch{}
@@ -542,6 +552,7 @@ async function click(d){
   await update({action:'quest',kind:d.quest});bounce();notice('Quest complete · +5 play XP');return;
  }
  if(d.action==='feed'){
+  if(scout.draft.trim())return;
   const c=active();
   await update({action:'feed',key:c.key,seenAt:c.seenAt,metric,call,share},false);
   key='';share=false;call='';den.scouted(c.symbol);return;
@@ -556,6 +567,7 @@ async function click(d){
 }
 document.addEventListener('input',e=>{
  if(e.target.form?.id!=='feedSearch')return;
+ scout.input(e.target.value);
  $('feedMatches').replaceChildren();
  const feed=$('content').querySelector('[data-action=feed]');
  if(feed)feed.disabled=!!e.target.value.trim()||feed.dataset.locked==='yes';
@@ -579,7 +591,7 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{
  if(e.target.id==='challenge')chooseMode(e.target.value);
  if(e.target.id==='level'){tryLevel=Number(e.target.value);if(getLook()==='hd')selectLook('model');draw();}
- if(e.target.id==='pool'){key=e.target.value;call='';share=false;draw();}
+ if(e.target.id==='pool'){scout.reset();key=e.target.value;call='';share=false;draw();}
  if(e.target.id==='share')share=e.target.checked;
 });
 document.addEventListener('click',async e=>{
