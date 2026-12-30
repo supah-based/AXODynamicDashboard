@@ -28,14 +28,15 @@ export function sheet(gear){
 }
 function materialFor(map,kind){
  const light={value:new T.Color(pets[kind].color)};
- const power={value:new T.Vector3()};
+ const power={value:new T.Vector3()},energyRim={value:new T.Color(0)};
  const m=new T.MeshBasicMaterial({map,alphaTest:.32,side:T.DoubleSide,toneMapped:false});
  // Relight toward the centre of the arena. The alpha gradient isolates
  // the contour, leaving facial detail and the baked material highlights intact.
  m.onBeforeCompile=shader=>{
   shader.uniforms.affinity=light;
   shader.uniforms.beatLight=power;
-  shader.fragmentShader='uniform vec3 affinity; uniform vec3 beatLight; varying vec2 localUV;\n'+shader.fragmentShader.replace(
+  shader.uniforms.energyRim=energyRim;
+  shader.fragmentShader='uniform vec3 energyRim; uniform vec3 affinity; uniform vec3 beatLight; varying vec2 localUV;\n'+shader.fragmentShader.replace(
    '#include <map_fragment>',`
    #include <map_fragment>
    vec2 uv0=vMapUv;
@@ -55,12 +56,13 @@ function materialFor(map,kind){
    base*=1.-.43*shade;
    vec3 edge=mix(affinity,vec3(.84,.96,1.),.24)*(.185+.38*hot)*rim*(.44+side);
    edge+=vec3(.37,.2,.073)*rim*smoothstep(-.4,.74,p.y);
+   edge+=energyRim*(.89*max(rim,shade)+.11*smoothstep(.22,.96,abs(p.x)));
    vec3 bounce=affinity*(.043*glint+.17*hot)*side*(1.-.4*p.y);
    diffuseColor.rgb=base*fill+edge+bounce+vec3(.215,.055,.014)*impact;
    `);
   shader.vertexShader='varying vec2 localUV;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nlocalUV=uv;');
  };
- return {material:m,power};
+ return {material:m,power,energyRim};
 }
 // Build only one small cutout per design. The atlas and geometry stay
 // immutable across fighters, mirrored opponents, rematches and replays.
@@ -117,7 +119,7 @@ function mountGear(card,gear,coat){
 export function paintedFighter(parent,kind,gear,level,small){
  const form=formOf(gear),model=new T.Group(),anchor=new T.Group();
  const atlas=sheet(gear),maps=[atlas.rig.clone()];
- const {material,power}=materialFor(maps[0],kind);
+ const {material,power,energyRim}=materialFor(maps[0],kind);
  const card=new T.Mesh(plane,material);
  const regalia=mountGear(card,gear,coats[form]);
  card.userData.decal=true;card.userData.poses=maps;
@@ -148,7 +150,7 @@ export function paintedFighter(parent,kind,gear,level,small){
   power.value.set(Math.max(state.strike||0,state.wind||0,state.block||0),
    .7+.27*Math.sin(frame*.194+kind),state.hurt||0);
  }
- return {kind,form,model,shadow,card,anchor,paint,parts:regalia.parts,decal:true,painted:true,tint:pets[kind].color};
+ return {kind,form,model,shadow,card,anchor,energyRim,paint,parts:regalia.parts,decal:true,painted:true,tint:pets[kind].color};
 }
 
 // Reuse the current hand-painted animation in the results dialog. No second

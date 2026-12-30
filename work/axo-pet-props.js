@@ -461,106 +461,218 @@ function gemFinish(){
 const starShape=new T.Shape([[0,1],[.19,.18],[.86,0],[.19,-.18],[0,-1],[-.19,-.18],[-.86,0],[-.19,.18]].map(v=>new T.Vector2(...v)));
 const glint=new T.ShapeGeometry(starShape);
 const locator=new T.PlaneGeometry(2,2);
-function landing(root){
- const uniforms={tint:{value:new T.Color()},age:{value:0},remaining:{value:1},clock:{value:0}};
- const mat=new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,
+// Per-power motion language. Direction, strands, deflection, angular
+// velocity. The electric relics snap, utility powers turn like a dial,
+// and heart / tonic breathe in slower counter-rotating double helices.
+const currents={
+ gas:[1,3,.046,2.38],cover:[-1,6,.009,.61],pump:[1,4,.034,1.56],
+ blink:[1,2,.028,2.1],buyback:[-1,2,.012,1.08],whale:[1,4,.006,.65],
+ refund:[-1,3,.013,1.48],moon:[-1,2,.019,1.37],heal:[1,2,.01,.89]
+};
+// One depth-tested plane just behind the gemstone. Use view-space
+// offsets so the ribbons keep their thickness on both side-view stages
+// and pitched arenas. No texture atlas, screen pass or lights per drop.
+function corona(parent,signal){
+ const material=new T.ShaderMaterial({uniforms:signal,transparent:true,depthWrite:false,
+  vertexShader:`varying vec2 st;
+   void main(){
+    st=uv*2.-1.;
+    vec4 origin=modelViewMatrix*vec4(0.,0.,0.,1.);
+    origin.xy+=position.xy*length(modelMatrix[0].xyz);
+    origin.z-=.16;
+    gl_Position=projectionMatrix*origin;
+   }`,
+  fragmentShader:`varying vec2 st;
+   uniform vec3 tint;
+   uniform vec4 flow;
+   uniform float clock,ignition,intensity;
+   float stroke(float d,float w,float aa){return 1.-smoothstep(w-aa,w+aa,abs(d));}
+   void main(){
+    vec2 p=st*1.22;
+    float r=length(p);
+    float aa=max(.002,.68*fwidth(r));
+    float a=atan(p.y,p.x+.00001)*flow.x;
+    float t=clock*flow.w;
+    float fan=a*flow.y-t;
+    float comet=pow(.5+.5*cos(fan),2.);
+    float twist=.5+.5*sin(fan-1.11);
+    float edge=.755+.055*twist+flow.z*(sin(a*13.+t*2.)+.5*sin(a*29.-t*3.));
+    float arc=r-edge;
+    float lip=r-(.641+.042*cos(2.*a+t));
+    // Broad color behind two narrow, tapering filaments. A lit edge
+    // remains on the retreating side as the leading tip sweeps past.
+    float shell=stroke(arc,.007+.017*comet,aa)*(.15+.85*comet);
+    float foil=stroke(lip,.011,aa)*pow(.5+.5*cos(3.*a+t*1.8),3.);
+    float ether=exp2(-14.*abs(arc))*(.21+.53*comet);
+    float well=1.-smoothstep(.42,.93,r);
+    float burn=exp2(-5.*abs(r-.55));
+    // Small sparks peel off the rim. Work in a circular lattice with
+    // different radial phases, rather than animating 20 sprite objects.
+    float cell=(a+.16*t)*3.18309886;
+    // Seven full turns across 20 cells keeps the phases continuous
+    // across atan's seam and as particles wrap back to the gem.
+    float f=fract((floor(cell)+.5)*.35+.43*t);
+    vec2 mote=vec2((fract(cell)-.5)*.29,r-.68-.43*f);
+    float spark=stroke(length(mote),.009+.009*comet,aa);
+    float flare=stroke(length(mote*vec2(.24,1.)),.004,aa)*comet;
+    float light=shell+.76*foil+(spark+.46*flare)*sin(3.141593*f);
+    vec3 pearl=mix(tint,vec3(1.,.992,.917),.74);
+    vec3 core=mix(vec3(.006,.009,.028),tint,.1);
+    vec3 col=mix(core,tint,clamp(.19*burn+ether+ignition*.32,0.,1.));
+    col=mix(col,pearl,min(1.,light));
+    float alpha=.65*well+.37*burn+ether+light+ignition*burn;
+    gl_FragColor=vec4(col,clamp(alpha,0.,1.)*intensity*(1.-smoothstep(1.04,1.21,r)));
+    #include <colorspace_fragment>
+   }`
+ });
+ material.userData.element=true;
+ return mesh(parent,locator,material);
+}
+// A narrowing, fluted shaft links the airborne gem to its landing
+// site. On arrival it collapses into the small carrier under the icon.
+function conduit(parent,signal){
+ const material=new T.ShaderMaterial({uniforms:signal,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+  vertexShader:`varying vec2 st;
+   void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`varying vec2 st;
+   uniform vec3 tint;
+   uniform float clock,ignition,intensity,age;
+   uniform vec4 flow;
+   void main(){
+    float u=st.x*6.2831853;
+    float t=clock*flow.w;
+    float twist=u*flow.x+st.y*2.-t;
+    float braid=pow(max(0.,sin(3.*twist)),15.);
+    float stream=pow(max(0.,sin(14.*u)),16.);
+    float charge=pow(.5+.5*cos(7.*st.y-clock*6.),4.);
+    float strand=braid*(.24+.52*charge)+stream*(.12+charge*.26);
+    float beam=mix(.047,.16,age)+.27*ignition+strand+.22*charge;
+    vec3 color=mix(tint,vec3(1.,.99,.89),.51*strand);
+    gl_FragColor=vec4(color,beam*intensity*(1.-smoothstep(.37,1.,st.y)));
+    #include <colorspace_fragment>
+   }`
+ });
+ material.userData.element=true;
+ return mesh(parent,liftField,material);
+}
+function landing(root,signal){
+ const mat=new T.ShaderMaterial({uniforms:signal,transparent:true,depthWrite:false,
   vertexShader:`varying vec2 st;
    void main(){st=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-  fragmentShader:`varying vec2 st;uniform vec3 tint;uniform float age,remaining,clock;
+  fragmentShader:`varying vec2 st;uniform vec3 tint;uniform float age,remaining,clock,ignition;
+   float stroke(float d,float w,float aa){return 1.-smoothstep(w-aa,w+aa,abs(d));}
    void main(){
-    float d=length(st),a=atan(st.x,st.y+.00001),aa=max(.008,.66*fwidth(d));
+    float d=length(st),a=atan(st.x,st.y+.00001),aa=max(.004,.68*fwidth(d));
     float face=1.-smoothstep(.795-aa,.795+aa,d);
-    float track=1.-smoothstep(.044-aa,.044+aa,abs(d-.718));
-    float marks=step(.49,cos(14.*a))*max(0.,1.-abs(d-.857)*18.);
+    float track=stroke(d-.718,.036,aa);
     float sweep=step(fract(a/6.2831853+1.),remaining);
-    float lock=1.-smoothstep(.032-aa,.032+aa,abs(d-.54+.35*age));
-    float wave=pow(max(0.,sin(3.*a-clock*3.)),5.);
-    float emission=max(track*(.19+.81*sweep),marks*(.35+.53*wave));
-    emission=max(emission,lock*age);
-    vec3 col=mix(vec3(.013,.029,.041),tint,min(1.,emission+.066));
-    gl_FragColor=vec4(col,max(face*(.27+.11*d),emission));
+    // Outer anchors line up with the pickup radius. The bright arc
+    // inside reads remaining life and the inner iris marks touchdown.
+    vec2 l=abs(st);
+    float points=stroke(abs(max(l.x,l.y)-.876)+min(l.x,l.y)*1.32,.069,aa);
+    float marks=stroke(d-.824,.019,aa)*smoothstep(.2,.52,cos(24.*a));
+    float wave=.5+.5*cos(3.*a-clock*3.);
+    float orb=stroke(d-.502-.026*wave,.012,aa)*pow(wave,3.);
+    float lock=stroke(d-.58+.37*age,.024,aa)*age;
+    float flare=stroke(d-.92+.69*ignition,.068,aa)*sqrt(ignition);
+    float dial=track*(.13+.87*sweep);
+    float star=points+marks*(.35+.46*wave)+orb+lock;
+    float glimmer=exp2(-17.*abs(d-.718))*(.12+.31*sweep);
+    float well=exp2(-3.9*d)*(.56+.44*ignition);
+    float power=clamp(dial+star+well+flare+glimmer,0.,1.);
+    vec3 col=mix(vec3(.006,.011,.036),tint,power);
+    col=mix(col,vec3(1.,.992,.944),min(1.,.61*star+.18*dial+.48*flare));
+    gl_FragColor=vec4(col,max(face*(.49+.15*d),power));
     #include <colorspace_fragment>
    }`
  });
  mat.userData.element=true;
  const base=mesh(root,locator,mat);base.rotation.x=-Math.PI*.5;base.position.y=.089;
- return (tint,incoming,remaining,t)=>{
-  uniforms.tint.value.copy(tint);uniforms.age.value=incoming;uniforms.remaining.value=remaining;uniforms.clock.value=t;
-  base.scale.setScalar(1+incoming*.25);
- };
+ return base;
 }
 function drop(parent,sky){
- const root=group(parent),body=group(root),holo=landing(root);
- const beam=mesh(root,liftField,new T.MeshBasicMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending}));
- beam.material.userData.element=true;
+ const root=group(parent),body=group(root);
+ const signal={tint:{value:new T.Color()},age:{value:0},remaining:{value:1},clock:{value:0},
+  flow:{value:new T.Vector4()},intensity:{value:1},ignition:{value:0}};
+ const holo=landing(root,signal),beam=conduit(root,signal),aura=corona(root,signal);
  const shell=mesh(body,relics.gas,gemFinish());
  const gleam=mesh(body,glint,burstMat);gleam.position.set(-.31,.284,.138);
- const aura=glow(root,0xffd370,2.52,0,.83,0,.52);
- const launch=mesh(root,torus,burstMat);launch.rotation.x=-Math.PI*.5;
  return (d,frame,t,still,players,tour)=>{
   root.visible=!!d;
   if(!d)return;
   const wait=d.ready-frame,arrival=wait>0,spent=d.until-frame;
-  const tint=beam.material.color.set(powers[d.kind].color);
-  aura.material.color.copy(tint);
   const fall=arrival?(still?.45:Math.min(1,wait/30)):0;
   const settle=still||arrival?0:Math.max(0,1+wait/10);
   const pulse=still?0:Math.sin(t*3.48+d.x),h=d.h||0,z=d.z||0;
   root.position.set(d.x,h,z);
-  holo(tint,fall,arrival||tour?.inspect?1:Math.min(1,spent/(d.until-d.ready)),still?0:t);
   // A fighter on the landing point must stay visible during the telegraph.
   const behind=!tour?.inspect&&players.some(p=>p.lives&&Math.abs(p.h-h)<.96&&Math.abs(p.x-d.x)<.94&&z-p.z>-.22&&z-p.z<1.53);
+  signal.tint.value.set(powers[d.kind].color);
+  signal.age.value=fall;signal.ignition.value=settle;
+  signal.remaining.value=arrival||tour?.inspect?1:Math.min(1,spent/(d.until-d.ready));
+  signal.clock.value=still?0:t+d.x*.18;
+  signal.flow.value.fromArray(currents[d.kind]||currents.gas);
+  signal.intensity.value=behind?.18:tour?.inspect?.96:arrival?.73:.89;
   body.position.y=.92+pulse*.092+3.74*fall*fall+Math.sin(settle*Math.PI*1.72)*.11*settle;
-  const size=(tour?.inspect?1:sky?.77:.86)*(arrival?.73:spent<30?.78:1);
+  const fade=tour?.inspect?0:Math.max(0,1-spent/30);
+  const size=(tour?.inspect?1:sky?.77:.86)*(1-.27*fall-.22*fade);
   body.scale.setScalar(size*(behind?.63:1)*(1+.12*settle));
   body.rotation.set(sky?-.16:tour?.inspect?-.52:-.64,.32*pulse,-.066*pulse,'YXZ');
   shell.material.uniforms.phase.value=still?-2:((t+Math.abs(d.x)*.18)%3.07)*2.65-.79;
   shell.geometry=relics[d.kind];
   aura.position.y=body.position.y;
-  aura.material.opacity=behind?.13:.49+.12*pulse+.39*settle;
-  beam.visible=arrival;
-  if(arrival){
-   beam.scale.set(.4,body.position.y,.4);beam.position.y=body.position.y*.5;
-   beam.material.opacity=.16+.073*pulse;
-  }
-  launch.visible=settle>0;
-  if(launch.visible){launch.scale.setScalar(.91-settle*.6);launch.position.y=.1+.39*(1-settle);}
+  aura.scale.setScalar(body.scale.y*1.22);
+  holo.scale.setScalar(1+fall*.25);
+  beam.visible=!behind;
+  beam.scale.set(.55+.26*fall,body.position.y,.55+.26*fall);beam.position.y=body.position.y*.5;
   const spark=still?0:Math.max(0,Math.sin(t*3.2+d.x))**6;
   gleam.visible=spark>.01;
   if(gleam.visible){gleam.rotation.z=.21+spark*.53;gleam.scale.setScalar(.145*spark);}
  };
 }
-// Server events last across snapshots. Sample them by simulation time so a
-// replay, delayed packet or pause never fires an extra pickup effect.
+// The release stays on the old pad. The character's own burst takes
+// over as the pet leaves. Read the simulation tick to keep replays exact.
 function pickup(parent){
- const root=group(parent);
- const tor=mesh(root,torus,burstMat);tor.rotation.x=-Math.PI*.5;
- const pulse=glow(root,'white',2.93,0,.35,0);
+ const root=group(parent),tint=new T.Color();
+ const uniforms={tint:{value:tint},life:{value:0}};
+ const mat=new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+  vertexShader:`varying vec2 st;
+   void main(){st=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`varying vec2 st;uniform vec3 tint;uniform float life;
+   void main(){
+    float r=length(st),angle=atan(st.x,st.y+.00001);
+    float curve=1.-(1.-life)*(1.-life);
+    float ridge=.38+.49*curve+.023*sin(angle*8.+life*7.);
+    float d=r-ridge;
+    float crest=exp2(-26.*abs(d))+.52*exp2(-9.*abs(d+.052));
+    float glints=pow(max(0.,cos(13.*angle-life*2.)),4.)*exp2(-7.*abs(d+.132));
+    float core=exp2(-5.*r)*(1.-curve);
+    float alpha=(crest+.68*glints+core)*(1.-smoothstep(.19,1.,life))*(1.-smoothstep(.92,1.,r));
+    gl_FragColor=vec4(mix(tint,vec3(1.),.43*crest),min(1.,alpha));
+    #include <colorspace_fragment>
+   }`
+ });
+ mat.userData.element=true;
+ const wave=mesh(root,locator,mat);wave.rotation.x=-Math.PI*.5;wave.position.y=.091;wave.scale.setScalar(1.71);
  const parts=new T.InstancedMesh(stone,ejecta,18);
  root.add(parts);parts.frustumCulled=false;
  const dummy=new T.Object3D();
  return (g,still)=>{
-  const e=g.field.lastPickup,u=e?(g.frame-e.at)/17:-1,p=g.players[e?.i];
-  root.visible=!still&&u>=0&&u<1&&!!p?.lives&&!g.over;
+  const e=g.field.lastPickup,u=e?(g.frame-e.at)/12:-1;
+  root.visible=!still&&u>=0&&u<1&&!!g.players[e?.i]?.lives&&!g.over;
   if(!root.visible)return;
   root.position.set(e.x,e.h||0,e.z||0);
-  pulse.material.color.set(powers[e.kind].color);
-  pulse.material.opacity=.82*(1-u)**3;
-  tor.visible=u<.41;
-  if(tor.visible){tor.scale.setScalar(.61+u*1.57);tor.position.y=.105+u*.44;}
-  // Shards rise from the drop, then arc in to the recipient as they leave.
-  const seek=u*u*(3-2*u);
-  const r=(.42+.63*Math.sin(u*Math.PI))*(1-seek);
+  uniforms.life.value=u;
+  tint.set(powers[e.kind].color);
+  const spread=u*(2-u);
   for(let i=0;i<parts.count;i++){
-   const a=tau*i/parts.count+u*1.57;
-   const length=i%2?.86:.55;
-   dummy.position.set((p.x-root.position.x)*seek+Math.sin(a)*r,
-    .22+seek*(p.h-root.position.y+.77)+length*1.14*Math.sin(Math.PI*u),
-    (p.z-root.position.z)*seek+Math.cos(a)*r);
-   dummy.rotation.set(0,a,u*2.7+.28);
-   dummy.scale.set(.061,.173,.051).multiplyScalar(length*(1-u*u));
+   const a=tau*i/parts.count+.33*spread;
+   const length=i%2?.83:.55,r=.54+length*spread;
+   dummy.position.set(Math.sin(a)*r,.135+(i%3*.17+.21)*4*u*(1-u),Math.cos(a)*r);
+   dummy.rotation.set(0,a,-.31-u*1.31,'YXZ');
+   dummy.scale.set(.078,.078+.22*spread,.057).multiplyScalar(length*(1-u*u));
    dummy.updateMatrix();parts.setMatrixAt(i,dummy.matrix);
-   parts.setColorAt(i,i%3?pulse.material.color:ivory);
+   parts.setColorAt(i,i%3?tint:ivory);
   }
   parts.instanceMatrix.needsUpdate=parts.instanceColor.needsUpdate=true;
  };

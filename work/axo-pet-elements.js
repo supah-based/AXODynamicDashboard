@@ -56,8 +56,86 @@ function light(color){
 }
 function group(parent){const g=new T.Group();parent.add(g);return g;}
 
+// One local, transparent sheet per duellist. The same filaments fold into
+// the launch point, follow the bolt and peel back out at the hit marker.
+function duelSurge(parent,base,hot){
+ const energy=new T.Vector4();
+ const material=new T.ShaderMaterial({
+  uniforms:{base:{value:new T.Color(base)},hot:{value:new T.Color(hot)},energy:{value:energy}},
+  transparent:true,depthWrite:false,toneMapped:false,
+  vertexShader:`varying vec2 p;
+   void main(){
+    p=uv*2.-1.;
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+   }`,
+  fragmentShader:`uniform vec3 base,hot;
+   uniform vec4 energy;
+   varying vec2 p;
+   void main(){
+    float r=length(p);
+    if(r>1.) discard;
+    float phase=energy.x, release=energy.y, hit=energy.z, guard=max(0.,-energy.w);
+    vec3 ink=mix(base,vec3(.04,.59,1.),guard);
+    vec3 rim=mix(hot,vec3(.64,1.,1.),guard);
+    float a=atan(p.y,p.x+.00001);
+    // Two counter-wound ribbons with short, broken leading edges.
+    float wave=sin(a*3.+phase), curl=sin(a*7.-phase);
+    float radius=.59+.05*wave+.024*curl+.014*sin(a*22.+phase);
+    // A block resolves to a faceted ice-blue perimeter at the shield.
+    float hex=max(abs(p.y),dot(abs(p),vec2(.866,.5)));
+    float d=mix(r-radius,hex-.57,guard);
+    float edge=max(.008,fwidth(d));
+    float stroke=1.-smoothstep(edge,edge+.026,abs(d));
+    float wisp=1.-smoothstep(.0,.017+edge,abs(d+.093+.061*curl));
+    float arc=stroke*(.3+.7*smoothstep(-.46,.65,curl+wave))+
+              wisp*smoothstep(-.3,.57,-wave);
+    float halo=.44*(1.-smoothstep(0.,.21,abs(d)))+.32*(1.-smoothstep(0.,.08,abs(d)));
+    // Pointed radial cuts and a thin horizontal glint peak on contact.
+    float tooth=.5+.5*cos(a*15.+.9*curl+wave);
+    float spike=smoothstep(.86,1.,tooth)*smoothstep(.84,.99,.94+.15*wave);
+    float ray=spike*smoothstep(.08,.47,r)*(1.-smoothstep(.56,.99,r));
+    float glint=1.-smoothstep(0.,.068,abs(p.y)+.066*abs(p.x));
+    float spark=release*(1.-hit)*(1.-smoothstep(.04,.33,r)+glint);
+    float light=arc+spark+ray*(.49+hit);
+    vec3 color=mix(ink,rim,smoothstep(.04,.81,light));
+    color=mix(color,vec3(1.),smoothstep(.83,1.4,light));
+    float alpha=min(1.,light+halo)*(1.-smoothstep(.9,1.,r));
+    gl_FragColor=vec4(color,alpha*abs(energy.w));
+    #include <colorspace_fragment>
+   }`
+ });
+ material.userData.element=true;
+ const sheet=make(parent,new T.PlaneGeometry(1,1),material);
+ sheet.geometry.userData.temporary=true;
+ sheet.visible=false;
+ return (b,x,z)=>{
+  const {active,beat,time,showpiece,a,blocked,power}=b;
+  // Showpiece props slow the old ribbons. Sample the original strike clock
+  // so contact, counterattacks and the reduced-motion settled frame agree.
+  const q=showpiece?beat/time:b.q,after=beat-time;
+  sheet.visible=active&&q>0&&after<.19;
+  if(!sheet.visible)return;
+  const gather=rise(q,.15,.41),travel=rise(q,.47,1),hit=rise(after,0,.108);
+  const strike=rise(q,.88,1),guard=blocked&&q>=.94;
+  const size=showpiece?Math.max(power,1):power;
+  const end=a*(blocked?.75:1.514);
+  const start=x+a*.936*gather;
+  // Keep the coil behind the head until it clears the fighter's silhouette.
+  const flight=Math.sin(Math.PI*travel);
+  sheet.position.set(start+(end-start)*travel,1.14-.2*peak(q,.18,.36,.48)+.38*flight+.17*strike,
+   z-.4+1.27*rise(q,.31,.47)+.23*strike);
+  const diameter=4.96*(1-gather)+(.76+.41*size)*gather+(blocked?2.48:3.48*size)*hit;
+  sheet.scale.set(diameter*(1+.37*flight),diameter,1);
+  const fade=rise(q,.015,.16)*(1-rise(after,.024,.19));
+  const strength=fade*(.59+.21*size)*(1-(showpiece?.74:.15)*peak(q,.41,.69,.97))*
+   (showpiece?1-.44*hit:1);
+  energy.set(5.2*Math.min(q,1)+hit*1.72,gather,hit,guard?-strength:strength);
+ };
+}
+
 export function element(parent,kind,live=false){
  const [base,hot]=colorPairs[kind],root=group(parent),front=group(root);
+ const surge=live?null:duelSurge(parent,base,hot);
  const ribbonMat=edge(base,hot),metal=light(hot),core=light(base);
  const arcs=Array.from({length:live?2:3},()=>make(front,ribbon,ribbonMat));
  const hoop=make(root,ring,metal);
@@ -97,6 +175,7 @@ export function element(parent,kind,live=false){
   parts.instanceMatrix.needsUpdate=true;
  }
  return function update(b,x,z,clock){
+  surge?.(b,x,z);
   const {a,after,special,heavy,q,wind,strike,blocked}=b;
   const pow=heavy?1.27:special?1:.69;
   const v=live?q:clamp(.65*rise(q,.32,1)+.35*rise(after,0,.209));

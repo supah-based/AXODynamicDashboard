@@ -1,6 +1,7 @@
 // One copy of the rules runs in practice and on the room server. All coordinates
 // are in ground-plane metres. No client-supplied contact, item or clock data.
 export const ticks=30;
+export const pickupNoticeTicks=42;
 export const ringRadius=6.7;
 export const powers={
  gas:{title:'Gas rush',icon:'ϟ',color:'#ffe261',seconds:5,info:'Run 40% faster.'},
@@ -81,7 +82,7 @@ export function grant(p,kind){
   p.dash=p.tossCool=p.smashCool=p.petCool=p.cool=0;
  }else if(kind==='heal')p.damage=Math.max(0,p.damage-36);
  else{p.buff=kind;p.left=powers[kind].seconds*ticks;}
- p.notice=kind;p.flash=42;p.spent=null;
+ p.notice=kind;p.flash=pickupNoticeTicks;p.spent=null;
 }
 function release(p){
  if(p.notice===p.buff){p.notice=null;p.flash=0;}

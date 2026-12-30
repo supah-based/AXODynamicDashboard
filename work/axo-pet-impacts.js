@@ -196,10 +196,86 @@ function brush(parent){
  }
  return {load,draw,ink};
 }
+// A view-facing shock front lives in the same slot and time domain as the
+// damage marker. One bounded draw mixes the luminous core, a broken shell
+// and its dark keyline. No post-process or fullscreen flash on contact.
+const frontPlane=new T.PlaneGeometry(3.88,3.88);
+function shockFront(parent){
+ const mat=new T.ShaderMaterial({
+  transparent:true,depthWrite:false,toneMapped:false,
+  blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor,
+  uniforms:{tint:{value:new T.Color()},age:{value:0},force:{value:0},mode:{value:0}},
+  vertexShader:`
+   varying vec2 coord;
+   void main(){
+    coord=position.xy;
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+   }`,
+  fragmentShader:`
+   varying vec2 coord;
+   uniform vec3 tint;
+   uniform float age,force,mode;
+   void main(){
+    // The local X axis is the actual impact direction projected on screen.
+    float travel=1.-pow(1.-age,3.5);
+    float fade=1.-smoothstep(.14,.83,age);
+    float guard=step(1.5,mode)*(1.-step(2.5,mode));
+    float crack=step(2.5,mode);
+    float skill=step(.5,mode)*(1.-step(1.5,mode));
+    vec2 p=coord*vec2(mix(1.,1.45,guard),1.08)-vec2(.17*travel,0.);
+    float d=length(p);
+    float aa=clamp(fwidth(d),.008,.075);
+    if(d>1.72)discard;
+    float phase=atan(p.y,p.x+.0001);
+    float forward=cos(phase);
+    float teeth=cos(phase*7.+travel*2.);
+    float breakage=cos(phase*11.-travel);
+    float facet=abs(sin(phase*3.));
+    float radial=d*(1.+guard*.11*facet);
+    float edge=.19+travel*(.86+.25*force);
+    float gap=radial-edge;
+    // Reflected hits stay sharp and faceted. Broken guard splinters the rim.
+    gap+=crack*.27*fract((phase+3.1416)*1.75);
+    float band=mix(.017,.033,force)*(1.-.79*age);
+    float arc=clamp(.08+.27*forward+.56*teeth+.45*breakage+.20*skill+.48*guard,0.,1.);
+    arc*=1.-crack*smoothstep(-.86,-.24,breakage);
+    float wave=1.-smoothstep(band,band+aa,abs(gap));
+    float key=1.-smoothstep(band+.023,band+.023+aa,abs(gap));
+    float rim=arc*wave;
+    float sparks=smoothstep(.4,.99,teeth)*smoothstep(-.7,.32,forward);
+    float breaker=abs(gap+.12+.11*sparks);
+    float echo=(1.-smoothstep(.012,.012+aa,breaker))*sparks;
+    // Branching filaments break away from the heavy strike as it expands.
+    float fork=fract(phase*3.1831+travel);
+    float bolt=gap+.055+(.13*abs(fork*2.-1.)-.07*teeth)*travel;
+    float ion=(1.-smoothstep(.009,.009+aa,abs(bolt)))*arc*force*(1.-guard);
+    // Form a hot diamond, then open a hollow centre as the shell leaves.
+    float spark=1.-smoothstep(.02,.52,age);
+    float glare=max(0.,1.-abs(coord.y)*10.-abs(coord.x)*.71);
+    float pulse=exp(-9.*d*d)*spark;
+    float glow=exp(-abs(gap)*14.)*(.009+.21*arc);
+    float flare=glare*glare*spark;
+    vec3 hue=mix(tint*tint,tint,.38);
+    vec3 light=hue*(glow+1.1*pulse+.61*echo+flare+ion)+vec3(1.,.98,.9)*(.7*flare+.55*pulse*pulse);
+    // Premultiplied edge coverage leaves the surrounding bloom additive.
+    float stroke=(rim+key*arc*.80)*(1.-.5*age);
+    vec3 col=light+rim*mix(hue,vec3(1.),.64*arc);
+    gl_FragColor=vec4(col,clamp(stroke,0.,1.));
+    #include <colorspace_fragment>
+    gl_FragColor*=fade*(1.-smoothstep(1.47,1.72,d));
+   }`
+ });
+ mat.userData.element=true;
+ const front=mesh(parent,frontPlane,mat);
+ front.visible=false;front.position.z=.18;front.renderOrder=3;
+ return front;
+}
 function flare(parent){
  const root=new T.Group();root.visible=false;parent.add(root);
  const hot=paint('#fffac3'),edge=paint('#ff813b'),outer=mesh(root,star,edge),inner=mesh(root,star,hot);
- const trail=mesh(root,loop,edge),stroke=brush(root);
+ const trail=mesh(root,loop,edge),stroke=brush(root),front=shockFront(root);
+ const field=front.material.uniforms;
+ outer.renderOrder=7;inner.renderOrder=8;inner.position.z=.29;outer.position.z=.26;
  const seal=mesh(root,gem,edge);
  seal.renderOrder=6;seal.position.z=.42;
  const direction=new T.Vector3(),eye=new T.Vector3(),inv=new T.Quaternion();
@@ -209,7 +285,7 @@ function flare(parent){
  const ink=c.getContext('2d'),tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;
  const label=new T.Sprite(new T.SpriteMaterial({map:tex,transparent:true,depthWrite:false,depthTest:false}));
  label.userData.hitLabel=true;label.renderOrder=33;root.add(label);
- let start=0,heavy,block,out,painted,replay,offset,miss,parry,gold,shatter,seat;
+ let start=0,heavy,block,out,painted,replay,offset,miss,parry,gold,shatter,seat,skill,link;
  function fire(e,time,color,cut,kit,source){
   miss=e.kind==='miss';seat=e.j;
   gold=e.kind==='hit'&&!!e.precision;
@@ -219,9 +295,12 @@ function flare(parent){
   shard.visible=!miss;
   start=time;out=e.kind==='out';block=['block','dodge','parry','break','tech'].includes(e.kind);
   heavy=out||!block&&e.move>=3&&e.move!==7&&e.move!==8;
+  skill=e.kind==='hit'&&(e.move===4||e.move===5||e.move===6||e.move===10);
+  link=e.kind==='hit'&&(e.move===2||e.move===8);
+  front.visible=false;
   const accent=gold?'#ffd145':shatter?'#ff5362':parry?'#7ffffd':e.move===10?'#ffda51':block?'#74ecff':out?'#ff5257':color;
   edge.color.set(accent);
-  hot.color.set(parry?'#ddffff':block?'#bceaff':gold?'#fffbd9':'#fffac3');
+  hot.color.set(shatter?'#ffbf72':parry?'#ddffff':block?'#bceaff':gold?'#fffbd9':'#fffac3');
   root.visible=true;
   replay=!!cut;
   painted=e.kind==='hit'&&Number.isFinite(e.ax);
@@ -237,6 +316,9 @@ function flare(parent){
   const ahead=painted?Math.min(.62,Math.hypot(e.ax-e.x,e.az-e.z)*.31):parry?.58:.18;
   root.position.set(e.x-ahead*e.dx,e.y+(out?.46:.84),e.z-ahead*e.dz);
   const pose=painted?formMove(kit,e.move)?.pose:null;
+  field.tint.value.copy(edge.color);
+  field.mode.value=shatter?3:parry?2:skill||gold?1:0;
+  field.force.value=heavy||parry||shatter?1:link?.55:.2;
   if(painted)stroke.load(e,accent,pose,heavy);
   stroke.ink.visible=false;
   const rise=e.move===9?-.83:pose==='rise'||e.move===12?.79:pose==='slam'?-.34:.18;
@@ -266,22 +348,28 @@ function flare(parent){
   const span=replay?1.49:gold?.63:.53;
   if(age<0||age>=(wake?span:duration)){root.visible=false;return;}
   const u=clamp(age/duration);
-  const a=1-(1-u)**3,r=out?1.7:gold?1.17:heavy||parry||shatter?1.04:.67;
+  const a=1-(1-u)**3,r=out?1.46:gold?1.17:skill?1.13:heavy||parry||shatter?1.04:link?.78:.64;
   root.quaternion.copy(camera.quaternion);
   eye.copy(direction).applyQuaternion(inv.copy(camera.quaternion).invert());
   const vx=eye.x,angle=Math.atan2(eye.y,vx);
   if(painted)stroke.draw(camera,wake?clamp((age-release)/(span-release)):age/(heavy?release:duration*.64),players,wake);
-  const flash=Math.max(0,1-u*3.78);
+  const flash=Math.max(0,1-u*3.25);
+  front.visible=(!block||parry||shatter)&&u<.83;
+  if(front.visible){
+   front.rotation.z=angle;
+   front.scale.setScalar(r);
+   field.age.value=u;
+  }
   outer.visible=inner.visible=(!block||parry||shatter)&&flash>0;
   outer.rotation.z=inner.rotation.z=angle+u*.48;
-  const core=r*(out?1:.64)*flash;
-  outer.scale.set(core*1.35,core*.86,core);inner.scale.copy(outer.scale).multiplyScalar(.78);inner.position.z=.036;
+  const core=r*(out?.95:.76)*flash;
+  outer.scale.set(core*1.34,core*.88,core);inner.scale.copy(outer.scale).multiplyScalar(.72);
   seal.visible=(parry||gold)&&u<.76;
   if(seal.visible){
-   const size=(.32+a*1.17)*r;
+   const size=(.32+a*.89)*r;
    seal.scale.set(size*(parry?.78:1),size,1);seal.rotation.z=parry?angle:0;
   }
-  trail.visible=(block||heavy)&&!shatter&&!parry&&u<.67;
+  trail.visible=block&&!shatter&&!parry&&u<.67;
   trail.scale.setScalar((.27+1.37*a)*r);
   trail.rotation.y=block?.88:.26+a*.79;trail.rotation.z=.51*vx;
   hot.opacity=(1-u)**1.48;edge.opacity=(1-u)**2;
@@ -296,7 +384,8 @@ function flare(parent){
    const fall=shatter?2.54:fan?.46:1.11;
    dummy.position.set(x,y-fall*u*u,.24+Math.sin(i*9.4)*a*.79);
    dummy.rotation.set(0,0,Math.atan2(y-2*fall*u*u,x)+(shatter?i*u:0));
-   dummy.scale.set((1-u)*r*(.16+(fan?.54:.27)*Math.sin(3.14*a)),(shatter?.122:.036)*(1-u),.031);
+   const width=shatter?.122:i%3===0?.066:.029;
+   dummy.scale.set((1-u)*r*(.16+(fan?.54:.27)*Math.sin(3.14*a)),width*(1-u),.031);
    dummy.updateMatrix();shard.setMatrixAt(i,dummy.matrix);
   }
   shard.instanceMatrix.needsUpdate=true;

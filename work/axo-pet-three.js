@@ -15,6 +15,7 @@ import {formMove,kitFor} from './axo-pet-combat.mjs';
 import {animation} from './animation.js';
 import {duelClock,contactMs} from './axo-pet-finish.mjs';
 import {eventMarkers} from './elements.js';
+import {fighterEnergy} from './energy.js';
 import {framing,routeTarget} from './axo-pet-tracking.mjs';
 import {wins,hostile,teamColors} from './axo-pet-heists.mjs';
 import {skyline} from './skyline.js';
@@ -345,6 +346,7 @@ function boot(){
     }else f.fx(m.position.x,m.position.y+.81,m.position.z+.37,active&&!cut?hitAge:0,.74);
     f.traitEffect(x,m,targets.frame,active&&!cut);
     f.wake(x,m,k,reduced.matches,pose,cut);
+    f.energy(targets,x.cast?kit.super.windup:tech.windup,reduced.matches,quality);
     const viewer=targets.players[seat],activeCast=m.visible&&!cut&&!targets.over&&charged;
     pulses[i](activeCast?pose:null,range,viewer&&hostile(viewer,x),x.charge,reduced.matches);
     let ground=x.deck>=0?pose.h+.04:0;
@@ -447,6 +449,7 @@ function boot(){
     if(mode==='reef'){
      f.model.scale.setScalar(game.mode==='duel'?.638:.551);f.model.position.set(game.players[i].x,0,game.players[i].z);
      f.traitEffect=traitEffect(field,formOf(gear));
+     f.energy=fighterEnergy(f,i,i===player);
      marks.push(ring(field,game.vault?teamColors[game.players[i].side]:i===player?'#c2ff42':['#ffe59c','#ff7184','#66c8ff','#da8aff'][i],.1,.84,i===player ? .084:.034));
      pulses.push(reachIndicator(field));
     }
