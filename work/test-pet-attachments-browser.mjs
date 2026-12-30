@@ -125,7 +125,7 @@ try{
   renderer.dispose();
   return total;
  });
- assert.equal(count,2304);
+ assert.equal(count,2880);
  assert.deepEqual(errors,[]);
  console.log('PASS',count,'gear states across every fighter, pose and facing, floating Sky crown, grown badges, shared textures and victory portraits.');
 }finally{await browser.close();}

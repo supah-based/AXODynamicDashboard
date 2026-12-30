@@ -34,9 +34,9 @@ export const capacity=mode=>modes[modeOf(mode)].capacity||4;
 export const venues={whale:'Bank of Atlantis',reef:'Tidefall',launch:'Launchpad 404',tank:'Whale Tank'};
 const distance=(g,p)=>Math.hypot(p.x/g.stretch,p.z);
 export const clamp=(n,max=1)=>Number.isFinite(n)?Math.min(max,Math.max(-max,n)):0;
-export function fighter(species,gear={},level=1){
+export function fighter(species,gear={},level=1,trait){
  level=Number.isSafeInteger(level)?Math.min(20,Math.max(1,level)):1;
- return {species,gear,level,hits:0,dealt:0,parries:0,saves:0,x:0,z:0,vx:0,vz:0,h:0,vy:0,damage:0,lives:2,held:0,bags:0,ko:0,guard:0,pulse:0,charge:0,cool:0,burst:0,dash:0,inv:0,stun:0,last:-1,hitAt:-1000,active:0};
+ return {species,gear,level,trait:Number.isInteger(trait)&&trait>=0&&trait<8?trait:null,hits:0,dealt:0,parries:0,saves:0,x:0,z:0,vx:0,vz:0,h:0,vy:0,damage:0,lives:2,held:0,bags:0,ko:0,guard:0,pulse:0,charge:0,cool:0,burst:0,dash:0,inv:0,stun:0,last:-1,hitAt:-1000,active:0};
 }
 function spawn(p,i,n,stretch){
  resetExtras(p);

@@ -3,7 +3,7 @@ import {newAttempt,record,rivals,challengeBot} from './axo-pet-practice.mjs';
 import {games} from './lounge.js';
 import {kitFor,formMove,canLink,precisionWindow,readyToStrike,defense,airborne,stunt} from './axo-pet-combat.mjs';
 import {friends} from './axo-pet-friends.mjs';
-import {traits} from './axo-pet-traits.mjs';
+import {traits,birthTraits,matchup,abilityText,weapons,protections} from './axo-pet-traits.mjs';
 import {formats,settings,stepRoom,startBout,eventState} from './axo-pet-club.mjs';
 import {wins,teamNames,teamColors,warning,hole,segments,floorSlot,whaleLimit,waveRadius} from './axo-pet-heists.mjs';
 import {skyWidth,goalX,goalY} from './axo-pet-sky.mjs';
@@ -18,7 +18,7 @@ const scoutDrill='<button class="minor drill" data-nav="log" data-training="matc
 const colors=['#ffc16c','#ff7184','#66c8ff','#da8aff'];
 let ws,interval,snapshot,stamp='',local=false,preview,invite='';
 let reel=0,watched=false,rotation=0;
-const rotationOrder=[5,3,7,0,6,4,1,2];
+const rotationOrder=[5,3,7,0,6,4,1,2,8,9];
 const still=matchMedia('(prefers-reduced-motion: reduce)');
 let deck,loadLimit,pace=1,partners='match',level='match',attempt,skipBout=false;
 function starResult(a){
@@ -171,6 +171,8 @@ function matchView(game,kit,me,challenge,place){
   <div><b>E / Y · ${kit.super.name}</b> ${kit.super.text}</div>
   <div><b>F / RT · ${kit.ultimate.name}</b> ${styles[me.species].ultimate} · ${techniques[me.species].text}</div>
   <div><b>Passive · ${trait}</b> ${description}</div>
+  ${birthTraits[me.trait]?`<div><b>${birthTraits[me.trait].name} · ${birthTraits[me.trait].ability}</b> ${abilityText(me.trait,me.level)}</div>`:''}
+  ${[weapons[me.gear.tool],protections[me.gear.float]].filter(Boolean).map(g=>`<div><b>${g.name}</b> ${g.text}</div>`).join('')}
   <div><b>Breakfall · Q / LB</b> Tap block just before landing after a hit to recover and stop sliding. Costs 22 guard.</div>
   </section>
   <div class="audioMix"></div>
@@ -549,6 +551,13 @@ function render(data){
  passive.hidden=watching||game.over||!me.lives;
  if(!passive.hidden){
   const [name,info,seconds]=traits[formOf(me.gear)];
+  if(birthTraits[me.trait]){
+   const foe=all.find(f=>f!==me&&f.lives),edge=matchup(me.trait,foe?.trait);
+   const rival=birthTraits[foe?.trait];
+   const versus=all.length===2&&rival?' vs '+rival.name+(edge>0?' +2':edge<0?' −2':' ±0'):'';
+   const label=birthTraits[me.trait].name+versus;
+   if(passive.dataset.matchup!==label)passive.dataset.matchup=label;
+  }
   const left=Math.max(0,(me.traitReady||0)-Math.max(30,game.frame));
   const status=left?Math.ceil(left/ticks)+'s':'Ready';
   if(passive.lastChild.textContent!==status||passive.firstChild.firstChild.textContent!==name){
@@ -562,7 +571,8 @@ function render(data){
  const perk=$('perk');
  const trait=!watching&&!game.over&&game.frame>=0&&game.frame-me.traitAt<45&&traits[formOf(me.gear)][0];
  const earned=attempt?.eligible&&game.frame>=0&&game.frame-attempt.flash<34;
- const message=earned?'★ '+attempt.title:spent?bonus.title+(spent.kind==='blink'?' · Extra dash':' · −'+spent.amount+'%'):trait?'✦ '+trait:bonus?bonus.icon+' '+bonus.title+(me.notice?' · '+bonus.info:' · '+Math.ceil(me.left/ticks)+'s'):'';
+ const proc=!watching&&me.lives&&!game.over&&game.frame>=0&&game.frame-me.birthAt<32&&birthTraits[me.trait];
+ const message=proc?'✦ '+proc.ability:earned?'★ '+attempt.title:spent?bonus.title+(spent.kind==='blink'?' · Extra dash':' · −'+spent.amount+'%'):trait?'✦ '+trait:bonus?bonus.icon+' '+bonus.title+(me.notice?' · '+bonus.info:' · '+Math.ceil(me.left/ticks)+'s'):'';
  if(perk.textContent!==message){perk.textContent=message;perk.style.color=earned?'#ffde82':trait&&!spent?'#d7ff64':bonus?.color||'';}
  fighterHUD(game,you);
  const clock=game.frame<0?'Ready · '+Math.ceil(-game.frame/ticks):game.over?'Finished':game.hunt?Math.ceil((whaleLimit-game.hunt.elapsed)/ticks)+'s':Math.ceil(90-game.frame/ticks)+'s';
@@ -654,7 +664,7 @@ function render(data){
 export function tourArena(p,mode,arcade){
  stopArena();local=true;
  const challenge=modes[mode],place=challenge.title||venues[mode]||venues[challenge.venue];
- const game=reef([fighter(p.species,p.gear,p.level),fighter((p.species+1)%6,{form:formOf(p.gear)===3?2:3})],mode,arcade);
+ const game=reef([fighter(p.species,p.gear,p.level,p.trait),fighter((p.species+1)%6,{form:formOf(p.gear)===3?2:3})],mode,arcade);
  game.tour={yaw:-.34,pitch:.462,paused:matchMedia('(prefers-reduced-motion: reduce)').matches};
  // In the tour, pose on the first tier so the low decks don't cut across faces.
  for(const [i,f] of game.players.entries()){
@@ -716,7 +726,7 @@ export function enter(p,code,practice=false,mode='classic',arcade=true,style='ma
   const first=rotation++%rotationOrder.length;
   const bots=rotationOrder.slice(first).concat(rotationOrder.slice(0,first))
    .filter(f=>f!==formOf(p.gear)).slice(0,spec.max-1);
-  const seats=[fighter(p.species,p.gear,p.level),...bots.map((form,i)=>fighter((p.species+i+1)%6,{form}))].map(fighter=>({fighter,socket:true}));
+  const seats=[fighter(p.species,p.gear,p.level,p.trait),...bots.map((form,i)=>fighter((p.species+i+1)%6,{form},p.level,birthTraits[p.trait]?(first+i)%8:undefined))].map(fighter=>({fighter,socket:true}));
   const r={...spec,mode,arcade,seats};
   const paint=()=>render({game:r.game,seat:0,you:r.pair.indexOf(0),series:eventState(r),style,ante,max:spec.max});
   startBout(r);

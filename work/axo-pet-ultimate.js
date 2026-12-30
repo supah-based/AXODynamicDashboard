@@ -470,8 +470,77 @@ function heist(g,big){
   loot(q);
  };
 }
-const specials=[geyser,booster,bearTrap,diamond,grab,g=>glacier(g,false),g=>citrus(g,false),g=>heist(g,false)];
-const builders=[whale,rocket,squeeze,moon,rug,g=>glacier(g,true),g=>citrus(g,true),g=>heist(g,true)];
+// Chad launches the bar through a stack of price levels. Plates and
+// candle bodies share the press clock and the high point follows contact.
+function press(g,big){
+ const steel=shell('#c6d9fc','#36415e'),iron=shell('#343b52','#211227');
+ const lime=lit('#bcff35'),hot=additive('#ff8642'),bar=group(g);
+ part(bar,block,steel,0,0,0,2.38,.114,.114);
+ for(const s of [-1,1]){
+  for(let i=0;i<(big?3:1);i++){
+   const plate=part(bar,coin,i===1?lime:iron,s*(.659+i*.177),0,0,.56-i*.073,.787,.56-i*.073);
+   plate.rotation.z=pi/2;
+  }
+  part(bar,loop,lime,s*(big?1.09:.75),0,0,big?.356:.463).rotation.y=pi/2;
+ }
+ if(big){
+  part(bar,block,lime,0,-.415,0,.32,1.42,.3);
+  part(bar,block,lime,0,-.42,0,.055,2.16,.06);
+ }
+ const levels=instances(g,block,lime,big?7:3,(m,i,q)=>{
+  const u=rise(q,.214+.074*i,.58+.057*i)*(1-rise(q,1.088,1.436));
+  const h=(.42+.18*i)*u;
+  m.position.set(1.37+.34*i,.13+.5*h,-.67);m.scale.set(.226*u,h,.174*u);
+ });
+ const jets=instances(g,spike,hot,big?16:7,(m,i,q)=>{
+  const t=rise(q,.624+.147*sin(i),1.374),k=sin(pi*t);
+  m.position.set(3.35+.91*sin(i*2.39),.11+3.68*t,.79*cos(i*2.39));
+  m.scale.set(.041*k,(.39+.32*sin(i*64))*k,.045*k);
+ });
+ return q=>{
+  const send=rise(q,.246,.973),lift=rise(q,.766,1.35);
+  const size=rise(q,.092,.431)*(1-rise(q,1.11,1.43));
+  bar.position.set(.56+2.85*send,.44+(big?2.95:2.33)*lift,.27);
+  bar.rotation.set(.21,1.24-.75*send,.16*sin(q*7)+.39*lift);
+  bar.scale.setScalar(size*(big?1.08:.65));
+  levels(q);jets(q);
+ };
+}
+// Ape swings a vine across the lane, releases it at the apex, then
+// drives a golden banana into the target. The last tip follows the arc.
+function canopy(g,big){
+ const gold=shell('#ffbb18','#a65801'),mint=lit('#bcff5a'),bark=shell('#644325','#321637');
+ const green=shell('#4ec453','#205718'),vine=group(g),fruit=group(g);
+ const curve=[[-.05,0,0],[.12,.81,.21],[-.06,1.84,0],[.17,2.83,-.09]];
+ cord(vine,green,curve,.055);
+ for(let i=0;i<5;i++){
+  const s=i%2?1:-1;
+  part(vine,spike,i%2?mint:green,.18*s,.38+i*.45,.09,.127,.361,.066).rotation.z=-s*.93;
+ }
+ const banana=[[-.8,.29,0],[-.48,-.17,0],[0,-.34,0],[.55,-.17,0],[.76,.29,0]];
+ cord(fruit,gold,banana,.218);
+ cord(fruit,lit('#fff1a7'),banana.map(([x,y])=>[x,y+.089,.19]),.029);
+ part(fruit,unit,bark,-.829,.35,0,.113);
+ part(fruit,block,mint,.798,.49,0,.131,.35,.143).rotation.z=-.31;
+ const leaves=instances(g,spike,green,big?18:8,(m,i,q)=>{
+  const t=rise(q,.92,1.504),a=i*2.39,u=sin(pi*t);
+  m.position.set(3.41+cos(a)*2.12*t,.29+u*(1.44+.91*sin(i)),sin(a)*1.62*t);
+  m.rotation.set(q*12,i,q*6+a);m.scale.set(.13*u,.34*u,.043*u);
+ });
+ return q=>{
+  const swing=rise(q,.134,.995),arc=sin(pi*swing);
+  const grow=rise(q,.055,.361)*(1-rise(q,1.038,1.314));
+  fruit.position.set(.49+2.94*swing,1.16+arc*(big?2.02:1.04),.27);
+  fruit.rotation.set(.28,-.45+.53*swing,.41-swing*(big?tau+1.3:1.61));
+  fruit.scale.setScalar(grow*(big?1.16:.66));
+  vine.position.copy(fruit.position);
+  vine.rotation.z=-.71+1.41*swing;
+  vine.scale.setScalar(grow*(1-rise(q,.637,.888)));
+  leaves(q);
+ };
+}
+const specials=[geyser,booster,bearTrap,diamond,grab,g=>glacier(g,false),g=>citrus(g,false),g=>heist(g,false),g=>press(g,false),g=>canopy(g,false)];
+const builders=[whale,rocket,squeeze,moon,rug,g=>glacier(g,true),g=>citrus(g,true),g=>heist(g,true),g=>press(g,true),g=>canopy(g,true)];
 // Each cast reuses a single prop rig and a bounded particle buffer. The
 // last phase only punctuates successful contacts, including in replays.
 export function ultimate(parent,form,live){
@@ -570,6 +639,8 @@ export function replayAngle(form,t){
   case 5:return [-.26*sin(pi*t),-.132*lift];
   case 6:return [.36*lift,.36*sin(pi*t)];
   case 7:return [-.41*lift,.46*lift];
+  case 8:return [.22*lift,-.119*lift+.26*sin(pi*t)];
+  case 9:return [-.32*sin(pi*t),.41*lift];
   default:return [-.31*(1-t),.57*lift];
  }
 }
@@ -584,7 +655,7 @@ export function liveLens(p,windup){
 export function cameraAccent(form,level,player){
  const [lift,forward,track]=[
   [-.059,1.02,.022],[-.037,1.49,.044],[.032,1.29,.038],[-.085,1.09,.016],[.087,.66,.021],
-  [-.078,1.2,.04],[.046,.82,.018],[.071,1.24,.033]
+  [-.078,1.2,.04],[.046,.82,.018],[.071,1.24,.033],[-.066,1.17,.029],[.067,1.38,.042]
  ][form];
  const nudge=track*level;
  return {pitch:lift*level,push:forward*level,x:(player.x+player.aimX)*nudge,z:(player.z+player.aimZ)*nudge};

@@ -458,8 +458,10 @@ export function signature(parent,form){
  const body=form===0?surface('#1eb4d7','#00648e'):form===3?surface('#f09515','#814700'):paint(kits[form].color);
  const tip=form===0?surface('#a1eaff','#328ebb'):form===3?surface('#ffe176','#b7630c'):paint('#ffffce');
  const parts=Array.from({length:form===2?3:form===4?2:10},(_,i)=>
-  mesh(root,[globe,box,slash,coin,globe,box,globe,coin][form],i%4===0?tip:body));
+  mesh(root,[globe,box,slash,coin,globe,box,globe,coin,box,diamond][form],i%4===0?tip:body));
  if(form===4){body.color.set('#fe698b');tip.color.set('#ff9a94');}
+ if(form===8)body.color.set('#c6ff32');
+ if(form===9)tip.color.set('#9af458');
  return function draw(x,y,z,dx,dz,reach,t){
   root.visible=t>=0&&t<1;
   if(!root.visible)return;
@@ -483,6 +485,15 @@ export function signature(parent,form){
     m.position.set(reach*.65+Math.cos(a)*u*1.59,.48+1.73*Math.sin(3*t)*(.52+.59*Math.abs(Math.cos(i))),Math.sin(a)*u*1.19);
     m.rotation.set(t*9+i,t*11,a);
     m.scale.setScalar(.14*fade);
+   }else if(form===8){
+    // A row of green candles snaps up out of the landing point.
+    const h=(.38+.77*Math.abs(Math.cos(i)))*fade;
+    m.position.set(reach+.73*Math.sin(a),.18+h/2+u*(1.64+.53*Math.cos(i)),.62*Math.cos(a));
+    m.scale.set(.088*fade,h,.09*fade);m.rotation.z=side*.09;
+   }else if(form===9){
+    const r=u*(1+.69*Math.cos(i));
+    m.position.set(reach+r*Math.cos(a),.31+(1.03+.74*Math.cos(i))*Math.sin(t*Math.PI),r*Math.sin(a));
+    m.rotation.set(i,t*6,a+t*5);m.scale.set(.106,.29,.043).multiplyScalar(fade);
    }else if(form>=5){
     const ang=a+u*(form===7?-5:3),r=.95*Math.sin(3*t),chip=form===5;
     m.position.set(reach*(.7+.3*u)+Math.cos(ang)*r,.23+u*(chip?1.54:2.33)+.45*Math.sin(i),Math.sin(ang)*r);

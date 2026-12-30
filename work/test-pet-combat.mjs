@@ -367,7 +367,7 @@ for(const enemy of [0,20]){
  assert(Math.abs(clock.beat(clock.ms)-1)<1e-8);
  assert(clock.beat(at*t.ms+580)-at<.07);
 }
-console.log('Combat passed • 48 fighter/style pairings, air combos, guard breaks, dodge counters, armor, daily duels and immutable KO replay.');
+console.log('Combat passed • 60 fighter/style pairings, air combos, guard breaks, dodge counters, armor, daily duels and immutable KO replay.');
 
 // Repeatable tuning check, independent of render speed. Swap sides as well
 // as styles. Bot win rates are diagnostics, not targets for human matches.

@@ -62,4 +62,4 @@ for(const form of kits.keys()){
  assert.equal(acting(form,{...loss,clock:18.66}).show,0);
 }
 for(const distinct of [signatures,wins,gaits,hellos])assert.equal(distinct.size,kits.length);
-console.log('Eight greetings, care reactions, entrances, strides and victories. Combat priority, replay and reduced motion passed.');
+console.log('Ten greetings, care reactions, entrances, strides and victories. Combat priority, replay and reduced motion passed.');

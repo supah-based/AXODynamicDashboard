@@ -97,10 +97,10 @@ export function attachPetArena(server,{db,identity,now=Date.now,pools,rushAwards
    if([...rooms.values()].some(room=>room!==r&&!room.finished&&room.seats.some(s=>s.owner===owner))){
     if(!r.seats.length)rooms.delete(r.id);return reject('Rejoin your existing room or wait for it to close.');
    }
-   // Freeze cosmetic progression at room entry. Broadcast only the rank,
+   // Freeze verified progression at room entry. Broadcast only the rank and trait,
    // never the signed session, XP totals or the private player record.
-   const {rank}=arenaProgress(pet,{xp:cachedPetXP?.(req,owner)});
-   seat={owner,fighter:fighter(pet.species,pet.gear,rank),input:{}};r.seats.push(seat);
+   const {rank}=arenaProgress(pet,pet.birth?cachedPetXP?.(req,owner,true):{xp:cachedPetXP?.(req,owner)});
+   seat={owner,fighter:fighter(pet.species,pet.gear,rank,pet.birth?.trait),input:{}};r.seats.push(seat);
   }
   seat.socket=ws;seat.req=req;seat.last=now();broadcast(r);
   let windowAt=now(),count=0;

@@ -17,10 +17,10 @@ export function createHatchery({read,esc,link,access,draw,notice}){
  const reset=()=>{data=null;revision++;};
  function active(p){
   const linked=current()?.pet;
-  return linked&&p.companion&&formOf(p.gear)===0&&p.species===lineage(linked)?linked:null;
+  return linked&&p.companion&&(p.birth?p.birth.genesisId===linked.genesisId:formOf(p.gear)===0)&&p.species===lineage(linked)?linked:null;
  }
  async function request(route='',payload){
-  const r=await fetch('/api/hatchery-heat'+route,{cache:'no-store',signal:AbortSignal.timeout(route.startsWith('/scout')?85000:route?35000:5000),
+  const r=await fetch('/api/hatchery-heat'+route,{cache:'no-store',signal:AbortSignal.timeout(route==='/hatch'||route.startsWith('/scout')?85000:route?35000:5000),
     ...(payload?{method:'POST',headers:{'x-axo-request':'1','Content-Type':'application/json'},body:JSON.stringify(payload)}:{})});
   const result=await r.json();
   if(!r.ok)throw Object.assign(Error(result.error||'AXO.pet is unavailable. Check your passport.'),{code:result.code});
@@ -99,8 +99,8 @@ export function createHatchery({read,esc,link,access,draw,notice}){
   const s=current(),p=s?.pet,i=lineage(p);
   const connect=wallet()?'Sign in to AXO.pet':'Connect wallet';
   const playing=read()?.pet&&active(read().pet);
-  const head=!p?`<div class="genIntro"><b>One wallet · One original AXO</b><p>${s?'Hatch your companion on AXO.pet, then refresh here.':'Bring your pet’s name, lineage and verified progress into the treehouse. Sign in with the same wallet on Streams and AXO.pet. No spending approval.'}</p>
-   <button class="go" data-hatch="${s?'refresh':'connect'}">${s?'Refresh Hatchery':connect}</button></div>`:
+  const head=!p?`<div class="genIntro"><b>One wallet · One original AXO</b><p>${s?'Name and hatch your new companion in its passport.':'Bring your pet’s name, lineage and verified progress into the treehouse. Sign in with the same wallet on Streams and AXO.pet. No spending approval.'}</p>
+   <button class="go" data-hatch="${s?'refresh':'connect'}">${s?'Refresh Hatchery':connect}</button> <button data-nav="passport">Pet passport ›</button></div>`:
    `<div class="genTitle">${i>=0?`<img src="/pet/art/${lineageKeys[i]}.webp" alt="">`:''}<div><small>${esc(p.lineage)}</small><h2>${esc(p.name)}</h2><strong>Lv ${p.level} · ${number(p.xp)} pet XP</strong></div></div>
     ${vitalBars(p)}
     <div class="genLine"><strong>${number(p.streak)} day streak</strong><span>${p.epoch?esc(p.epoch)+' · ':''}${number(p.epochXp)} epoch XP</span></div>
@@ -110,7 +110,7 @@ export function createHatchery({read,esc,link,access,draw,notice}){
      }).join('')}</div>
     <p>${s.passportReady?'Play tosses a treat. Cuddle uses bubbles. Finish the activity and choose Save to record it on AXO.pet.':'Finish your AXO.pet passport for XP activities. Cuddles are available when ready.'}</p>
     <p>Checked ${date(s.checkedAt)}${p.reset?' · Resets '+date(p.reset):''}</p>
-    <div class="genLine">${i>=0?playing?'<button class="go" data-hatch="arcade">Use arcade pet</button>':'<button class="go" data-hatch="join">Play as '+esc(p.name)+' →</button>':''}<button data-hatch="refresh">Refresh</button></div>`;
+    <div class="genLine">${read()?.pet?.birth?'<button data-nav="passport">Fighter traits ›</button>':i>=0?playing?'<button class="go" data-hatch="arcade">Use arcade pet</button>':'<button class="go" data-hatch="join">Play as '+esc(p.name)+' →</button>':''}<button data-hatch="refresh">Refresh</button></div>`;
   return `<section class="genPet">${head}<div class="genLinks">${link(home+'?view=pet','My AXO')+link(home+'?view=quests','Quests')+link(home+'?view=wardrobe','Gear')+link(home+'?view=nft','NFT')}</div>
     <div class="genEpoch"><b>AXO.vision · Weekly epoch</b><p id="epochNow">${epochText()}</p>${link('https://www.axo.vision/epoch','Open standings')}</div>
     <p>Arcade XP and crew hearts stay in Streams. Only AXO.pet confirms original pet XP and weekly progress.</p></section>`;
@@ -120,13 +120,13 @@ export function createHatchery({read,esc,link,access,draw,notice}){
   if(!a||!active(p)?.actions?.[a]?.available)return '';
   return `<button data-save-ritual="${kind}" class="denTrick nativeSave">Save ${labels[a]} on AXO.pet →</button>`;
  }
- async function scout(route,input){
+ async function submit(route,input){
   const owner=wallet(),rev=revision;
   if(!owner)throw changed();
   const next=await request(route,{owner,...input});
   if(rev!==revision||owner!==wallet()||next.wallet!==owner)throw changed();
-  if(next.receipt&&next.connected)data=next;
+  if((next.receipt||route==='/hatch')&&next.connected)data=next;
   return next;
  }
- return {reset,current,active,resume,connect,save,saveKey,panel,publicBoard,vitalBars,lineage,scout};
+ return {reset,current,active,resume,connect,save,saveKey,panel,publicBoard,vitalBars,lineage,scout:submit,hatch:name=>submit('/hatch',{name})};
 }

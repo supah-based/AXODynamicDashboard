@@ -4,11 +4,12 @@ import {throwGem,hostile} from './axo-pet-heists.mjs';
 import {blocked,crack,hasShield,launchPower,ringLanding,spend} from './axo-pet-field.mjs';
 import {skyLanding} from './axo-pet-sky.mjs';
 import {kits,formOf,kitFor,formMove,canLink,linkGap,precisionWindow,readyToStrike,defense,stunt,airborne,stageOf} from './axo-pet-combat.mjs';
+import {hitEffects,settleAbility} from './axo-pet-traits.mjs';
 
 export function resetFight(p){
  Object.assign(p,{chain:0,pursuit:0,follow:0,opponent:-1,tossCool:0,smashCool:0,diving:false,petCool:0,cast:0,echo:0,freeze:0,
   airChain:false,blocking:false,guardHP:defense.max,guardRest:0,perfect:0,evade:0,
-  calm:0,springJump:false,traitAt:-120,guardHeld:false,attackHeld:false,brace:0,techAt:-120,stuntTap:0,
+  calm:0,springJump:false,traitAt:-120,birthAt:-120,guardHeld:false,attackHeld:false,brace:0,techAt:-120,stuntTap:0,
   counter:0,countering:-1,swing:0,struckAt:-1,queued:0,buffer:0,hooked:false,guard:0,aimX:p.x>0?-1:1,aimZ:0,
   dashHeld:false,dodgeTap:null,fallUntil:-1,precisionTap:0,precisionAt:-120,steerLeft:0,steerAt:-120});
 }
@@ -189,6 +190,11 @@ export function actions(g,p,i,u,x,z,strikes,skill,recovery){
    p.vx=.65*p.aimX;p.vz=.65*p.aimZ;p.inv=Math.max(p.inv,3);
   }else if(form===1){
    p.vx=.58*p.aimX;p.vz=.58*p.aimZ;p.inv=Math.max(p.inv,4);
+  }else if(form===9){
+   // A short, committed arc. Rivals can interrupt the approach, and
+   // a second cast in midair cannot become another recovery jump.
+   p.vx=.31*p.aimX;p.vz=.31*p.aimZ;
+   if(grounded&&!p.vy)p.vy=.155;
   }else if(form===3){p.guard=1;p.vx*=.25;p.vz*=.25;}
  }else if(p.queued&&(available||chasing&&age>=9)){
   aim(g,p,x,z);p.hooked=false;
@@ -216,6 +222,7 @@ export function event(g,kind,i,j,move,damage=0,precision=false){
  if(kind==='hit'&&move!==11){e.ax=p.x;e.ay=p.h;e.az=p.z;}
  g.impacts.push(e);
  if(g.impacts.length>16)g.impacts.shift();
+ return e;
 }
 // A throw travels on the simulation clock, including after the caster
 // moves away. A perfect block can return it. No client chooses a victim.
@@ -235,6 +242,11 @@ function projectiles(g,attacks){
   if(s.form===4)s.h=s.base+.63*Math.sin(age*.374);
   if(s.form===5)s.h=Math.max(.31,s.base-age*.095);
   if(s.form===6)s.h=s.base-.46+.59*Math.abs(Math.sin(age*.224));
+  if(s.form===8)s.h=Math.max(.24,s.base-age*age*.011);
+  if(s.form===9){
+   s.h+=s.vy;s.vy-=.052;
+   if(s.h<=.24){s.h=.24;s.vy=.388;}
+  }
 
   if(Math.abs(s.x)>12||Math.abs(s.z)>8||blocked(g,prior,s))return false;
   let index=-1,min=.877;
@@ -256,6 +268,7 @@ function projectiles(g,attacks){
  });
 }
 export function resolveMelee(g,strikes){
+ if(!strikes.length&&!g.shots.length)return;
  const ps=g.players,attacks=[],interrupted=new Set(),looted=new Set(),rebates=[];
  projectiles(g,attacks);
  // Resolve simultaneous attacks against the same positions and cover.
@@ -263,7 +276,7 @@ export function resolveMelee(g,strikes){
   const {i}=s,p=ps[i];
   if(s.move===11){
    if(g.shots.length<10)g.shots.push({i,x:p.x,z:p.z,h:p.h+.86,form:formOf(p.gear),boost:launchPower(p),
-    dx:p.aimX,dz:p.aimZ,base:p.h+.86,vy:.244,born:g.frame,until:g.frame+s.skill.duration,bounces:0});
+    dx:p.aimX,dz:p.aimZ,base:p.h+.86,vy:formOf(p.gear)===9?.105:.244,born:g.frame,until:g.frame+s.skill.duration,bounces:0});
    continue;
   }
   const inRange=skill=>ps.map((q,j)=>({q,j,d:Math.hypot(q.x-p.x,q.z-p.z)}))
@@ -290,6 +303,8 @@ export function resolveMelee(g,strikes){
   }
  }
  crack(g,strikes);
+ if(!attacks.length)return;
+ const abilities=new Map();
  for(const {i,j,move,skill,dx,dz,d,boost,timed} of attacks){
   const p=ps[i],q=ps[j],stage=stageOf(move),light=stage===1||stage===2;
   const air=move>=7&&move<=9;
@@ -325,7 +340,7 @@ export function resolveMelee(g,strikes){
   }
   if(light){
    p.chain=stage;p.airChain=air;p.follow=air?15:24;p.opponent=j;
-  }else if(move!==11){clearChain(p);if(move===12)p.pursuit=14;}
+  }else if(move!==11){clearChain(p);if(move===12||move===4&&formOf(p.gear)===8)p.pursuit=14;}
   if(move!==11&&Math.hypot(dx,dz)>.01){p.aimX=dx;p.aimZ=dz;}
   // Let damage amplify launchers without making setup jabs impossible
   // to follow. The tongue stops pulling once opponents are toe-to-toe.
@@ -334,14 +349,16 @@ export function resolveMelee(g,strikes){
   // Grade only a connecting third link. Blocks, trades that interrupt a
   // setup, and openers redirected onto another target earn no bonus.
   const precision=timed&&stage===3;
-  const damage=skill.hit+(precision?4:0);
+  const effect=hitEffects(p,q,move,!abilities.has(i));
+  if(effect.birth!==null)abilities.set(i,{p,q,effect});
+  const damage=Math.max(1,skill.hit+(precision?4:0)+effect.hit);
   if(p.buff==='buyback'&&(stage===3||move===10))rebates.push({p,recovery:precision||move===10?48:36});
   if(precision)p.precisionAt=g.frame;
   const scale=(g.hunt&&q.side===1?.59:g.vault?.81:g.mode==='diamond'?.78:g.mode==='bags'?.9:1)*(q.buff==='whale'?.5:1);
   let force=light?skill.power+Math.min(.048,q.damage*.00065):
    echo?skill.power:Math.min(1.05,(skill.power+.005*q.damage)*(precision?1.12:1));
   if(boost>1&&light)force=Math.max(.31,force);
-  const shove=pull?-Math.min((Math.max(0,d-1.6))/7,.35):force*boost*scale;
+  const shove=(pull?-Math.min((Math.max(0,d-1.6))/7,.35):force*boost*scale)*effect.force;
   q.vx=q.vx*.19+dx*shove;q.vz=q.vz*.19+dz*shove;
   if(skill.launch)q.vy=skill.launch*(q.buff==='whale'?.64:1);
   if(air&&light){
@@ -373,7 +390,15 @@ export function resolveMelee(g,strikes){
   const freeze=light||echo?0:stage===3||move===5||move===10?2:1;
   if(move!==11)p.freeze=Math.max(p.freeze,freeze);q.freeze=Math.max(q.freeze,freeze);
   interrupted.add(j);
-  event(g,'hit',i,j,move,damage,precision);
+  const contact=event(g,'hit',i,j,move,damage,precision);
+  if(effect.birth!==null)contact.birth=effect.birth;
+  if(effect.edge)contact.edge=effect.edge;
+  if(effect.gear)contact.gear=effect.gear;
+ }
+ // On a trade, guard/dash recovery precedes drain/freeze for either seat.
+ if(abilities.size){
+  const pending=[...abilities.values()].sort((a,b)=>a.effect.birth-b.effect.birth);
+  for(const {p,q,effect} of pending)settleAbility(p,q,effect,g.frame);
  }
  // Trades interrupt both chains independent of seat order.
  for(const j of interrupted)clearChain(ps[j]);

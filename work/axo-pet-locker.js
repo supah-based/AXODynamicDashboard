@@ -1,5 +1,6 @@
 import {attachment,feet,region,placement,paintFitting,wornParts,growthMark,floaties} from './axo-pet-attachments.mjs';
-import {day,slots,coats,forms,formOf,pets,lineageKeys,ageNames,arenaSteps,arenaProgress,supplyPath,petAge} from './battle.js';
+import {birthTraits,abilityText,powerRank,weapons,protections} from './axo-pet-traits.mjs';
+import {canWear,formLevels,portraitPath,day,slots,coats,forms,formOf,pets,lineageKeys,ageNames,arenaSteps,arenaProgress,supplyPath,petAge} from './battle.js';
 import {powers} from './reef.js';
 
 // Windows in the painted atlases are in source pixels. The three offsets
@@ -8,7 +9,8 @@ const fighters=[
  [34,2,594,596,344,216,309],[634,1,597,598,920,220,322],
  [29,601,594,650,348,811,928],[629,604,604,648,924,795,929],
  [37,0,583,604,344,112,215],[658,0,584,604,940,116,260],
- [32,606,588,647,325,759,915],[635,610,597,644,941,832,951]
+ [32,606,588,647,325,759,915],[635,610,597,644,941,832,951],
+ [0,0,512,512,302,129,244],[0,0,512,512,288,177,260]
 ];
 const ages=[[0,0,611,594],[625,0,621,578],[0,599,615,663],[619,581,627,681]];
 const kit={
@@ -20,36 +22,49 @@ const kit={
  habitat1:[618,896,322,315,'#b895ff'],habitat2:[940,901,314,313,'#ff9450']
 };
 function sprite(name,box,cls='',style=''){
+ if(name.startsWith('arena-'))return `<i class="kitSprite ${cls}" aria-hidden="true" style="--sprite:url(/pet/${name}.webp);--ratio:1;background-size:contain;background-position:center;${style}"></i>`;
  const [x,y,w,h]=box,W=name==='ages'?1246:1254,H=name==='ages'?1262:1254;
  return `<i class="kitSprite ${cls}" aria-hidden="true" style="--sprite:url(/pet/kit-${name}.webp);--ratio:${w}/${h};background-size:${100*W/w}% ${100*H/h}%;background-position:${100*x/(W-w)}% ${100*y/(H-h)}%;${style}"></i>`;
 }
-const atlas=i=>i<4?'squad1':'squad2';
+const atlas=i=>i>=8?'arena-'+coats[i]+'-idle':i<4?'squad1':'squad2';
 // Only an explicit preview substitutes an earned emblem for a chosen crown.
 function outfit(gear={},rank,preview){
- return preview&&rank>=10&&gear.head===1?{...gear,head:0}:gear;
+ return preview&&rank>=10?{...gear,head:gear.head===1?0:gear.head,float:0}:gear;
+}
+function tradeoff(item,guard=false){
+ const labels={light:'Light',power:'Skill / Ult',heavy:'Heavy',toss:'Toss'};
+ const part=sign=>{
+  const id=Object.keys(labels).find(k=>Math.sign(item[k])===sign);
+  const title=guard?(sign>0?'Resist ':'Weak to '):(sign>0?'+':'−')+Math.abs(item[id])+' ';
+  return '<small>'+title+labels[id]+'</small>';
+ };
+ return '<span class="tradeoff">'+part(1)+part(-1)+'</span>';
 }
 function floatPreview(rank,preview,gear={}){
- const selected=preview||rank;
- return `<div class="floatShelf"><div class="between"><b>Grown floaties</b>
+ const guard=protections[gear.float],weapon=weapons[gear.tool];
+ return `<div class="floatShelf"><div class="between"><b>Protection · Floatie</b>
  <button type="button" data-float-level="0" aria-pressed="${!preview}">My level · ${rank}</button></div>
- <div role="group" aria-label="Preview grown floaties">${floaties.map(item=>`<button type="button" data-float-level="${item.rank}" style="--enamel:${item.box[4]}" aria-pressed="${item===growthMark(selected)&&(gear.head!==1||!!preview)}" aria-label="Preview ${item.name} at level ${item.rank}">
- ${sprite('floats',item.box)}<span>${item.name}</span><small>${rank>=item.rank?'✓ ':''}Lv ${item.rank}</small></button>`).join('')}</div>
- <p>${gear.head===1?'Sky crown replaces your growth floatie. Unequip it to show your level.':'Grown pets wear their latest floatie automatically. Tap to preview.'}</p></div>`;
+ <div role="group" aria-label="Equip protection">${floaties.map((item,i)=>`<div class="guardChoice">
+ <button type="button" data-slot="float" data-choice="${i+1}" style="--enamel:${item.box[4]}" aria-pressed="${gear.float===i+1}" title="${protections[i+1].text}">
+ ${sprite('floats',item.box)}<span>${item.name}</span>${tradeoff(protections[i+1],true)}</button>
+ <button type="button" data-float-level="${item.rank}" aria-pressed="${preview===item.rank}" aria-label="Preview ${item.name} at level ${item.rank}">${rank>=item.rank?'✓ ':''}Try Lv ${item.rank}</button></div>`).join('')}</div>
+ <div class="battleSpecs" role="status">${[guard,weapon].map((item,i)=>`<p><b style="color:${item?.color||'#b7cde0'}">${item?.name||(i?'Unarmed':'Auto emblem')}</b><span>${item?.text||(i?'Equip a weapon for a damage bonus.':'Cosmetic from Lv 10. Pick a guard to resist hits.')}</span></p>`).join('')}</div>
+ <p>${preview?'Preview only · Your battle gear stays equipped.':'Tap again to unequip. Preview levels to see grown emblems.'}</p></div>`;
 }
 const costume=(gear,rank)=>{
  const scale=.9+Math.min(rank,10)*.01;
  const form=formOf(gear),box=fighters[form],[x,y,w,h,cx,eye,neck]=box;
  const mid=100*(cx-x)/w,ey=100*(eye-y)/h,collar=100*(neck-y)/h;
- const head=[15,15,17,17,11,9,13,16][form],wide=[48,46,51,46,60,48,44,48][form];
+ const head=[15,15,17,17,11,9,13,16,14,16][form],wide=[48,46,51,46,60,48,44,48,36,47][form];
  // Hold the grip by the portrait's front paw. Pivot offsets are shared
  // with combat so a taller hat or longer weapon only needs one definition.
- const [px,py]=[[491,412],[1070,419],[495,1045],[1083,1044],[514,377],[1105,391],[515,1025],[1095,1021]][form];
+ const [px,py]=[[491,412],[1070,419],[495,1045],[1083,1044],[514,377],[1105,391],[515,1025],[1095,1021],[404,271],[376,288]][form];
  const parts=wornParts(gear,rank);
  function fitted([slot,piece]){
   if(piece.float){
    const cap=gear.head===3;
-   const width=piece.sheet==='gear'?21:32;
-   return sprite(piece.sheet,piece.box,slot+' floatie','--enamel:'+piece.box[4]+';left:'+mid+'%;bottom:'+(cap?118:104)+'%;width:'+width+'%;');
+   const width=piece.sheet==='gear'?21:piece.tactical&&rank<10?26:32;
+   return sprite(piece.sheet,piece.box,slot+' floatie','--enamel:'+piece.box[4]+';left:'+mid+'%;bottom:'+(piece.tactical&&gear.head===1?124:cap?118:104)+'%;width:'+width+'%;');
   }
   const [,,width,height]=piece.box,[ax,ay]=piece.pivot;
   const tool=slot==='tool',size=piece.height*(tool?1.49:wide/35);
@@ -77,28 +92,28 @@ function stage(backdrop,art,label){
  return `<div class="stage solo" id="habitat" role="img" style="--place:${['0%','50%','100%'][backdrop]||'0%'}" aria-label="${label}">${art}</div>`;
 }
 export function fitting({p,esc,name,styleButtons,rank,preview=0}){
- const shown=preview||rank;
+ const shown=preview||rank,unlockedRank=p.birth?rank:arenaProgress(p).rank;
  const form=formOf(p.gear),count=slots.filter(([slot])=>p.gear?.[slot]).length;
  return `<div class="layout petLocker fitting" data-preview="${preview}">
  <article class="card den" style="--glow:${pets[p.species].color}"><div class="kitStage">
   <div class="between"><div><span class="kicker">${pets[p.species].name}　/　${forms[form]}</span><h2>${esc(name)}</h2></div>
    <span class="tag">${preview?'Preview':'Fitting'} · ${ageNames[petAge(shown)]}</span></div>
   ${stage(p.gear?.habitat,costume(outfit(p.gear,shown,preview),shown),esc(name)+' outfit preview')}
-  <div class="compareControls"><button type="button" aria-pressed="false" id="compareFit" ${count||growthMark(shown)?'':'disabled'}>Original</button><button type="button" id="showGear" aria-pressed="false">Try moves</button><button type="button" data-nav="battle">Play　▶</button></div>
+  <div class="compareControls"><button type="button" aria-pressed="false" id="compareFit" ${count||p.gear?.float||growthMark(shown)?'':'disabled'}>Original</button><button type="button" id="showGear" aria-pressed="false">Try moves</button><button type="button" data-nav="battle">Play　▶</button></div>
  </div><section class="kitControls">
- <div class="between"><b>Fighter skin</b><span>One pet · Shared XP</span></div>
- <div class="lineup" role="group" aria-label="Fighter">${forms.map((label,i)=>`<button data-form="${i}" aria-pressed="${form===i}">${sprite(atlas(i),fighters[i])}${label}</button>`).join('')}</div>
+ <div class="between"><b>Fighter form</b><span>${p.birth?forms[p.birth.form]+' · '+birthTraits[p.birth.trait].name:'One pet · Shared XP'}</span></div>
+ <div class="lineup" role="group" aria-label="Fighter">${forms.map((label,i)=>`<button data-form="${i}" aria-pressed="${form===i}" ${canWear(p,i,unlockedRank)?'':'disabled'} title="${canWear(p,i,unlockedRank)?label:i<8?'Other hatch':label+' · Unlocks at Lv '+formLevels[i]}">${sprite(atlas(i),fighters[i])}${i>=8&&!canWear(p,i,unlockedRank)?'Lv '+formLevels[i]:label}</button>`).join('')}</div>
  <div class="between"><b>Battle style</b><span>${pets[p.species].affinity}</span></div>${styleButtons()}
  <div class="growth"><div class="between"><label for="level">Preview growth</label><span>Lv ${shown} · Cosmetic only</span></div>
  <input type="range" min="1" max="20" value="${shown}" id="level" aria-label="Growth preview level"></div>
  </section></article>
- <article class="card"><span class="kicker">Fitting room</span><h2>Wardrobe</h2><span class="loadoutCount">${count} / 8 equipped</span>
+ <article class="card"><span class="kicker">Fitting room</span><h2>Wardrobe</h2><span class="loadoutCount">${count+(p.gear?.float?1:0)} / 9 equipped</span>
  ${floatPreview(rank,preview,p.gear)}
  <div class="closet">${slots.map(([slot,...choices],i)=>`<div role="group" aria-label="${slot}" class="${choices.length>2?'pairRow':''}"><label>${String(i+1).padStart(2,'0')} · ${slot==='tool'?'Weapon':slot==='head'?'Headgear':slot}</label>${choices.map((choice,j)=>{
   const piece=attachment({[slot]:j+1},slot),box=piece?.box||kit[slot+(j+1)];
-  return `<button style="--enamel:${box[4]}" data-slot="${slot}" data-choice="${j+1}" aria-pressed="${p.gear?.[slot]===j+1}"><span>${sprite(piece?.sheet||'gear',box)}</span>${choice}</button>`;
+  return `<button style="--enamel:${box[4]}" title="${slot==='tool'?weapons[j+1].text:choice}" data-slot="${slot}" data-choice="${j+1}" aria-pressed="${p.gear?.[slot]===j+1}"><span>${sprite(piece?.sheet||'gear',box)}</span>${choice}${slot==='tool'?tradeoff(weapons[j+1]):''}</button>`;
  }).join('')}</div>`).join('')}</div>
- <p class="small">Arcade cosmetics　·　<a href="https://axo.pet/hatchery?view=wardrobe" target="_blank" rel="noopener noreferrer">Hatchery inventory ↗</a></p>
+ <p class="small">Arena loadout　·　<a href="https://axo.pet/hatchery?view=wardrobe" target="_blank" rel="noopener noreferrer">Hatchery inventory ↗</a></p>
  </article></div>`;
 }
 const titles=['Fresh hatch','Gem hunter','Chart surfer','Diamond paws'];
@@ -117,20 +132,44 @@ function growthArt(i,rank){
  return sprite('ages',ages[i],'growthArt','--size:'+([70,78,87,92][i])+'%')+
   (mark?sprite(mark.sheet,mark.box,'floatie','--enamel:'+mark.box[4]):'');
 }
+function hatchPanel(p,owner,native,rank){
+ const b=p.birth,trait=b&&birthTraits[b.trait],duel=p.battle&&!p.battle.result;
+ if(!trait){
+  const fresh=native?.hatched===false,ready=native?.pet?.genesisId&&['minted','unminted'].includes(native.pet.nft?.status);
+  return `<section class="hatchRoll"><div class="rollArt" aria-hidden="true">${forms.slice(0,8).map((_,form)=>`<img alt="" src="${portraitPath(0,{form})}">`).join('')}</div>
+   <strong>${fresh?'Name your first hatch':ready?'Reveal your fighter':'Eight fighters · Eight birth traits'}</strong>
+   <p>One random fighter and one trait stay with your original. Unlock Chad at Lv 5 and Ape at Lv 10. Minting is separate.</p>
+   ${duel?'<button data-action="changePet">Resume your duel first</button>':fresh?`<div class="hatchEntry"><input id="hatchName" placeholder="Pet name" aria-label="Pet name" maxlength="20" autocomplete="off"><button id="birthButton" data-hatch="new">Hatch on AXO.pet</button></div>`:
+    ready?'<button id="birthButton" data-hatch="reveal">Reveal & lock my fighter　›</button>':
+    !owner?'<button data-hatch="trial">Try a guest hatch　›</button>':native?'<p>Refresh to verify the original passport.</p>':'<button data-hatch="connect">Link AXO.pet to hatch　›</button>'}
+  </section>`;
+ }
+ const power=powerRank(rank),next=[1,5,10,20][power],names=ids=>ids.map(id=>birthTraits[id].name).join(' · ');
+ return `<section class="hatchRoll revealed" style="--gene:${trait.color}">
+  <div class="birthHeader"><img src="${portraitPath(b.species,{form:b.form})}" alt="${forms[b.form]}"><div>
+   <small>${b.trial?'Guest trial':'Hatched'}　/　${forms[b.form]} · ${trait.name}</small>
+   <strong>${trait.ability}</strong><p>${abilityText(b.trait,rank)}</p></div></div>
+  <div class="geneSteps">${[1,5,10,20].map((n,i)=>`<span class="${n<=rank?'active':''}" title="${abilityText(b.trait,n)}">Lv ${n}${i===1?' · Chad':i===2?' · Ape':''}</span>`).join('')}</div>
+  <p>${next?'Next at Lv '+next+' · '+abilityText(b.trait,next).split(' · ')[1]:'Fully trained · Rank 4'}</p>
+  <div class="counters"><div><small>+2 vs</small> ${names(trait.strong)}</div><div><small>−2 vs</small> ${names(trait.weak)}</div></div>
+  <p>Matchups affect skills and ultimates. In daily duels, the trait adds ${power} ${[0,2,5,7].includes(b.trait)?'damage':'block'} on your pet skill.</p>
+  <div class="birthActions"><button data-nav="gear">Equip gear　›</button>${b.trial?'<button data-hatch="leaveTrial">End trial</button>':'<button data-nav="battle">Battle　▶</button>'}</div>
+ </section>`;
+}
 export function passportScreen({p,owner,native,esc,link,stamp}){
  const pet=native?.pet,journey=arenaProgress(p,pet);
  const {rank,age,play,verified,score,next,progress,unlocked}=journey;
  const line=pet?pets.findIndex(x=>pet.lineage===x.name+' '+x.affinity):-1;
  const art=line>=0?lineageKeys[line]:pet?.lineageId;
  const id=pet?.genesisId||null;
- const identity=pet?(id||'Hatchery pet'):owner?'Link original':'Guest preview';
+ const identity=pet?(id||'Hatchery pet'):owner?p.birth?'Last synced':'Link original':'Guest preview';
  const nft=pet?.nft?.status==='minted';
- const title=pet?.name||'AXO';
- const label=pet?pet.lineage:owner?'Your wallet’s pet slot':'Practice pet';
+ const title=pet?.name||(p.birth?forms[p.birth.form]:'AXO');
+ const label=pet?pet.lineage:p.birth&&!p.birth.trial?'Saved Arena fighter':owner?'Your wallet’s pet slot':'Practice pet';
  const style=line>=0?pets[line].color:'#a9fe7d';
- const note=pet?'Hatchery XP '+verified.toLocaleString()+'　·　Lv '+pet.level+' / 10':'Arena preview · '+play.toLocaleString()+' play XP';
+ const note=pet?'Hatchery XP '+verified.toLocaleString()+'　·　Lv '+pet.level+' / 10':p.birth&&!p.birth.trial?'Last sync · '+p.birth.xp.toLocaleString()+' Hatchery XP':'Arena preview · '+play.toLocaleString()+' play XP';
  const step=next?next-score:0;
- const source=!pet?'Arena XP preview':rank<=10&&verified<1200?'Hatchery XP':score===verified?'Hatchery XP':'Play XP';
+ const source=!pet&&p.birth&&!p.birth.trial?'Last synced':!pet?'Arena XP preview':rank<=10&&verified<1200?'Hatchery XP':score===verified?'Hatchery XP':'Play XP';
  const xp=(v)=>Number.isInteger(v)?v.toLocaleString():'—';
  const eta=rank===20?'All powers unlocked':(step.toLocaleString()+' more for '+(rank>=10?skinName(supplyPath[rank-10]):'level '+(rank+1)));
  return `<div class="layout petLocker petBook" style="--identity:${style}">
@@ -138,13 +177,13 @@ export function passportScreen({p,owner,native,esc,link,stamp}){
   <div class="kitStage" data-rank="${rank}">
    <div class="between"><div><span class="kicker">${esc(label)}</span><h2>${esc(title)}</h2></div>
     <div class="tag">${nft?'NFT　·　':''}${esc(identity)}</div></div>
-   ${stage(p.gear?.habitat||1,growthArt(age,rank),ageNames[age]+' AXO')}
+   ${stage(p.gear?.habitat||1,p.birth?costume(p.gear,rank):growthArt(age,rank),ageNames[age]+' '+(p.birth?forms[formOf(p.gear)]:'AXO'))}
    <div class="ageMark" role="status"><small>${ageNames[age]}　/　Lv ${rank}</small><b>${titles[age]}</b></div>
   </div>
   <section class="kitControls">
    <div class="between"><strong>${note}</strong><small>${owner?esc(short(owner)):'On this device'}</small></div>
    ${pet?`<p>Play XP　${xp(play)}　·　Epoch XP　${xp(pet.epochXp)}　·　Checked ${stamp(native.checkedAt)}</p>${mintDetails(pet,esc)}`:
-    `<p>${native?.hatched?'The Hatchery could not verify this pet. Refresh to retry.':native?'Hatch one wallet-bound pet, then refresh here. NFT minting is separate.':'Link your AXO.pet wallet to check your original, its growth and NFT status.'}</p>`}
+    `<p>${native?.hatched?'The Hatchery could not verify this pet. Refresh to retry.':native?'Choose your pet’s name on this page or visit AXO.pet.':'Link your AXO.pet wallet to check your original, its growth and NFT status.'}</p>`}
    <div class="bookKeys">
     ${pet?'<button data-ritual="care" class="go">Care for '+esc(title)+'　›</button>':native?link('https://axo.pet/hatchery#hatch-gate','Hatch your AXO'):'<button class="go" data-hatch="connect">'+(owner?'Link Hatchery':'Connect wallet')+'　›</button>'}
     ${native?'<button data-hatch="refresh">Refresh</button>':'<button data-nav="den">My pet</button>'}
@@ -154,7 +193,7 @@ export function passportScreen({p,owner,native,esc,link,stamp}){
  </article>
  <article class="card">
   <span class="kicker">One wallet · One original</span><h2>Pet passport</h2>
-  <p class="bookNote">Your original stays with your wallet. Meme fighters are alternate looks and moves for the same pet.</p>
+  ${hatchPanel(p,owner,native,rank)}
   <div class="growLine">${ages.map((box,i)=>`<button data-age="${i}" aria-pressed="${age===i}" ${age===i?'aria-current="step"':''}>${sprite('ages',box)}<b>${ageNames[i]}</b><span>${['Lv 1–3','Lv 4–6','Lv 7–9','Lv 10+'][i]}</span></button>`).join('')}</div>
   <div class="pathLevel"><b>Lv ${rank} / 20</b><span>${source}　${xp(score)}${next?' / '+xp(next):''}</span></div>
   <meter class="bookXP" value="${progress}" min="0" max="100" aria-label="Progress to next level"></meter><p class="bookEta">${eta}</p>
@@ -187,7 +226,7 @@ function bookActions(layout,{pet,original,challenge}){
   if(b?.dataset.age!==undefined){
    const i=+b.dataset.age;
    for(const btn of layout.querySelectorAll('[data-age]'))btn.setAttribute('aria-pressed',String(+btn.dataset.age===i));
-   stage.querySelector('#habitat').innerHTML=growthArt(i,progress.rank);
+   stage.querySelector('#habitat').innerHTML=i===progress.age&&pet.birth?costume(pet.gear,progress.rank):growthArt(i,progress.rank);
    stage.querySelector('.ageMark small').textContent=ageNames[i]+'　/　'+(i===progress.age?'Lv '+progress.rank:'Preview');
    stage.querySelector('.ageMark b').textContent=titles[i];
   }

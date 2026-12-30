@@ -22,10 +22,10 @@ const pet={genesisId,lineageId,name:'Pip',lineage:{id:lineageId,label:'Sapphire 
  level:10,xp:1392,private:true,inventory:{secret:true},nft:minted};
 const board={hatched:true,projectQuests:[],player:{ownerAddress:owner,participation:{complete:true}},
  ledger:{currentEpochId:'AXO-2026-W53',currentEpochXp:0},pet};
-let source=board,requests=0;
+let source=board,requests=0,hatches=0;
 const api=createHatcheryHeat({
  now:()=>clock,session:req=>({id:'local',address:owner,expiresAt:clock+3600000,...req.session}),
- fetchImpl:async url=>{
+ fetchImpl:async (url,options)=>{
   requests++;
   if(url.endsWith('/wallet/challenge')){
    const message=new SiweMessage({
@@ -37,6 +37,11 @@ const api=createHatcheryHeat({
   }
   if(url.endsWith('/wallet/verify')||url.endsWith('/wallet/session'))return Response.json({connected:true,address:owner});
   if(url.endsWith('/hatchery'))return Response.json(source);
+  if(url.endsWith('/hatchery/hatch')){
+   assert.deepEqual(JSON.parse(options.body),{name:'Pip'});
+   hatches++;source={...board,pet:{...pet,nft:linked}};
+   return Response.json(source);
+  }
   throw Error('Unexpected Hatchery write');
  }
 });
@@ -111,4 +116,19 @@ for(const changed of [
  assert(!cleared.connected&&!cleared.pet&&!cleared.passportReady);
  source=board;await login();
 }
+const fresh={owner:owner.toLowerCase(),name:'Pip'};
+source={hatched:false};
+await call('/hatch',{...fresh,owner:wrong},401);
+await call('/hatch',{...fresh,trait:1},400);
+await call('/hatch',{...fresh,name:''},400);
+assert.equal(hatches,0);
+const born=await call('/hatch',fresh);
+assert.equal(born.pet.nft.status,'unminted');
+assert.equal((await call('/hatch',fresh)).pet.genesisId,genesisId);
+assert.equal(hatches,1);
+const cached=()=>api.cachedPetXP({},fresh.owner,true);
+assert.deepEqual(cached(),{genesisId,lineageId,xp:1392});
+source=board;await call();assert.equal(cached().genesisId,genesisId);
+source={...board,pet:{...pet,nft:{...minted,tokenId:'2'}}};await call();
+assert.equal(cached(),null);
 console.log('PASS Private Hatchery passport, legacy pets, verified receipt shape, token binding, owner mismatches and unchanged XP.');

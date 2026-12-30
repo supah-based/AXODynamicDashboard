@@ -532,7 +532,7 @@ function payload(root,sky){
  // The symbols face the camera even on the return flight.
  const badge=group(root);
  badge.rotation.x=sky?-.17:-.67;
- const decals=['FUD','GAS','×9','$','SELL','ICE','ZEN','REKT'].map((word,i)=>{
+ const decals=['FUD','GAS','×9','$','SELL','ICE','ZEN','REKT','LIFT','APE'].map((word,i)=>{
   const o=sign(badge,word,kits[i].color,.766,0,0,0);
   o.scale.y=.39;return o;
  });
@@ -543,7 +543,7 @@ function payload(root,sky){
   badge.position.set(s.x,s.h+(sky?.063:.263),s.z+.43);
   decals.forEach((v,i)=>{v.visible=i===s.form;});
   body.position.set(s.x,s.h,s.z);body.rotation.y=Math.atan2(-s.dz,s.dx);
-  head.geometry=[glass,gem,spark,disc,box,gem,glass,disc][s.form];head.material=streak.material=bright(color);
+  head.geometry=[glass,gem,spark,disc,box,gem,glass,disc,box,hoop][s.form];head.material=streak.material=bright(color);
   head.scale.set(.309,s.form===3?.089:.236,s.form===4?.054:.228);
   head.rotation.set(s.form===3?1.23:t*7,t*5,t*12);
   trace.material.color.set(color);circle.visible=!!s.bounces||!!s.returning;

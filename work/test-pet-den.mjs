@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {createPet,level,play,previewXP,day,exercise,forms} from './axo-pet-battle.mjs';
-import {snacks,activities,bond,drill,friends,companionVoice,temperaments} from './axo-pet-friends.mjs';
+import {createPet,level,play,previewXP,day,exercise,forms,formLevels,levels,canWear,bindHatch} from './axo-pet-battle.mjs';
+import {snacks,tricks,activities,bond,drill,friends,companionVoice,temperaments} from './axo-pet-friends.mjs';
 
 const t=Date.parse('2026-12-29T23:59:58Z'),tomorrow=t+3000;
 const p=createPet();
@@ -9,11 +9,31 @@ assert.equal(new Set(temperaments.map((_,i)=>companionVoice(i,{}).trait)).size,6
 assert.equal(companionVoice(0,{energy:0,happiness:25}).need,'energy');
 assert.equal(companionVoice(1,{energy:null}).need,undefined);
 assert.equal(snacks.length,forms.length);
+assert.equal(new Set(snacks).size,forms.length);
+assert.equal(new Set(tricks).size,forms.length);
+assert.deepEqual(forms.slice(8),['Chad','Ape']);
+const bound=createPet(),origin={genesisId:'AXO-0000000002',lineageId:'sapphire_tide'};
+for(const form of [8,9]){
+ const at=levels[formLevels[form]-1],equip={action:'gear',slot:'form',choice:form};
+ bindHatch(bound,{...origin,xp:at-1},t);
+ assert(!canWear(bound,form));
+ assert.throws(()=>play(bound,equip,t),/Reach level/);
+ bindHatch(bound,{...origin,xp:at},t);
+ assert(canWear(bound,form));
+ play(bound,equip,t);
+ assert.equal(bound.gear.form,form);
+ assert.equal(bound.birth.form,2);
+ assert(!canWear(bound,1));
+ assert.equal(companionVoice(0,{},form).hello,friends[form].hello);
+ assert.equal(companionVoice(0,{energy:1},form).need,'energy');
+ assert.equal(companionVoice(0,{energy:1},form).combo,friends[form].combo);
+}
 for(const k of Object.keys(friends[0]))assert.equal(new Set(friends.map(f=>f[k])).size,forms.length,k);
 for(let form=0;form<forms.length;form++){
+ p.playXP=levels[formLevels[form]-1];
  play(p,{action:'gear',slot:'form',choice:form},t);
  const d={action:'bond',form,kind:'train',combo:drill(form),answer:exercise(t).answer,day:day(t)};
- for(const wrong of [{form:(form+1)%forms.length},{form:String(form)},{combo:[]},{combo:'test'},{combo:drill((form+1)%forms.length)},{kind:'__proto__'},{kind:'snack',snack:null},{kind:'snack',snack:8},{day:day(tomorrow)},{answer:'invalid'}]){
+ for(const wrong of [{form:(form+1)%forms.length},{form:String(form)},{combo:[]},{combo:'test'},{combo:drill((form+1)%forms.length)},{kind:'__proto__'},{kind:'snack',snack:null},{kind:'snack',snack:snacks.length},{day:day(tomorrow)},{answer:'invalid'}]){
   const before=structuredClone(p);
   assert.throws(()=>play(p,{...d,...wrong},t));
   assert.deepEqual(p,before);
@@ -25,8 +45,10 @@ for(let form=0;form<forms.length;form++){
  assert.equal(bond(p,form,day(t)).favorite,false);
  play(p,{...d,kind:'snack',snack:form},t);
  assert.deepEqual(bond(p,form,day(t)),{hearts:4,favorite:true,done:activities,title:'Buddies'});
- assert.equal(previewXP(p),15);
+ assert.equal(previewXP(p),p.playXP+15);
 }
+delete p.playXP;
+play(p,{action:'gear',slot:'form',choice:7},tomorrow);
 assert.equal(p.history.length,0);assert.equal(p.feeds,0);assert.equal(level(previewXP(p)),1);
 assert.deepEqual(bond(p,7,day(tomorrow)),{hearts:4,favorite:true,done:[],title:'Buddies'});
 play(p,{action:'bond',kind:'rest',form:7,day:day(tomorrow)},tomorrow);

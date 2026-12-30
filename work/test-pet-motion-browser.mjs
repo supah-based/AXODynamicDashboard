@@ -29,7 +29,7 @@ try{
    clearFX(scene);disposeRig(scene);disposeDecals(scene);scene.clear();
   };
   const path=[];
-  for(let form=0;form<8;form++){
+  for(let form=0;form<10;form++){
    const gear={form};
    const atlas=sheet(gear);
    await atlas.loading;await atlas.motionReady;
@@ -67,7 +67,7 @@ try{
    scene.traverse(o=>check(o.matrixWorld.elements.every(Number.isFinite),'Nonfinite duel pose'));
    clean();
   }
-  check(new Set(path).size===8,'Forms need individual footwork');
+  check(new Set(path).size===10,'Forms need individual footwork');
   const pool=impactPool(scene,0);
   const g={frame:1,serial:1,players:[{gear:{form:0},lives:1,aimX:1,aimZ:0},{lives:2,x:2,z:0,h:0,hitAt:2}]};
   const miss={kind:'miss',move:1,at:1,id:1,i:0,j:0,x:0,y:0,z:0,dx:0,dz:0};
@@ -99,7 +99,7 @@ try{
   clean();renderer.dispose();
   return path.length;
  });
- assert.equal(forms,8);
+ assert.equal(forms,10);
  assert.deepEqual(errors,[]);
- console.log('PASS 8 forms, painted, ink and skinned rigs, 3D attack direction, curved launches, interruption, whiffs and reduced motion.');
+ console.log('PASS 10 forms, painted, ink and skinned rigs, 3D attack direction, curved launches, interruption, whiffs and reduced motion.');
 }finally{await browser.close();}

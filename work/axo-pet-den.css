@@ -25,7 +25,8 @@
 .denName button,.denBond,.denRoster button,.denTop button{border:1px solid #bee8ff4d;background:#0a1a2ed9;color:#fff;box-shadow:0 3px 10px #02061342}
 .denName button{padding:0;flex:none;width:34px;height:34px;font-size:20px;border-radius:50%}
 .denId>strong{display:block;color:#fffbeb;font:720 clamp(14px,1.42vw,35px)/1.15 Geist;letter-spacing:-.04em}
-.denProgress{margin:clamp(12px,3.8vh,38px) 0 16px;max-width:320px;font-size:clamp(12px,1vw,18px);font-weight:700}
+.denProgress{margin:clamp(12px,3.8vh,38px) 0 16px;max-width:320px;font-size:clamp(12px,1vw,18px);font-weight:700;container-type:inline-size}
+@container (width < 195px){.denProgress .denArena{display:none}}
 .denProgress b{color:var(--accent);font:900 italic 1.17em Geist;text-transform:uppercase}
 .denProgress>div,.denRoster>div:first-child,.denTop{justify-content:space-between}
 .denTrack{height:9px;border-radius:9px;margin-top:5px;background:#020a17;outline:1px solid #b1dbf343}
@@ -34,10 +35,14 @@
 .denBond b{color:#ffa0ac;font-weight:840}.denBond i{width:2.08em}
 .denRoster{width:clamp(184px,19vw,395px);right:max(var(--edge),var(--safeR));bottom:12%;text-shadow:0 2px 6px #000}
 .denRoster strong{color:#fff}.denRoster button[data-den=bonds]{padding:6px 11px;font-size:12px;color:#defe96;border-radius:18px}
-.denFaces{display:grid;grid-template-columns:repeat(4,1fr);gap:clamp(4px,.5vw,9px);margin:10px 0 14px}
+.denFaces{display:grid;grid-template-columns:repeat(5,1fr);gap:clamp(4px,.5vw,9px);margin:10px 0 14px}
 .denFaces button{position:relative;width:100%;min-width:0;aspect-ratio:1;padding:0;background:linear-gradient(140deg,#2c4c57f0,#091329f5);border-radius:24%;box-shadow:inset 0 2px #ffffff18,0 4px 10px #0006;transition:transform .16s}
 .denFaces button[aria-pressed=true]{border:2px solid var(--friend);background:radial-gradient(ellipse at bottom,var(--friend),#0b394a);box-shadow:0 0 14px color-mix(in srgb,var(--friend) 35%,transparent)}
 .denFaces img{position:absolute;inset:-4% -4% 1%;width:108%;height:104%;object-fit:contain;filter:drop-shadow(0 3px 4px #01061377)}
+.denFaces button:disabled,.friendLog button:disabled{opacity:1;cursor:default}
+.denFaces button:disabled img,.friendLog button:disabled img{opacity:.55;filter:saturate(.38)}
+.denFaces small{position:absolute;bottom:0;left:50%;translate:-50% 0;white-space:nowrap;background:#061322ec;color:#ffdd85;font:800 clamp(9px,.73vw,13px)/1.2 Geist;border-radius:4px;padding:1px 2px}
+.friendLog button:disabled small{color:#ffdd85}
 .denRoster .denLooks{width:100%;padding:10px 4px;border-radius:9px;font-weight:730}
 .petWords{left:66%;top:15%;max-width:27%;padding:.9em 1.18em;border-radius:1.2em 1.2em 1.2em .25em;background:#fff9e8;color:#142137;box-shadow:0 5px #dedabb,0 14px 30px #0004;font:770 clamp(15px,1.31vw,30px)/1.25 Geist;letter-spacing:-.025em;overflow-wrap:anywhere;pointer-events:none}
 .petWords:before{content:'';position:absolute;width:18px;height:19px;left:-9px;bottom:0;background:inherit;clip-path:polygon(100% 0,100% 100%,0 100%)}
@@ -95,7 +100,7 @@
 @keyframes denPop{0%{scale:0;opacity:0}22%{scale:1;opacity:1}to{translate:var(--dx) var(--dy);opacity:0;scale:.63}}
 @keyframes denPrize{0%{opacity:0;scale:.65}12%,80%{opacity:1;scale:1}to{opacity:0;translate:-50% -23px}}
 @media(hover:hover){
- .denGames .denChoice:hover,.denTray button:not(.dragging):hover,.denFaces button:hover{border-color:var(--accent);transform:translateY(-5px);background-color:#476261}
+ .denGames .denChoice:hover,.denTray button:not(.dragging):hover,.denFaces button:enabled:hover{border-color:var(--accent);transform:translateY(-5px);background-color:#476261}
  .denGames .denPlay:hover,.denTask #wakePet:hover{filter:brightness(1.13)}
 }
 @media(max-width:1000px),(max-height:620px){
@@ -113,7 +118,7 @@
  .denName button{width:29px;height:29px;font-size:16px}
  .denBreed{font-size:clamp(9px,2.1vw,13px);letter-spacing:.04em}
  .denId>strong{font-size:clamp(12px,3vw,20px)}
- .denProgress{margin:7px 0 0;width:88%;font-size:11px}.denTrack{height:6px;margin-top:3px}
+ .denProgress{margin:7px 0 0;width:95%;font-size:11px}.denTrack{height:6px;margin-top:3px}
  .denBond{padding:3px 7px;font-size:11px;gap:4px;margin-top:8px}.denBond i{width:19px}
  .denRoster{width:min(43%,256px);right:13px;top:11px;bottom:auto}
  .denRoster strong{font-size:10px}.denRoster button[data-den=bonds]{font-size:10px;padding:4px 7px}
@@ -134,7 +139,7 @@
  .denPrompt{font-size:14px;max-width:100%}
  .denTask{gap:8px;padding:2px 0}.denBack{left:0;top:-42px;background:#081624e6}
  [data-game=snack]{--deck:clamp(157px,22dvh,240px)}
- .denTray{display:grid;grid-template-columns:repeat(4,1fr);width:100%;margin:0;gap:6px}
+ .denTray{display:grid;grid-template-columns:repeat(5,1fr);width:100%;margin:0;gap:6px}
  .denTray button{height:calc(.35*var(--deck));border-radius:10px;padding:0 0 3px}
  .denTray .denArt{width:calc(.25*var(--deck))}.denTray small{font-size:clamp(9px,2.4vw,13px);margin:0}
  .strikes{gap:6px}.strikes button{padding:11px 9px;gap:4px;font-size:clamp(14px,3.4vw,20px)}.strikes kbd{display:none}

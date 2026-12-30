@@ -25,8 +25,8 @@ import {keepsake} from './keepsakes.js';
 
 export const district=mode=>['vault','rugfall','whale'].includes(mode)?mode:modes[mode].venue;
 export const stageArt=mode=>backdropPath(district(mode));
-function fighterSheets(models){
- return look==='ink'?[]:models.map(m=>sheet(m.gear));
+function fighterSheets(models,style=look){
+ return style==='ink'?[]:models.map(m=>sheet(m.gear));
 }
 // Request the backdrop and the entire line-up in parallel. In case of a slow
 // CDN the built-in ink fighters can start without relying on another download.
@@ -65,7 +65,7 @@ function ring(p,c,y,r,w){
 // Passive flourishes are separate from hit flashes and never move the hurtbox.
 // Reuse geometry and unlit paint across all bouts, including spectator changes.
 const shard=new T.OctahedronGeometry(1);
-const notes=[0x88ffb3,0xff9637,0xffdbff,0xffd966,0x9dfa33,0x8febff,0xffb7ac,0xffea69];
+const notes=[0x88ffb3,0xff9637,0xffdbff,0xffd966,0x9dfa33,0x8febff,0xffb7ac,0xffea69,0xff975f,0xffdb65];
 function traitEffect(parent,form){
  const color=notes[form],root=new T.Group();
  parent.add(root);root.visible=false;
@@ -101,6 +101,10 @@ function traitEffect(parent,form){
     dx=dir*(j*.225+.45)*s;dz=.23*side;y=.12+a*(j%3)*.09;h=.42;tilt=-dir*j*.145;
    }else if(form===6){ // breathing petals
     dx=1.09*Math.sin(w+u);dz=.71*Math.cos(w+u);y=.72+a*(1+.34*Math.cos(w));l=.14;tilt=w+u;
+   }else if(form===8){ // lift two stacks of plates from the floor
+    dx=side*.82;dz=.33*Math.sin(w);y=.16+1.81*s+.15*(j>>1);h=.084;l=.202;tilt=0;
+   }else if(form===9){ // two sprays of banana leaves
+    dx=dir*s*(.68+j*.21);dz=.56*side*s;y=.31+a*(.52+.22*j);tilt=-dir*.77+u;h=.32;l=.111;
    }else{ // loot is reeled back to the thief
     dx=dir*(1-s)*1.84+.54*Math.cos(w);dz=.42*Math.sin(w);y=.88+a*(.52+j*.13);h=.14;l=.12;tilt=u*7;
    }
@@ -443,8 +447,9 @@ function boot(){
    objects=kind==='reef'?installations(field,game):null;
    landscape=kind==='reef'?skyline(field,game):null;
    models.forEach(({species,gear,level},i)=>{
-    const f=style==='ink'?createDecal(field,species,gear||{},mode==='reef',level):paintedFighter(field,species,gear,level,mode==='reef');
-    if(style==='ink')inkFloat(f,gear||{},level);
+    const ink=style==='ink';
+    const f=ink?createDecal(field,species,gear||{},mode==='reef',level):paintedFighter(field,species,gear,level,mode==='reef');
+    if(ink)inkFloat(f,gear||{},level);
     f.tint=pets[species].color;
     if(kind!=='duel')f.keepsake=keepsake(field,f.form,f.floating);
     attachFX(field,f,f.tint,mode==='duel',i,mode==='reef'?player===i:undefined);figures.push(f);
@@ -479,11 +484,12 @@ let activeHost;
 export function display(el,kind,models,game,player){
  if(!el||el.dataset.fallback)return;
  activeHost=el;
- if(look==='ink'&&pending.has(el)){
+ const style=el.dataset.ink?'ink':look;
+ const assets=fighterSheets(models,style);
+ if(!assets.length&&pending.has(el)){
   pending.delete(el);delete el.dataset.loading;
  }
- const assets=el.dataset.ink?[]:fighterSheets(models);
- if(kind==='reef'&&assets.some(a=>a.error||(!a.rig&&el.dataset.timeout))){
+ if(kind==='reef'&&style!=='ink'&&assets.some(a=>a.error||(!a.rig&&el.dataset.timeout))){
   el.dataset.ink='true';return display(el,kind,models,game,player);
  }
  const asset=assets.find(a=>a.error||!a.rig);

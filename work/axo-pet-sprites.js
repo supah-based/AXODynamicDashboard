@@ -128,21 +128,25 @@ function mountGear(card,gear,coat,level){
 // Ink's hand-drawn canvas has no atlas sockets. Carry the very same
 // overhead cutout in model space so the canvas edge cannot clip the art.
 export function inkFloat(f,gear,level){
- const pair=wornParts(gear,level).find(([,item])=>item.float);
- if(!pair)return;
- const [slot,item]=pair;
- const {geometry,material}=cutout(item,slot);
- const prop=new T.Mesh(geometry,material);
- prop.scale.setScalar(4.04/640);
- f.model.add(prop);
+ const parts=wornParts(gear,level).filter(([,item])=>item.float);
+ if(!parts.length)return;
+ const props=parts.map(([slot,item])=>{
+  const {geometry,material}=cutout(item,slot);
+  const prop=new T.Mesh(geometry,material);
+  prop.scale.setScalar(4.04/640);
+  f.model.add(prop);
+  return prop;
+ });
  f.floating=true;
  const paint=f.paint;
  f.paint=(frame,state,face)=>{
   paint(frame,state,face);
   const a=frame*Math.PI/22;
   const lean=(state.strike||0)*.24-(state.wind||0)*.38;
-  prop.position.set(Math.sign(f.card.scale.x)*lean,2.52+.05*Math.sin(a)-.17*(state.wind||0),.02);
-  prop.rotation.z=.035*Math.sin(a*2);
+  props.forEach((prop,i)=>{
+   prop.position.set(Math.sign(f.card.scale.x)*lean,2.52+.68*i+.05*Math.sin(a)-.17*(state.wind||0),.02);
+   prop.rotation.z=.035*Math.sin(a*2);
+  });
  };
 }
 export function paintedFighter(parent,kind,gear,level,small){
@@ -205,7 +209,8 @@ export function portraitFrame(slot,f){
  const w=rect.x1-rect.x0,h=rect.y1-rect.y0;
  ctx.clearRect(0,0,288,288);
  ctx.save();
- const scale=f.floating?.39:f.parts.length?.412:.52;
+ const stacked=f.parts.filter(part=>part.item.float).length>1;
+ const scale=stacked?.345:f.floating?.39:f.parts.length?.412:.52;
  ctx.translate(144,279-lift);
  ctx.scale(scale,scale);
  ctx.translate(-w/2-rect.x0, -bottom);

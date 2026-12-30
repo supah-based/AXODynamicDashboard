@@ -1,5 +1,6 @@
 // Shared, deterministic free-play rules. Server owns signed battles. Guest copies stay on device.
 import {formOf,kits,dailyPulse,dailyKit,dailySpecial} from './axo-pet-combat.mjs';
+import {dailyEffects} from './axo-pet-traits.mjs';
 import {befriend} from './axo-pet-friends.mjs';
 import {fittings} from './axo-pet-attachments.mjs';
 export {formOf};
@@ -13,11 +14,11 @@ export const pets=[
 ];
 // The form picks the combo and finisher. Lineage sets its elemental effect.
 export const forms=kits.map(k=>k.name);
-export const coats=['axo','runner','cat','pup','frog','penguin','capy','bandit'];
+export const coats=['axo','runner','cat','pup','frog','penguin','capy','bandit','chad','ape'];
 export const sheetPath=(gear,portrait=false)=>'/pet/arena-'+coats[formOf(gear)]+(portrait?'-idle':'')+'.webp';
 export const portraitPath=(species,gear,look='hd')=>{
  const i=Number.isInteger(species)&&pets[species]?species:0;
- if(look==='ink')return '/pet/ink/'+coats[formOf(gear)]+'-'+i+'.webp';
+ if(look==='ink'&&formOf(gear)<8)return '/pet/ink/'+coats[formOf(gear)]+'-'+i+'.webp';
  return sheetPath(gear,true);
 };
 export const styles=[
@@ -42,6 +43,8 @@ export const daily=t=>Math.floor(t/86400000)%6;
 export function begin(p,t){
  const foe=daily(t);
  return {day:day(t),foe,name:rivals[foe],turn:1,hp:100,enemy:100,power:1,guarded:false,
+  trait:p.birth?.trait,foeTrait:Math.floor(t/86400000)%8,level:arenaProgress(p).rank,
+  gear:{tool:p.gear?.tool||0,float:p.gear?.float||0},
   species:p.species,form:formOf(p.gear),combo:0,stage:level(previewXP(p)),log:[],result:null};
 }
 export function intent(b){
@@ -57,7 +60,13 @@ export function moves(b){
   ['burst',kit.ultimate.name,'43 hit · −4',b.power>=4],
   ['pet',kit.super.name,special.description,b.power>=special.cost&&!b.spent],
   ['vault','Air dodge','Evade + 10 hit · −1',!b.guarded&&b.power>=1]
- ];
+ ].map(row=>{
+  const {hit,shield}=dailyEffects(b,row[0],intent(b));
+  const delta=n=>n>0?'+'+n:String(n);
+  if(hit)row[2]+=' · '+delta(hit)+' hit';
+  if(shield)row[2]+=' · '+delta(shield)+' block';
+  return row;
+ });
 }
 export function step(b,move){
  if(b.result||!moves(b).some(m=>m[0]===move&&m[3]))throw Error('Choose an available move.');
@@ -74,6 +83,9 @@ export function step(b,move){
  case 'skill':[hit,shield,heal]=kit(b.species);b.power-=2;break;
  case 'burst':hit=43;b.power-=4;break;
  }
+ const modifiers=dailyEffects(b,move,foe);
+ hit=Math.max(0,hit+modifiers.hit);
+ shield+=modifiers.shield;
  const strike=move==='vault'?7:move==='pulse'?link.move:0;
  b.combo=move==='vault'?1:move==='pulse'?link.stage%3:0;
  b.flight=strike===7||strike===8;
@@ -104,6 +116,10 @@ export function play(p,d,t){
  if(Object.hasOwn(routines,d.action)||d.action==='gear')return routine(p,d,t);
  if(d.action==='select'){
   if(!Number.isInteger(d.species)||!pets[d.species]||p.battle&&!p.battle.result)throw Error('Finish this battle before switching pets.');
+  if(p.birth){
+   if(p.birth.species!==d.species)throw Error('Your hatch lineage is locked to this passport.');
+   p.companion=true;p.species=d.species;return;
+  }
   if(d.companion===true)routine(p,{action:'gear',slot:'form',choice:0},t);
   p.companion=d.companion===true;p.species=d.species;return;
  }
@@ -137,6 +153,33 @@ export function feed(p,s,d,t){
 }
 
 export const lineageKeys=['sapphire_tide','solar_peach','emerald_sprout','amethyst_dream','rose_bloom','midnight_mint'];
+// Version 1 consumes two independent groups of three bits from the
+// random AXO.pet genesis ID. Minting later never changes either roll.
+export function hatchRoll(id){
+ if(typeof id!=='string'||!/^AXO-[0-9A-F]{10}$/.test(id))throw Error('Invalid AXO.pet origin.');
+ const bits=parseInt(id.slice(-2),16);
+ return {version:1,form:bits&7,trait:(bits>>3)&7};
+}
+export function bindHatch(p,original,t){
+ const species=lineageKeys.indexOf(original?.lineageId);
+ if(species<0||!Number.isSafeInteger(original?.xp)||original.xp<0)throw Error('Refresh your AXO.pet passport before revealing.');
+ const {genesisId,xp}=original;
+ const roll=hatchRoll(genesisId);
+ if(p.birth){
+  if(p.birth.genesisId!==genesisId||p.birth.species!==species)throw Error('This wallet already has a different hatch. Check your passport.');
+  p.birth.xp=xp;
+  if(!canWear(p,formOf(p.gear)))routine(p,{action:'gear',slot:'form',choice:p.birth.form},t);
+  return;
+ }
+ if(p.battle&&!p.battle.result)throw Error('Finish this duel before revealing your fighter.');
+ p.birth={...roll,genesisId,species,xp};
+ p.species=species;p.companion=true;
+ routine(p,{action:'gear',slot:'form',choice:roll.form},t);
+}
+export const formLevels=[1,1,1,1,1,1,1,1,5,10];
+export function canWear(p,i,rank=arenaProgress(p).rank){
+ return Number.isInteger(i)&&rank>=formLevels[i]&&(!p.birth||i>=8||p.birth.form===i);
+}
 export const levels=[0,40,100,180,280,400,550,730,940,1200];
 // The original Hatchery retains its ten-level ledger. Additional XP unlocks
 // practice powers only. Never sum two ledgers that can credit the same activity.
@@ -145,6 +188,7 @@ export const supplyPath=['gas','moon','cover','pump','whale','refund','heal','bl
 export const petAge=n=>n>=10?3:n>=7?2:n>=4?1:0;
 export const ageNames=['Baby','Kid','Teen','Grown'];
 export function arenaProgress(p,original){
+ if(p.birth&&original?.genesisId!==p.birth.genesisId)original=p.birth;
  const raw=previewXP(p),play=Number.isSafeInteger(raw)&&raw>=0?raw:0;
  const verified=Number.isSafeInteger(original?.xp)&&original.xp>=0?original.xp:null;
  const score=verified===null?play:verified<levels.at(-1)?verified:Math.max(verified,play);
@@ -166,12 +210,17 @@ export function routine(p,d,t){
  if(d.action==='gear'){
   if(d.slot==='form'){
    if(!Number.isInteger(d.choice)||!forms[d.choice])throw Error('Choose a play form.');
+   if(!canWear(p,d.choice))throw Error(d.choice<8?'This fighter belongs to a different hatch.':'Reach level '+formLevels[d.choice]+' to equip this form.');
    if(p.battle&&!p.battle.result&&formOf(p.gear)!==d.choice)throw Error('Finish this duel before switching fighters.');
    // Claim an older single-name save for the form it was last played with.
    if(p.nickname){p.nicknames??={};p.nicknames[formOf(p.gear)]=p.nickname;}
    if(p.nicknames?.[d.choice])p.nickname=p.nicknames[d.choice];
    else delete p.nickname;
    p.gear??={};p.gear.form=d.choice;return;
+  }
+  if(['float','tool'].includes(d.slot)&&p.battle&&!p.battle.result)throw Error('Change battle gear between duels.');
+  if(d.slot==='float'&&Number.isInteger(d.choice)&&d.choice>=0&&d.choice<=4){
+   p.gear??={};p.gear.float=d.choice;return;
   }
   if(!Number.isInteger(d.choice)||d.choice<0||!slots.some(([k,...names])=>k===d.slot&&d.choice<=names.length))throw Error('Choose a fitting.');
   p.gear??={};p.gear[d.slot]=d.choice;return;

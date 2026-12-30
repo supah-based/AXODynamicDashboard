@@ -1,5 +1,5 @@
-// Fighter identity and lineage are independent. Changing clothes or XP never
-// changes a move. This file is shared by the authoritative server and the UI.
+// The body determines the move set. Birth traits and tactical gear modify
+// confirmed hits independently. The server and HUD share these base values.
 export const formOf=gear=>Number.isInteger(gear?.form)&&gear.form>=0&&gear.form<kits.length?gear.form:0;
 const blow=(name,pose,hit,range,power,launch=0)=>({name,pose,hit,range,power,launch});
 export const kits=[
@@ -27,7 +27,13 @@ export const kits=[
   super:{...blow('Zen Reserve','rise',17,3.18,.29,.315),windup:10,cool:155,text:'Refill 45 guard and bounce nearby rivals upward.'}},
  {name:'Bandit',color:'#d99aff',gap:7,combo:[
    blow('Penny pinch','jab',11,2.64,.091),blow('Tail spin','kick',13,2.82,.096),blow('Exit scam','kick',22,3.12,.389,.24)],
-  super:{...blow('Loot Swipe','jab',18,3.24,.311,.174),windup:5,cool:144,text:'Steal the first unguarded rival’s active power-up on hit.'}}
+  super:{...blow('Loot Swipe','jab',18,3.24,.311,.174),windup:5,cool:144,text:'Steal the first unguarded rival’s active power-up on hit.'}},
+ {name:'Chad',color:'#ff975f',gap:9,combo:[
+   blow('Whey jab','jab',17,2.69,.122),blow('Spot me','rise',15,2.94,.104,.116),blow('Max rep','slam',24,3.09,.466,.219)],
+  super:{...blow('Proof of Lift','rise',22,2.84,.186,.48),windup:10,cool:147,text:'Lift nearby rivals. Jump and tap attack to chase them upward.'}},
+ {name:'Ape',color:'#ffdb65',gap:8,combo:[
+   blow('Knuckle bid','jab',14,2.75,.11),blow('Swing trade','kick',14,2.93,.107),blow('Floor sweep','dash',22,3.15,.42,.196)],
+  super:{...blow('Vine Swing','slam',20,2.75,.438,.23),windup:8,cool:142,text:'Swing forward into a slam. Steer at takeoff and watch for counters.'}}
 ];
 // Every body has one finisher. Lineage still determines its live range,
 // timing and combat effect, even when two players pick the same body.
@@ -39,7 +45,9 @@ const ultimates=[
  ['Rug Pull','Liquidity removed','pull'],
  ['Cold Storage','Accounts frozen','kick'],
  ['Chill Yield','Zero stress','rise'],
- ['Dumpster Dive','Trash to cash','slam']
+ ['Dumpster Dive','Trash to cash','slam'],
+ ['Gigapump','New personal best','rise'],
+ ['Ape In','Bananas all in','slam']
 ];
 for(const [i,[name,tag,pose]] of ultimates.entries())kits[i].ultimate={name,tag,pose};
 // The opener lifts, the follow-up sustains flight, the finisher spikes down.
@@ -51,23 +59,26 @@ const airSets=[
  ['Leap strike','Lily twist','Pond dive','Snap back',.465,.57],
  ['Polar pop','Frost bite','Ice break','Thin ice',.444,.422],
  ['Steam rise','Citrus twist','Cannonball','No stress',.508,.389],
- ['Bin hop','Trash flip','Lid slam','Chargeback',.416,.535]
+ ['Bin hop','Trash flip','Lid slam','Chargeback',.416,.535],
+ ['Clean lift','Flex check','Plate drop','No spotter',.509,.424],
+ ['Branch hop','Canopy kick','Primate plunge','Monkey business',.468,.474]
 ];
 // R throws a pet-specific piece of bad advice. C changes with altitude.
 export const stunt={toss:65,smash:47};
-const payloads=['Whale FUD','Gas bill','Dead cat bounce','Shill coin','Paper hands','Iceberg order','Rolling yield','Cashback'];
+const payloads=['Whale FUD','Gas bill','Dead cat bounce','Shill coin','Paper hands','Iceberg order','Rolling yield','Cashback','Protein bag','Banana split'];
 export const defense={max:100,parry:5,window:16,dodge:7,cool:36};
 for(const [i,k] of kits.entries()){
  const [up,mid,down,reply,power,counterPower]=airSets[i];
  k.air=[
   blow(up,'rise',10+(i===3?4:0),k.combo[0].range+.09,.07,.29),
-  blow(mid,['kick','dash','jab','kick','kick','dash','jab','kick'][i],12,k.combo[1].range+.1,.065,.185),
+  blow(mid,['kick','dash','jab','kick','kick','dash','jab','kick','jab','kick'][i],12,k.combo[1].range+.1,.065,.185),
   blow(down,'slam',i===3?26:22,k.combo[2].range+.08,power,-.43)
  ];
- k.toss={...blow(payloads[i],'jab',[12,11,13,9,10,10,12,10][i],.62,[.256,.214,.193,.162,.178,.204,.233,.21][i],[.14,.14,.26,.12,.19,.155,.237,.17][i]),
-  speed:[.34,.22,.355,.49,.365,.429,.293,.407][i],duration:[36,30,36,21,34,27,42,38][i],
+ k.toss={...blow(payloads[i],'jab',[12,11,13,9,10,10,12,10,14,11][i],.62,[.256,.214,.193,.162,.178,.204,.233,.21,.252,.198][i],[.14,.14,.26,.12,.19,.155,.237,.17,.176,.24][i]),
+  speed:[.34,.22,.355,.49,.365,.429,.293,.407,.286,.376][i],duration:[36,30,36,21,34,27,42,38,28,30][i],
   tip:['A heavy bubble knocks rivals back.','An accelerating gas bill catches runners.','Lob a bouncing shot over low cover.','A fast coin interrupts nearby rivals.','A fluttering slip catches jumping rivals.',
-   'A shard skims low across your lane.','A tangerine skips in a low arc.','A missed lid turns back for a second chance.'][i]};
+   'A shard skims low across your lane.','A tangerine skips in a low arc.','A missed lid turns back for a second chance.',
+   'A heavy protein bag drops and slides a short distance.','A banana rebounds high after a low first skip.'][i]};
  k.launch=blow('Pump it','rise',14,2.52,.184,.474);
  k.dive=blow('Panic sell','slam',21,2.74,.417,.212);
  k.counter=blow(reply,i===1||i===2?'kick':'rise',24,3.54,counterPower,.206);
@@ -115,6 +126,6 @@ export function dailyPulse(b){
 export function dailySpecial(b){
  const k=dailyKit(b),form=formOf(b);
  const hit=k.super.hit+(k.echo?.hit||0);
- const shield=[6,9,0,9,0,6,14,5][form],cost=form===4?0:1;
+ const shield=[6,9,0,9,0,6,14,5,6,8][form],cost=form===4?0:1;
  return {hit,shield,cost,description:(k.echo?'Two cuts · ':'')+hit+' hit'+(shield?', shield '+shield:'')};
 }

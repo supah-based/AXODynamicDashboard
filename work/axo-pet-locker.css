@@ -30,7 +30,7 @@
 .petLocker .kitControls>.small{display:none}
 .petLocker .renderSetting button{min-height:28px;padding:4px 12px;font-size:12px}
 .petLocker .lineup,.petLocker .schools{gap:5px;margin:6px 0 11px}
-.petLocker .kitControls .lineup{grid-template-columns:repeat(8,minmax(0,1fr))}
+.petLocker .kitControls .lineup{grid-template-columns:repeat(10,minmax(0,1fr))}
 .petLocker .kitControls :is(.schools,.lineup) button{
  font:660 clamp(9px,.8vw,11px)/1.1 Geist;grid-template-rows:41px minmax(12px,auto);gap:4px;min-height:0;
  padding:4px 0 6px;border-radius:8px 3px 8px 3px
@@ -176,7 +176,7 @@
  .petLocker .plate a:hover img{transform:scale(1.04)}
 }
 @media(max-width:1050px){
- .petLocker .kitControls .lineup{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .petLocker .kitControls .lineup{grid-template-columns:repeat(5,minmax(0,1fr))}
  .petLocker .steps span{font-size:11px}
  .petLocker .steps span:last-child{font-size:10px}
 }
@@ -196,7 +196,7 @@
  .petLocker .kitStage button{padding-block:2px}
 
  .petLocker .closet button{min-height:85px}
- .petLocker .kitControls .lineup{grid-template-columns:repeat(8,minmax(0,1fr))}
+ .petLocker .kitControls .lineup{grid-template-columns:repeat(10,minmax(0,1fr))}
  .petLocker .kitStage~.kitControls{padding-block:13px}
 }
 @media(max-width:520px){
@@ -211,7 +211,7 @@
  .petLocker .scoutDaily small{font-size:10px}
  .petLocker .scoutRecord h3{font-size:16px}
  .petLocker .scoutRecord button{font-size:11px;padding-inline:8px;min-height:38px;gap:5px}
- .petLocker .kitControls .lineup{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .petLocker .kitControls .lineup{grid-template-columns:repeat(5,minmax(0,1fr))}
  .petLocker .kitControls .schools{grid-template-columns:repeat(3,minmax(0,1fr))}
  .petLocker .kitControls .schools button{grid-template-columns:27px auto;grid-template-rows:auto;padding:6px 3px;gap:3px;font-size:11px}
  .petLocker .kitControls .lineup button{font-size:11px}
@@ -275,11 +275,11 @@
  width:auto;background:var(--lime);font-weight:860;color:#081913;margin:0
 }
 .petLocker .kitControls .lineup .kitSprite{height:42px}
-.petLocker .closet button>span{
+.petLocker .closet button>span:first-child{
  position:relative;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);place-items:center;width:92%;height:clamp(40px,calc(14dvh - 68px),89px);
  filter:drop-shadow(0 4px 4px #010513ae)
 }
-.petLocker .closet button>span .kitSprite{max-width:97%;height:100%}
+.petLocker .closet button>span:first-child .kitSprite{max-width:97%;height:100%}
 .petLocker .closet button:hover .kitSprite{scale:1.07}
 .petLocker .closet button[data-slot=tool] .kitSprite{rotate:24deg}
 .petLocker .closet button[data-slot=head][data-choice="4"] .kitSprite{height:auto;width:94%;max-height:100%}
@@ -303,14 +303,14 @@
 }
 @media(max-width:850px){
  #content .petLocker .kitStage{min-height:clamp(215px,39dvh,390px);border-radius:12px 4px}
- .petLocker .closet button>span{height:clamp(47px,12.5vw,81px)}
+ .petLocker .closet button>span:first-child{height:clamp(47px,12.5vw,81px)}
  .compareControls{bottom:6px}
  .compareControls button{min-height:31px;font-size:11px;padding:6px 10px}
  .petLocker .kitControls .growth{flex-wrap:wrap}
 }
 @media(max-width:410px){
  .petLocker .growth .between{width:100%}
- .petLocker .closet button>span .kitSprite{max-width:95%}
+ .petLocker .closet button>span:first-child .kitSprite{max-width:95%}
 }
 @media(prefers-reduced-motion:no-preference){
  .paperDoll .companion{animation:kitHover 3.7s ease-in-out infinite}
@@ -413,4 +413,55 @@
  .floatShelf [role=group] button{font-size:10px;grid-template-rows:36px 1fr auto}
  .floatShelf .kitSprite{width:min(84%,49px)}
  #habitat .paperDoll.floating{width:calc(min(44cqh,61cqw) * var(--doll))}
+}
+.petLocker button[data-form]:disabled,.petLocker .schools button:disabled,.casting .lineup button:disabled{opacity:.55;filter:saturate(.38)}
+.petLocker .guardChoice{display:grid;grid-template-rows:1fr auto;min-width:0;gap:3px}
+.floatShelf .guardChoice button[data-float-level]{display:block;padding:4px;min-height:26px;font-size:10px;color:#a6bad1;border-radius:4px;background:#122335;--enamel:#bfff52}
+.floatShelf .guardChoice button[data-slot][aria-pressed=true]{background:color-mix(in srgb,var(--enamel) 12%,#0a1a29)}
+.petLocker .battleSpecs{padding:7px 10px;background:#060f1bc2;border:1px solid #779bc32c;border-radius:8px}
+.petLocker .battleSpecs p{display:grid;grid-template-columns:116px auto;align-items:center;color:#e0e8f6;gap:5px;font-size:12px}
+.petLocker .hatchRoll{
+ --gene:var(--lime);padding:14px 16px;margin-block:12px 16px;
+ background:radial-gradient(ellipse at 0% 0%,color-mix(in srgb,var(--gene) 13%,transparent),transparent 74%),#071522;
+ border:1px solid color-mix(in srgb,var(--gene) 28%,transparent);border-radius:14px 5px;
+}
+.petLocker .hatchRoll p{font-size:12px;line-height:1.45;margin:5px 0;color:#c5d5e6}
+.hatchRoll strong{display:block;color:white;font:850 19px/1.1 Geist}
+.hatchRoll small{display:block;color:var(--gene);font:800 11px/1.4 Geist;letter-spacing:1px;text-transform:uppercase;margin-bottom:4px}
+.hatchRoll button,.hatchEntry input{padding:9px 14px;font:780 13px Geist;border-radius:8px 4px;min-height:38px;margin-top:6px}
+.hatchRoll button:first-of-type{background:var(--lime);color:#08210a}
+.hatchRoll button:hover{filter:brightness(1.13)}
+.hatchEntry,.birthHeader,.birthActions,.rollArt{display:flex;align-items:center;gap:10px}
+.hatchEntry input{background:#07101e;color:white;min-width:0;flex:1;border:1px solid #41647a}
+.birthHeader img{width:clamp(70px,8vw,104px);object-fit:contain;filter:drop-shadow(0 4px 11px color-mix(in srgb,var(--gene) 25%,transparent))}
+.rollArt{gap:0;justify-content:space-between;margin-bottom:10px}
+.rollArt img{width:12.5%;max-width:62px;aspect-ratio:1;object-fit:contain}
+.geneSteps,.counters{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:9px 0}
+.geneSteps span{font:770 11px/1.2 Geist;text-align:center;border-top:3px solid #425267;color:#94abc3;padding-top:6px}
+.geneSteps .active{color:var(--gene);border-color:currentColor}
+.counters{grid-template-columns:1fr 1fr}
+.counters div{background:#15302d;color:#edfff8;font:720 12px/1.3 Geist;padding:8px 10px;border-radius:6px}
+.counters div+div{background:#35222f}
+.counters small{color:#8df2b4;display:inline;margin-right:4px;letter-spacing:0}
+.counters div+div small{color:#ff98b7}
+@media(min-width:1050px){.casting .lineup{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(max-width:1240px){.petLocker .kitControls .lineup{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(max-width:520px){
+ .petLocker .hatchRoll{padding:11px}
+ .petLocker .battleSpecs p{grid-template-columns:84px auto;font-size:11px}
+ .birthHeader img{width:22%}
+ .hatchRoll strong{font-size:16px}
+ .hatchEntry input,.hatchRoll button{padding-inline:9px}
+ .counters small{display:block}
+}
+@media(prefers-reduced-motion:no-preference){
+ .birthHeader img{animation:hatchReveal .58s cubic-bezier(.15,.83,.3,1.3) both}
+ @keyframes hatchReveal{0%{opacity:0;transform:translateY(12px) scale(.5) rotate(-8deg)}80%{opacity:1}100%{transform:none}}
+}
+.petLocker button .tradeoff{display:grid;gap:2px;line-height:1.16;font-weight:650}
+.petLocker button .tradeoff small{color:#93eab0;font-size:clamp(10px,.8vw,11px);text-wrap:balance}
+.petLocker button .tradeoff small+small{color:#ffabb2}
+@media(max-width:440px){
+ .petLocker .guardChoice button[data-slot]{grid-template-rows:35px minmax(24px,auto) auto}
+ .petLocker button[data-slot=float] .tradeoff small{min-height:23px}
 }

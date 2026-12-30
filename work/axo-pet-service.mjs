@@ -9,7 +9,7 @@ import Stream from './axo-stream-schema.cjs';
 import {mediaUrl} from './axo-media.mjs';
 import Networks from './axo-hatchery-networks.cjs';
 import {body,check,fail,send,store} from './axo-community-store.mjs';
-import {createPet,feed,play,day} from './axo-pet-battle.mjs';
+import {createPet,feed,play,day,bindHatch} from './axo-pet-battle.mjs';
 
 const hour=3600000,chains=['robinhood','base','bsc','arc','solana'];
 const valid=v=>Number.isFinite(v)&&v>0?v:null;
@@ -63,7 +63,7 @@ export function publicCalls(db,t){
 }
 export function createPetService({file,auth,snapshot,communityPools,communityQuest,token,research,now=Date.now,rushSecret=process.env.AXO_SCOUT_RUSH_SECRET}){
  const db=store(file,()=>({version:1,players:{}})),rates=new Map();
- let timer;
+ let timer,readOriginal;
  function identity(req){
   let s;
   try{s=auth.verifiedSession(req);}catch(e){if(e.status===401)return null;throw e;}
@@ -167,6 +167,14 @@ export function createPetService({file,auth,snapshot,communityPools,communityQue
    await db.update(data=>{
     check(identity(req)===owner,'Wallet session expired.',401);
     const p=data.players[owner]??=createPet();
+    if(d.action==='bind'||p.birth&&['gear','begin','select','bond'].includes(d.action)){
+     const original=readOriginal?.(req,owner,true);
+     if(d.action==='bind'){
+      check(original&&Object.keys(d).every(k=>k==='owner'||k==='action'),'Refresh your verified AXO.pet passport to reveal your fighter.',409);
+     }
+     if(original)try{bindHatch(p,original,time);}catch(e){check(false,e.message,409);}
+     if(d.action==='bind')return;
+    }
     if(d.action==='quest'){
      const date=day(time);
      check(day(now())===date,'A new day just started. Refresh first.',409);
@@ -195,5 +203,5 @@ export function createPetService({file,auth,snapshot,communityPools,communityQue
   }catch(e){return fail(res,e);}
  }
  const pools=()=>petPools(snapshot(),now());
- return {handle,review,start,stop,scouts,rushAwards,attach:(server,cachedPetXP)=>attachPetArena(server,{db,identity,now,pools,rushAwards,cachedPetXP})};
+ return {handle,review,start,stop,scouts,rushAwards,attach(server,cachedPetXP){readOriginal=cachedPetXP;return attachPetArena(server,{db,identity,now,pools,rushAwards,cachedPetXP});}};
 }

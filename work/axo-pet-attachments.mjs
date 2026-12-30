@@ -26,9 +26,13 @@ export const floaties=[
  {name:'Emerald diadem',rank:20,box:[629,750,625,367,'#bafa53'],height:88}
 ].map(item=>({...item,sheet:'floats',float:true,pivot:[item.box[2]/2,item.box[3]]}));
 export const growthMark=rank=>floaties.findLast(item=>rank>=item.rank);
-export function wornParts(gear,level){
+// Stable identities let the renderer cache each cutout across matches.
+const marksFor=(scale)=>floaties.map(item=>({...item,tactical:true,height:Math.round(item.height*scale)}));
+const junior=marksFor(.82),adult=marksFor(1);
+export function wornParts(gear,level=1){
  const head=attachment(gear,'head'),tool=attachment(gear,'tool');
- const mark=!head?.float&&growthMark(level);
+ const choice=(level<10?junior:adult)[gear?.float-1];
+ const mark=choice||(!head?.float&&growthMark(level));
  const parts=[];
  if(head)parts.push(['head',head]);
  if(tool)parts.push(['tool',tool]);
@@ -78,16 +82,28 @@ export const sockets={
   [295,54,252,272,4,-54],[313,111,90,248,10,-44],[324,61,464,250,10,69],[228,51,86,212,7,-34],[154,46,256,309,-25,55],[316,88,349,252,6,102],
   [295,59,256,274,4,-54],[326,82,158,310,9,-45],[316,81,108,234,11,-54],[260,45,130,195,5,-36],[343,172,107,271,8,-49],[238,43,86,140,-9,-24],
   [333,65,136,278,10,-49],[329,60,382,274,9,77],[387,129,143,258,8,-73],[232,27,213,251,-9,-41],[287,49,86,213,10,-52],[206,69,117,426,-25,-31]
+ ],
+ chad:[
+  [283,69,241,269,-1,-64],[328,141,75,264,13,-44],[269,70,460,239,8,74],[244,79,102,233,10,-37],[149,78,250,316,-16,48],[305,117,379,250,9,83],
+  [269,74,237,270,-1,-64],[310,86,62,249,13,-43],[303,87,425,285,12,66],[255,89,145,217,5,-45],[320,137,54,248,13,-51],[255,62,79,132,-4,-27],
+  [303,79,100,308,10,-48],[311,81,91,273,10,-49],[368,167,127,254,15,-75],[228,68,398,45,-8,32],[245,79,99,237,12,-47],[222,105,73,453,-15,-39]
+ ],
+ ape:[
+  [265,81,215,271,6,-45],[342,170,80,254,12,-47],[227,83,454,239,8,81],[192,87,127,272,11,-52],[139,93,223,309,-24,-42],[269,105,369,257,5,76],
+  [262,81,221,276,6,-45],[311,110,81,256,12,-50],[296,83,433,254,10,69],[245,83,119,88,-6,-37],[312,184,250,448,11,-52],[239,72,429,118,-6,39],
+  [302,94,261,292,7,-51],[306,138,97,262,9,-45],[357,158,415,397,12,74],[220,72,362,44,-9,34],[262,109,80,184,19,-47],[292,149,216,440,16,-56]
  ]
 };
 // Pixel heights from the forehead pivot to the ears, gills or hood.
-const earRoom={axo:42,runner:62,cat:60,pup:65,frog:25,penguin:39,capy:52,bandit:54};
+const earRoom={axo:42,runner:62,cat:60,pup:65,frog:25,penguin:39,capy:52,bandit:54,chad:72,ape:98};
 export function placement(coat,index,slot,item,frame=0,hat){
  const [x,y,px,py,tilt,swing]=sockets[coat][index];
  if(item?.float){
   const clearance=Math.max(earRoom[coat],hat&&!hat.float?hat.height*hat.pivot[1]/hat.box[3]+9:0);
   const phase=frame*Math.PI/60;
-  return [x,y-clearance-29-8*Math.sin(phase),tilt*.18+Math.sin(phase*2)*2];
+  // A manually selected guard can orbit above the floating crown too.
+  const stack=slot==='float'&&hat?.float?hat.height+14:0;
+  return [x,y-clearance-stack-29-8*Math.sin(phase),tilt*.18+Math.sin(phase*2)*2];
  }
  return slot==='head'?[x,y,tilt]:[px,py,swing];
 }
@@ -115,19 +131,22 @@ const baselines=[
  [491,482,489,422,486,479],
  [484,481,478,417,486,485],
  [474,472,473,442,476,477],
- [488,489,488,472,486,490],[478,478,478,430,488,489],[491,482,491,473,500,491]
+ [488,489,488,472,486,490],[478,478,478,430,488,489],[491,482,491,473,500,491],
+ [496,493,500,478,499,499],[486,483,486,452,489,487]
 ];
 const motionFeet=[
  [478,470,474,453,480,478],[479,481,486,434,478,480],
  [491,473,486,401,468,480],[484,476,475,426,476,488],
  [474,464,467,413,470,470],
- [489,476,478,431,488,490],[480,473,472,421,476,489],[492,474,472,464,491,497]
+ [489,476,478,431,488,490],[480,473,472,421,476,489],[492,474,472,464,491,497],
+ [498,491,490,450,495,497],[486,473,475,455,486,488]
 ];
 const actionFeet=[
  [466,468,437,480,468,463],[464,462,433,474,464,479],
  [483,483,457,489,486,483],[484,484,470,488,482,477],
  [467,468,408,489,470,469],
- [471,468,442,482,470,481],[467,467,420,489,456,481],[479,472,438,498,456,460]
+ [471,468,442,482,470,481],[467,467,420,489,456,481],[479,472,438,498,456,460],
+ [482,482,450,503,453,490],[472,470,438,489,456,486]
 ];
 export const feet=[baselines,motionFeet,actionFeet];
 // Some long ears and one outstretched toe cross a 512 px cell boundary.

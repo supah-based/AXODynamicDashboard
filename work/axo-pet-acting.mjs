@@ -8,9 +8,9 @@ const arc=(u,a,b)=>{const k=unit((u-a)/(b-a));return 4*k*(1-k);};
 const gate=(u,a,b,c,d)=>rise(u,a,b)*(1-rise(u,c,d));
 // Metres per complete left/right cycle. Use actual travel so the paws
 // stay in phase on a slow approach, a moving deck or a sprint.
-export const strides=[1.76,1.43,1.98,1.62,2.26,1.54,2.04,1.86];
-const breath=[3.55,5.9,2.31,4.76,2.82,3.8,1.89,3.22];
-const tempo=[2.6,1.72,3.1,2.16,2.78,2.24,3.48,2.39];
+export const strides=[1.76,1.43,1.98,1.62,2.26,1.54,2.04,1.86,1.67,2.19];
+const breath=[3.55,5.9,2.31,4.76,2.82,3.8,1.89,3.22,2.65,4.45];
+const tempo=[2.6,1.72,3.1,2.16,2.78,2.24,3.48,2.39,2.76,2.19];
 const neutral=Object.freeze({x:0,y:0,tilt:0,turn:0,nod:0,ears:0,wag:0,paw:0,open:0,blink:false,show:0,pose:null});
 // Shoulder travel, vertical arc, rotation, delayed return and spring.
 // The pet determines the weight of the movement, even with a new lineage.
@@ -22,7 +22,9 @@ const footwork=[
  [.135,.23,.15,.78,.20], // Frog uncoils
  [.287,.025,.13,.98,.04],// Penguin glides through
  [.132,.055,.10,1,.045], // Capy plants late
- [.186,.13,.31,.66,.13]  // Bandit twists away
+ [.186,.13,.31,.66,.13], // Bandit twists away
+ [.168,.21,.115,.99,.08],// Chad drives vertically
+ [.243,.155,.33,.79,.18] // Ape swings through
 ];
 // The strike has already resolved. Carry the shoulders through contact,
 // exchange the planted foot on link two, then settle the hips. Both the
@@ -57,7 +59,9 @@ const habits=[
  [.21,'up',.31,-.08,1,1.5],     // Frog springs from a crouch
  [-.33,'feet',.045,.24,2,2],    // Penguin balances on one foot
  [.16,'rest',0,-.116,1,.5],     // Capy leans into the touch
- [-.54,'reach',.13,.18,2,2]     // Bandit checks both sides
+ [-.54,'reach',.13,.18,2,2],    // Bandit checks both sides
+ [.35,'yay',.069,-.075,4,2],   // Chad braces and flexes
+ [-.43,'up',.26,.24,3,3]       // Ape jumps for a high five
 ];
 export function companion(form,cue,u){
  if(!(u>=0&&u<1))return null;
@@ -192,6 +196,27 @@ export function routine(form,u,win=false){
    if(hide>.5)r.pose='dip';
    break;
   }
+  case 8:{ // Bend the knees, clean the weight, then hold a double flex.
+   const dip=beat(u,.06,.24,.41),press=gate(u,.28,.45,.69,.79);
+   const flex=Math.sin(tau*u*4)*press;
+   r.x=.067*press;r.y+=.138*press*parade-.083*dip+.022*flex;
+   r.tilt=.088*dip-.066*press+.034*flex;r.turn=.21*flex;
+   r.nod+=.38*dip-.25*press;
+   if(dip>.46||down>.71)r.pose='dip';
+   if(press>.16)r.pose=u<.41?'reach':'yay';
+   break;
+  }
+  case 9:{ // Follow the banana, grab it overhead, bounce off the landing.
+   const jump=arc(u,.205,.664),rebound=arc(u,.686,.856);
+   r.x=.23*jump*Math.sin(u*tau)-.099*rebound;
+   r.y+=parade*(.478*jump+.14*rebound);
+   r.tilt=-.29*jump*Math.cos(u*tau)+.121*rebound;r.turn=.62*jump*Math.sin(tau*u);
+   r.nod+=-.34*jump+.22*down;
+   if(up>.58||down>.68)r.pose='dip';
+   if(jump>.06)r.pose=u<.376?'up':u<.534?'reach':'fall';
+   if(rebound>.37)r.pose='yay';
+   break;
+  }
  }
  if(win&&r.pose==='rest'&&!r.blink&&r.show<.5)r.pose='yay';
  return r;
@@ -243,6 +268,12 @@ export function acting(form,m){
   case 7:
    r.x=.054*gaze;r.tilt=-.083*m.run-.071*gaze+.14*air;
    r.turn=.46*gaze;r.wag+=.3*beat2;r.paw=.34*free+.23*m.run;break;
+  case 8:
+   r.y+=.025*free*wave-.039*m.land;r.x=.037*stride;
+   r.tilt=-.09*m.run+.053*stride;r.turn=.21*gaze;r.nod-=.145*free;break;
+  case 9:
+   r.x=.086*stride;r.y+=.102*bound+.027*wave*free;
+   r.tilt=.16*m.swing-.166*air+.094*gaze;r.turn=-.26*stride;break;
  }
  return r;
 }

@@ -140,6 +140,17 @@ function flourish(form,q,ult){
   p.advance=1.72*sweep;p.lift=1.78*flight(q,.24,.999);
   p.spin=-tau*roll;p.sink=.22*hit;p.lean=.64*hit;
   p.reach=1.65*cut+.71*hit;p.offhand=1.32*cut;p.turn=-.3*load;
+ }else if(form===8){ // Lock the stance before driving straight up.
+  const press=rise(q,.65,.995)*hold;
+  p.advance=.53*sweep+.62*press-.15*load;
+  p.lift=1.21*press+.14*flight(q,.69,1.26);
+  p.spin=-.138*load+.22*press;p.turn=.29*load-.44*press;
+  p.reach=2.1*press;p.offhand=1.16*press;
+ }else if(form===9){ // Swing across, drop the shoulders, plant the fist.
+  const swing=flight(q,.21,.984);
+  p.advance=2.04*sweep+.42*swing-.32*load;p.lift=1.59*swing;
+  p.spin=.32*load-.44*cut-.22*hit;p.turn=.51*load-.62*sweep;
+  p.reach=1.8*swing+.45*hit;p.offhand=1.22*hit;p.sink=.24*hit;
  }else{ // Lunge for the runner, plant both feet and jerk backwards.
   p.advance=1.26*cut-.28*hit;p.lift=.51*arc+.38*hit;
   p.lean=.65*cut-.57*hit;p.turn=-.54*cut+.66*hit;
@@ -151,8 +162,8 @@ function flourish(form,q,ult){
   const strike=rise(q,.53,.974)*(1-rise(q,1.016,1.32));
   const lunge=peak(q,.206,.694,1.11);
   p.twirl=0;p.tilt*=.48;p.spin*=.52;p.turn*=.56;p.sink*=.42;
-  p.advance=[.94*strike,2.29*strike,1.49*strike+.54*lunge,1.49*strike,1.02*lunge,2.24*strike,.66*strike,1.8*strike][form];
-  p.lift=[.81*strike,.19*lunge,.32*strike,.53*lunge,.18*lunge,.066*lunge,.52*strike,.21*strike][form];
+  p.advance=[.94*strike,2.29*strike,1.49*strike+.54*lunge,1.49*strike,1.02*lunge,2.24*strike,.66*strike,1.8*strike,.91*strike,1.98*strike][form];
+  p.lift=[.81*strike,.19*lunge,.32*strike,.53*lunge,.18*lunge,.066*lunge,.52*strike,.21*strike,.93*strike,.84*lunge][form];
   if(form===0){p.reach=2.21*strike;p.lean=-.48*strike;p.offhand=.79*strike;}
   if(form===1){p.lean=.57*strike;p.reach=1.21*strike;p.kick=.48*strike;}
   if(form===2){p.reach=1.62*lunge;p.offhand=1.51*strike;p.kick=0;p.spin=.18*lunge-.24*strike;}
@@ -256,7 +267,7 @@ export function greet(f,t,spin,still,progress,cue=''){
  }
  // Every form gets a distinct signature beat between breaths. The tap
  // reaction takes priority and the physics rig stays planted at rest.
- const period=[5.7,4.2,6.1,4.9,4.1,5.4,7.3,4.6][f.form];
+ const period=[5.7,4.2,6.1,4.9,4.1,5.4,7.3,4.6,6.44,4.38][f.form];
  const beat=(t+f.form*.61)%period;
  const auto=progress>=1&&beat<1.17&&!still;
  const u=still?2:auto?beat/1.17:progress;
@@ -270,17 +281,17 @@ export function greet(f,t,spin,still,progress,cue=''){
  const nodBeat=leap?Math.sin(u*Math.PI*(f.form===6?4:6))*leap:0;
  const bow=guard?.14*apex:0;
  // Reserve room above long ears and under Shiba's turning feet.
- const lift=trick?[.2*leap,.14*leap,.14*reach,.45*leap,.4*leap,.08*leap,.11*leap,.17*reach][f.form]:
-  (guard?0:strike?1.14:1)*(auto?[.08,.15,.043,.19,.38,.055,.17,.18]:[.232,.166,.122,.16,.228,.164,.21,.128])[f.form]*leap;
- const penguin=f.form===5,capy=f.form===6,bandit=f.form===7;
- const lean=penguin?.26*apex:capy?-.074*reach:bandit?.227*apex:runner?-.175*apex:cat?.143*reach:pup?.111*apex:frog?.075*leap:0;
+ const lift=trick?[.2*leap,.14*leap,.14*reach,.45*leap,.4*leap,.08*leap,.11*leap,.17*reach,.16*reach,.39*leap][f.form]:
+  (guard?0:strike?1.14:1)*(auto?[.08,.15,.043,.19,.38,.055,.17,.18,.093,.23]:[.232,.166,.122,.16,.228,.164,.21,.128,.145,.27])[f.form]*leap;
+ const penguin=f.form===5,capy=f.form===6,bandit=f.form===7,chad=f.form===8,ape=f.form===9;
+ const lean=penguin?.26*apex:capy?-.074*reach:bandit?.227*apex:runner?-.175*apex:cat?.143*reach:pup?.111*apex:frog?.075*leap:chad?.068*nodBeat:ape?.29*trickTurn:0;
  const nod=trick?nodBeat*.74:auto?Math.sin(u*4*Math.PI)*leap:0;
- const sway=trick?trickTurn*[.22,1.04,-.35,.17,.18,-.9,.05,.79][f.form]:auto?(penguin?.24:bandit?.3:runner?.44:cat?-.14:0)*nod:0;
+ const sway=trick?trickTurn*[.22,1.04,-.35,.17,.18,-.9,.05,.79,.095,-.51][f.form]:auto?(penguin?.24:bandit?.3:runner?.44:cat?-.14:ape?.24:0)*nod:0;
  if(f.decal){
   const frame=still?0:Math.floor(t*(f.painted?60:20));
   f.paint(frame,{idle:idle*.61,flap:idle*.31+apex,wind,land,
-   win:(trick||!cue)&&(axo||capy)?apex:0,block:guard?apex:0,action:strike?(cue==='burst'?'slam':'jab'):undefined,rush:(runner||penguin)&&apex>.31,air:leap>.16,fall:u>.568,
-   lift:apex,tuck:.5*leap,upper:(cat||bandit)&&apex>.46,
+   win:(trick||!cue)&&(axo||capy||chad)?apex:0,block:guard?apex:0,action:strike?(cue==='burst'?'slam':'jab'):undefined,rush:(runner||penguin)&&apex>.31,air:leap>.16,fall:u>.568,
+   lift:apex,tuck:.5*leap,upper:(cat||bandit||ape&&!strike)&&apex>.46,
    strike:strike||pup?reach:cat&&!f.painted?reach:0,kick:pup?1.32:0,
    blink:!still&&!leap&&t%5.1<.101},1);
   f.model.position.set(sway+(penguin?.32*apex:runner?.17*apex:0),1.12+.024*idle+lift-.061*(wind+land)-bow*.48,0);
@@ -590,6 +601,15 @@ export function featureCamera(camera,form,m,hit){
  }else if(form===7){
   const dive=peak(q,.248,.68,1.01);cx=-1.31*push+.48*whip;cy=1.42+1.16*dive;
   dx=-2.3+4.4*send;y=1.73+3.01*dive;d=9.53-1.96*push;roll=.19*dive-.095*whip;
+ }else if(form===8){ // Look up from the loaded plates and follow the press.
+  cx=-1.52*push+.38*whip;cy=1.18+1.04*whip;
+  dx=-1.55+2.84*send;y=1.02+2.68*whip;d=9.56-1.48*push+.68*end;
+  roll=-.083*push+.06*whip;
+ }else if(form===9){ // Pendulum track with a short bank on release.
+  const arc=flight(q,.21,.984);
+  cx=-1.35*push+.43*whip;cy=1.42+.86*arc;
+  dx=-2.37+4.69*send;y=2.35+1.91*arc;d=9.63-1.34*push;
+  roll=.157*arc-.096*whip;
  }else{ // See the rug from above, snap down as the frog yanks it away.
   const high=peak(q,.04,.61,1.14);
   cx=-1.24*push+.36*whip;cy=1.32+.61*whip;

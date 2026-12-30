@@ -142,4 +142,4 @@ for(const delay of [3,4]){
  play(grab.g,1,{pet:true});play(grab.g,kits[4].super.windup);
  assert(grab.a.hooked&&!grab.b.steerLeft,'A pull cannot trigger launch steering');
 }
-console.log('PASS Precision timing on 8 ground and air kits, contested hits, one-shot launch steering and edge recoveries.');
+console.log('PASS Precision timing on 10 ground and air kits, contested hits, one-shot launch steering and edge recoveries.');

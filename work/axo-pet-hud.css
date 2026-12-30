@@ -58,6 +58,7 @@ body[data-screen=live] #reef>.matchHud.live #verdict{position:absolute;z-index:2
 #reef .matchHud .chainMeter{inset:auto auto calc(var(--foot) + 70px) var(--edge)}
 #reef .matchHud .chainMeter:not([hidden])~#perk:not(:empty),#reef .matchHud #perk:not(:empty){inset:auto var(--edge) calc(var(--foot) + 72px) auto;transform:none}
 #reef .matchHud #traitStatus:not([hidden]){display:flex;position:absolute;bottom:calc(var(--foot) + 74px);right:var(--edge);gap:10px;align-items:center;width:auto;margin:0;padding:0;color:#e4ffb4;font:750 12px Geist;text-shadow:0 2px 5px #000;background:none;border:none}
+#reef .matchHud #traitStatus[data-matchup]::after{content:attr(data-matchup);position:absolute;bottom:calc(100% + 6px);right:0;color:white;white-space:nowrap;background:#061426b8;border-radius:4px;padding:3px 6px}
 #reef .matchHud #traitStatus i{order:-1;width:22px;height:22px;border-radius:50%;background:conic-gradient(var(--a) var(--ready,100%),#ffffff50 0);mask:radial-gradient(closest-side,transparent 58%,#000 60%)}
 #reef .matchHud #traitStatus span{color:#fff}
 #reef .matchHud #traitStatus small,#reef .matchHud:has(#perk:not(:empty)) #traitStatus{display:none}

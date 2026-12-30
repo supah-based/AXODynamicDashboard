@@ -102,7 +102,7 @@ export function createHatcheryHeat({session,scouts,rushAwards,fetchImpl=fetch,no
  function live(req,c){if(client(req)!==c)throw fail('wallet_changed','Your wallet session changed. Reconnect Hatchery.',401);}
  // A room may sample one earned value from its own signed session. Joining
  // never creates a Hatchery client, refreshes the board or exposes its data.
- function cachedPetXP(req,owner){
+ function cachedPetXP(req,owner,withIdentity=false){
   let s;
   try{s=session(req);}catch{return null;}
   const t=now(),c=clients.get(s?.id),d=c?.board;
@@ -110,7 +110,11 @@ export function createHatcheryHeat({session,scouts,rushAwards,fetchImpl=fetch,no
      !c||c.owner!==owner||c.expiresAt<=t||c.busy||!d||!c.checkedAt||
      t<c.checkedAt||t-c.checkedAt>=cosmeticTTL||!matchesOwner(d,owner))return null;
   if(d.wallet===undefined&&![d,d.player,d.pet,d.pet?.nft].some(row=>address(row?.ownerAddress)===owner))return null;
-  return petXP(c,d);
+  const xp=petXP(c,d);
+  if(!withIdentity||xp===null)return xp;
+  const {genesisId,lineageId,nft}=passportIdentity(c,d,t);
+  if(!genesisId||!lineageId||nft.status==='unknown')return null;
+  return {genesisId,lineageId,xp};
  }
  function disconnect(c){
   c.cookies.clear();c.connected=false;c.board=null;c.checkedAt=0;c.offer=c.challenge=null;
@@ -167,7 +171,7 @@ export function createHatcheryHeat({session,scouts,rushAwards,fetchImpl=fetch,no
   if(!u.pathname.startsWith(prefix))return false;
   try{
    const route=u.pathname.slice(prefix.length);
-   if(!['','/challenge','/verify','/vote','/care','/scout-preview','/scout','/scout-rush','/disconnect'].includes(route))throw fail('not_found','Unknown Hatchery operation.',404);
+   if(!['','/challenge','/verify','/hatch','/vote','/care','/scout-preview','/scout','/scout-rush','/disconnect'].includes(route))throw fail('not_found','Unknown Hatchery operation.',404);
    if(req.method!==(route?'POST':'GET'))throw fail('method','Unsupported Hatchery operation.',405);
    if(route&&(!isAxoOrigin(req)||req.headers['x-axo-request']!=='1'||!(req.headers['content-type']||'').startsWith('application/json')))throw fail('origin','Use the dashboard to make a heat call.',403);
    const c=client(req);limit(c);
@@ -193,6 +197,25 @@ export function createHatcheryHeat({session,scouts,rushAwards,fetchImpl=fetch,no
      const d=await native(c,'/api/wallet/verify',{address:c.owner,signature:input.signature});live(req,c);
      if(d.connected!==true||address(d.address)!==c.owner){disconnect(c);throw fail('wallet_mismatch','Hatchery returned a different wallet. No vote was sent.',401);}
      await board(req,c);send(res,200,view(c));return true;
+    }
+    if(route==='/hatch'){
+     if(!c.connected||address(input.owner)!==c.owner)throw fail('wallet_changed','Connect the same wallet to AXO.pet first.',401);
+     const name=typeof input.name==='string'?input.name.trim():'';
+     if(Object.keys(input).some(k=>!['owner','name'].includes(k))||!/^[\p{L}\d][\p{L}\p{M}\d '’-]{1,19}$/u.test(name))
+      throw fail('invalid_request','Choose 2–20 letters, numbers, spaces or hyphens.',400);
+     const prior=await board(req,c);
+     // A retry can only resume the existing passport. Never retry a write on timeout.
+     if(!prior.hatched){
+      c.checkedAt=0;
+      try{await native(c,'/api/hatchery/hatch',{name});}
+      catch(e){
+       if(!c.connected||e.status<500&&e.status!==409)throw e;
+      }
+      live(req,c);
+      const after=await board(req,c);
+      if(!after.hatched)throw fail('hatch_unknown','Hatch unconfirmed. Refresh the passport to check AXO.pet.',502);
+     }
+     send(res,200,view(c));return true;
     }
     if(route==='/scout-rush'){
      if(!rushAwards?.enabled)throw fail('rush_disabled','This host has not enabled Hatchery duel awards.',503);

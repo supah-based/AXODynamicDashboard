@@ -60,7 +60,8 @@ try{
  await q('#compareFit').click();assert.equal(await q('#habitat canvas').count(),0);
  assert.equal(await q('.paperDoll .face').isVisible(),false);
  await q('#compareFit').click();assert.equal(await q('.paperDoll .face').isVisible(),true);
- for(let i=0;i<forms.length;i++){
+ for(let i=8;i<forms.length;i++)assert(await q('[data-form="'+i+'"]').isDisabled());
+ for(let i=0;i<8;i++){
   await q('[data-form="'+i+'"]').click();
   assert.equal(await q('.paperDoll .fighterArt').count(),1);
   assert.equal(await q('.closet [aria-pressed=true]').count(),8);
@@ -90,6 +91,28 @@ try{
   assert.equal(await q('[data-age][aria-current]').getAttribute('data-age'),'0','preview cannot advance XP');
   assert.match(await q('.ageMark').innerText(),i===0?/Lv 1/i:/preview/i);
  }
+ await q('[data-hatch=trial]').click();
+ await q('.revealed').waitFor();
+ const trial=await q('.birthHeader small').textContent();
+ await page.reload();await q('.revealed').waitFor();
+ assert.equal(await q('.birthHeader small').textContent(),trial);
+ await q('[data-hatch=leaveTrial]').click();
+ await page.evaluate(()=>{
+  const key='axo-pet-preview-1',pet=JSON.parse(localStorage.getItem(key));
+  pet.playXP=1200;localStorage.setItem(key,JSON.stringify(pet));
+ });
+ await open('gear');
+ for(const i of [8,9]){
+  await q('[data-form="'+i+'"]').click();
+  assert.match(await q('.fighterArt').getAttribute('style'),i===8?/arena-chad-idle/:/arena-ape-idle/);
+  await q('[data-slot=float][data-choice="'+(i-7)+'"]').click();
+  assert.equal(await q('.paperDoll .float').count(),1);
+  assert.match(await q('.battleSpecs').textContent(),i===8?/Star halo/:/Winged heart/);
+  await q('#showGear').click();await q('#habitat canvas').waitFor();
+  await q('#showGear').click();
+ }
+ await page.reload();await q('.paperDoll').waitFor();
+ assert.equal(await q('[data-slot=float][aria-pressed=true]').getAttribute('data-choice'),'2');
  signed=true;await open('passport');
  assert.equal(await q('a[href="https://axo.pet/hatchery#hatch-gate"]').count(),1);
  linked.pet=original;await q('[data-hatch=refresh]').click();

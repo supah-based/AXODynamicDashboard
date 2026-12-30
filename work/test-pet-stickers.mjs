@@ -42,7 +42,7 @@ try{
  assert.equal(await page.evaluate(()=>localStorage.getItem('axo-pet-render')),'hd');
  await page.locator('#duel canvas').waitFor();
  assert.equal(await button('render','hd').getAttribute('aria-pressed'),'true');
- assert.equal(await page.locator('[data-form]').count(),8);
+ assert.equal(await page.locator('[data-form]').count(),10);
  assert.equal(await page.locator('[data-species]').count(),6);
  for(let i=0;i<8;i++){
   await click('form',i);await click('species',Math.min(5,i));

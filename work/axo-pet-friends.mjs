@@ -1,6 +1,6 @@
 // The form is the friend. Lineage, cosmetics and play XP still belong to the player.
-export const snacks=['Berry jelly','Twin cherries','Salmon sushi','Bone biscuit','Matcha mochi','Ice pop','Tangerine','Cookie stash'];
-export const tricks=['Jelly juggle','Cherry blitz','Royal paw','Biscuit spin','Moon hop','Glacier slide','Zen orbit','Cookie heist'];
+export const snacks=['Berry jelly','Twin cherries','Salmon sushi','Bone biscuit','Matcha mochi','Ice pop','Tangerine','Cookie stash','Power shake','Banana'];
+export const tricks=['Jelly juggle','Cherry blitz','Royal paw','Biscuit spin','Moon hop','Glacier slide','Zen orbit','Cookie heist','Double press','Banana blitz'];
 // The wallet-bound AXO inherits the six original Hatchery temperaments.
 // Its arcade friends retain their own individual voices.
 export const temperaments=[
@@ -11,11 +11,12 @@ export const temperaments=[
  ['Playful & loyal','Pick a game! I’m always on your team.','Tag! You’re it forever.'],
  ['Shy & clever','I saved us a quiet spot by the stars.','Psst. I solved our secret code.']
 ];
-export function companionVoice(species,vitals){
+export function companionVoice(species,vitals,form=0){
  const [trait,welcome,touch]=temperaments[species];
  const requests={happiness:'Play catch with a snack?',energy:'Low energy… Can we light the lanterns and rest?',curiosity:'How about some combo practice?',bond:'A cuddle would feel good. Let’s pop some bubbles!'};
  const need=Object.keys(requests).filter(k=>Number.isFinite(vitals?.[k])&&vitals[k]<35).sort((a,b)=>vitals[a]-vitals[b])[0];
- return {...friends[0],trait,hello:requests[need]||welcome,touch,need};
+ const voice=form===0?{...friends[0],trait,hello:welcome,touch}:friends[form];
+ return {...voice,hello:requests[need]||voice.hello,need};
 }
 export const moves=['pulse','guard','burst'];
 export const friends=[
@@ -26,7 +27,9 @@ export const friends=[
  {trait:'Pond oracle',stunt:'The moon and I have an arrangement.',hello:'The lily pads foretold your return.',hint:'A round, green, chewy little moon…',yum:'The mochi prophecy is fulfilled.',taste:'The pond has… mixed feelings.',clean:'Rain at last! The pond rejoices.',sleep:'The lotus closes. I follow.',combo:'Lotus leap',order:'1201',win:'Precisely as the pond predicted.',touch:'A ripple! An omen! Another, please.',close:'In every future I see us together.'},
  {trait:'Meticulous analyst',stunt:'I calculated the perfect slide.',hello:'Today’s forecast? Excellent slide conditions.',hint:'The colder the fish, the better.',yum:'Optimal fish-to-ice ratio. Ten out of ten.',taste:'Logged under “room temperature”.',clean:'Feathers aligned. Drag reduced.',sleep:'Entering low-power mode.',combo:'Cold snap',order:'1102',win:'Every move accounted for.',touch:'Contact confirmed. One hug pending.',close:'I counted twice. You’re my number one.'},
  {trait:'Unbothered sage',stunt:'Round and round. Breathe.',hello:'Stay a while. The water’s perfect.',hint:'Something citrusy for my head?',yum:'A tangerine. Balance restored.',taste:'Let’s enjoy this slowly.',clean:'Tiny bubbles. Big peace.',sleep:'Nothing urgent. Just us and the stars.',combo:'Slow tide',order:'1012',win:'See? No rush. Perfect timing.',touch:'Right there. That’s the spot.',close:'The quiet feels warmer with you.'},
- {trait:'Charming thief',stunt:'Keep your eyes on the cookie…',hello:'Good news! I found your wallet.',hint:'Anything in a bag? With chocolate chips?',yum:'What cookies? You saw nothing.',taste:'I’ll stash the rest for later.',clean:'Fine. You can have the soap back.',sleep:'Keep an eye on my loot, yeah?',combo:'Pocket trick',order:'2010',win:'Stole the show. Split it fifty-fifty?',touch:'Hey, those pockets are private!',close:'I’d share my secret stash with you.'}
+ {trait:'Charming thief',stunt:'Keep your eyes on the cookie…',hello:'Good news! I found your wallet.',hint:'Anything in a bag? With chocolate chips?',yum:'What cookies? You saw nothing.',taste:'I’ll stash the rest for later.',clean:'Fine. You can have the soap back.',sleep:'Keep an eye on my loot, yeah?',combo:'Pocket trick',order:'2010',win:'Stole the show. Split it fifty-fifty?',touch:'Hey, those pockets are private!',close:'I’d share my secret stash with you.'},
+ {trait:'Tiny powerhouse',stunt:'Two reps. One for each cheek!',hello:'Spot me? I’m lifting my entire snack stash.',hint:'Something I can shake between sets?',yum:'Power shake! Watch my cheeks grow.',taste:'Saving that in my left cheek for leg day.',clean:'Who needs a sauna? Look at this fluff!',sleep:'My rest days have rest days.',combo:'Cheek press',order:'0102',win:'New record! You take the victory lap.',touch:'Ha! You found the tickle muscle.',close:'You’re the only one I trust to spot me.'},
+ {trait:'Jungle drummer',stunt:'Catch the beat! Mind the peel!',hello:'Hear that bass? It’s my tummy.',hint:'Yellow, curved, comes in its own wrapper.',yum:'Banana! That’s my jam!',taste:'Crunchy. I can drum to that.',clean:'Bubble solo! Pop, pop, BOOM!',sleep:'One last lullaby on the bongos…',combo:'Knuckle roll',order:'2201',win:'That shook the whole canopy!',touch:'Tap twice and I’ll play the chorus.',close:'I saved you a seat on my favorite branch.'}
 ];
 export const drill=form=>Array.from(friends[form].order,n=>moves[n]);
 export const activities=['snack','care','train','rest'];

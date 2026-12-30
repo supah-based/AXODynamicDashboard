@@ -67,13 +67,28 @@ function sculpture(form){
      a(gem,light,0,0,s*.15,.38,.553,.168);
     }
     break;
+   case 8: // A chrome dumbbell with matching lime weight plates.
+    a(coin,ivory,0,0,0,.1,2.1,.1,0,0,Math.PI/2);
+    for(const s of [-1,1]){
+     a(coin,0x26314f,s*.61,0,0,.58,.28,.58,0,0,Math.PI/2);
+     a(coin,0xbfff22,s*.81,0,0,.48,.12,.48,0,0,Math.PI/2);
+     a(coin,0x26314f,s*.93,0,0,.34,.12,.34,0,0,Math.PI/2);
+    }
+    break;
+   case 9: // A banana with a dark tip and green stem.
+    for(let i=-3;i<=3;i++){
+     a(ball,0xffcf21,.25*i,.055*i*i-.33,0,.32,.29-.008*i*i,.25,0,0,i*.34);
+    }
+    a(ball,0x70381d,-.86,.34,0,.105,.101,.098);
+    a(coin,0xb8e72e,.89,.54,0,.089,.42,.092,0,0,-.31);
+    break;
   }
  });
  models.set(form,body);return body;
 }
 
 const clamp=x=>Math.max(0,Math.min(1,x));
-const scale=[.211,.141,.00315,.174,.259,.166,.178,.174];
+const scale=[.211,.141,.00315,.174,.259,.166,.178,.174,.212,.176];
 const spark=new T.OctahedronGeometry();
 const shine=new T.MeshBasicMaterial({color:0xfffbc3,toneMapped:false});
 export function keepsake(parent,form,floating=false){
@@ -123,6 +138,14 @@ export function keepsake(parent,form,floating=false){
     x=.402+.157*Math.sin(toss*tau);y=.112+.724*arc;
     turn=toss*3*tau;roll=toss*2;impact=.654;
     size*=1-clamp((u-impact)/.092);break;
+   case 8:{
+    const lift=clamp((u-.24)/.185)*(1-clamp((u-.69)/.127));
+    x=.527-.118*lift;y=-.201+.766*lift;roll=.17-.36*lift;
+    turn=.48*Math.sin(u*tau);impact=.427;break;
+   }
+   case 9:
+    x=.6-.31*toss;y=.38+.46*arc;roll=toss*tau;turn=.34;
+    impact=.469;size*=1-clamp((u-impact)/.076);break;
   }
   obj.position.set(face*x,y,z);obj.rotation.set(pitch,turn,roll*face);
   obj.scale.setScalar(Math.max(.0001,scale[form]*size));

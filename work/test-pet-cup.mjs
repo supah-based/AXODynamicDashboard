@@ -53,17 +53,17 @@ hunt.frame=81;hunt.impacts=[{at:81,i:1,j:0,kind:'hit',damage:18}];
 finishHeist(hunt,skyWidth);assert.equal(hunt.hunt.wave,null);assert.equal(hunt.hunt.cancelled,81);
 for(let i=0;i<4;i++){hunt.frame+=whaleLimit;finishHeist(hunt,skyWidth,()=>{});}
 assert(hunt.over);assert.equal(hunt.winner,1);
-assert.equal(traits.length,8);
-for(let form=0;form<8;form++){
+assert.equal(traits.length,10);
+for(let form=0;form<traits.length;form++){
  const pet=fighter(0,{form}),foe=fighter(1);
  const g=reef([pet,foe],'duel',false);g.frame=70;
  Object.assign(pet,{calm:59,damage:80,airUsed:1,guardHP:25,dash:4,petCool:71});
  if(form===1)Object.assign(pet,{evade:3,counter:2});
  if(form===4)Object.assign(pet,{struckAt:g.frame,swing:13});
- g.impacts=[{i:form===0?1:0,j:form===0?0:1,kind:'hit',at:g.frame,damage:18,dx:1,dz:0,move:[1,1,9,3,13,4,0,11][form]}];
+ g.impacts=[{i:form===0?1:0,j:form===0?0:1,kind:'hit',at:g.frame,damage:18,dx:1,dz:0,move:[1,1,9,3,13,4,0,11,10,12][form]}];
  tickTraits(g);
  assert.equal(pet.traitAt,70,traits[form][0]);assert.equal(pet.traitReady,70+traits[form][2]*30);
- assert([pet.damage===68,pet.dash===0,pet.airUsed===0,pet.guardHP===50,pet.springJump,foe.vx>.1,pet.damage===72,pet.petCool===11][form]);
+ assert([pet.damage===68,pet.dash===0,pet.airUsed===0,pet.guardHP===50,pet.springJump,foe.vx>.1,pet.damage===72,pet.petCool===11,pet.guardHP===45,pet.dash===0][form]);
  const guard=pet.guardHP,damage=pet.damage;tickTraits(g);assert.equal(pet.guardHP,guard);assert.equal(pet.damage,damage);
 }
 for(const mode of ['vault','rugfall','whale']){
@@ -102,4 +102,4 @@ owner='two';await act('start');args.state=new URL(reply.url).searchParams.get('s
 await act('start');args.state=new URL(reply.url).searchParams.get('state');time+=310000;
 await assert.rejects(act('finish',args));assert.equal(fetches,4);
 owner='one';await act('unlink');assert.equal(x.view(data,owner).handle,null);
-console.log('Arcade passed • cup, challenge, draw, forfeit, heist, rug timings, whale rotation, 8 traits, 12 bot games and simulated X linking.');
+console.log('Arcade passed • cup, challenge, draw, forfeit, heist, rug timings, whale rotation, 10 traits, 12 bot games and simulated X linking.');

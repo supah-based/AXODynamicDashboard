@@ -141,7 +141,7 @@ for(const [kind,tech] of techniques.entries())for(const [form,kit] of kits.entri
   if(p.pulse===21){
    assert.equal(pose.strike,1);
    assert.equal(pose.feature.ult,true);assert.equal(pose.feature.q,1);
-   assert.equal(liveFrame(pose,kind,form),[15,3,3,10,2,3,15,10][form],kit.name);
+   assert.equal(liveFrame(pose,kind,form),[15,3,3,10,2,3,15,10,15,10][form],kit.name);
   }
   frames.push(liveFrame(pose,kind,form));
  }
@@ -159,4 +159,4 @@ for(const [kind,tech] of techniques.entries())for(const [form,kit] of kits.entri
  assert.deepEqual(special.feature,{q:0,ult:false});
  assert.equal(animation(special,{...actor,cast:0,stun:4,pulse:0},2,1.04,tech.windup).feature,null);
 }
-console.log('Animation checks passed • 15/30 Hz samples on 30/60/120 Hz displays, 48 ultimate pairings, cancelled casts, KO replay, four strides, impacts, jumps, reduced motion and respawns.');
+console.log('Animation checks passed • 15/30 Hz samples on 30/60/120 Hz displays, 60 ultimate pairings, cancelled casts, KO replay, four strides, impacts, jumps, reduced motion and respawns.');

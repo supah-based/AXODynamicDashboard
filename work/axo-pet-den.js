@@ -1,11 +1,16 @@
 import {bond,friends,drill,moves,snacks,tricks,companionVoice} from './axo-pet-friends.mjs';
-import {forms,pets,styles,formOf,portraitPath,exercise,day,arenaProgress} from './battle.js';
+import {forms,pets,styles,formOf,portraitPath,exercise,day,arenaProgress,canWear,formLevels} from './battle.js';
 import {kitFor} from './axo-pet-combat.mjs';
 import {bounce} from './scene.js';
 import {denSound} from './sound.js';
 
 const $=id=>document.getElementById(id);
 const art=i=>`<i class="denArt" aria-hidden="true" style="background-position:${i%4*100/3}% ${Math.floor(i/4)*100/3}%"></i>`;
+// Bonus art keeps its own 2 × 2 sheet. Index 8 on the old treasure sheet is the Feed icon.
+const bonus=(form,row)=>`background-image:url(/pet/den-bonus.webp);background-size:200% 200%;background-position:${(form-8)*100}% ${row*100}%`;
+const treat=i=>i<8?art(i):`<i class="denArt" aria-hidden="true" style="${bonus(i,1)}"></i>`;
+const dream=i=>i<8?`background-position:${i%4*100/3}% ${i>=4?100:0}%`:bonus(i,0);
+const tray=[4,2,7,8,0,6,3,1,9,5],shortNames=['Jelly','Cherries','Sushi','Biscuit','Mochi','Ice pop','Citrus','Cookies','Shake','Banana'];
 const games=[['snack','Feed',8],['care','Care',9],['train','Train',10],['rest','Rest',11],['scout','Scout',12],['quests','Quests',13]];
 const prompts={snack:'Tap a snack or drag it to me',care:'Rub or tap the bubbles',rest:'Catch the lanterns',sleep:'Sweet dreams',train:'Copy my combo'};
 const tools=['Pulse','Guard','Burst'],marks=['✦','⬡','ϟ'];
@@ -20,8 +25,8 @@ export function createDen({hatchery,scout,read,esc,draw,update,pantry,quests,ren
  let mode='',pane='',pending='',line='',combo=[],popped=0,petKey='',taps=0,started='',reward='',lastFocus='';
  const state=()=>{
   const {p,s,name,now}=read(),form=formOf(p.gear),today=day(now);
-  const original=hatchery.active(p),f=original?companionVoice(p.species,original.vitals):friends[form];
-  return {p,s,name,now,today,form,f,b:bond(p,form,today)};
+  const original=hatchery.active(p),f=original?companionVoice(p.species,original.vitals,form):friends[form];
+  return {p,s,name,now,today,form,f,b:bond(p,form,today),progress:arenaProgress(p,original)};
  };
  function reset(){
   scout.reset();
@@ -47,7 +52,7 @@ export function createDen({hatchery,scout,read,esc,draw,update,pantry,quests,ren
   if(low.matches||!$('nest'))return;
   for(let i=0;i<5;i++){
    const el=document.createElement('span');
-   el.innerHTML=i%2?'✦':art(icon);el.className='denSpark';
+   el.innerHTML=i%2?'✦':icon<snacks.length?treat(icon):art(icon);el.className='denSpark';
    el.style.cssText=`left:${x}%;top:${y}%;--dx:${(i-2)*24}px;--dy:${-38-(i%3)*26}px;animation-delay:${i*45}ms`;
    $('nest').append(el);el.onanimationend=()=>el.remove();
   }
@@ -64,56 +69,64 @@ export function createDen({hatchery,scout,read,esc,draw,update,pantry,quests,ren
   if(b.hearts<4){enter('bonds');return;}
   say(f.stunt);act('trick');
   const box=$('nest');
-  if(low.matches||!box.animate)return;
   for(const old of box.querySelectorAll('.trickProp'))old.remove();
+  if(low.matches||!box.animate)return;
   // Ballistic tosses for the jumpers, a banking slide and a calm circular orbit.
   const paths=[
    [[-28,8,47,2],[28,-8,50,2],[-16,22,37,2]],
    [[-38,41,9,1],[37,-37,12,1]],[[24,-24,36,1]],[[14,-9,46,2]],
-   [[-8,11,52,1]],[[33,-33,6,1],[0,30,11,1]],[[0,0,0,1]],[[-25,27,24,1],[27,-12,32,1]]
+   [[-8,11,52,1]],[[33,-33,6,1],[0,30,11,1]],[[0,0,0,1]],[[-25,27,24,1],[27,-12,32,1]],
+   [[-21,-21,38,0],[21,21,38,0]],[[-30,27,32,1],[30,-27,44,-1],[0,0,51,2]]
   ][form];
   paths.forEach(([left,right,height,turns],j)=>{
-   const prop=document.createElement('span');prop.className='trickProp';prop.innerHTML=art(form);box.append(prop);
+   const prop=document.createElement('span');prop.className='trickProp';prop.innerHTML=treat(form);box.append(prop);
    const frames=Array.from({length:37},(_,n)=>{
     const u=n/36,v=2*Math.PI*u,orbit=form===6;
     const x=orbit?29*Math.sin(v):left+(right-left)*u;
-    const y=orbit?39-22*Math.cos(v):(form===5?74:58)-4*height*u*(1-u);
+    const y=orbit?39-22*Math.cos(v):form===8?58-height*Math.sin(v)**2:(form===5?74:58)-4*height*u*(1-u);
     return {left:50+x+'%',top:y+'%',opacity:Math.min(1,u*7,(1-u)*7),transform:`translate(-50%,-50%) rotate(${turns*u*360}deg)`};
    });
-   prop.animate(frames,{duration:form===6?1580:1040,delay:j*165,fill:'both'}).onfinish=()=>prop.remove();
+   prop.animate(frames,{duration:form===6?1580:1040,delay:form===8?0:j*165,fill:'both'}).onfinish=()=>prop.remove();
   });
+ }
+ function access(c,i){
+  if(canWear(c.p,i,c.progress.rank))return '';
+  return formLevels[i]>1?'Lv '+formLevels[i]:'Other hatch';
  }
  function panel(c){
   if(!pane)return '';
   const {p,form}=c;
   const look=`<div class="denStyles"><div class="between"><b>Artwork</b>${renderSetting()}</div>
     <h3>${styles[p.species].name} · ${styles[p.species].ultimate}</h3>${styleButtons()}
-    <p>Switch lineage for a different elemental move. Gear and play XP follow you across all eight pets.</p>
+    <p>${p.birth?'Your lineage and '+forms[p.birth.form]+' hatch stay with your passport.':'Switch lineage for a different elemental move.'} Chad unlocks at level ${formLevels[8]}, Ape at level ${formLevels[9]}. Both use your existing gear and XP.</p>
     <button class="go" data-nav="gear">Open wardrobe →</button></div>`;
   const record=`<section class="denRecord"><div><b>${esc(c.name)} · ${tricks[form]}</b><span>${c.b.hearts>=4?'Unlocked ✓':c.b.hearts+'/4 ♥'}</span></div>
     <p>${c.b.hearts>=4?'Tap the trick on the pedestal to perform it.':'Earn four hearts to unlock this trick.'} Each activity below gives one heart per pet daily.</p>
     <div class="denRecordActions">${games.slice(0,4).map(([k,title,i])=>`<button data-den="${k}">${art(i)}<strong>${title}</strong><small>${c.b.done.includes(k)?'Done ✓':'+1 ♥'}</small></button>`).join('')}</div>
     <p>Care, training and rest each give 5 shared XP once per UTC day. Try treats to discover favorites.</p></section>`;
   const journal=record+`<div class="friendLog">${forms.map((title,i)=>{
-   const a=bond(p,i,c.today);
-   return `<button data-form="${i}" aria-pressed="${form===i}"><img alt="" src="${portraitPath(p.species,{form:i})}"><span><strong>${esc(p.nicknames?.[i]||title)}</strong> · ${friends[i].trait}<small>${a.title} · ${a.hearts} ♥ · ${a.done.length}/4 today</small></span>${a.favorite?art(i):'<em>?</em>'}</button>`;
+   const a=bond(p,i,c.today),lock=access(c,i);
+   return `<button data-form="${i}" aria-pressed="${form===i}" ${lock?'disabled':''}><img alt="" src="${portraitPath(p.species,{form:i})}"><span><strong>${esc(p.nicknames?.[i]||title)}</strong> · ${friends[i].trait}<small>${lock||`${a.title} · ${a.hearts} ♥ · ${a.done.length}/4 today`}</small></span>${a.favorite?treat(i):'<em>?</em>'}</button>`;
   }).join('')}</div>`;
   const title={hatchery:'AXO.pet · Hatchery',scout:'Scout · Contract lab',quests:'Quest map',styles:'Style & lineage',bonds:'Friendship book'}[pane];
   return `<dialog aria-label="${title}" id="denPanel"><div class="denTop"><strong>${title}</strong><button data-den="back" aria-label="Close">✕</button></div>
     <div class="denScroll">${pane==='hatchery'?hatchery.panel():pane==='styles'?look:pane==='scout'?pantry():pane==='quests'?quests():journal}</div><div id="denError" role="status"></div></dialog>`;
  }
- function roster({p,form}){
-  return `<aside class="denRoster"><div><strong>My crew</strong><button data-den="bonds" title="Friendship book">Bonds ›</button></div><div class="denFaces">${forms.map((title,i)=>
-    `<button title="${title} · ${friends[i].trait}" aria-label="Choose ${title}" data-form="${i}" aria-pressed="${i===form}"><img alt="" draggable="false" src="${portraitPath(p.species,{form:i})}"></button>`).join('')}</div>
+ function roster(c){
+  const {p,form}=c;
+  return `<aside class="denRoster"><div><strong>${p.birth?'Forms':'My crew'}</strong><button data-den="bonds" title="Friendship book">Bonds ›</button></div><div class="denFaces">${forms.map((title,i)=>{
+    const lock=access(c,i);
+    return `<button title="${title} · ${lock||friends[i].trait}" aria-label="${lock?title+' · '+lock:'Choose '+title}" data-form="${i}" aria-pressed="${i===form}" ${lock?'disabled':''}><img alt="" draggable="false" src="${portraitPath(p.species,{form:i})}">${lock&&formLevels[i]>1?'<small>'+lock+'</small>':''}</button>`;
+   }).join('')}</div>
     <div class="denOptions"><button class="denLooks" data-den="styles">✧ Styles</button><button class="denLooks" data-den="hatchery">${hatchery.current()?.pet?'♥ ':''}AXO.pet</button></div></aside>`;
  }
- function identity({name,p,form,f,b}){
+ function identity({name,p,form,f,b,progress:journey}){
   const native=hatchery.active(p);
-  const {rank,score:xp,next,progress}=arenaProgress(p,native);
+  const {rank,score:xp,next,progress}=journey;
   return `<div class="denId"><div class="denBreed">${native?'AXO.pet':p.nickname?forms[form]:'My pet'} &nbsp; / &nbsp; ${pets[p.species].name}</div>
     <div class="denName"><h1 style="--size:${Math.min(1,5.25/Array.from(name).length)}">${esc(name)}</h1>${native?'<button data-den="hatchery" title="Verified Hatchery pet">✓</button>':'<button data-action="name" aria-label="Rename pet">✎</button>'}</div>
     <strong>${f.trait}</strong>
-    <div class="denProgress"><div><b>${rank>=10?'Arena ':''}Lv ${rank}</b><span>${xp}${next?' / '+next:''} XP</span></div><div class="denTrack"><i style="width:${progress}%"></i></div></div>
+    <div class="denProgress"><div><b>${rank>=10?'<span class="denArena">Arena </span>':''}Lv ${rank}</b><span>${xp}${next?' / '+next:''} XP</span></div><div class="denTrack"><i style="width:${progress}%"></i></div></div>
     ${native?`<button class="denVitals" data-den="hatchery">${hatchery.vitalBars(native)}<span>${native.streak==null?'My AXO':native.streak+' day streak'} ›</span></button>`:''}
     <button class="denBond" data-den="bonds">${art(14)}<b>${b.hearts}</b><span>${b.title}</span> ›</button></div>`;
  }
@@ -130,14 +143,14 @@ export function createDen({hatchery,scout,read,esc,draw,update,pantry,quests,ren
   if(!mode){
    const feeds=p.history.filter(h=>day(h.at)===today).length;
    return `<div class="denGames">${games.map(([k,title,i])=>giveButton(k,title,i,b,
-    k==='scout'?(feeds?feeds+'/3 calls':'Contracts'):k==='quests'?'Community':k==='snack'?(b.favorite?'♥ Found':'8 treats'):p.routine?.[k]?.day===today?'Practice':hatchery.active(p)?'+5 play XP':'+5 XP')).join('')}
+    k==='scout'?(feeds?feeds+'/3 calls':'Contracts'):k==='quests'?'Community':k==='snack'?(b.favorite?'♥ Found':snacks.length+' treats'):p.routine?.[k]?.day===today?'Practice':hatchery.active(p)?'+5 play XP':'+5 XP')).join('')}
     <button data-nav="battle" class="denPlay">▶ &nbsp;Arena</button></div>`;
   }
   let play='';
   if(mode==='snack'){
-   play=`<button data-den="scout" class="denCrystal" title="Feed a token contract">${art(12)}Contract</button><div class="denTray">${snacks.map((name,k)=>{
-    const i=[4,2,7,0,6,3,1,5][k],found=i===form&&b.favorite;
-    return `<button data-den="toss" data-snack="${i}" ${found?'data-loved':''} aria-label="${label(i,found)}" title="${label(i,found)}">${art(i)}<small>${snacks[i]}</small></button>`;
+   play=`<button data-den="scout" class="denCrystal" title="Feed a token contract">${art(12)}Contract</button><div class="denTray">${tray.map(i=>{
+    const found=i===form&&b.favorite;
+    return `<button data-den="toss" data-snack="${i}" ${found?'data-loved':''} aria-label="${label(i,found)}" title="${label(i,found)}">${treat(i)}<small>${shortNames[i]}</small></button>`;
    }).join('')}</div>`;
   }else if(mode==='train')play=train(c);
   else if(mode==='sleep')play=`<button data-den="back" id="wakePet">☀ &nbsp; Wake up</button>`;
@@ -158,7 +171,7 @@ export function createDen({hatchery,scout,read,esc,draw,update,pantry,quests,ren
     ${identity(c)}${roster(c)}
     <div id="nest" class="nest">
      <div id="habitat" ${mode?'inert':'tabindex="0" role="button" aria-label="Greet your pet. Drag to turn."'}><img alt="" src="${portraitPath(p.species,p.gear)}"></div>
-     ${targets()}${mode==='sleep'?`<button class="denDream" data-den="back" aria-label="Wake your pet"><i style="background-position:${form%4*100/3}% ${form>=4?100:0}%"></i><b>z Z</b></button>`:''}
+     ${targets()}${mode==='sleep'?`<button class="denDream" data-den="back" aria-label="Wake your pet"><i style="${dream(form)}"></i><b>z Z</b></button>`:''}
      <div class="denPrize" role="status">${esc(reward)}</div>
     </div>
     ${hatchery.saveKey(p,pending)||(!mode?`<button data-den="trick" class="denTrick" title="${b.hearts<4?'Earn four hearts with this pet to learn '+tricks[form]:f.stunt}">${b.hearts<4?`<span>♥ ${b.hearts}/4</span> Unlock trick`:`<span>✦</span> ${tricks[form]}`}</button>`:'')}

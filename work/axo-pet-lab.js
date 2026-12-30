@@ -27,9 +27,9 @@ export function moveLab(p){
  const abort=new AbortController(),on=(el,key,fn)=>el.addEventListener(key,fn,{signal:abort.signal});
  let running=true,ready=false,slow=false,autoplay=false,game,index=0,bars=0;
  let frame,timeout,then=0,lag=0,deadline=0,feedback='',finishAt=0;
- const opponent={form:(form+3)%8};
+ const opponent={form:(form+3)%10};
  function setup(){
-  const a=fighter(species,{...gear},p.level),b=fighter((species+1)%6,{...opponent});
+  const a=fighter(species,{...gear},p.level,p.trait),b=fighter((species+1)%6,{...opponent});
   game=reef([a,b],'duel',false);game.frame=0;game.lab=true;
   a.x=-.96;b.x=.96;a.z=b.z=0;a.inv=b.inv=0;
  }

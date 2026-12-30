@@ -23,8 +23,10 @@ const config={auth,file,now:()=>time,snapshot:()=>sample,communityQuest:async(re
 const app=createPetService(config);
 const server=http.createServer((req,res)=>app.handle(req,res,new URL(req.url,'http://localhost')));
 const cached=new Map([[addr(1),1392],[addr(2),1199]]);
-const stop=app.attach(server,(req,owner)=>{
+let originId='AXO-01234567AC';
+const stop=app.attach(server,(req,owner,withIdentity)=>{
  assert.equal(owner,addr(req.headers.cookie));
+ if(withIdentity)return cached.has(owner)?{genesisId:originId,lineageId:'sapphire_tide',xp:cached.get(owner)}:null;
  return cached.get(owner)??null;
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -169,7 +171,21 @@ try{
  const bad=connect(0),alien=connect(4,'','https://example.org');await wait(()=>bad.refused&&alien.refused);
  time+=86400000;row.seenAt=time;
  await api(3,{...d,seenAt:time,share:false});
- const host=connect(1,'',publicOrigin(),'bags&level=20');await wait(()=>host.state);
+ await api(1,{action:'bind',trait:2},409);
+ await api(4,{action:'bind'},409);
+ await api(1,{action:'bind'},409);
+ let duel=(await api(1)).pet.battle;
+ while(!duel.result)duel=(await api(1,{action:'move',move:'pulse',turn:duel.turn,number:duel.number})).pet.battle;
+ const hatched=(await api(1,{action:'bind'})).pet;
+ assert.equal(hatched.gear.form,4);assert.equal(hatched.birth.trait,5);
+ assert.deepEqual((await api(1,{action:'bind'})).pet.birth,hatched.birth);
+ originId='AXO-11234567AC';await api(1,{action:'bind'},409);originId=hatched.birth.genesisId;
+ await api(1,{action:'gear',slot:'form',choice:3},409);
+ await api(1,{action:'gear',slot:'float',choice:4});
+ await api(1,{action:'gear',slot:'tool',choice:2});
+ await api(2,{action:'bind'});await api(2,{action:'gear',slot:'form',choice:8});
+ await api(2,{action:'gear',slot:'form',choice:9},409);
+ const host=connect(1,'',publicOrigin(),'bags&level=20&trait=2');await wait(()=>host.state);
  assert.equal(host.state.mode,'bags');
  const code=host.state.id;
  const dup=connect(1,code);await wait(()=>dup.closed);assert.equal(dup.closed,4003);
@@ -181,6 +197,9 @@ try{
  const ranks=side=>side.state.game.players.map(f=>f.level);
  assert.deepEqual(ranks(host),[11,9,2,1],'Only signed Hatchery and server-owned Arcade XP set rank.');
  assert.doesNotMatch(JSON.stringify(host.state.game.players),/"(?:xp|owner|history|playXP|scouts|feeds|nickname)"/);
+ assert(!JSON.stringify(host.state).includes(originId));
+ assert.equal(host.state.game.players[0].trait,5);assert.equal(host.state.game.players[0].gear.float,4);
+ assert.equal(host.state.game.players[1].gear.form,8);
  cached.clear();
  others[0].socket.terminate();await wait(()=>host.state.online.includes(false));
  others[0]=connect(2,code);await wait(()=>others[0].state?.game&&host.state.online.every(Boolean));
@@ -195,7 +214,7 @@ try{
  await wait(()=>all.every(p=>p.cheers?.length));
  assert.deepEqual(others[0].cheers,[{action:'cheer',seat:0,index:0}]);
  // A press and release in the same room tick still cast the server-selected pet skill.
- host.send({action:'input',pet:true,move:5,cast:999,gear:{form:2},level:20,xp:50000});
+ host.send({action:'input',pet:true,move:5,cast:999,gear:{form:2,float:1},trait:0,level:20,xp:50000});
  host.send({action:'input',pet:false});
  await wait(()=>all.every(s=>s.state.game.players[0].petCool>0));
  assert(all.every(s=>s.state.game.players[0].gear.form===4&&s.state.game.players[0].cool===0));
@@ -216,6 +235,7 @@ try{
  await wait(()=>all.every(s=>!s.state.game.over));assert(host.state.game.frame<0);
  assert(host.state.game.players.every(p=>p.damage===0&&p.lives===4&&p.active===0));
  for(const side of all)assert.deepEqual(ranks(side),[11,9,2,1]);
+ assert.equal(host.state.game.players[0].trait,5);assert.equal(host.state.game.players[0].gear.float,4);
  assert.equal(host.state.xp,0);assert.equal((await api(1)).pet.playXP,10);
  const quest={action:'quest',kind:'raid'};
  await api(0,quest,401);await api(4,quest,409);await api(1,{...quest,kind:'fake'},400);

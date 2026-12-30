@@ -36,29 +36,29 @@ try{
  await page.click('#greet');
  await page.waitForFunction(()=>calls.length===1,null,{timeout:3500});
  await page.evaluate(async()=>{
-  for(let i=1;i<8;i++){
+  for(let i=1;i<10;i++){
    await new Promise(r=>setTimeout(r,370));
    fx.denSound('hello',i);
    fx.denSound('hello',i);
   }
  });
- assert.equal(await count(),8);
- assert.equal(await page.evaluate(()=>new Set(calls.map(c=>c[0])).size),8);
+ assert.equal(await count(),10);
+ assert.equal(await page.evaluate(()=>new Set(calls.map(c=>c[0])).size),10);
  await page.evaluate(()=>{
   const g={mode:'reef',frame:-1,serial:0,players:[{lives:1,x:0,h:0,vy:0,gear:{}}]};
   fx.beginAudio(g);
   g.frame=0;fx.matchSound(g,0);fx.matchSound(g,0);window.game=g;
  });
- assert.equal(await count(),9);
+ assert.equal(await count(),11);
  await page.waitForTimeout(140);
  await page.evaluate(()=>{
   Object.assign(game.players[0],{notice:'heal',flash:42});game.frame=2;
   fx.matchSound(game,0);fx.matchSound(game,0);
  });
- assert.equal(await count(),10);
+ assert.equal(await count(),12);
  await page.click('[data-audio]');await page.waitForTimeout(120);
  await page.evaluate(()=>fx.denSound('correct',2));
- assert.equal(await count(),10);
+ assert.equal(await count(),12);
  assert.equal(await page.getAttribute('[data-audio]','aria-pressed'),'false');
  await page.reload();
  await page.evaluate(async()=>{
@@ -75,5 +75,5 @@ try{
  });
  await page.click('[data-audio]');await page.click('#greet');
  assert.deepEqual(errors,[]);
- console.log('Pet sound passed • 8 local voices, gestures, repeated taps and frames, pickup, mute persistence and missing audio support.');
+ console.log('Pet sound passed • 10 local voices, gestures, repeated taps and frames, pickup, mute persistence and missing audio support.');
 }finally{await browser?.close();server.close();}

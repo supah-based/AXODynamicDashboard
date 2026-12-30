@@ -5,11 +5,11 @@ import {formOf} from './axo-pet-combat.mjs';
 const cuts={air:[0,.307],tap:[.357,.235],hit:[.642,.549],water:[1.241,.514],
  spring:[1.805,.94],coin:[2.795,.455],zip:[3.3,.877],boom:[4.227,1.324],cut:[5.601,.42]};
 // Each original is 2.4 s. Sync the actual impact in each take, not its start.
-// Layer the effects bank over a shared impact bed for the three new pets.
-const beds=[0,1,2,3,4,1,0,2];
+// Each form layers a different cue over one of five shared impacts.
+const beds=[0,1,2,3,4,1,0,2,3,4];
 const strikes=[.918,1.048,.48,.622,.527];
 let arsenal,decoding;
-const voices=['water','zip','cut','coin','spring','zip','water','cut'];
+const voices=['water','zip','cut','coin','spring','zip','water','cut','hit','spring'];
 let context,buffer,master,environment,loading,resuming,muted=false,session=0,activated=false;
 const mix={effects:78,world:44};
 for(const key of Object.keys(mix))try{
@@ -95,7 +95,9 @@ const calls=[
  [141,225,129,.220,'triangle',29],  // Frog croak
  [555,832,410,.168,'sine',20],      // Penguin squeak
  [179,247,158,.254,'sine',8],       // Capy coo
- [410,890,483,.192,'triangle',33]   // Bandit chatter
+ [410,890,483,.192,'triangle',33],  // Bandit chatter
+ [174,321,121,.161,'triangle',12],  // Chad grunt
+ [203,628,359,.283,'sine',21]       // Ape whoop
 ];
 const touch={
  open:[285,374,182,.053],splash:[350,701,636,.071],light:[930,1090,748,.074],
@@ -238,8 +240,8 @@ export function spotlight(form,hit,ult,pan=0,gain=1){
  const add=(name,after,level,speed,side)=>play(name,Math.max(0,hit+after),gain*level,speed,side);
  if(!ult){
   const cue=voices[form];
-  add(cue,-.29,.49,[1.33,1.51,1.42,.84,1.49,1.16,.71,1.74][form],-.27);
-  add(['boom','air','cut','coin','water','cut','spring','coin'][form],.058,.42,[1.37,.68,1.4,1.64,.92,1.63,.65,1.31][form],.51);
+  add(cue,-.29,.49,[1.33,1.51,1.42,.84,1.49,1.16,.71,1.74,.72,1.34][form],-.27);
+  add(['boom','air','cut','coin','water','cut','spring','coin','coin','hit'][form],.058,.42,[1.37,.68,1.4,1.64,.92,1.63,.65,1.31,.78,.85][form],.51);
   return;
  }
  const bed=beds[form],skip=Math.max(0,strikes[bed]-hit);
@@ -260,10 +262,16 @@ export function spotlight(form,hit,ult,pan=0,gain=1){
   add('spring',-.23,.48,.54,pan);add('water',.062,.61,.77,-.32);add('water',.21,.31,1.42,.51);
  }else if(form===7){
   add('zip',-.22,.44,1.48,-.58);add('hit',.03,.68,.67,.39);add('coin',.151,.46,1.27,-.28);
+ }else if(form===8){
+  if(hit>.23)add('hit',-.203,.39,.69,-.32);
+  add('coin',.013,.55,.72,pan);add('coin',.131,.38,1.21,.4);add('air',.161,.26,.7,-.43);
+ }else if(form===9){
+  if(hit>.16)add('spring',-.143,.41,1.31,-.34);
+  add('hit',.031,.61,.85,pan);add('cut',.158,.36,1.44,.45);
  }else{
   add('spring',.01,.57,.84,-.54);add('water',.116,.62,1.49,.4);
  }
- add('boom',.029,.54,[.8,1.17,1.41,.7,1.08,1.54,.59,.9][form],pan*.5);
+ add('boom',.029,.54,[.8,1.17,1.41,.7,1.08,1.54,.59,.9,.66,1.26][form],pan*.5);
 }
 export function turnSound(b,timing){
  const log=b.log[0];if(!log||muted)return;
@@ -380,7 +388,7 @@ function fieldAudio(g,you){
  if(crossed(pet?.steerAt))play('air',0,.39,1.68,pet.x/10);
  if(crossed(pet?.traitAt)){
   const form=formOf(pet.gear);
-  play(['water','zip','air','hit','spring','cut','water','coin'][form],0,.38,[1.6,1.8,1.15,1.75,1.3,1.5,.85,1.12][form],0);
+  play(['water','zip','air','hit','spring','cut','water','coin','hit','spring'][form],0,.38,[1.6,1.8,1.15,1.75,1.3,1.5,.85,1.12,.76,.93][form],0);
  }
  if(g.players[you]?.flash===42)play('coin',0,.56,1.19,0);
 }

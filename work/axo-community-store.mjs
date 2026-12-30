@@ -79,7 +79,7 @@ const assets={
  '/pet/app.webmanifest':'work/axo-pet.webmanifest','/pet/axo-192.png':'outputs/axo-pet/axo-192.png','/pet/axo-512.png':'outputs/axo-pet/axo-512.png',
  '/pet/scout.js':'work/axo-pet-scout-ui.js',
  '/pet/access.js':'work/axo-pet-access.js','/pet/hatchery.js':'work/axo-pet-hatchery.js',
- '/pet/axo-pet-friends.mjs':'work/axo-pet-friends.mjs','/pet/den.js':'work/axo-pet-den.js','/pet/den.css':'work/axo-pet-den.css',
+ '/pet/axo-pet-friends.mjs':'work/axo-pet-friends.mjs','/pet/den-bonus.webp':'outputs/axo-pet/den-bonus.webp','/pet/den.js':'work/axo-pet-den.js','/pet/den.css':'work/axo-pet-den.css',
  '/pet/hud.css':'work/axo-pet-hud.css','/pet/pad.js':'work/axo-pet-pad.js',
  ...Object.fromEntries(['lookout','treasures','dreams'].map(key=>['/pet/den-'+key+'.webp','outputs/axo-pet/den-'+key+'.webp'])),
  '/pet/lab.js':'work/axo-pet-lab.js','/pet/lab.css':'work/axo-pet-lab.css',
@@ -118,7 +118,7 @@ const assets={
   const filename='arena-'+key+suffix+'.webp';
   return ['/pet/'+filename,'outputs/axo-pet/'+filename];
  }))),
- ...Object.fromEntries(coats.flatMap(key=>
+ ...Object.fromEntries(coats.slice(0,8).flatMap(key=>
   Array.from({length:6},(_,i)=>['/pet/ink/'+key+'-'+i+'.webp','outputs/axo-pet/ink-'+key+'-'+i+'.webp']))),
  '/pet/pals.glb':'outputs/axo-pet/pals.glb','/pet/pals-lite.glb':'outputs/axo-pet/pals-lite.glb',
  '/pet/choreography.js':'work/axo-pet-choreography.js','/pet/elements.js':'work/axo-pet-elements.js',
