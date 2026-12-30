@@ -172,6 +172,7 @@ function boot(){
  canvas.onpointermove=e=>{
   if(!drag)return;
   if(targets?.tour){
+   if(targets.tour.inspect)return;
    targets.tour.yaw-=(e.clientX-drag.x)*.008;
    targets.tour.pitch=Math.min(.91,Math.max(.216,targets.tour.pitch+(e.clientY-drag.y)*.005));
   }else spin+=(e.clientX-drag.x)*.014;
@@ -210,7 +211,7 @@ function boot(){
    const tour=targets.tour;
    const reveal=reduced.matches?0:Math.pow(Math.max(0,-targets.frame/90),2);
    if(tour){
-    if(!tour.paused&&!drag)tour.yaw+=Math.min(dt,92)*.000178;
+    if(!tour.inspect&&!tour.paused&&!drag)tour.yaw+=Math.min(dt,92)*.000178;
     yaw=tour.yaw;pitch=tour.pitch;
    }else{yaw=-.296*reveal;pitch-=.252*reveal;}
    let distance=22.62*(tour?1.29+.32*Math.abs(Math.sin(yaw)):1+.15*reveal);
@@ -220,6 +221,12 @@ function boot(){
     const zoom=tour.close?Math.max(.43,Math.min(.74,camera.aspect*.59)):1;
     tour.lens=reduced.matches?zoom:(tour.lens??1)+(zoom-(tour.lens??1))*(1-Math.exp(-dt/164));
     distance=Math.max(distance,42/camera.aspect)*tour.lens;
+    if(tour.inspect){
+     const relic=targets.field.drops[0];
+     yaw=0;pitch=targets.sky?.18:.52;
+     distance=Math.max(4.5,2.55/camera.aspect);
+     cy=relic.h+.92-distance*(camera.aspect>1.3?.041:.055);cz=relic.z;
+    }
    }else if(!cut){
     const focus=framing(tracking,targets,camera.aspect,dt,reduced.matches||wideView,seat);
     cx=focus.x;cy=focus.y;cz=focus.z;
@@ -377,7 +384,7 @@ function boot(){
    }
   }
   figures.forEach(f=>{if(!f.decal)holdTool(f,duel?f.strike:attack);});
-  stage.frame(renderer,camera,mode,targets?.radius||6,t,quality===2,live?targets.stretch:1,live?(targets.vault||targets.rugs||targets.hunt?targets.mode:modes[targets.mode]?.venue):null,!!(live&&targets.sky));
+  stage.frame(renderer,camera,mode,targets?.radius||6,t,quality===2,live?targets.stretch:1,live?(targets.vault||targets.rugs||targets.hunt?targets.mode:modes[targets.mode]?.venue):null,!!(live&&targets.sky),live?targets:null);
   if(cut&&targets.finish.hit)film(figures[cut.a].form,shot,cut,targets.finish.hit.dx);
   else film(body,shot);
   if(flag){
@@ -388,7 +395,7 @@ function boot(){
     const me=figures[seat],pos=me.model.position;
     // The painted sheet has a transparent margin above the ears.
     const carrying=targets.vault?.carrier===seat||targets.sky?.wallet?.owner===seat;
-    const h=carrying?3.06:me.model.scale.x*(me.painted?2.54:3.48);
+    const h=carrying?3.06:me.model.scale.x*(me.painted?(actor.gear?.head?3.13:2.54):3.48);
     camera.updateMatrixWorld();
     point.copy(pos);
     point.y+=h*Math.cos(pitch);point.z-=h*Math.sin(pitch);

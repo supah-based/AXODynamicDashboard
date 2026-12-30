@@ -5,7 +5,7 @@ import {openRanks} from './ranks.js';
 import {openRewards,scoutControls} from './rewards.js';
 import {scoutRush} from './rush.js';
 import {createRushDuel,rushInvite} from './duel.js';
-import {dressLocker} from './locker.js';
+import {dressLocker,passportScreen,fitting} from './locker.js';
 import {createDen} from './den.js';
 import {createAccess} from './access.js';
 import {traits} from './axo-pet-traits.mjs';
@@ -16,7 +16,7 @@ import {kitFor,dailyKit,dailyPulse,dailySpecial,formMove} from './axo-pet-combat
 import {duelClock} from './axo-pet-finish.mjs';
 import {soundButton,turnSound,silence,denSound} from './sound.js';
 import {modes,techniques,venues,capacity,powers,terrain} from './reef.js';
-import {forms,formOf,portraitPath,styles,timing,step,pets,lineageKeys,levels,level,slots,previewXP,day,createPet,play,feed,intent,moves,begin} from './battle.js';
+import {forms,formOf,portraitPath,styles,timing,step,pets,arenaProgress,level,previewXP,day,createPet,play,feed,intent,moves,begin} from './battle.js';
 import {display,bounce,getLook,selectLook} from './scene.js';
 import {enter,stopArena,playing,tourArena} from './arena.js';
 import {portrait,crystal} from './art.js';
@@ -85,7 +85,7 @@ function today(){return p.history.filter(h=>day(s.now)===day(h.at));}
 let duelCode=/^#invite=([\w-]{24})$/.exec(location.hash)?.[1]||sessionStorage.getItem('axo-reef-room')||'';
 if(rushInvite){duelCode='';tab='log';fightRoom=false;}
 else if(duelCode&&!embedded){tab='battle';fightRoom=false;}
-let tryLevel=10,challenge='vault',format='match',ante=0;
+let tryLevel=0,challenge='vault',format='match',ante=0;
 let stageType='arcade';
 try{
  if(sessionStorage.getItem('axo-pet-stage')==='plain')stageType='plain';
@@ -129,13 +129,8 @@ const rushDuel=createRushDuel({
  read:()=>s,esc,chains,deep,openLogin:()=>access.open(),draw,refresh,chain:()=>rush.filter,
  soloURL:rushURL,sound:cue=>denSound(cue,formOf(p.gear))
 });
-const look=()=>({species:p.species,gear:p.gear,level:tab==='gear'?tryLevel:tab==='den'?hatchery.active(p)?.level||lvl():lvl()});
-const tier=i=>i===10?'Awakened':i>=9?'Adept':i>=6?'Pathfinder':i>=3?'Scout':'Baby';
+const look=()=>({species:p.species,gear:p.gear,level:tab==='den'?hatchery.active(p)?.level||lvl():lvl()});
 const btn=(action,txt,cls='minor')=>'<button class="'+cls+'" data-action="'+action+'">'+txt+'</button>';
-function xpBar(x){
- const l=level(x),min=levels[l-1],next=levels[l],pct=next?Math.round((x-min)/(next-min)*100):100;
- return '<div class="between"><strong>'+tier(l)+' · Lv '+l+'</strong><span>'+x+(next?' / '+next:'')+' XP</span></div><div class="meter"><i style="width:'+pct+'%"></i></div>';
-}
 function renderSetting(){
  return '<div class="renderSetting" role="group" aria-label="Fighter artwork">'+
   pick('render','HD','hd',getLook())+pick('render','Ink','ink',getLook())+pick('render','3D','model',getLook())+'</div>';
@@ -168,31 +163,10 @@ function quests(){
     '<button data-quest="'+kind+'" '+(done||!s.owner||!s.questsEnabled?'disabled':'')+'>'+(done?'Claimed ✓':'Claim +5')+'</button></div>';
   }).join('')+'<p class="small">'+reset+'</p></section>';
 }
-function habitat(gear=false){
- const pet=pets[p.species],rank=gear?tryLevel:lvl();
- const xp=previewXP(p);
- return '<article class="card den" style="--glow:'+pet.color+'"><div class="between"><div><span class="kicker">'+kitFor(p).name+' · '+pet.name+' · '+pet.affinity+'</span><h2>'+esc(petName())+(gear?'':btn('name','Edit'))+'</h2></div><span class="tag">'+(gear?'Try on · Lv '+rank:'Play · Lv '+rank)+'</span></div>'+
- '<div class="stage solo" id="habitat" tabindex="0" role="button" aria-label="Greet your pet. Drag to turn." title="Tap to greet · Drag to turn">'+portrait(p.species,p.gear,getLook())+'</div>'+
- '<div class="between"><b>Choose a pet</b>'+renderSetting()+'</div>'+lineup()+
- '<div class="between"><b>'+styles[p.species].name+'</b><span>'+styles[p.species].ultimate+'</span></div>'+styleButtons()+
- '<p class="small">Switch pets freely. XP, feeds and gear stay with you.</p>'+
- (gear?'<div class="growth"><div class="between"><b>Preview level</b><span>'+tier(rank)+' · Lv '+rank+'</span></div><input type="range" min="1" max="10" value="'+rank+'" id="level" aria-label="Growth preview level"><p class="small">HD uses signature outfits. Customize gear and growth in 3D or Ink. Level 10 unlocks NFT gear.</p></div>':
- '<div class="growth">'+xpBar(xp)+'<p class="small">'+p.feeds+' intel feeds · '+p.wins+' duel wins</p></div><button data-nav="den" class="go">Care for your pet →</button>')+'</article>';
-}
-function wardrobe(){
- return '<article class="card"><span class="kicker">Fitting room</span><h2>Wardrobe</h2><p>Preview eight slots on your 3D pet. Select a piece again to remove it. Saved looks are cosmetic in this game.</p>'+
- '<div class="closet">'+slots.map(([k,a,b],i)=>'<div><label>'+String(i+1).padStart(2,'0')+' · '+k+'</label>'+[a,b].map((x,j)=>'<button data-slot="'+k+'" data-choice="'+(j+1)+'" aria-pressed="'+(p.gear?.[k]===j+1)+'">'+x+'</button>').join('')+'</div>').join('')+'</div>'+
- '<p class="small">Fittings don’t mint or equip NFTs. '+link('https://axo.pet/hatchery?view=wardrobe','Original inventory')+'</p></article>';
-}
-function collection(){
- const passport=hatchery.current(),pet=passport?.pet;
- const index=pet?pets.findIndex(x=>pet.lineage===x.name+' '+x.affinity):-1;
- return '<article class="card"><span class="kicker">Soulbound · Robinhood</span><h2>Pet passport</h2>'+
- (pet?'<h3>'+esc(pet.name)+' · '+esc(pet.lineage)+'</h3>'+xpBar(pet.xp)+'<p>Hatchery · '+stamp(passport.checkedAt)+' local</p>'+(index>=0?'<button class="minor" data-species="'+index+'">Use my lineage in practice →</button>':''):'<p>Connect your Hatchery wallet to check your pet’s name, lineage and verified XP.</p>')+
- '<div class="pad">'+btn('sync',pet?'My AXO · Vitals & rituals':'Connect Hatchery','go')+'</div>'+
- '<div class="plate"><a href="/pet/art/'+lineageKeys[p.species]+'.webp" target="_blank" rel="noopener"><img src="/pet/art/'+lineageKeys[p.species]+'.webp" alt="Original collection artwork"></a><div><span class="kicker">Original art · Lv 10</span><strong>'+pets[p.species].name+' '+pets[p.species].affinity+'</strong><p>Collection preview. Select a lineage to compare its art with the playable model.</p></div></div>'+
- '<div class="steps">'+levels.map((x,i)=>'<div class="'+(pet?.xp>=x?'reached':'')+'"><b>'+String(i+1).padStart(2,'0')+'</b><span>'+tier(i+1)+'</span><span>'+x+' XP</span></div>').join('')+'</div>'+
- '<p>One pet per wallet. NFT minting and gear transfers are unavailable in this preview.</p><div class="links">'+link('https://axo.pet/hatchery?view=nft','NFT details')+link('https://axo.pet/hatchery?view=wardrobe','Gear inventory')+'</div></article>';
+const journey=()=>arenaProgress(p,hatchery.current()?.pet);
+function locker(){
+ return tab==='gear'?fitting({p,esc,name:petName(),styleButtons,rank:tryLevel||Math.min(journey().rank,10)}):
+  passportScreen({p,owner:s.owner,native:hatchery.current(),esc,link,stamp});
 }
 const practiceLabel=()=>practice(challenge,format);
 const venueLabel=()=>venue(challenge);
@@ -300,8 +274,8 @@ document.addEventListener('visibilitychange',()=>{
 function mount(){
  void mountCommunity(s.owner,esc);
  if(tab==='den'||tab==='gear'||tab==='passport'){
-  display($('habitat'),'solo',[look()]);
-  if(tab==='den')den.mount();else dressLocker({pet:p,owner:s.owner,now:s.now});
+  if(tab==='den'){display($('habitat'),'solo',[look()]);den.mount();}
+  else dressLocker({pet:p,owner:s.owner,now:s.now,original:hatchery.current()?.pet,challenge:modes[challenge].name});
  }
  else if(tab==='league')mountLeague(clockOffset);
  else if(tab==='log'){if(rushDuel.active)rushDuel.mount();else rush.watch();}
@@ -462,6 +436,7 @@ function journal(){
  (p.history.map((h,i)=>'<div class="entry"><div>'+link(deep(h),esc(h.symbol))+' · '+chains[h.chain]+' · '+esc(h.call)+'<p>'+metrics[h.metric]+' '+money(h.value)+' · '+new Date(h.at).toLocaleString()+'</p></div><div><b>'+(h.result?esc(h.result)+(h.mark?' · '+money(h.mark):''):s.owner?'Review from '+stamp(h.at+3600000):'Practice')+'</b>'+(h.share?'<button class="minor" data-hide="'+i+'">Unshare</button>':'')+'</div></div>').join('')||'<div class="quiet"><h3>Feed your pet to start a log.</h3><button data-action="pickScout">Choose a pool →</button></div>')+'</article>';
 }
 function draw(){
+ if(tab!=='gear')tryLevel=0;
  $('content').setAttribute('aria-busy','false');
  document.body.classList.toggle('inArena',tab==='live'||tab==='battle');
  $('expand').href=tab==='log'?rushDuel.duelURL():tab==='live'||tab==='battle'?'/arena/?mode='+challenge:'/pet/#'+tab;
@@ -472,7 +447,7 @@ function draw(){
  $('audioDock').innerHTML=tab==='live'?'':soundButton();
  const previous=tab==='den'&&$('nest')?$('habitat'):null;
  const scroll=$('denPanel')?.querySelector('.denScroll')?.scrollTop;
- $('content').innerHTML=tab==='league'?leagueScreen({s,p,esc,chains,deep,name:petName()}):tab==='den'?den.screen():tab==='live'?'<div id="reef"></div>':tab==='battle'?fightRoom?'<div class="lockerTop"><button data-action="toPlay">‹ &nbsp;Back to play</button><button data-action="expand" class="expandFight" aria-label="Exit fullscreen">⛶</button><b>Fighter select &nbsp; / &nbsp; Daily duel</b></div>'+arena():lobby():tab==='log'?(rushDuel.active?rushDuel.screen():rush.screen()+'<div class="layout" id="rushLog">'+journal()+calls()+'</div>'):'<div class="layout">'+habitat(tab==='gear')+(tab==='gear'?wardrobe():collection())+'</div>';
+ $('content').innerHTML=tab==='league'?leagueScreen({s,p,esc,chains,deep,name:petName()}):tab==='den'?den.screen():tab==='live'?'<div id="reef"></div>':tab==='battle'?fightRoom?'<div class="lockerTop"><button data-action="toPlay">‹ &nbsp;Back to play</button><button data-action="expand" class="expandFight" aria-label="Exit fullscreen">⛶</button><b>Fighter select &nbsp; / &nbsp; Daily duel</b></div>'+arena():lobby():tab==='log'?(rushDuel.active?rushDuel.screen():rush.screen()+'<div class="layout" id="rushLog">'+journal()+calls()+'</div>'):locker();
  if(previous&&previous.querySelector('canvas')&&previous.inert===$('habitat').inert)$('habitat').replaceWith(previous);
  if(scroll&&$('denPanel'))$('denPanel').querySelector('.denScroll').scrollTop=scroll;
  if(stage&&$('duel')&&!stage.dataset.fallback&&!stage.dataset.loading)$('duel').replaceWith(stage);
@@ -626,7 +601,7 @@ async function click(d){
  if(d.form!==undefined){
   if(tab==='den')den.reset();
   await update({action:'gear',slot:'form',choice:+d.form});
-  if(tab!=='battle')bounce();
+  if(tab==='den')bounce();
   denSound('hello',formOf(p.gear));return;
  }
  if(d.action==='expand')return toggleScreen();
@@ -680,6 +655,7 @@ async function click(d){
   const pet=hatchery.current()?.pet,species=hatchery.lineage(pet);
   if(species<0)throw Error('Refresh your AXO.pet passport to use this lineage.');
   if(!hatchery.active(p))await update({action:'select',companion:true,species},false);
+  if(tab==='passport'){tab='den';history.replaceState(null,'',gameURL(tab));}
   den.reset();draw();
   if(d.ritual)den.enter(d.ritual);
   return;
@@ -696,6 +672,15 @@ async function click(d){
  if(d.action==='tour'){
   clearTimeout(timer);$('notice').textContent='';tab='live';draw();tourArena(p,challenge,stageType!=='plain');return;
  }
+ if(d.run&&tab==='passport'&&journey().unlocked.includes(d.run)){
+  clearTimeout(timer);$('notice').textContent='';tab='live';draw();
+  enter(p,'',true,challenge,true,'match',0,difficulty,null,d.run);
+  return;
+ }
+ if(d.action==='trial'&&tab==='live'&&$('inspectDrops')&&Object.hasOwn(powers,d.supply)){
+  clearTimeout(timer);$('notice').textContent='';
+  enter(p,'',true,challenge,true,'match',0,difficulty,d.supply);return;
+ }
  if(['practice','host','invite'].includes(d.action)){
   if(d.action==='host'&&$('ante')&&readAnte()==null){$('customAnte').focus();notice('Enter a whole AXO amount for the preview.');return;}
   clearTimeout(timer);$('notice').textContent='';tab='live';draw();
@@ -704,14 +689,13 @@ async function click(d){
  }
  if(d.slot){
   const choice=p.gear?.[d.slot]===+d.choice?0:+d.choice;
-  if(getLook()==='hd'){selectLook('model');notice('Switched to 3D for custom gear. HD fighters use signature outfits.');}
-  await update({action:'gear',slot:d.slot,choice});bounce();return;
+  await update({action:'gear',slot:d.slot,choice});denSound(choice?'correct':'open',formOf(p.gear));return;
  }
  if(d.pool){const c=s.candidates.find(x=>x.key===d.pool);if(c)pickPool(c);return;}
  if(d.chain){chain=d.chain;key='';call='';share=false;draw();return;}
  if(d.metric){metric=d.metric;call='';share=false;draw();return;}
  if(d.call){call=d.call;draw();return;}
- if(d.species!==undefined){await update({action:'select',species:+d.species});if(tab!=='battle')bounce();return;}
+ if(d.species!==undefined){await update({action:'select',species:+d.species});if(tab==='den')bounce();return;}
  if(d.action==='wallet'||d.link==='accounts'){$('browse')?.close();return access.open();}
  if(d.action==='refresh')return refresh();
  if(d.quest){
@@ -762,7 +746,7 @@ document.addEventListener('change',e=>{
   if(!duelCode)history.replaceState(null,'',rushURL());
  }
  if(e.target.id==='challenge')chooseMode(e.target.value);
- if(e.target.id==='level'){tryLevel=Number(e.target.value);if(getLook()==='hd')selectLook('model');draw();}
+ if(e.target.id==='level'){tryLevel=Number(e.target.value);draw();}
  if(e.target.id==='pool'){scout.reset();key=e.target.value;call='';share=false;draw();}
  if(e.target.id==='share')share=e.target.checked;
 });

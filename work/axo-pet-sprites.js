@@ -2,7 +2,8 @@
 // changes between poses. Root motion, collisions, lighting and shadows stay
 // in the 3D scene, on the same clock as the skinned rig.
 import * as T from './three.module.js';
-import {sheetPath,formOf,pets} from './battle.js';
+import {feet,region,attachment,placement,slices,paintFitting} from './axo-pet-attachments.mjs';
+import {sheetPath,formOf,pets,coats} from './battle.js';
 import {floor} from './decals.js';
 import {exposure} from './animation.js';
 const atlases=new Map(),loader=new T.TextureLoader();
@@ -24,56 +25,6 @@ export function sheet(gear){
   atlases.set(src,entry);
  }
  return atlases.get(src);
-}
-// Pixel baselines of the six poses. They share the same world foot position.
-// Slightly different row breaks keep tall ears within their own frame.
-const baselines=[
- [477,477,479,474,486,477],
- [478,470,480,451,481,479],
- [491,482,489,422,486,479],
- [484,481,478,417,486,485],
- [474,472,473,442,476,477],
- [488,489,488,472,486,490],[478,478,478,430,488,489],[491,482,491,473,500,491]
-];
-const motionFeet=[
- [478,470,474,453,480,478],[479,481,486,434,478,480],
- [491,473,486,401,468,480],[484,476,475,426,476,488],
- [474,464,467,413,470,470],
- [489,476,478,431,488,490],[480,473,472,421,476,489],[492,474,472,464,491,497]
-];
-const actionFeet=[
- [466,468,437,480,468,463],[464,462,433,474,464,479],
- [483,483,457,489,486,483],[484,484,470,488,482,477],
- [467,468,408,489,470,469],
- [471,468,442,482,470,481],[467,467,420,489,456,481],[479,472,438,498,456,460]
-];
-const feet=[baselines,motionFeet,actionFeet];
-// Some long ears and one outstretched toe cross a 512 px cell boundary.
-function region(sheet,form,pose){
- const lower=pose>=3,col=pose%3;
- let split=512,x0=col*512+1,x1=(col+1)*512-1;
- if(form===6){
-  if(!lower&&sheet!==1&&col>0){
-   if(col===1)x1-=16;else x0-=16;
-  }
-  split=sheet===1?492:sheet===0?497:492;
- }else if(form===7){
-  split=sheet===2?486:501;
- }
- if(sheet===0){
-  if(col===0&&(form===2||form===3))split=501;
-  if(form===4&&!lower&&col===2)x0-=19;
-  if(form===4&&!lower&&col===1)x1-=21;
-  if(form===0&&lower&&col===1)x0-=9;
-  if(form===0&&lower&&col===0)x1-=16;
- }else if(sheet===1){
-  if(form===4&&col===0)split=496;
- }else{
-  if(form===1&&col<2||form===4&&col===0)split=488;
-  if(form===4&&!lower&&col===2)x0-=18;
-  if(form===4&&!lower&&col===1)x1-=18;
- }
- return {x0,x1,y0:lower?split:1,y1:lower?1023:split-1};
 }
 function materialFor(map,kind){
  const light={value:new T.Color(pets[kind].color)};
@@ -111,11 +62,64 @@ function materialFor(map,kind){
  };
  return {material:m,power};
 }
+// Build only one small cutout per design. The atlas and geometry stay
+// immutable across fighters, mirrored opponents, rematches and replays.
+const kitSheets=new Map(),cutouts=new Map();
+function cutout(item,slot){
+ if(cutouts.has(item))return cutouts.get(item);
+ if(!kitSheets.has(item.sheet)){
+  const tex=loader.load('/pet/kit-'+item.sheet+'.webp');
+  tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
+  kitSheets.set(item.sheet,tex);
+ }
+ const map=kitSheets.get(item.sheet);
+ const positions=[],uvs=[],indices=[];
+ for(const [x,y,w,h,dx,dy,dw,dh] of slices(item,slot)){
+  const n=positions.length/3;
+  for(const [u,v] of [[0,0],[0,1],[1,1],[1,0]]){
+   positions.push(dx+dw*u,-dy-dh*v,0);
+   uvs.push((x+w*u)/1254,1-(y+h*v)/1254);
+  }
+  indices.push(n,n+1,n+2,n,n+2,n+3);
+ }
+ const geometry=new T.BufferGeometry();
+ geometry.setIndex(indices);
+ geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+ geometry.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));
+ const material=new T.MeshBasicMaterial({map,alphaTest:.38,side:T.DoubleSide,toneMapped:false});
+ const template={geometry,material};
+ cutouts.set(item,template);
+ return template;
+}
+function mountGear(card,gear,coat){
+ const parts=[];
+ for(const slot of ['head','tool']){
+  const item=attachment(gear,slot);
+  if(!item)continue;
+  const {geometry,material}=cutout(item,slot);
+  // Cancel the crop scale before rotating. The parent's signed scale then
+  // mirrors both the prop and the hand together, even on a mid-attack turn.
+  const pivot=new T.Group(),prop=new T.Mesh(geometry,material);
+  pivot.name=slot;
+  pivot.add(prop);
+  card.add(pivot);
+  parts.push({pivot,prop,slot,item});
+ }
+ return {parts,pose(index,x0,y0,w,h){
+  for(const {pivot,prop,slot} of parts){
+   const [x,y,angle]=placement(coat,index,slot);
+   pivot.scale.set(1/w,1/h,1);
+   pivot.position.set((x+index%3*512-x0)/w-.5,.5-(y+(index%6>=3?512:0)-y0)/h,slot==='head'?.016:.024);
+   prop.rotation.z=-angle*Math.PI/180;
+  }
+ }};
+}
 export function paintedFighter(parent,kind,gear,level,small){
  const form=formOf(gear),model=new T.Group(),anchor=new T.Group();
  const atlas=sheet(gear),maps=[atlas.rig.clone()];
  const {material,power}=materialFor(maps[0],kind);
  const card=new T.Mesh(plane,material);
+ const regalia=mountGear(card,gear,coats[form]);
  card.userData.decal=true;card.userData.poses=maps;
  const shadow=new T.Mesh(plane,new T.MeshBasicMaterial({map:floor(),transparent:true,opacity:.85,depthWrite:false}));
  shadow.userData.contact=true;shadow.rotation.x=-Math.PI*.5;
@@ -131,6 +135,7 @@ export function paintedFighter(parent,kind,gear,level,small){
    const set=Math.floor(next/6),pose=next%6,map=maps[set];
    material.map=map;
    const {x0,x1,y0,y1}=region(set,form,pose);
+   regalia.pose(next,x0,y0,x1-x0,y1-y0);
    map.repeat.set((x1-x0)/1536,(y1-y0)/1024);
    map.offset.set(x0/1536,1-y1/1024);
    const bottom=feet[set][form][pose]+(pose>=3?512:0);
@@ -143,7 +148,7 @@ export function paintedFighter(parent,kind,gear,level,small){
   power.value.set(Math.max(state.strike||0,state.wind||0,state.block||0),
    .7+.27*Math.sin(frame*.194+kind),state.hurt||0);
  }
- return {kind,form,model,shadow,card,anchor,paint,decal:true,painted:true,tint:pets[kind].color};
+ return {kind,form,model,shadow,card,anchor,paint,parts:regalia.parts,decal:true,painted:true,tint:pets[kind].color};
 }
 
 // Reuse the current hand-painted animation in the results dialog. No second
@@ -155,7 +160,7 @@ export function portraitFrame(slot,f){
  const image=f.card.material.map.image;
  if(!image)return;
  const lift=Math.round(32*(f.role?.y||0));
- const key=index+':'+lift;
+ const key=f.card.id+':'+index+':'+lift+':'+f.parts.map(p=>+!!p.prop.material.map.image).join('');
  if(slot.dataset.frame===key)return;
  let layer=slot.querySelector('canvas');
  if(!layer){
@@ -168,6 +173,17 @@ export function portraitFrame(slot,f){
  const bottom=feet[page][f.form][pose]+(pose>=3?512:0);
  const w=rect.x1-rect.x0,h=rect.y1-rect.y0;
  ctx.clearRect(0,0,288,288);
- ctx.drawImage(image,rect.x0,rect.y0,w,h,144-w*.26,279-(bottom-rect.y0)*.52-lift,w*.52,h*.52);
+ ctx.save();
+ const scale=f.parts.length?.412:.52;
+ ctx.translate(144,279-lift);
+ ctx.scale(scale,scale);
+ ctx.translate(-w/2-rect.x0, -bottom);
+ ctx.drawImage(image,rect.x0,rect.y0,w,h,rect.x0,rect.y0,w,h);
+ ctx.translate(pose%3*512,pose>=3?512:0);
+ for(const {prop,slot,item} of f.parts){
+  const sheet=prop.material.map.image;
+  if(sheet)paintFitting(ctx,sheet,item,slot,placement(coats[f.form],index,slot));
+ }
+ ctx.restore();
  slot.dataset.frame=key;
 }

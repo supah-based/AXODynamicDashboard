@@ -4,8 +4,10 @@ export const ticks=30;
 export const ringRadius=6.7;
 export const powers={
  gas:{title:'Gas rush',icon:'ϟ',color:'#ffe261',seconds:5,info:'Run 40% faster.'},
- cover:{title:'Cold wallet',icon:'⬡',color:'#57f5ff',seconds:7,info:'Absorb the next enemy hit.'},
- pump:{title:'Pump punch',icon:'↑',color:'#ff6dc5',seconds:7,info:'Extra knockback on your next strike.'},
+ cover:{title:'Cold wallet',icon:'⬡',color:'#57f5ff',seconds:7,charge:true,info:'Absorb the next enemy hit.'},
+ pump:{title:'Pump punch',icon:'↑',color:'#ff6dc5',seconds:7,charge:true,info:'Extra knockback on your next strike.'},
+ blink:{title:'Flash loan',icon:'»',color:'#4bffb5',seconds:7,charge:true,info:'Tap Dodge again during cooldown for one extra dash.'},
+ buyback:{title:'Buyback',icon:'♥',color:'#ff765f',seconds:8,charge:true,info:'Clear 36% on a combo finish, 48% on gold or counter.'},
  whale:{title:'Whale mode',icon:'◆',color:'#91baff',seconds:6,info:'Halve enemy knockback.'},
  refund:{title:'Gas refund',icon:'↻',color:'#ffad52',seconds:0,info:'Refresh moves and dodge.'},
  moon:{title:'Moon boots',icon:'⇈',color:'#de97ff',seconds:6,info:'Jump higher, twice in air.'},
@@ -24,13 +26,21 @@ const layout={
 const specs={
  crate:[.63,.98],jet:[.87,0],deck:[1.35,1.08],bumper:[.66,.94]
 };
-const cycle=['gas','cover','pump','heal','moon','whale','refund'];
+// Front-load the tools that fit each district. The same schedule runs on
+// every seat, including each new turn of Whale Hunt.
+const supplies={
+ launchpad:['blink','cover','buyback','moon','gas','heal','pump','whale','refund'],
+ launch:['gas','blink','buyback','cover','pump','heal','moon','whale','refund'],
+ reef:['gas','moon','blink','buyback','heal','cover','whale','pump','refund'],
+ tank:['gas','whale','blink','buyback','cover','moon','refund','pump','heal']
+};
+const crateCycle=['pump','heal','cover','refund'];
 const range=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const open=o=>o.kind!=='crate'||o.hp>0;
 const clamp=(x,lo,hi)=>Math.max(lo,Math.min(x,hi));
 export function buildField(g,venue){
  g.field={venue,props:layout[venue].flatMap(([kind])=>[1,-1].map(()=>({kind,hit:-90,...(kind==='crate'?{hp:2}:{})}))),
-  drops:[],next:2*ticks,round:0};
+  drops:[],next:2*ticks,round:0,lastPickup:null};
  if(g.sky)g.field.props=[];
  else for(let j=0;j<4;j++)g.field.props.push({kind:'rail',hit:-99});
  position(g);
@@ -63,23 +73,31 @@ function position(g){
  }
 }
 export function resetExtras(p){
- p.calm=0;p.springJump=false;
+ p.calm=0;p.springJump=false;p.spent=null;
  p.deck=-1;p.airUsed=0;p.jumpHeld=false;p.jumpBuffer=0;p.ledge=0;p.downHeld=false;p.drop=0;p.ignore=-1;p.spring=0;p.bounce=0;p.buff=null;p.left=0;p.notice=null;p.flash=0;
 }
-function grant(p,kind){
+export function grant(p,kind){
  if(kind==='refund'){
   p.dash=p.tossCool=p.smashCool=p.petCool=p.cool=0;
  }else if(kind==='heal')p.damage=Math.max(0,p.damage-36);
  else{p.buff=kind;p.left=powers[kind].seconds*ticks;}
- p.notice=kind;p.flash=42;
+ p.notice=kind;p.flash=42;p.spent=null;
+}
+function release(p){
+ if(p.notice===p.buff){p.notice=null;p.flash=0;}
+ p.buff=null;p.left=0;
+}
+export function spend(p,frame,amount=0){
+ p.spent={at:frame,kind:p.buff,amount};
+ release(p);
 }
 export function hasShield(p){
  if(p.buff!=='cover')return false;
- p.buff=null;p.left=0;p.inv=13;return true;
+ release(p);p.inv=13;return true;
 }
 export function launchPower(p){
  if(p.buff!=='pump')return 1;
- p.buff=null;p.left=0;return 1.48;
+ release(p);return 1.48;
 }
 // Alternating tides leave 1.8 s of warning before a 3 s crossing.
 // The server checks the swept strip and records each player at most once.
@@ -103,6 +121,28 @@ export function sweep(g){
   p.vz=w.direction*(.33+.002*p.damage);p.vy=.17;
  }
 }
+// Adjacent side pairs face opposite ways on the return trip. The beacon
+// starts on pad 2, so the first climb drop goes above it on the summit.
+const routes={
+ rails:[0,1,3,2,1,0,2,3],
+ vault:[2,0,1,5,2,1,0,5],
+ climb:[5,0,1,2,4,3,5,1,0,2,3,4],
+ five:[2,0,1,4,3,2,1,0,3,4],
+ six:[2,0,1,5,4,3,2,1,0,5,3,4]
+};
+function dropPad(g){
+ const f=g.field,b=g.sky?.beacon;
+ const route=!g.sky?routes.rails:g.vault?routes.vault:b?routes.climb:g.sky.pads.length===5?routes.five:routes.six;
+ const start=g.sky?0:f.props.findIndex(o=>o.kind==='rail');
+ if(start<0)return;
+ const step=g.sky?f.round:Math.floor(f.round/2);
+ for(let n=0;n<route.length/2;n++){
+  const i=start+route[(step+n)%route.length];
+  // Keep the entire sequence off both safes and any active beacon.
+  if(b&&(i===b.pad||i===b.nextPad&&b.next-g.frame<=7*ticks))continue;
+  if(!f.drops.some(d=>d.pad===i))return i;
+ }
+}
 export function fieldTick(g){
  const f=g.field;
  if(!f)return;
@@ -123,27 +163,31 @@ export function fieldTick(g){
   if(!g.players.some(p=>p.lives&&range(p,o)<o.r+1.25))o.hp=2;
  }
  if(g.frame<f.next||f.drops.length>=3)return;
+ const cycle=supplies[f.venue==='launch'&&!g.sky?'launchpad':f.venue],kind=cycle[f.round%cycle.length];
+ // The ring has two loot crates. Leave both slots free by retiring the
+ // previous regular capsule when the next one begins to descend.
+ const schedule=d=>{
+  f.drops.push({...d,kind,ready:g.frame+ticks,until:g.frame+(g.sky?7:5)*ticks});
+  f.round++;f.next=g.frame+5*ticks;
+ };
  // The beam marks the actual landing spot while a capsule falls for 1 s.
  // Elevated drops ride their platform. A player directly below cannot grab it.
  if(g.sky||f.round%2===1){
-  const pads=g.sky?.pads||f.props;
-  const valid=pads.map((o,i)=>i).filter(i=>(g.sky||pads[i].kind==='rail')&&i!==g.sky?.beacon?.pad&&!f.drops.some(d=>d.pad===i));
-  if(valid.length){
-   const pad=valid[(f.round*3+Math.floor(f.round/2))%valid.length],o=pads[pad];
-   f.drops.push({pad,x:o.x,z:o.z||0,h:o.h,kind:cycle[f.round%cycle.length],ready:g.frame+ticks,until:g.frame+7*ticks});
-   f.round++;f.next=g.frame+5*ticks;return;
+  const pad=dropPad(g);
+  if(pad!=null){
+   const o=(g.sky?.pads||f.props)[pad];
+   schedule({pad,x:o.x,z:o.z||0,h:o.h});return;
   }
   if(g.sky){f.next=g.frame+15;return;}
  }
  // Centre lanes alternate. Avoid the next coin, the scoring zone and live cover.
- const lanes=[[0,-.55],[0,.55],[-.5,0],[.5,0],[0,0]];
+ const lanes=[[0,0],[0,-.55],[0,.55],[-.5,0],[.5,0]];
  for(let i=0;i<lanes.length;i++){
-  const [x,z]=lanes[(f.round+i)%lanes.length];
+  const [x,z]=lanes[(Math.floor(f.round/2)+i)%lanes.length];
   const d={x:x*g.radius*g.stretch,z:z*g.radius};
   if(g.event&&range(g.event,d)<(g.event.radius||.55)+.65)continue;
   if(f.props.some(o=>open(o)&&range(o,d)<o.r+.78)||f.drops.some(other=>range(other,d)<1.5))continue;
-  f.drops.push({...d,kind:cycle[f.round%cycle.length],until:g.frame+7*ticks,ready:g.frame+ticks});
-  f.round++;f.next=g.frame+5*ticks;return;
+  schedule(d);return;
  }
  f.next=g.frame+15;
 }
@@ -152,25 +196,34 @@ export function blocked(g,p,q){
  if(!g.field)return false;
  const dx=q.x-p.x,dz=q.z-p.z,dd=dx*dx+dz*dz;
  if(!dd)return false;
+ // A crate's h is the height of its lid. Strike the side facing the
+ // player, never the lid above intervening ground cover.
+ const height=q.kind==='crate'?p.h:Math.max(p.h,q.h);
  return g.field.props.some(o=>{
-  if(o.kind==='jet'||o.kind==='rail'||!open(o)||Math.max(p.h,q.h)>=o.h-.06)return false;
+  if(o===q||o.kind==='jet'||o.kind==='rail'||!open(o)||height>=o.h-.06)return false;
   const k=clamp(((o.x-p.x)*dx+(o.z-p.z)*dz)/dd,0,1);
   return Math.hypot(p.x+dx*k-o.x,p.z+dz*k-o.z)<o.r;
  });
 }
 export function crack(g,strikes){
- const f=g.field;if(!f)return;
- for(const [index,o] of f.props.entries()){
+ const f=g.field;if(!f||!strikes.length)return;
+ const hits=[];
+ for(const o of f.props){
   if(o.kind!=='crate'||!o.hp)continue;
+  let strength=0;
   for(const {i,skill,move} of strikes){
    const p=g.players[i];
    if(move===10||move===11||range(o,p)>(skill?.range??2.7)||p.h>1.55||blocked(g,p,o))continue;
-   o.hp=Math.max(0,o.hp-((move===7||move===8||move<3)?1:2));o.hit=g.frame;
-   if(!o.hp){
-    const kind=cycle[(index+2+Math.floor(g.frame/(13*ticks))*2)%4];
-    if(f.drops.length<3)f.drops.push({x:o.x,z:o.z,kind,ready:g.frame+7,until:g.frame+9*ticks});break;
-   }
+   strength+=move===7||move===8||move<3?1:2;
   }
+  if(strength)hits.push({o,strength});
+ }
+ // Everyone strikes the same cover, even when two crates line up.
+ for(const {o,strength} of hits){
+  o.hp=Math.max(0,o.hp-strength);o.hit=g.frame;
+  if(o.hp||f.drops.length>=3)continue;
+  const kind=crateCycle[Math.floor((g.frame-(g.hunt?.at||0))/(13*ticks))%crateCycle.length];
+  f.drops.push({x:o.x,z:o.z,kind,ready:g.frame+7,until:g.frame+9*ticks});
  }
 }
 const onSurface=(o,before,after,d)=>(o.kind==='deck'||o.kind==='rail')&&before>=o.h-.02&&after<=o.h&&d<o.r+.12;
@@ -207,24 +260,58 @@ export function contacts(g,p,oldHeight){
   }else if(dot<0){p.vx-=dot*nx;p.vz-=dot*nz;}
  }
 }
+// One charge at a time. Walking over another pod cannot silently
+// discard an unspent charge. Tonics and refunds use no power slot.
+function eligible(p,kind){
+ if(kind==='heal')return p.damage>0;
+ if(kind==='refund')return p.cool+p.petCool+p.tossCool+p.smashCool+p.dash>0;
+ return !powers[p.buff]?.charge&&(p.buff!==kind||p.left<=ticks);
+}
 export function collect(g){
  const f=g.field;if(!f)return;
  f.drops=f.drops.filter(d=>{
   if(g.frame<d.ready)return true;
-  const near=g.players.filter(p=>p.lives&&Math.abs(p.h-(d.h||0))<.55&&!p.stun&&range(p,d)<.92&&
-    (d.kind!=='heal'||p.damage>0)&&(d.kind!=='refund'||p.cool+p.petCool+p.tossCool+p.smashCool+p.dash>0)).sort((a,b)=>range(a,d)-range(b,d));
-  if(!near.length||near.length>1&&range(near[1],d)-range(near[0],d)<.04)return true;
-  grant(near[0],d.kind);return false;
+  let seat=-1,best=Infinity,second=Infinity;
+  const {kind,x,z,h=0}=d;
+  for(const [i,p] of g.players.entries()){
+   if(!p.lives||p.stun||Math.abs(p.h-h)>=.55||!eligible(p,kind))continue;
+   const gap=range(p,d);
+   if(gap>=.92)continue;
+   if(gap<best){second=best;seat=i;best=gap;}
+   else second=Math.min(gap,second);
+  }
+  if(seat===-1||second-best<.04)return true;
+  grant(g.players[seat],kind);
+  f.lastPickup={at:g.frame,i:seat,kind,x,z,h};
+  return false;
  });
+}
+// Bots can only plan for visible capsules. Weigh the approach, wait for
+// touchdown and expiry before interrupting an objective or chase.
+export function supplyGoal(g,p,limit){
+ if(p.stun||!g.field?.drops.length)return;
+ let pick,score=Infinity;
+ for(const d of g.field.drops){
+  if(!eligible(p,d.kind)||p.buff&&p.left>ticks&&powers[d.kind].seconds)continue;
+  const distance=Math.hypot(p.x-d.x,p.z-d.z,p.h-(d.h||0));
+  const travel=distance*5,wait=d.ready-g.frame;
+  if(distance>limit||wait>travel+10||d.until<=g.frame+travel)continue;
+  if(d.kind==='refund'&&Math.max(p.cool,p.petCool,p.tossCool,p.smashCool,p.dash)<travel+18)continue;
+  if(d.kind==='heal'&&p.damage<18)continue;
+  if(d.kind==='buyback'&&p.damage<12)continue;
+  const clutch=p.damage>=60&&['heal','whale','cover'].includes(d.kind);
+  const cost=Math.max(travel,wait+1)*(clutch?.62:1);
+  if(cost<score){score=cost;pick=d;}
+ }
+ return pick;
 }
 export function routeBot(g,p,goal,i){
  const f=g.field;
  if(!f)return {goal};
- if(!p.buff&&!p.stun){
-  const limit=g.mode==='bags'||g.mode==='diamond'?2.9:4.2;
-  const item=f.drops.filter(d=>range(p,d)<limit&&(d.kind!=='heal'||p.damage>18))
-   .sort((a,b)=>range(p,a)-range(p,b))[0];
-  if(item)goal=item;
+ const objective=(g.mode==='bags'||g.mode==='diamond')&&g.event;
+ if(!p.counter&&!p.chain&&(!objective||range(p,objective)>(objective.radius||.86)+.42)){
+  const item=supplyGoal(g,p,objective?2.9:4.2);
+  if(item&&(!objective||range(item,objective)<range(p,objective)+.8))goal=item;
  }
  const w=f.wave;
  const leap=w&&w.age>=-4&&p.crossed!==w.cycle&&(p.z-w.z)*w.direction>0&&(p.z-w.z)*w.direction<1.17;

@@ -2,7 +2,7 @@
 // platforms, hazards, objectives and scores advance on the authoritative tick.
 import {hole,warning,floorSlot} from './axo-pet-heists.mjs';
 import {formOf} from './axo-pet-combat.mjs';
-import {ticks,hasShield} from './axo-pet-field.mjs';
+import {ticks,hasShield,supplyGoal} from './axo-pet-field.mjs';
 
 export const skyModes={
  vault:{name:'Vault Run',title:'Exit Liquidity',venue:'launch',min:4,goal:'Bank 5 gems. Dash to pass. Catch before a bounce to boost your next jump.',tip:'Land on the open safe to bank. Dash toward your partner to pass. A clean catch boosts the next ground jump. Heavy hits knock the gem loose. The safe switches sides after every deposit.'},
@@ -83,7 +83,8 @@ export function skyTick(g){
   }
   // The host and the preview use the same schedule. Only the gold deck
   // awards time, even while the next destination is telegraphed.
-  b.upcoming=b.next-g.frame<=2*ticks?relay[(round+1)%relay.length]:null;
+  b.nextPad=relay[(round+1)%relay.length];
+  b.upcoming=b.next-g.frame<=2*ticks?b.nextPad:null;
  }
  if(!s.dynamic)return;
  for(const [i,pad] of s.pads.entries()){
@@ -241,9 +242,9 @@ export function skyCPU(g,i,q){
  if(c?.upcoming!=null&&!defend&&i%2===1&&c.next-g.frame<33)goal=s.pads[c.upcoming];
  // Seek a nearby landing when it costs no objective time. Never abandon
  // a live ball, an uncontested beacon, or a wallet that needs passing.
- if(!p.buff&&!threat&&(avoiding||b?.wait)){
-  const loot=g.field?.drops.find(d=>d.ready<=g.frame+8&&d.until>g.frame+9&&Math.hypot(d.x-p.x,d.h-p.h)<3.15);
-  if(loot)goal=loot;
+ if(!threat&&!defend&&!p.chain&&!p.counter&&(avoiding||b?.wait||g.rugs||c)){
+  const loot=supplyGoal(g,p,3.15);
+  if(loot&&(!c||Math.hypot(goal.x-loot.x,goal.h-loot.h)<Math.hypot(goal.x-p.x,goal.h-p.h)))goal=loot;
  }
  const v=g.vault;
  let pass=0;

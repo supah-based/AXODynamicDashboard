@@ -33,9 +33,15 @@ const lobby=async()=>{
 try{
  await page.goto(home+'/?view=compact-intel&stream=home',{waitUntil:'domcontentloaded'});
  await loc('#axoPlay').waitFor();
- for(const width of [320,360,390,1366]){
+ for(const width of [320,360,390,430,768,801,920,1120,1280,1366]){
   await page.setViewportSize({width,height:768});
   await fit('#axoPlay');await fit('#walletButton');
+  assert(await loc('#axoPlay span').isVisible(),'Keep the label on mobile');
+  assert(await page.evaluate(()=>{
+   const bounds=s=>document.querySelector(s).getBoundingClientRect();
+   const play=bounds('#axoPlay'),buy=bounds('.axo-buy-link'),wallet=bounds('#walletButton');
+   return buy.right<=play.left&&play.right<wallet.left&&Math.abs(play.top-wallet.top)<8;
+  }),'Arena and wallet share a row at '+width);
  }
  await loc('#axoPlay').click();await page.waitForURL(home+'/arena/');await lobby();
  assert((await page.title()).includes('AXO Arena'));

@@ -1,5 +1,5 @@
 // Community arcade • the server and practice share a 30 Hz clock and a shrinking ring.
-import {ticks,ringRadius,buildField,resetExtras,fieldTick,contacts,collect,sweep,hasShield,routeBot} from './axo-pet-field.mjs';
+import {ticks,ringRadius,buildField,resetExtras,fieldTick,contacts,collect,sweep,hasShield,routeBot,blocked} from './axo-pet-field.mjs';
 import {resetFight,actions,resolveMelee,event} from './axo-pet-melee.mjs';
 import {kitFor,airborne,formOf} from './axo-pet-combat.mjs';
 import {buildSky,skyModes,skyWidth,skyTick,objectives,floorEvent,land,lineUp,resetWallet,skyCPU,ballGoal,beaconGoal} from './axo-pet-sky.mjs';
@@ -56,13 +56,34 @@ export function reef(players,mode='classic',arcade=true){
  if(arcade)buildField(g,modes[mode].venue);
  return g;
 }
+// A charged bot still has to press the same buttons as a player. Keep a
+// confirmed chain going for Buyback. With Flash loan, spend the ordinary
+// dodge to close space, leaving the bonus available to escape or follow.
+function playCharge(g,p,q,u){
+ if(p.buff==='buyback'&&p.damage&&(p.chain||p.counter)&&!u.block&&!u.dash){
+  return {...u,pulse:true,special:false,pet:false,smash:false,toss:false};
+ }
+ if(p.buff!=='blink'||g.vault&&g.players[g.vault.carrier]===p)return u;
+ if(p.dashHeld&&p.dash>3)return {...u,dash:false};
+ if(p.stun||p.freeze||p.diving||p.charge||p.cast||p.evade||p.chain||p.counter||u.dash||u.block||u.jump)return u;
+ const dx=q.x-p.x,dz=q.z-p.z,gap=Math.hypot(dx,dz);
+ if(gap<3.2||gap>6.5||Math.abs(p.h-q.h)>.92||dx*(u.x||0)+dz*(u.z||0)<.59*gap)return u;
+ const x=dx/gap,z=dz/gap;
+ // Project the whole slide before dashing. Hold a beacon and never
+ // choose the boost into a wall, a gate, or over the edge of the ring.
+ if(g.sky){
+  const end=p.x+2.6*x,tile=g.rugs?.[floorSlot(end,skyWidth)];
+  if(p.deck===g.sky.beacon?.pad||Math.abs(end)>skyWidth-1||tile?.returnAt>g.frame)return u;
+ }else if(Math.hypot((p.x+2.6*x)/g.stretch,p.z+2.6*z)>g.radius-.87||blocked(g,p,q))return u;
+ return {...u,x,z,dash:true};
+}
 export function cpu(game,i){
  const p=game.players[i],targets=game.players.filter(x=>hostile(p,x)&&x.lives);
  targets.sort((a,b)=>Math.hypot(a.x-p.x,a.z-p.z)-Math.hypot(b.x-p.x,b.z-p.z));
  const q=targets[0];if(!q)return {};
  if(game.sky){
   const rival=targets.sort((a,b)=>Math.hypot(a.x-p.x,a.h-p.h)-Math.hypot(b.x-p.x,b.h-p.h))[0];
-  return skyCPU(game,i,rival);
+  return playCharge(game,p,rival,skyCPU(game,i,rival));
  }
  const e=game.event,collect=(game.mode==='bags'||game.mode==='diamond')&&e;
  const leap=game.hunt?.wave&&i!==game.hunt.turn&&game.hunt.wave.at-game.frame<6&&game.hunt.wave.at>=game.frame||game.mode==='rug'&&e&&e.at-game.frame<6+i&&Math.hypot(p.x-e.x,p.z-e.z)<e.radius;
@@ -79,10 +100,10 @@ export function cpu(game,i){
  const answer=p.counter&&near;
  const defend=threat&&Math.sin(theta*.51+role)>.4&&!answer;
  const dodge=defend&&(airborne(p)||p.guardHP<33||Math.cos(theta)>.71);
- return {x:danger?-p.x:x/d*.8+Math.cos(theta)*.4,z:danger?-p.z:z/d*.8+Math.sin(theta)*.4,
+ return playCharge(game,p,q,{x:danger?-p.x:x/d*.8+Math.cos(theta)*.4,z:danger?-p.z:z/d*.8+Math.sin(theta)*.4,
   toss:!near&&!slide&&clock>40&&Math.sin(theta*1.53)>.91,smash:near&&!p.chain&&clock>26&&(airborne(p)||q.h>p.h+.65)&&Math.sin(theta*1.8)>.2,
   block:defend&&!dodge,pet:!p.petCool&&!p.chain&&clock>42+role*9&&(slide||gap<kitFor(p).super.range-.23&&Math.cos(theta)<-.48),
-  special:close&&!p.cool&&clock>66+role*13&&Math.cos(theta)>.74,pulse:answer||route.open||p.chain>0||close&&Math.sin(theta)>.1,dash:dodge||danger&&p.damage>0,jump:route.jump||!!leap||!collect&&close&&!p.chain&&Math.sin(theta*1.6)>.72};
+  special:close&&!p.cool&&clock>66+role*13&&Math.cos(theta)>.74,pulse:answer||route.open||p.chain>0||close&&Math.sin(theta)>.1,dash:dodge||danger&&p.damage>0,jump:route.jump||!!leap||!collect&&close&&!p.chain&&Math.sin(theta*1.6)>.72});
 }
 // Events use simulation frames only. The room host selects a rule set,
 // never a target, a position, a pickup or a result.
@@ -181,7 +202,7 @@ export function advance(g,inputs){
   // A tap during the last three locked ticks may dodge on the next
   // legal frame. Remember its direction even after the stick re-centres.
   if(p.dodgeTap&&g.frame>p.dodgeTap.until)p.dodgeTap=null;
-  if(u.dash&&!p.dashHeld&&p.stun<=4&&p.dash<=4&&!p.diving&&!p.cast&&!p.charge){
+  if(u.dash&&!p.dashHeld&&p.stun<=4&&(p.dash<=4||p.buff==='blink'&&p.evade<=4)&&!p.diving&&!p.cast&&!p.charge){
    p.dodgeTap={x:clamp(u.x),z:clamp(u.z),until:g.frame+3};
   }
   p.dashHeld=!!u.dash;

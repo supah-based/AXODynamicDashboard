@@ -1,6 +1,6 @@
 {
   "name": "axo-local-research-dashboard",
-  "version": "0.3.62",
+  "version": "0.3.63",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.34.7",
@@ -21,8 +21,8 @@
     "test:project-raids": "node work/test-project-lock.mjs && node work/test-project-raids.mjs && node work/test-raid-room.mjs && node work/test-project-raids-browser.mjs",
     "test:scout-rush": "node work/test-pet-ranks.mjs && node work/test-pet-rush-server.mjs && node work/test-pet-rush-xp.mjs && node work/test-pet-rush-live.mjs",
     "test:community-rooms": "node work/test-raid-room.mjs && node work/test-pet.mjs",
-    "test:arena": "node work/test-pet-tech.mjs && node work/test-pet-objective-play.mjs && node work/test-pet-practice.mjs && node work/test-pet-handling.mjs && node work/test-pet-animation.mjs && node work/test-pet-combat.mjs && node work/test-pet-sky.mjs && node work/test-pet-field.mjs && node work/test-pet-cup.mjs",
-    "test:arena-browser": "node work/test-pet-mastery-browser.mjs && node work/test-pet-contact-browser.mjs && node work/test-arena-section-browser.mjs && node work/test-pet-handling-browser.mjs && node work/test-pet-motion-browser.mjs && node work/test-pet-hud-browser.mjs && node work/test-pet-cup-browser.mjs",
+    "test:arena": "node work/test-pet-supply.mjs && node work/test-pet-growth.mjs && node work/test-hatchery-passport.mjs && node work/test-pet-tech.mjs && node work/test-pet-objective-play.mjs && node work/test-pet-practice.mjs && node work/test-pet-handling.mjs && node work/test-pet-animation.mjs && node work/test-pet-combat.mjs && node work/test-pet-sky.mjs && node work/test-pet-field.mjs && node work/test-pet-cup.mjs",
+    "test:arena-browser": "node work/test-pet-attachments-browser.mjs && node work/test-pet-wardrobe-browser.mjs && node work/test-pet-relics-browser.mjs && node work/test-pet-mastery-browser.mjs && node work/test-pet-contact-browser.mjs && node work/test-arena-section-browser.mjs && node work/test-pet-handling-browser.mjs && node work/test-pet-motion-browser.mjs && node work/test-pet-hud-browser.mjs && node work/test-pet-cup-browser.mjs",
     "test:pet-hud": "node work/test-pet-hud-browser.mjs",
     "test:pet-live-browser": "node work/test-pet-live-browser.mjs",
     "test:pet-scout": "node work/test-hatchery-heat.mjs && node work/test-pet.mjs && node work/test-pet-scout-browser.mjs",

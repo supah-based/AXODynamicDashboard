@@ -2,6 +2,8 @@
 
 Updated 2026-12-30
 
+[AXO 0.3.63 · Growing pets and modular gear](docs/OPENCLAW_RELEASE_0.3.63.md) adds an Arena shortcut, illustrated wardrobe, animated headgear and weapons, a four-stage pet passport, ten solo power upgrades and revised stages and drops. Deploy the room server, browser modules and six sprite sheets together. Hatching and minting remain with AXO.pet.
+
 [AXO 0.3.62 · Combat timing and stage mastery](docs/OPENCLAW_RELEASE_0.3.62.md) adds precision finishers, launch steering, clean relays, timed returns and a local goals system. Ship the shared game rules, the browser files and the room server together after active matches finish. Practice stars are saved on this browser and never grant XP or tokens.
 
 [AXO 0.3.61 · Full-screen Arena](docs/OPENCLAW_RELEASE_0.3.61.md) gives the games their own `/arena/` route, an eleven-game picker, new controls and animation, and interactive stage tours. Update both the game files and the room server together once active matches finish. Keep `/pet/` for the habitat and existing links.

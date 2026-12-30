@@ -2,6 +2,7 @@
 // the danger strip and the ball use the exact positions from the room.
 import * as T from './three.module.js';
 import {batch} from './props.js';
+import {powers} from './axo-pet-field.mjs';
 import {glow,enamel,badge,crest} from './temple.js';
 import {skyWidth,goalX,goalY,goalRadius} from './axo-pet-sky.mjs';
 import {segments,warning,hole,waveRadius,teamColors} from './axo-pet-heists.mjs';
@@ -273,19 +274,22 @@ function runway(parent,mode,w,floor){
 // A touchdown pulses the engines as the feet meet the authoritative pad.
 const plumePlane=new T.PlaneGeometry(1,1),lipZ=-1.37;
 function turbines(parent,g,hue){
- const uniforms={tone:{value:new T.Color(hue)},clock:{value:0}};
+ const uniforms={clock:{value:0}},enginePairs=g.sky.pads.length;
+ const base=new T.Color(hue),tint=new T.Color(),light=new T.Color();
+ const nozzles=2*enginePairs+(g.rugs?0:8);
  const mat=new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
   vertexShader:`
    varying vec2 offset;
    varying float thrust;
+   varying vec3 tone;
    void main(){
-    offset=position.xy*2.;
+    tone=instanceColor;offset=position.xy*2.;
     thrust=instanceMatrix[1].y;
     gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
    }`,
   fragmentShader:`
    uniform float clock;
-   uniform vec3 tone;
+   varying vec3 tone;
    varying vec2 offset;
    varying float thrust;
    void main(){
@@ -294,30 +298,55 @@ function turbines(parent,g,hue){
     float jet=pow(h,1.54)*(1.-smoothstep(.0,.63,r/(.22+.78*h)));
     float halo=h*(1.-smoothstep(.0,1.,r));
     float flow=.88+.12*sin(18.*h+clock*12.);
+    float ring=pow(h,2.4)*(.5+.5*cos(h*16.-clock*7.));
+    jet+=.28*ring*(1.-smoothstep(.0,.13,abs(r-.22*h)));
     vec3 rgb=mix(tone,vec3(.85,.96,1.),jet*jet);
-    gl_FragColor=vec4(rgb,(jet*.73*flow+halo*.35)*(.44+.41*thrust));
+    gl_FragColor=vec4(rgb,(jet*.73*flow+halo*.35)*(.44+.41*min(1.7,thrust)));
     #include <colorspace_fragment>
    }`});
  mat.userData.element=true;
- const exhaust=new T.InstancedMesh(plumePlane,mat,2*g.sky.pads.length);
+ const exhaust=new T.InstancedMesh(plumePlane,mat,nozzles);
+ exhaust.setColorAt(0,base);
+ exhaust.instanceColor.setUsage(T.DynamicDrawUsage);
  exhaust.instanceMatrix.setUsage(T.DynamicDrawUsage);
  exhaust.frustumCulled=false;parent.add(exhaust);
  const matrix=new T.Matrix4(),occupied=[],landed=[];
  return (pads,t,still,game)=>{
   uniforms.clock.value=still?0:t;
+  // The undercarriage glows gold on a goal, or in the team hue on a bank.
+  // Lights, exhausts and the scoring beacon all use the same event tick.
+  const v=game.vault,b=game.sky.ball;
+  const scored=v?.scored??b?.goal;
+  const age=scored==null?99:game.frame-scored;
+  const charge=still||age<0||age>=33?0:Math.sin(pi*age/33);
+  light.set(v?teamColors[v.by||0]:0xffcb68);
+  for(let j=2*enginePairs;j<nozzles;j++){
+   const k=(j-2*enginePairs)%4,s=j<2*enginePairs+4?-1:1;
+   const h=still?1.13:1.55+.21*Math.sin(t*5.36+.84*k)+charge*.94;
+   matrix.makeScale(2.28,h,1);
+   matrix.setPosition((2.93+1.6*k)*s,-1.908-h/2,0);
+   exhaust.setMatrixAt(j,matrix);
+   exhaust.setColorAt(j,tint.copy(base).lerp(light,charge));
+  }
   pads.forEach((pad,i)=>{
    const active=game.players.some(f=>f.lives&&f.deck===i);
    if(active&&!occupied[i])landed[i]=t;
    occupied[i]=active;
    const boost=active&&!still?Math.max(0,1-(t-landed[i])/.38):0;
    const h=still?.51:.59+.087*Math.sin(5.3*t+i)+boost*.41+(active?.12:0);
+   const item=game.field?.drops.find(d=>d.pad===i);
+   if(item&&powers[item.kind])tint.set(powers[item.kind].color);
+   else if(game.sky.beacon?.pad===i)tint.set(0xffde41);
+   else if(v?.target===i)tint.set(0x6fffba);
+   else tint.copy(base).lerp(light,charge);
+   tint.multiplyScalar(1+boost*.5);
    matrix.makeScale(.891,h,1);
    for(let j=0;j<2;j++){
     matrix.setPosition(pad.x+(j?1:-1)*(pad.w-.54),pad.h-.636-h/2,lipZ+.573);
-    exhaust.setMatrixAt(2*i+j,matrix);
+    exhaust.setMatrixAt(2*i+j,matrix);exhaust.setColorAt(2*i+j,tint);
    }
   });
-  exhaust.instanceMatrix.needsUpdate=true;
+  exhaust.instanceMatrix.needsUpdate=true;exhaust.instanceColor.needsUpdate=true;
  };
 }
 function pads(parent,g){

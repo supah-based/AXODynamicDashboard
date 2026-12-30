@@ -1,7 +1,7 @@
 // Combat settles on the room clock. Input only contains button states. Never
 // accept hit targets, form, damage, cooldowns or combo counters from clients.
 import {throwGem,hostile} from './axo-pet-heists.mjs';
-import {blocked,crack,hasShield,launchPower,ringLanding} from './axo-pet-field.mjs';
+import {blocked,crack,hasShield,launchPower,ringLanding,spend} from './axo-pet-field.mjs';
 import {skyLanding} from './axo-pet-sky.mjs';
 import {kits,formOf,kitFor,formMove,canLink,linkGap,precisionWindow,readyToStrike,defense,stunt,airborne,stageOf} from './axo-pet-combat.mjs';
 
@@ -91,7 +91,11 @@ export function actions(g,p,i,u,x,z,strikes,skill,recovery){
   lower(p);clearChain(p);p.inv=p.evade=0;
   strike(10);return;
  }
- if((u.dash||p.dodgeTap)&&!p.dash){
+ // Flash loan spends only on a fresh press outside the invulnerable
+ // portion of a dodge. Inside the normal grace window the free dash wins.
+ const blink=p.dodgeTap&&p.buff==='blink'&&p.dash>3&&!p.evade;
+ if(((u.dash||p.dodgeTap)&&!p.dash)||blink){
+  if(blink)spend(p,g.frame);
   const dx=p.dodgeTap?.x??x;
   const axis=p.dodgeTap?.z??(g.sky&&Number.isFinite(u.z)?Math.max(-1,Math.min(1,u.z)):z);
   const dz=g.sky?0:axis;
@@ -252,7 +256,7 @@ function projectiles(g,attacks){
  });
 }
 export function resolveMelee(g,strikes){
- const ps=g.players,attacks=[],interrupted=new Set(),looted=new Set();
+ const ps=g.players,attacks=[],interrupted=new Set(),looted=new Set(),rebates=[];
  projectiles(g,attacks);
  // Resolve simultaneous attacks against the same positions and cover.
  for(const s of strikes){
@@ -331,6 +335,7 @@ export function resolveMelee(g,strikes){
   // setup, and openers redirected onto another target earn no bonus.
   const precision=timed&&stage===3;
   const damage=skill.hit+(precision?4:0);
+  if(p.buff==='buyback'&&(stage===3||move===10))rebates.push({p,recovery:precision||move===10?48:36});
   if(precision)p.precisionAt=g.frame;
   const scale=(g.hunt&&q.side===1?.59:g.vault?.81:g.mode==='diamond'?.78:g.mode==='bags'?.9:1)*(q.buff==='whale'?.5:1);
   let force=light?skill.power+Math.min(.048,q.damage*.00065):
@@ -372,4 +377,11 @@ export function resolveMelee(g,strikes){
  }
  // Trades interrupt both chains independent of seat order.
  for(const j of interrupted)clearChain(ps[j]);
+ // Settle after all simultaneous damage. Only a connected finisher or
+ // counter can redeem Buyback, never a miss, block, dodge or broken link.
+ for(const {p,recovery} of rebates){
+  if(p.buff!=='buyback'||!p.damage)continue;
+  const amount=Math.min(p.damage,recovery);
+  p.damage-=amount;spend(p,g.frame,amount);
+ }
 }

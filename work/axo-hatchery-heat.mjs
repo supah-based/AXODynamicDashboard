@@ -1,12 +1,13 @@
 import {scoutGate,readScoutReceipt,solanaScout} from './axo-pet-scout.mjs';
 import {rushCapability} from './axo-pet-rush-awards.mjs';
+import {lineageKeys,pets} from './axo-pet-battle.mjs';
 import Crew from './axo-hatchery-networks.cjs';
 import {SiweMessage} from 'siwe';
-import {verifyMessage} from 'ethers';
+import {id,verifyMessage} from 'ethers';
 import {isAxoOrigin} from './axo-request-origin.mjs';
 
 const upstream='https://axo.pet', prefix='/api/hatchery-heat';
-const address=v=>/^0x[0-9a-f]{40}$/i.test(v||'')?v.toLowerCase():null;
+const address=v=>typeof v==='string'&&/^0x[0-9a-f]{40}$/i.test(v)?v.toLowerCase():null;
 const fail=(code,message,status=400)=>Object.assign(Error(message),{code,status});
 const labels=['Ice cold','Frozen','Very cold','Cold','Cool','Neutral','Warm','Heating','Hot','Very hot','Red hot alpha'];
 export function heatJudgment(score){
@@ -19,6 +20,43 @@ const careKinds=['play','rest','train','cuddle'];
 const meters=['happiness','energy','curiosity','bond'];
 const nonnegative=x=>Number.isSafeInteger(x)&&x>=0?x:null;
 const timestamp=x=>typeof x==='string'&&Number.isFinite(Date.parse(x))?Date.parse(x):null;
+const lineages=new Map(lineageKeys.map((key,i)=>[key,pets[i].name+' '+pets[i].affinity]));
+const hash=v=>typeof v==='string'&&/^0x[0-9a-f]{64}$/i.test(v)&&!/^0x0+$/i.test(v);
+function matchesOwner(d,owner){
+ const wallet=d.wallet;
+ if(wallet!==undefined&&address(typeof wallet==='string'?wallet:wallet?.address)!==owner)return false;
+ if(wallet?.verified!==undefined&&wallet.verified!==true)return false;
+ return [d,d.player,d.pet,d.pet?.nft].every(x=>x?.ownerAddress===undefined||address(x.ownerAddress)===owner);
+}
+// Only report what the signed Hatchery snapshot attests. No ownership,
+// transfer, equipment or reward authority follows from this display.
+function passportIdentity(c,d,now){
+ const p=d.pet,n=p.nft,unknown={status:'unknown'};
+ const key=p.lineageId??p.lineage?.id;
+ const lineageId=lineages.has(key)&&lineages.get(key)===p.lineage?.label&&
+  (p.lineage?.id===undefined||p.lineage.id===key)?key:null;
+ const bound=address(d.player?.ownerAddress)===c.owner||address(n?.ownerAddress)===c.owner;
+ const genesisId=bound&&typeof p.genesisId==='string'&&/^AXO-[0-9A-F]{10}$/.test(p.genesisId)?p.genesisId:null;
+ const identity={genesisId,lineageId,nft:unknown};
+ if(!genesisId||!lineageId||n?.chainId!==4663||address(n.ownerAddress)!==c.owner)return identity;
+ if(n.status==='OFFCHAIN_WALLET_BOUND'){
+  if([n.tokenId,n.contractAddress,n.transactionHash,n.mintedAt,n.blockNumber].every(v=>v==null))
+   identity.nft={status:'unminted'};
+  return identity;
+ }
+ if(n.status!=='MINTED_SOULBOUND'||n.standard!=='ERC721_ERC5192_ERC4906')return identity;
+ // Match AXO.pet pet-nft.js. Token IDs are uint256 decimal strings and
+ // must never pass through a JS number, even just for display.
+ const genesisHash=id(genesisId),tokenId=BigInt(genesisHash).toString();
+ const contractAddress=address(n.contractAddress),mintedAt=timestamp(n.mintedAt);
+ if(!hash(n.genesisHash)||n.genesisHash.toLowerCase()!==genesisHash||n.tokenId!==tokenId||
+    !contractAddress||/^0x0+$/.test(contractAddress)||!hash(n.transactionHash)||!hash(n.dnaHash)||!hash(n.stateHash)||
+    !nonnegative(n.blockNumber)||!nonnegative(n.metadataRevision)||!nonnegative(n.level)||n.level>p.level||
+    !mintedAt||mintedAt<0||mintedAt>now||new Date(mintedAt).toISOString()!==n.mintedAt.replace(/(\d\d:\d\d:\d\d)Z$/,'$1.000Z'))return identity;
+ identity.nft={status:'minted',chainId:4663,contractAddress,tokenId,transactionHash:n.transactionHash.toLowerCase(),
+  blockNumber:n.blockNumber,mintedAt};
+ return identity;
+}
 function companion(c,d,ready,now){
  const p=d?.pet,care=d?.player?.care,ritual=care?.dailyRitual;
  if(!c.connected||!d?.hatched||nonnegative(p?.xp)===null||
@@ -38,7 +76,7 @@ function companion(c,d,ready,now){
  }));
  const epoch=d.ledger?.currentEpochId;
  return {name:String(p.name||'AXO').slice(0,40),level:p.level,xp:p.xp,lineage:String(p.lineage?.label||'').slice(0,60),
-  vitals,actions,streak:nonnegative(care?.streak),reset:timestamp(ritual?.nextResetAt),
+  ...passportIdentity(c,d,now),vitals,actions,streak:nonnegative(care?.streak),reset:timestamp(ritual?.nextResetAt),
   epoch:/^AXO-\d{4}-W\d{2}$/.test(epoch)?epoch:null,epochXp:nonnegative(d.ledger?.currentEpochXp)};
 }
 // A separate native session per signed Streams session. Cookies and signatures never
@@ -55,6 +93,9 @@ export function createHatcheryHeat({session,scouts,rushAwards,fetchImpl=fetch,no
   return c;
  }
  function live(req,c){if(client(req)!==c)throw fail('wallet_changed','Your wallet session changed. Reconnect Hatchery.',401);}
+ function disconnect(c){
+  c.cookies.clear();c.connected=false;c.board=null;c.checkedAt=0;c.offer=c.challenge=null;
+ }
  function limit(c){c.calls=c.calls.filter(t=>t>now()-60000);if(c.calls.length>=30)throw fail('rate_limit','Wait a moment before checking Hatchery again.',429);c.calls.push(now());}
  function cookieHeader(c){return [...c.cookies].filter(([,v])=>v.expiresAt>now()).map(([k,v])=>k+'='+v.value).join('; ');}
  function cookies(c,headers){for(const raw of headers.getSetCookie?.()||[]){
@@ -71,13 +112,17 @@ export function createHatcheryHeat({session,scouts,rushAwards,fetchImpl=fetch,no
   if(Number(r.headers.get('content-length'))>1048576)throw fail('upstream_response','Hatchery returned an unexpected response.',502);
   let raw='';try{for await(const chunk of r.body){raw+=Buffer.from(chunk).toString('utf8');if(Buffer.byteLength(raw)>1048576){await r.body.cancel?.().catch(()=>{});throw Error();}}}catch{throw fail('upstream_response','Hatchery returned an incomplete response. No receipt is confirmed.',502);}
   let d;try{d=JSON.parse(raw);}catch{throw fail('upstream_response','Hatchery returned an incomplete response. No receipt is confirmed.',502);}
-  if(!r.ok){const code=typeof d.error==='string'&&/^[a-z_]{1,80}$/.test(d.error)?d.error:'hatchery_rejected';if(r.status===401){c.connected=false;c.cookies.clear();}throw fail(code,'Hatchery could not accept this request. Refresh your connection or check your passport.',r.status>=500?502:r.status);}
+  if(!r.ok){const code=typeof d.error==='string'&&/^[a-z_]{1,80}$/.test(d.error)?d.error:'hatchery_rejected';if(r.status===401)disconnect(c);throw fail(code,'Hatchery could not accept this request. Refresh your connection or check your passport.',r.status>=500?502:r.status);}
   return d;
  }
  async function board(req,c){
   const s=await native(c,'/api/wallet/session');live(req,c);
-  if(s.connected!==true||address(s.address)!==c.owner){c.connected=false;c.cookies.clear();throw fail('hatchery_sign_in_required','Connect this wallet to Hatchery to make a heat call.',401);}
+  if(s.connected!==true||address(s.address)!==c.owner){disconnect(c);throw fail('hatchery_sign_in_required','Connect this wallet to Hatchery to make a heat call.',401);}
   const d=await native(c,'/api/hatchery');live(req,c);
+  if(d&&!matchesOwner(d,c.owner)){
+   disconnect(c);
+   throw fail('wallet_mismatch','Hatchery returned a different wallet. Reconnect this wallet to Hatchery.',401);
+  }
   if(!d||typeof d.hatched!=='boolean'||d.hatched&&!Array.isArray(d.projectQuests))throw fail('upstream_response','Hatchery project state is unavailable. No vote was sent.',502);
   if(!d.hatched)d.projectQuests=[];
   c.connected=true;c.board=d;c.checkedAt=now();return d;
@@ -112,7 +157,7 @@ export function createHatcheryHeat({session,scouts,rushAwards,fetchImpl=fetch,no
    if(c.busy)throw fail('in_progress','A Hatchery request is already running. Please wait.',409);
    c.busy=true;
    try{
-    if(route==='/disconnect'){c.offer=null;c.connected=false;c.cookies.clear();c.board=null;c.challenge=null;send(res,200,view(c));return true;}
+    if(route==='/disconnect'){disconnect(c);send(res,200,view(c));return true;}
     if(route==='/challenge'){
      c.challenge=null;
      const d=await native(c,'/api/wallet/challenge',{address:c.owner});live(req,c);
@@ -127,7 +172,7 @@ export function createHatcheryHeat({session,scouts,rushAwards,fetchImpl=fetch,no
      let signer;try{signer=address(verifyMessage(challenge.message,input.signature));}catch{}
      if(signer!==c.owner)throw fail('signature_mismatch','The signature does not match this wallet.',401);
      const d=await native(c,'/api/wallet/verify',{address:c.owner,signature:input.signature});live(req,c);
-     if(d.connected!==true||address(d.address)!==c.owner){c.cookies.clear();throw fail('wallet_mismatch','Hatchery returned a different wallet. No vote was sent.',401);}
+     if(d.connected!==true||address(d.address)!==c.owner){disconnect(c);throw fail('wallet_mismatch','Hatchery returned a different wallet. No vote was sent.',401);}
      await board(req,c);send(res,200,view(c));return true;
     }
     if(route==='/scout-rush'){

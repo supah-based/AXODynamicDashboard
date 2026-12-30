@@ -87,6 +87,7 @@ const assets={
  '/pet/ranks.js':'work/axo-pet-ranks.js','/pet/ranks.css':'work/axo-pet-ranks.css',
  '/pet/duel.js':'work/axo-pet-duel.js','/pet/duel.css':'work/axo-pet-duel.css',
  '/pet/rush.js':'work/axo-pet-rush.js','/pet/rush.css':'work/axo-pet-rush.css',
+ ...Object.fromEntries(['places','squad1','squad2','gear','ages','extras'].map(key=>['/pet/kit-'+key+'.webp','outputs/axo-pet/kit-'+key+'.webp'])),
  '/pet/locker.js':'work/axo-pet-locker.js','/pet/locker.css':'work/axo-pet-locker.css',
  '/pet/console.css':'work/axo-pet-console.css','/pet/scout-rush.webp':'outputs/axo-pet/scout-rush.webp',
  '/pet/lounge.js':'work/axo-pet-lounge.js','/pet/lounge.css':'work/axo-pet-lounge.css',
@@ -109,6 +110,7 @@ const assets={
  '/pet/keepsakes.js':'work/axo-pet-keepsakes.js',
  '/pet/axo-pet-acting.mjs':'work/axo-pet-acting.mjs',
  '/pet/axo-pet-field.mjs':'work/axo-pet-field.mjs','/pet/props.js':'work/axo-pet-props.js',
+ '/pet/axo-pet-attachments.mjs':'work/axo-pet-attachments.mjs',
  '/pet/decals.js':'work/axo-pet-decals.js','/pet/sprites.js':'work/axo-pet-sprites.js',
  ...Object.fromEntries(coats.map(key=>['/pet/motion-'+key+'.webp','outputs/axo-pet/motion-'+key+'.webp'])),
  ...Object.fromEntries(coats.flatMap(key=>['','-idle'].map(suffix=>{

@@ -1,6 +1,7 @@
 // Shared, deterministic free-play rules. Server owns signed battles. Guest copies stay on device.
 import {formOf,kits,dailyPulse,dailyKit,dailySpecial} from './axo-pet-combat.mjs';
 import {befriend} from './axo-pet-friends.mjs';
+import {fittings} from './axo-pet-attachments.mjs';
 export {formOf};
 export const pets=[
  {name:'Sapphire',affinity:'Chain Courier',color:'#57efd6',talent:'Ripple',skill:'Heal 14 and deal 11'},
@@ -140,10 +141,25 @@ export function feed(p,s,d,t){
 
 export const lineageKeys=['sapphire_tide','solar_peach','emerald_sprout','amethyst_dream','rose_bloom','midnight_mint'];
 export const levels=[0,40,100,180,280,400,550,730,940,1200];
+// The original Hatchery retains its ten-level ledger. Additional XP unlocks
+// practice powers only. Never sum two ledgers that can credit the same activity.
+export const arenaSteps=[...levels,1300,1420,1560,1720,1900,2100,2320,2560,2820,3100];
+export const supplyPath=['gas','moon','cover','pump','whale','refund','heal','blink','buyback','cycle'];
+export const petAge=n=>n>=10?3:n>=7?2:n>=4?1:0;
+export const ageNames=['Baby','Kid','Teen','Grown'];
+export function arenaProgress(p,original){
+ const raw=previewXP(p),play=Number.isSafeInteger(raw)&&raw>=0?raw:0;
+ const verified=Number.isSafeInteger(original?.xp)&&original.xp>=0?original.xp:null;
+ const score=verified===null?play:verified<levels.at(-1)?verified:Math.max(verified,play);
+ const rank=arenaSteps.filter(n=>score>=n).length;
+ return {rank,age:petAge(rank),play,verified,score,next:arenaSteps[rank]??null,
+  progress:rank===20?100:Math.floor(100*(score-arenaSteps[rank-1])/(arenaSteps[rank]-arenaSteps[rank-1])),
+  unlocked:supplyPath.slice(0,Math.max(0,rank-10))};
+}
 export const slots=[
- ['head','Sky crown','Signal band'],['face','Glacier visor','Sun shades'],
+ ['head',...fittings.head.map(g=>g.name)],['tool',...fittings.tool.map(g=>g.name)],
+ ['face','Glacier visor','Sun shades'],['charm','Orbit star','Sun disk'],
  ['body','Flight scarf','Reef suit'],['back','Wing fins','Jet fins'],
- ['tool','Crystal staff','Pulse rod'],['charm','Orbit star','Sun disk'],
  ['companion','Mini Ray','Byte light'],['habitat','Star lagoon','Solar ridge']
 ];
 export const routines={care:'Cuddle',train:'Train',rest:'Rest'};
@@ -160,7 +176,7 @@ export function routine(p,d,t){
    else delete p.nickname;
    p.gear??={};p.gear.form=d.choice;return;
   }
-  if(!slots.some(([k])=>k===d.slot)||![0,1,2].includes(d.choice))throw Error('Choose a fitting.');
+  if(!Number.isInteger(d.choice)||d.choice<0||!slots.some(([k,...names])=>k===d.slot&&d.choice<=names.length))throw Error('Choose a fitting.');
   p.gear??={};p.gear[d.slot]=d.choice;return;
  }
  if(!Object.hasOwn(routines,d.action))throw Error('Unknown routine.');

@@ -1,62 +1,175 @@
-import {day} from './battle.js';
+import {attachment,feet,region,placement,paintFitting} from './axo-pet-attachments.mjs';
+import {day,slots,coats,forms,formOf,pets,lineageKeys,ageNames,arenaSteps,arenaProgress,supplyPath,petAge} from './battle.js';
+import {powers} from './reef.js';
 
-// Static enamel icons for the two choices in each cosmetic slot.
-// Each item has a silhouette, shadow facets, colored insert and highlight.
-const gold='#ffbd48',ice='#55eaff',rose='#ff6557',violet='#ac86ff';
-const pieces={
- head1:[gold,'M10 19 24 30 33 11 42 30 56 19 51 49 15 49Z','M10 19 23 37 15 47ZM33 11V31L23 37ZM56 19 51 49 40 37ZM15 42H51V45H15Z','M33 25 40 35 33 44 26 35Z','M15 38 13 26M29 34 33 29 36 34M19 46H28'],
- head2:[ice,'M6 24Q30 8 58 23L54 43Q29 32 10 46Z','M8 32Q28 19 57 30L54 43Q31 32 10 46Z','M15 27Q33 18 51 26L49 35Q32 29 16 37Z','M27 27V33M32 24V31M37 26V32M20 22 26 20'],
- face1:[ice,'M4 20 24 16 32 19 41 16 60 20 54 42 39 47 32 37 24 47 10 43Z','M10 35 32 29 55 36 39 47 32 37 24 47 10 43Z','M10 24H54L49 38 40 40 32 31 24 41 15 38Z','M16 33 22 26M21 34 28 26M42 34 48 27'],
- face2:['#ff9661','M4 19 22 17 32 21 41 17 60 19 55 38 48 45 38 43 32 35 26 43 15 45 8 39Z','M7 25 57 24 54 39 48 45 38 43 32 34 25 43 15 45 8 39Z','M10 24 29 24 24 39 15 40ZM35 24H54L49 40 40 38Z','M14 30 19 25M17 33 25 25M41 32 47 26'],
- body1:[rose,'M7 21 32 29 56 17 54 32 35 48 19 43 9 35ZM9 35 2 50 9 49 9 56 24 42Z','M7 21 34 35 55 22 50 14 29 18 14 14ZM12 31 33 39 47 34 35 48 19 43Z','M16 30 27 35 21 44 12 38Z','M12 25 30 31M37 30 49 24'],
- body2:['#65dfb9','M18 10 32 16 46 10 57 22 48 29 51 49 32 55 13 49 16 29 7 22Z','M18 10 32 16 46 10 32 36ZM12 48 18 26 32 36 46 26 52 48 32 55Z','M19 35 32 41 45 35 44 46 32 51 20 46Z','M13 21 19 16 26 23M37 23 44 16M28 37 32 33 36 37 32 41Z'],
- back1:[ice,'M4 11 24 20 32 31 41 20 60 11 54 31 48 32 52 35 44 44 38 43 32 52 26 43 20 44 12 35 16 32 10 31Z','M4 11 22 25 32 37 42 25 60 11 44 44 32 52 20 44Z','M24 32 32 27 40 32 32 49Z','M9 19 21 28M13 28 20 33M56 19 43 28M50 29 44 33'],
- back2:['#ff7941','M4 9 22 18 32 34 42 18 60 9 55 34 48 30 45 45 40 42 32 53 24 42 19 45 16 30 9 34Z','M10 17 31 40 54 17 44 44 32 53 19 45Z','M21 19 27 16 32 32 37 16 43 19 36 44 28 44Z','M10 16 16 25M54 16 48 25M23 23 27 34M41 23 37 34'],
- tool1:[violet,'M6 54 33 26 29 15 42 5 57 7 59 22 48 35 38 32 11 59Z','M11 59 6 54 37 29 57 7 59 22 48 35 38 32Z','M34 16 42 9 54 10 54 20 47 29 37 26Z','M38 17 45 12 50 13M34 24 41 31M19 46 29 36'],
- tool2:[gold,'M7 51 26 30 22 24 33 12 39 18 53 4 60 11 46 25 52 31 40 42 34 38 14 58Z','M13 58 37 29 60 11 46 25 52 31 40 42 34 38Z','M25 25 34 16 48 30 39 39Z','M15 48 26 37M43 19 54 9M32 25 39 32'],
- charm1:[violet,'M32 5 40 21 59 24 45 38 49 57 32 48 15 57 19 38 5 24 24 21Z','M32 32 32 5 40 21ZM32 32 59 24 45 38ZM32 32 49 57 32 48ZM32 32 15 57 19 38ZM32 32 5 24 24 21Z','M32 21 41 33 32 43 23 33Z','M27 32 32 26 36 31'],
- charm2:[gold,'M32 3 39 12 51 10 53 23 62 32 52 39 51 53 39 51 32 61 24 51 11 54 11 40 3 32 12 24 11 11 25 12Z','M10 32A22 22 0 1 1 54 32A22 22 0 1 1 10 32Z','M16 32A16 16 0 1 1 48 32A16 16 0 1 1 16 32Z','M32 20V44M25 25H36Q43 30 36 32Q45 36 36 40H25M28 25V40M28 32H36'],
- companion1:[ice,'M3 19 19 23Q32 5 45 23L61 19 54 35 39 42Q28 56 47 51Q31 62 27 43L10 35Z','M3 19 23 33 42 33 61 19 54 35 39 42 27 43 10 35Z','M16 28Q33 21 47 28Q47 43 31 43Q14 42 16 28Z','M24 31V35M38 31V35M29 37Q31 39 34 37'],
- companion2:[gold,'M17 16 32 13 47 16 55 30 49 47 32 52 15 47 9 30ZM31 15 28 7 34 7 33 16Z','M12 34 32 42 52 34 49 47 32 52 15 47Z','M16 26 32 22 48 26 46 36 32 42 18 36Z','M25 29V34M39 29V34M15 21 23 17M3 26V35M61 26V35'],
- habitat1:[violet,'M6 35 15 22 28 32 38 24 58 34 57 45 32 56 6 45ZM40 7 43 13 50 16 43 18 40 25 37 18 31 16 37 13Z','M6 35 32 45 58 34 57 45 32 56 6 45Z','M10 35 31 30 53 35 31 43Z','M18 36 23 35 31 37 39 35M17 10V16M14 13H20'],
- habitat2:['#ff9861','M5 38 23 15 35 30 46 19 59 38 57 46 32 55 7 46ZM35 14A9 9 0 1 1 53 14A9 9 0 1 1 35 14Z','M5 38 32 45 59 38 57 46 32 55 7 46ZM23 15 26 35 35 30Z','M13 37 31 34 48 36 32 41Z','M16 28 23 19 26 24M45 25 49 30']
+// Windows in the painted atlases are in source pixels. The three offsets
+// following a portrait give the centre of its face, eyes and collar.
+const fighters=[
+ [34,2,594,596,344,216,309],[634,1,597,598,920,220,322],
+ [29,601,594,650,348,811,928],[629,604,604,648,924,795,929],
+ [37,0,583,604,344,112,215],[658,0,584,604,940,116,260],
+ [32,606,588,647,325,759,915],[635,610,597,644,941,832,951]
+];
+const ages=[[0,0,611,594],[625,0,621,578],[0,599,615,663],[619,581,627,681]];
+const kit={
+ face1:[621,64,320,174,'#7eddff'],face2:[944,88,310,148,'#ff9947'],
+ body1:[0,330,316,244,'#ff5750'],body2:[334,311,273,268,'#46e7bf'],
+ back1:[620,317,320,255,'#50e5ff'],back2:[941,324,313,252,'#ff8b38'],
+ charm1:[625,596,316,291,'#c793ff'],charm2:[943,587,311,308,'#ffbe3e'],
+ companion1:[0,965,316,220,'#70e1ff'],companion2:[325,921,294,262,'#ffbe43'],
+ habitat1:[618,896,322,315,'#b895ff'],habitat2:[940,901,314,313,'#ff9450']
 };
-function icon(key){
- const [tone,outline,shade,gem,light]=pieces[key],id='kit-'+key;
- return `<svg aria-hidden="true" focusable="false" viewBox="0 0 64 64" stroke-linejoin="round" stroke-linecap="round">
- <defs><linearGradient id="${id}" x2=".28" y2="1"><stop stop-color="#fffdd5"/><stop offset=".34" stop-color="${tone}"/><stop offset="1" stop-color="#402665"/></linearGradient></defs>
- <path d="${outline}" fill="url(#${id})" stroke="#010d20" stroke-width="4"/>
- <path d="${shade}" fill="#151140" opacity=".54"/><path d="${outline}" stroke="${tone}" stroke-width="1.5" fill="none"/>
- <path d="${gem}" fill="#153653" stroke="${tone}" stroke-width="1.6"/>
- <path d="${light}" stroke="#edffff" stroke-width="2.3" fill="none"/></svg>`;
+function sprite(name,box,cls='',style=''){
+ const [x,y,w,h]=box,W=name==='ages'?1246:1254,H=name==='ages'?1262:1254;
+ return `<i class="kitSprite ${cls}" aria-hidden="true" style="--sprite:url(/pet/kit-${name}.webp);--ratio:${w}/${h};background-size:${100*W/w}% ${100*H/h}%;background-position:${100*x/(W-w)}% ${100*y/(H-h)}%;${style}"></i>`;
 }
-function wardrobe(closet){
- const equipped=closet.querySelectorAll('[aria-pressed=true]').length;
- const summary=document.createElement('span');
- summary.className='loadoutCount';summary.textContent=equipped+' / '+closet.children.length+' equipped';
- const title=closet.parentElement.querySelector('h2');
- title.after(summary);
- closet.previousElementSibling.textContent='Select once to equip, again to remove. HD switches to 3D for fittings.';
- for(const row of closet.children){
-  row.setAttribute('role','group');row.setAttribute('aria-label',row.querySelector('label').textContent);
+const atlas=i=>i<4?'squad1':'squad2';
+const costume=(gear,scale)=>{
+ const form=formOf(gear),box=fighters[form],[x,y,w,h,cx,eye,neck]=box;
+ const mid=100*(cx-x)/w,ey=100*(eye-y)/h,collar=100*(neck-y)/h;
+ const head=[15,15,17,17,11,9,13,16][form],wide=[48,46,51,46,60,48,44,48][form];
+ // Hold the grip by the portrait's front paw. Pivot offsets are shared
+ // with combat so a taller hat or longer weapon only needs one definition.
+ const [px,py]=[[491,412],[1070,419],[495,1045],[1083,1044],[514,377],[1105,391],[515,1025],[1095,1021]][form];
+ function fitted(slot){
+  const piece=attachment(gear,slot);
+  if(!piece)return '';
+  const [,,width,height]=piece.box,[ax,ay]=piece.pivot;
+  const tool=slot==='tool',size=piece.height*(tool?1.49:wide/35);
+  const a=100*ax/width,b=100*ay/height;
+  const left=tool?(px-x)*100/w:mid;
+  const top=tool?(py-y)*100/h:head-(form===4||form===6?4:0);
+  return sprite(piece.sheet,piece.box,slot,'left:'+left+'%;top:'+top+'%;width:'+100*size*width/height/w+'%;transform-origin:'+a+'% '+b+'%;transform:translate(-'+a+'%,-'+b+'%) rotate('+(tool?piece.lean??22:0)+'deg);'+(tool?'mask-image:linear-gradient(black '+(b-5)+'%,transparent '+(b-4)+'% '+(b+4)+'%,black '+(b+5)+'%)':''));
  }
- for(const piece of closet.querySelectorAll('[data-slot]')){
-  const key=piece.dataset.slot+piece.dataset.choice;
-  if(!Object.hasOwn(pieces,key))continue;
-  piece.style.setProperty('--enamel',pieces[key][0]);
-  piece.insertAdjacentHTML('afterbegin',icon(key));
+ function item(slot,left,top,width,extra=''){
+  const key=slot+gear?.[slot];
+  return kit[key]?sprite('gear',kit[key],slot,'left:'+left+'%;top:'+top+'%;width:'+width+'%;'+extra):'';
  }
+ const scarf=gear?.body===1;
+ return `<div class="paperDoll" style="--doll:${scale};aspect-ratio:${w}/${h}">
+  ${item('back',mid,collar+7,112,'height:52%')}
+  ${sprite(atlas(form),box,'fighterArt')}
+  ${item('body',mid-(scarf?10:0),collar+(scarf?11:14),scarf?58:45,'height:'+(scarf?34:32)+'%')}
+  ${item('face',mid,ey,wide,'height:'+Math.min(21,wide*.42)+'%')}
+  ${fitted('head')}
+  ${fitted('tool')}
+  ${item('charm',mid-49,head+3,15)}
+  ${item('companion',mid-47,collar+16,20)}
+ </div>`;
+};
+function stage(backdrop,art,label){
+ return `<div class="stage solo" id="habitat" role="img" style="--place:${['0%','50%','100%'][backdrop]||'0%'}" aria-label="${label}">${art}</div>`;
 }
-function passport(steps){
- const reached=steps.querySelectorAll('.reached');
- const current=reached[reached.length-1];
- const h=document.createElement('h3');
- h.textContent='Hatchery levels';
- const label=document.createElement('span');
- label.textContent=current?'Level '+reached.length+' / '+steps.children.length:'XP requirements';
- h.className='rankHeading';h.append(label);
- steps.before(h);
- if(current)current.setAttribute('aria-current','step');
+export function fitting({p,esc,name,styleButtons,rank}){
+ const form=formOf(p.gear),count=slots.filter(([slot])=>p.gear?.[slot]).length;
+ return `<div class="layout petLocker fitting">
+ <article class="card den" style="--glow:${pets[p.species].color}"><div class="kitStage">
+  <div class="between"><div><span class="kicker">${pets[p.species].name}　/　${forms[form]}</span><h2>${esc(name)}</h2></div>
+   <span class="tag">Fitting · ${ageNames[petAge(rank)]}</span></div>
+  ${stage(p.gear?.habitat,costume(p.gear,.9+rank*.01),esc(name)+' outfit preview')}
+  <div class="compareControls"><button type="button" aria-pressed="false" id="compareFit" ${count?'':'disabled'}>Original</button><button type="button" id="showGear" aria-pressed="false">Try moves</button><button type="button" data-nav="battle">Play　▶</button></div>
+ </div><section class="kitControls">
+ <div class="between"><b>Fighter skin</b><span>One pet · Shared XP</span></div>
+ <div class="lineup" role="group" aria-label="Fighter">${forms.map((label,i)=>`<button data-form="${i}" aria-pressed="${form===i}">${sprite(atlas(i),fighters[i])}${label}</button>`).join('')}</div>
+ <div class="between"><b>Battle style</b><span>${pets[p.species].affinity}</span></div>${styleButtons()}
+ <div class="growth"><div class="between"><label for="level">Preview size</label><span>Lv ${rank} · Cosmetic only</span></div>
+ <input type="range" min="1" max="10" value="${rank}" id="level" aria-label="Growth preview level"></div>
+ </section></article>
+ <article class="card"><span class="kicker">Fitting room</span><h2>Wardrobe</h2><span class="loadoutCount">${count} / 8 equipped</span>
+ <p>Headgear and weapons follow your moves in HD. Tap again to unequip.</p>
+ <div class="closet">${slots.map(([slot,...choices],i)=>`<div role="group" aria-label="${slot}" class="${choices.length>2?'pairRow':''}"><label>${String(i+1).padStart(2,'0')} · ${slot==='tool'?'Weapon':slot==='head'?'Headgear':slot}</label>${choices.map((choice,j)=>{
+  const piece=attachment({[slot]:j+1},slot),box=piece?.box||kit[slot+(j+1)];
+  return `<button style="--enamel:${box[4]}" data-slot="${slot}" data-choice="${j+1}" aria-pressed="${p.gear?.[slot]===j+1}"><span>${sprite(piece?.sheet||'gear',box)}</span>${choice}</button>`;
+ }).join('')}</div>`).join('')}</div>
+ <p class="small">Arcade cosmetics　·　<a href="https://axo.pet/hatchery?view=wardrobe" target="_blank" rel="noopener noreferrer">Hatchery inventory ↗</a></p>
+ </article></div>`;
+}
+const titles=['Fresh hatch','Gem hunter','Chart surfer','Diamond paws'];
+const skinName=id=>id==='cycle'?'Full send':powers[id].title;
+const powerIcon=id=>id==='cycle'?'✦':powers[id].icon;
+const short=s=>s.slice(0,6)+'…'+s.slice(-4);
+function mintDetails(pet,esc){
+ const proof=pet.nft;
+ if(proof?.status!=='minted')return '<p class="proof">'+(proof?.status==='unminted'?'Wallet-bound pet · NFT not minted':'NFT mint status unavailable')+'</p>';
+ return `<details class="proof"><summary>Hatchery reports a soulbound NFT　⌄</summary>
+  <p>Robinhood　·　Block ${proof.blockNumber.toLocaleString()}</p>
+  <dl>${[['Token',proof.tokenId],['Contract',proof.contractAddress],['Transaction',proof.transactionHash]].map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>').join('')}</dl></details>`;
+}
+export function passportScreen({p,owner,native,esc,link,stamp}){
+ const pet=native?.pet,journey=arenaProgress(p,pet);
+ const {rank,age,play,verified,score,next,progress,unlocked}=journey;
+ const line=pet?pets.findIndex(x=>pet.lineage===x.name+' '+x.affinity):-1;
+ const art=line>=0?lineageKeys[line]:pet?.lineageId;
+ const id=pet?.genesisId||null;
+ const identity=pet?(id||'Hatchery pet'):owner?'Link original':'Guest preview';
+ const nft=pet?.nft?.status==='minted';
+ const title=pet?.name||'AXO';
+ const label=pet?pet.lineage:owner?'Your wallet’s pet slot':'Practice pet';
+ const style=line>=0?pets[line].color:'#a9fe7d';
+ const note=pet?'Hatchery XP '+verified.toLocaleString()+'　·　Lv '+pet.level+' / 10':'Arena preview · '+play.toLocaleString()+' play XP';
+ const step=next?next-score:0;
+ const source=!pet?'Arena XP preview':rank<=10&&verified<1200?'Hatchery XP':score===verified?'Hatchery XP':'Play XP';
+ const xp=(v)=>Number.isInteger(v)?v.toLocaleString():'—';
+ const eta=rank===20?'All powers unlocked':(step.toLocaleString()+' more for '+(rank>=10?skinName(supplyPath[rank-10]):'level '+(rank+1)));
+ return `<div class="layout petLocker petBook" style="--identity:${style}">
+ <article class="card den">
+  <div class="kitStage" data-rank="${rank}">
+   <div class="between"><div><span class="kicker">${esc(label)}</span><h2>${esc(title)}</h2></div>
+    <div class="tag">${nft?'NFT　·　':''}${esc(identity)}</div></div>
+   ${stage(p.gear?.habitat||1,sprite('ages',ages[age],'growthArt','--size:'+([70,78,87,92][age])+'%'),ageNames[age]+' AXO')}
+   <div class="ageMark" role="status"><small>${ageNames[age]}　/　Lv ${rank}</small><b>${titles[age]}</b></div>
+  </div>
+  <section class="kitControls">
+   <div class="between"><strong>${note}</strong><small>${owner?esc(short(owner)):'On this device'}</small></div>
+   ${pet?`<p>Play XP　${xp(play)}　·　Epoch XP　${xp(pet.epochXp)}　·　Checked ${stamp(native.checkedAt)}</p>${mintDetails(pet,esc)}`:
+    `<p>${native?.hatched?'The Hatchery could not verify this pet. Refresh to retry.':native?'Hatch one wallet-bound pet, then refresh here. NFT minting is separate.':'Link your AXO.pet wallet to check your original, its growth and NFT status.'}</p>`}
+   <div class="bookKeys">
+    ${pet?'<button data-ritual="care" class="go">Care for '+esc(title)+'　›</button>':native?link('https://axo.pet/hatchery#hatch-gate','Hatch your AXO'):'<button class="go" data-hatch="connect">'+(owner?'Link Hatchery':'Connect wallet')+'　›</button>'}
+    ${native?'<button data-hatch="refresh">Refresh</button>':'<button data-nav="den">My pet</button>'}
+    <button data-nav="gear">Gear</button>
+   </div>
+  </section>
+ </article>
+ <article class="card">
+  <span class="kicker">One wallet · One original</span><h2>Pet passport</h2>
+  <p class="bookNote">Your original stays with your wallet. Meme fighters are alternate looks and moves for the same pet.</p>
+  <div class="growLine">${ages.map((box,i)=>`<button data-age="${i}" aria-pressed="${age===i}" ${age===i?'aria-current="step"':''}>${sprite('ages',box)}<b>${ageNames[i]}</b><span>${['Lv 1–3','Lv 4–6','Lv 7–9','Lv 10+'][i]}</span></button>`).join('')}</div>
+  <div class="pathLevel"><b>Lv ${rank} / 20</b><span>${source}　${xp(score)}${next?' / '+xp(next):''}</span></div>
+  <meter class="bookXP" value="${progress}" min="0" max="100" aria-label="Progress to next level"></meter><p class="bookEta">${eta}</p>
+  <div class="steps" aria-label="Growth milestones">${arenaSteps.slice(0,10).map((x,i)=>`<div class="${rank>i?'reached':''}" title="Level ${i+1} · ${x} XP" ${rank===i+1?'aria-current="step"':''}><b>${i+1}</b><span>${x}</span></div>`).join('')}</div>
+  <h3 class="rankHeading">Arena power-ups<span>${unlocked.length} / 10 unlocked</span></h3>
+  <div class="rankSupply">${supplyPath.map((id,i)=>`<button data-upgrade="${id}" style="--power:${powers[id]?.color||'#efdb77'}" class="${unlocked.includes(id)?'available':''}" title="${skinName(id)} · ${arenaSteps[10+i]} XP" aria-label="Level ${11+i} · ${skinName(id)}" aria-pressed="false"><i>${powerIcon(id)}</i><small>${11+i}</small></button>`).join('')}</div>
+  <div id="powerDetail" aria-live="polite"></div>
+  <details class="levelRules"><summary>How to level up　⌄</summary>
+   <p>Use your linked AXO for care, training and verified scouting. Check Hatchery for receipts. Arcade play and Scout Rush can earn separate play XP. Guest progress stays on this device.</p>
+   <p>A linked pet grows on Hatchery XP alone through level 10. From level 10, Arena uses the higher of play XP and Hatchery XP for upgrades. The two totals never stack. Power runs are solo drills without stars, XP or token payouts.</p>
+  </details>
+  <div class="links">${art&&lineageKeys.includes(art)?link('/pet/art/'+art+'.webp','Lineage art'):''}${link('https://axo.pet/hatchery?view=nft','NFT details')}${link('https://axo.pet/hatchery?view=wardrobe','Gear inventory')}</div>
+ </article></div>`;
+}
+function bookActions(layout,{pet,original,challenge}){
+ const progress=arenaProgress(pet,original),stage=layout.querySelector('.kitStage'),detail=layout.querySelector('#powerDetail');
+ function inspect(id){
+  const at=supplyPath.indexOf(id);
+  if(at<0)return;
+  for(const btn of layout.querySelectorAll('[data-upgrade]'))btn.setAttribute('aria-pressed',String(btn.dataset.upgrade===id));
+  const owned=progress.unlocked.includes(id);
+  detail.innerHTML=`<div><b>${skinName(id)}</b>　<span>Lv ${at+11} · ${arenaSteps[10+at].toLocaleString()} XP</span>
+   <p>${powers[id]?.info||'Cycle through all nine relics.'} ${owned?'Solo refill every '+(id==='cycle'?10:20)+'s.':'Unlock after growing your AXO.'}</p></div>
+   ${owned?`<button class="go" data-run="${id}">Power run　▶<small>${challenge}</small></button>`:'<button data-nav="den">Train　›</button>'}`;
+ }
+ inspect(progress.unlocked.at(-1)||supplyPath[0]);
+ layout.addEventListener('click',e=>{
+  const b=e.target.closest('button');
+  if(b?.dataset.upgrade)inspect(b.dataset.upgrade);
+  if(b?.dataset.age!==undefined){
+   const i=+b.dataset.age;
+   for(const btn of layout.querySelectorAll('[data-age]'))btn.setAttribute('aria-pressed',String(+btn.dataset.age===i));
+   stage.querySelector('#habitat').innerHTML=sprite('ages',ages[i],'growthArt','--size:'+([70,78,87,92][i])+'%');
+   stage.querySelector('.ageMark small').textContent=ageNames[i]+'　/　'+(i===progress.age?'Lv '+progress.rank:'Preview');
+   stage.querySelector('.ageMark b').textContent=titles[i];
+  }
+ });
 }
 // Scout Rush contributes to game progress on the signed Streams pet.
 // Keep it separate from the verified Hatchery level and epoch.
@@ -98,22 +211,71 @@ function keyboard(layout){
  layout.addEventListener('click',keep);
  layout.addEventListener('change',keep);
 }
+// The try-on uses the match sheets, foot baselines, sockets and item
+// pivots. It only loads combat images after the player asks to preview.
+function motionControl(layout,gear){
+ const button=layout.querySelector('#showGear'),stage=layout.querySelector('#habitat');
+ const form=formOf(gear),coat=coats[form];
+ let timer,canvas;
+ const reset=()=>{
+  clearTimeout(timer);
+  canvas?.remove();canvas=null;
+  button.textContent='Try moves';button.setAttribute('aria-pressed','false');
+  layout.classList.remove('inMotion');
+ };
+ const read=async src=>{
+  const image=new Image();image.src='/pet/'+src+'.webp';await image.decode();return image;
+ };
+ button.onclick=async()=>{
+  if(canvas){reset();return;}
+  canvas=document.createElement('canvas');
+  const layer=canvas;
+  layer.width=900;layer.height=660;
+  button.textContent='Loading…';button.setAttribute('aria-pressed','true');
+  const parts=['head','tool'].map(slot=>[slot,attachment(gear,slot)]).filter(([,item])=>item);
+  const clothes=[...new Set(parts.map(([,item])=>item.sheet))];
+  try{
+   const [idle,motion,action,...images]=await Promise.all([
+    ...['arena','motion','action'].map(page=>read(page+'-'+coat)),...clothes.map(name=>read('kit-'+name))
+   ]);
+   if(!layout.isConnected||canvas!==layer)return;
+   stage.append(layer);
+   const ctx=layer.getContext('2d');
+   const sequence=[[0,480],[5,240],[1,172],[2,230],[1,135],[3,210],[10,230],[9,275],[15,270],[16,207],[10,204],[11,600],[0,350]];
+   const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+   button.textContent='Stop moves';layout.classList.add('inMotion');
+   function show(i){
+    if(!layout.isConnected||canvas!==layer)return;
+    const [frame,ms]=sequence[i],page=Math.floor(frame/6),pose=frame%6;
+    const {x0,y0,x1,y1}=region(page,form,pose);
+    ctx.clearRect(0,0,900,660);
+    ctx.save();ctx.translate(450,601);ctx.scale(.91,.91);ctx.translate(-256,-feet[page][form][pose]-(frame===9?44:frame===15?22:0));
+    ctx.drawImage([idle,motion,action][page],x0,y0,x1-x0,y1-y0,x0-pose%3*512,y0-(pose>=3?512:0),x1-x0,y1-y0);
+    if(!layout.classList.contains('original')){
+     for(const [slot,item] of parts)paintFitting(ctx,images[clothes.indexOf(item.sheet)],item,slot,placement(coat,frame,slot));
+    }
+    ctx.restore();
+    timer=setTimeout(()=>i+1<sequence.length?show(i+1):reset(),still?Math.max(ms,460):ms);
+   }
+   show(0);
+  }catch{
+   if(canvas===layer){reset();button.textContent='Retry moves';}
+  }
+ };
+ return reset;
+}
 export function dressLocker(state={}){
- const layout=document.querySelector('#content .layout');
- if(!layout||layout.classList.contains('petLocker'))return;
- const closet=layout.querySelector('.closet'),steps=layout.querySelector('.steps');
- if(!closet&&!steps)return;
- layout.classList.add('petLocker');
- const den=layout.querySelector('.den');
- const hero=document.createElement('div');hero.className='kitStage';
- const scene=den.querySelector('#habitat');
- den.prepend(hero);hero.append(den.querySelector('.between'),scene);
- const controls=document.createElement('section');controls.className='kitControls';
- controls.append(...Array.from(den.children).slice(1));den.append(controls);
- if(closet)wardrobe(closet);
- if(steps){
-  passport(steps);
-  hero.after(scoutRecord(state));
+ const layout=document.querySelector('#content .petLocker');
+ if(!layout)return;
+ if(layout.classList.contains('petBook')){
+  layout.querySelector('.card.den').append(scoutRecord(state));
+  bookActions(layout,state);
+ }else{
+  const compare=layout.querySelector('#compareFit'),stop=motionControl(layout,state.pet.gear);
+  compare.onclick=()=>{
+   stop();const base=layout.classList.toggle('original');
+   compare.setAttribute('aria-pressed',String(base));compare.textContent=base?'My outfit':'Original';
+  };
  }
  keyboard(layout);
 }

@@ -1,3 +1,4 @@
+import {grant} from './axo-pet-field.mjs';
 import {newAttempt,record,rivals,challengeBot} from './axo-pet-practice.mjs';
 import {games} from './lounge.js';
 import {kitFor,formMove,canLink,precisionWindow,readyToStrike,defense,airborne,stunt} from './axo-pet-combat.mjs';
@@ -10,7 +11,7 @@ import {audioControls,soundButton,beginAudio,matchSound,silence,finishSound,spot
 import {fighter,reef,cpu,ticks,ringRadius,modes,modeOf,cheers,powers,terrain,venues,holdGoal,bagGoal,recovery,techniques} from './reef.js';
 import {mountDeck,icon} from './pad.js';
 import {display,getLook,toggleCamera,isWide,warmStage,stageArt} from './scene.js';
-import {pets,styles,formOf,portraitPath} from './battle.js';
+import {pets,styles,formOf,portraitPath,supplyPath} from './battle.js';
 import {finishFrame,contactMs,outMs,cutMs} from './axo-pet-finish.mjs';
 const $=id=>document.getElementById(id);
 const scoutDrill='<button class="minor drill" data-nav="log" data-training="match">Scout Rush ↗</button>';
@@ -49,6 +50,47 @@ function train(g,i){
  const attack=(g.frame+31*i)%76<24;
  return {...u,pet:false,special:false,smash:false,toss:false,pulse:attack&&u.pulse,block:false};
 }
+// Local single-match drills use the same timed effects as supply drops.
+// No room messages, tournament changes or mastery credit can originate here.
+function trainPower(g,kind){
+ if(!local||!attempt||!g.field||!Object.hasOwn(powers,kind)||g.over)return;
+ const p=g.players[0];
+ if(!p?.lives)return;
+ attempt.eligible=false;
+ // Keep one of each instant trial until it can change the fighter's state.
+ // Neither a timed power nor the next Full send turn can overwrite it.
+ if((kind==='heal'&&!p.damage)||(kind==='refund'&&!(p.cool||p.dash||p.tossCool||p.petCool||p.smashCool))){
+  (attempt.pending??=new Set()).add(kind);
+  return;
+ }
+ if(g.frame<0){attempt.supply=kind;return;}
+ if(attempt.pending?.delete(kind)&&attempt.run?.id===kind)attempt.run.next=g.frame+attempt.run.period;
+ grant(p,kind);
+ g.field.lastPickup={at:g.frame,i:0,kind,x:p.x,z:p.z,h:p.h};
+}
+function trainingTag(game){
+ const tag=$('trainingTag'),boost=attempt?.run;
+ let text;
+ if(boost){
+  const remaining=Math.ceil((boost.next-Math.max(0,game.frame))/ticks);
+  const title=boost.id==='cycle'?'Full send':powers[boost.id].title;
+  text=title+' · '+(remaining>0?remaining+'s':'Ready');
+ }else{
+  text=[attempt&&!attempt.eligible?'Training':'',pace===1?'':'½ speed',partners==='match'?(level==='match'?'':rivals[level][0]):partners==='still'?'Static':'Spar'].filter(Boolean).join(' · ');
+ }
+ if(attempt?.pending?.size&&!game.over){
+  const pending=[...attempt.pending].map(id=>powers[id].title).join(' + ')+' pending';
+  text=boost&&boost.id!=='cycle'&&attempt.pending.has(boost.id)?pending:text+' · '+pending;
+ }
+ if(tag.textContent!==text)tag.textContent=text;
+}
+function loadoutGuide(){
+ return `<details class="supplyList"><summary>Power-ups　·　${Object.keys(powers).length} drops</summary>
+ <p>Land by a relic to take it. A charged power stays until used or expired. Instant pickups keep your current power.</p>
+ ${local&&attempt?'<p>Try a power now to equip it in this practice round. Stars pause until you restart.</p>':''}
+ <div>${Object.entries(powers).map(([id,a])=>`<section style="--power:${a.color}"><i>${a.icon}</i><span><b>${a.title}</b>　${a.seconds?a.seconds+'s':'Instant'}<br>${a.info}</span>${local&&attempt?'<button data-try="'+id+'" aria-label="Try '+a.title+'">Try</button>':''}</section>`).join('')}</div>
+ </details>`;
+}
 function bindMenu(kit,game){
  const menu=$('fightGuide');
  audioControls(menu.querySelector('.audioMix'));
@@ -69,14 +111,17 @@ function bindMenu(kit,game){
   const sync=()=>{
    for(const b of menu.querySelectorAll('[data-pace]'))b.setAttribute('aria-pressed',String(+b.dataset.pace===pace));
    for(const b of menu.querySelectorAll('[data-bot]'))b.setAttribute('aria-pressed',String(b.dataset.bot===partners));
-   const tag=$('trainingTag');
    if(attempt&&(pace!==1||partners!=='match'))attempt.eligible=false;
    drillStatus();
-   tag.textContent=[pace===1?'':'½ speed',partners==='match'?(level==='match'?'':rivals[level][0]):partners==='still'?'Static':'Spar'].filter(Boolean).join(' · ');
+   trainingTag(game);
   };
   menu.addEventListener('toggle',()=>{if(menu.open)drillStatus();});
   sync();menu.addEventListener('click',e=>{
    const b=e.target.closest('button');
+   if(b?.dataset.try&&attempt&&game.players[0]?.lives){
+    trainPower(game,b.dataset.try);
+    menu.close();
+   }
    if(b?.dataset.pace)pace=Number(b.dataset.pace);
    if(b?.dataset.bot)partners=b.dataset.bot;
    sync();
@@ -114,6 +159,7 @@ function matchView(game,kit,me,challenge,place){
   ${local?`<section class="training">
    <div><b>Speed</b><button data-pace="0.5">½×</button><button data-pace="1">1×</button></div>
    <div><b>Bots</b><button data-bot="still">Static</button><button data-bot="spar">Spar</button><button data-bot="match">Match</button></div></section>${attempt?'<div id="attemptGoals" class="attemptGoals"></div>':''}`:'<p>Close this guide to regain control. Other players keep fighting.</p>'}
+  ${game.field?loadoutGuide():''}
   <section class="moves">
   <div><b>Move</b> WASD / Left stick · J / A to jump twice. ${game.sky?'Down drops through platforms. Tap jump just before landing to bounce.':''}</div>
   ${game.sky?'<div><b>Air dodge</b> Hold up or down with Dodge to change altitude. Up uses an air jump. Queue a dodge as stun ends.</div>':''}
@@ -171,6 +217,10 @@ function fighterHUD(g,you){
   }
   if(role!==label.textContent)label.textContent=role;
   if(score&&card.children[2].textContent!==score)card.children[2].textContent=score;
+  if(buff){
+   effect.style.setProperty('--time',Math.ceil(100*p.left/(ticks*buff.seconds))+'%');
+   effect.setAttribute('aria-label',buff.title+' · '+Math.ceil(p.left/ticks)+'s');
+  }else if(effect.hasAttribute('aria-label'))effect.removeAttribute('aria-label');
   if(effect.textContent!==(buff?.icon||'')){
    effect.textContent=buff?.icon||'';effect.title=buff?.title||'';effect.style.color=buff?.color||'';
   }
@@ -212,6 +262,11 @@ function radar(g,you){
  }else{
   ctx.beginPath();ctx.ellipse(w/2,h/2,w/2-14,h/2-12,0,0,Math.PI*2);ctx.stroke();
   if(g.event)dot(g.event,7,g.mode==='rug'?'#ff736a':'#ffe184');
+ }
+ for(const d of g.field?.drops||[]){
+  const cx=x(d.x),cy=y({...d,h:d.h||0}),r=g.frame<d.ready?3:5;
+  ctx.fillStyle=powers[d.kind].color;
+  ctx.beginPath();ctx.moveTo(cx,cy-r);ctx.lineTo(cx+r,cy);ctx.lineTo(cx,cy+r);ctx.lineTo(cx-r,cy);ctx.closePath();ctx.fill();
  }
  for(const [i,p] of g.players.entries()){
   if(i===you||!p.lives)continue;
@@ -439,6 +494,7 @@ function render(data){
  }
  shell.classList.toggle('finished',!!game.over);
  countdown(game);radar(game,you);matchSound(game,you);
+ if(attempt&&(attempt.run||attempt.pending))trainingTag(game);
  const meter=$('chainMeter'),chaining=canLink(me);
  const windowOpen=precisionWindow(me)&&!me.buffer;
  const primed=me.precisionTap===1&&me.chain===2;
@@ -501,12 +557,13 @@ function render(data){
    passive.style.setProperty('--ready',(100-100*Math.ceil(left/ticks)/seconds)+'%');
   }
  }
- const bonus=me.lives&&!game.over&&powers[me.notice||me.buff];
+ const spent=!watching&&me.lives&&!game.over&&me.spent&&game.frame-me.spent.at<30?me.spent:null;
+ const bonus=!watching&&me.lives&&!game.over&&powers[spent?.kind||me.notice||me.buff];
  const perk=$('perk');
  const trait=!watching&&!game.over&&game.frame>=0&&game.frame-me.traitAt<45&&traits[formOf(me.gear)][0];
  const earned=attempt?.eligible&&game.frame>=0&&game.frame-attempt.flash<34;
- const message=earned?'★ '+attempt.title:trait?'✦ '+trait:bonus?bonus.icon+' '+bonus.title+(me.notice?' · '+bonus.info:' · '+Math.ceil(me.left/ticks)+'s'):'';
- if(perk.textContent!==message){perk.textContent=message;perk.style.color=earned?'#ffde82':trait?'#d7ff64':bonus?.color||'';}
+ const message=earned?'★ '+attempt.title:spent?bonus.title+(spent.kind==='blink'?' · Extra dash':' · −'+spent.amount+'%'):trait?'✦ '+trait:bonus?bonus.icon+' '+bonus.title+(me.notice?' · '+bonus.info:' · '+Math.ceil(me.left/ticks)+'s'):'';
+ if(perk.textContent!==message){perk.textContent=message;perk.style.color=earned?'#ffde82':trait&&!spent?'#d7ff64':bonus?.color||'';}
  fighterHUD(game,you);
  const clock=game.frame<0?'Ready · '+Math.ceil(-game.frame/ticks):game.over?'Finished':game.hunt?Math.ceil((whaleLimit-game.hunt.elapsed)/ticks)+'s':Math.ceil(90-game.frame/ticks)+'s';
  if($('clock').textContent!==clock)$('clock').textContent=clock;
@@ -552,8 +609,10 @@ function render(data){
   if(ward.lastChild.textContent!==guardWord)ward.lastChild.textContent=guardWord;
   ward.classList.toggle('low',me.guardHP<25);
   ward.setAttribute('aria-label','Block · '+me.guardHP+'% guard');
-  escape.style.setProperty('--dodge',Math.round((1-me.dash/defense.cool)*100)+'%');
-  const dodge=me.evade?'Slip':me.dash?(me.dash/ticks).toFixed(1)+'s':game.vault?.carrier===you?'Pass':'Dodge';
+  const extra=me.dash&&me.buff==='blink'&&!me.evade&&!me.dashHeld;
+  escape.classList.toggle('extra',!!extra);
+  escape.style.setProperty('--dodge',extra?'100%':Math.round((1-me.dash/defense.cool)*100)+'%');
+  const dodge=me.evade?'Slip':extra?'Again!':me.dash?(me.dash/ticks).toFixed(1)+'s':game.vault?.carrier===you?'Pass':'Dodge';
   if(escape.lastChild.textContent!==dodge)escape.lastChild.textContent=dodge;
   escape.setAttribute('aria-label',(game.vault?.carrier===you?'Pass':'Dodge')+' · '+(me.dash?dodge:'Ready'));
   const name=me.counter?'Counter':primed?'Ready':windowOpen?'Tap!':airborne(me)?'Air hit':'Attack';
@@ -607,7 +666,9 @@ export function tourArena(p,mode,arcade){
  root.innerHTML='<article class="live tour"><div class="liveTop"><strong><small>3D arena tour</small>'+place+'</strong>'+
   '<div><button data-nav="battle">Back</button><button class="expandFight" aria-label="Toggle fullscreen" data-action="expand">⛶</button></div></div>'+
   '<div class="stage" data-venue="'+challenge.venue+'" id="map"></div>'+
-  '<div class="orbit"><button aria-label="Orbit left" id="turnLeft">↶</button><button id="rotate"></button><button aria-label="Orbit right" id="turnRight">↷</button><button id="tourZoom" aria-label="Closer view" aria-pressed="false">Zoom in</button>'+
+  (arcade?`<aside class="relicStand" hidden><div role="status"><small></small><b></b><span></span></div>
+    <div><button id="prevDrop" aria-label="Previous power-up">‹</button><button class="spar" id="tryDrop" data-action="trial">Try in practice</button><button id="nextDrop" aria-label="Next power-up">›</button></div></aside>`:'')+
+  '<div class="orbit">'+(arcade?'<button id="inspectDrops" aria-pressed="false">Power-ups</button>':'')+'<button aria-label="Orbit left" id="turnLeft">↶</button><button id="rotate"></button><button aria-label="Orbit right" id="turnRight">↷</button><button id="tourZoom" aria-label="Closer view" aria-pressed="false">Zoom in</button>'+
   '<button class="spar" data-action="practice">Play '+challenge.name+'</button></div><p class="small">Drag to orbit or change elevation. '+(stageHint(challenge,arcade))+'</p></article>';
  const map=$('map'),cam=game.tour;
  const label=()=>{$('rotate').textContent=cam.paused?'Spin':'Pause';};
@@ -620,10 +681,31 @@ export function tourArena(p,mode,arcade){
   $('tourZoom').setAttribute('aria-pressed',String(cam.close));
   $('tourZoom').textContent=cam.close?'Zoom out':'Zoom in';
  };
+ if(arcade){
+  const stand=root.querySelector('.relicStand'),toggle=$('inspectDrops'),items=Object.keys(powers);
+  let index=items.indexOf('blink');
+  function show(step){
+   index=(index+step+items.length)%items.length;
+   const kind=items[index],power=powers[kind];
+   game.field.drops=[{kind,x:0,z:game.sky?3.5:2,h:game.sky?3:2,ready:-110,until:990}];
+   stand.style.setProperty('--power',power.color);
+   stand.querySelector('small').textContent='Drop '+(index+1)+' / '+items.length+'　·　'+(power.charge?'Single use　·　':'')+(power.seconds?power.seconds+'s':'Instant');
+   stand.querySelector('b').textContent=power.title;
+   stand.querySelector('span').textContent=power.info+' '+(kind==='refund'?'Spend a move first.':kind==='heal'?'Try after taking damage.':'');
+   $('tryDrop').dataset.supply=kind;
+  }
+  toggle.onclick=()=>{
+   cam.inspect=stand.hidden;stand.hidden=!cam.inspect;
+   root.querySelector('.tour').classList.toggle('inspect',cam.inspect);
+   toggle.setAttribute('aria-pressed',String(cam.inspect));toggle.textContent=cam.inspect?'‹ Arena':'Power-ups';
+   if(cam.inspect)show(0);else game.field.drops=[];
+  };
+  $('prevDrop').onclick=()=>show(-1);$('nextDrop').onclick=()=>show(1);
+ }
  display(map,'reef',game.players,game);
  map.scrollIntoView({block:'center',behavior:'instant'});
 }
-export function enter(p,code,practice=false,mode='classic',arcade=true,style='match',ante=0,difficulty='match'){
+export function enter(p,code,practice=false,mode='classic',arcade=true,style='match',ante=0,difficulty='match',supply,run){
  stopArena();preview=p;invite=code;local=practice;
  const root=$('reef');root.replaceChildren();delete root.dataset.timeout;
  if(practice){
@@ -638,6 +720,11 @@ export function enter(p,code,practice=false,mode='classic',arcade=true,style='ma
   const r={...spec,mode,arcade,seats};
   const paint=()=>render({game:r.game,seat:0,you:r.pair.indexOf(0),series:eventState(r),style,ante,max:spec.max});
   startBout(r);
+  if(supply)trainPower(r.game,supply);
+  if(attempt&&arcade&&supplyPath.includes(run)){
+   attempt.eligible=false;
+   attempt.run={id:run,index:0,next:0,period:(run==='cycle'?10:20)*ticks};
+  }
   const challenge=modes[mode];
   const loader=document.createElement('section');loader.className='arenaLoader';
   loader.style.setProperty('--art','url('+stageArt(mode)+')');
@@ -670,6 +757,18 @@ export function enter(p,code,practice=false,mode='classic',arcade=true,style='ma
     for(let n=0;n<steps;n++){
      const controls=seats.map((_,i)=>!i?(skipBout?{}:deck?.read()||{}):r.pair.includes(i)&&!r.game.over?train(r.game,r.pair.indexOf(i)):{});
      stepRoom(r,controls,Date.now());
+     const boost=attempt?.run;
+     if(boost&&!skipBout&&r.game.frame>=boost.next&&r.game.players[0].lives&&!r.game.over){
+      const kind=boost.id==='cycle'?supplyPath[boost.index%(supplyPath.length-1)]:boost.id;
+      trainPower(r.game,kind);
+      boost.index++;boost.next=r.game.frame+boost.period;
+     }
+     if(attempt?.supply&&r.game.frame===0){
+      trainPower(r.game,attempt.supply);delete attempt.supply;
+     }
+     if(attempt?.pending?.size&&!skipBout&&r.game.frame>=0){
+      for(const kind of attempt.pending)trainPower(r.game,kind);
+     }
      if(attempt)record(attempt,r.game,pace===1&&partners==='match');
      if(r.game.over)break;
     }

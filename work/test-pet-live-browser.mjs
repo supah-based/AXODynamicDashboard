@@ -37,6 +37,17 @@ try{
   page.setDefaultTimeout(15000);return page;
  };
  const left=await signed(),right=await signed();
+ let remoteGear;
+ right.on('websocket',ws=>ws.on('framereceived',({payload})=>{
+  if(!remoteGear&&typeof payload==='string'&&payload.startsWith('{'))
+   remoteGear=JSON.parse(payload).game?.players?.[0]?.gear;
+ }));
+ await left.goto(home+'/arena/#gear');
+ for(const [slot,choice] of [['head',3],['tool',4]]){
+  const item=left.locator('[data-slot="'+slot+'"][data-choice="'+choice+'"]');
+  await item.click();
+  await left.locator('[data-slot="'+slot+'"][aria-pressed=true]').waitFor();
+ }
  await left.goto(home+'/pet/#fighter');
  await left.locator('[data-form="5"]').click();
  await left.locator('[data-form="5"][aria-pressed=true]').waitFor();
@@ -55,6 +66,7 @@ try{
   assert.match(await p.locator('#roster img').first().getAttribute('src'),/penguin-/);
  }
  await left.waitForFunction(()=>parseInt(document.querySelector('#clock').textContent)<90);
+ assert.equal(remoteGear?.head,3);assert.equal(remoteGear?.tool,4);
  await left.keyboard.press('r');
  await left.waitForFunction(()=>document.querySelector('#toss')?.textContent.includes('.'));
  await right.waitForFunction(()=>parseInt(document.querySelector('#roster span:last-child b').textContent)>0);

@@ -16,7 +16,7 @@
  play.title='Play AXO Arena';play.setAttribute('aria-label',play.title);
  play.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 5.5h11c2.4 0 3.2 2.4 3.7 5l1 6a2.45 2.45 0 0 1-4.1 2.2l-3.8-3.5H9.7l-3.8 3.5a2.45 2.45 0 0 1-4.1-2.2l1-6c.5-2.6 1.3-5 3.7-5Z"/><path d="M6 10.6h4m-2-2v4m7-1.1h.1m2.8-2.1h.1"/></svg><span>Arena</span>';
  play.onclick=e=>{if(!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&e.button===0){e.preventDefault();window.axoOpenArena();}};
- (document.getElementById('axoPortfolioButton')||document.getElementById('walletButton'))?.before(play);
+ document.querySelector('.app>header .header-actions')?.prepend(play);
  const id='stream-data-action-desk',rotationId='stream-data-chain-rotation',storageKey='axo-trading-desk-v1',pageSize=8;
  const picked=new Map(),painted=new WeakMap();
  let filters=Desk.criteria(axoReadJson(storageKey,{})||{}),sample=null,loading=false,error='',startedAt=0,limit=pageSize,showAll=false;
