@@ -170,13 +170,13 @@ const smoked=[metal,enamel].map(mat=>{
 function railArt(raft,foot,venue){
  const [base,trim]=railTrim[venue]||railTrim.reef;
  const uniforms={base:{value:new T.Color(base)},trim:{value:new T.Color(trim)},
-  time:{value:0},load:{value:0},cut:{value:0}};
+  time:{value:0},load:{value:0},cut:{value:0},touch:{value:2},resonance:{value:new T.Color(trim)}};
  const material=(fragment,beam=false)=>{
   const m=new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,
    blending:beam?T.AdditiveBlending:T.NormalBlending,
    vertexShader:`varying vec2 v;
     void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-   fragmentShader:`uniform float time,load,cut;
+   fragmentShader:`uniform float time,load,cut,touch;uniform vec3 resonance;
     uniform vec3 trim,base;varying vec2 v;
     void main(){
      ${fragment}
@@ -199,6 +199,15 @@ function railArt(raft,foot,venue){
    glyph+=.48*(1.-smoothstep(.135,.18,crystal));
    vec3 color=base*(.53+d*.61)+trim*(.022+glow*.048+load*.19);
    color+=trim*((.22+.42*glow)*circuit+glyph*.81+key*.52+rim*.78);
+   // Turned brass and enamel, with beveled light grooves on the rim.
+   float radial=cos(d*118.)*min(1.,.017/max(.001,fwidth(d)));
+   float satin=.5+.5*cos(a*2.-time*.72);
+   float scallop=1.-smoothstep(.008,.015+fwidth(d),abs(d-.54-.067*cos(8.*a)));
+   float brass=smoothstep(.88,.9,d)*(1.-smoothstep(.91,.934,d));
+   color+=vec3(.76,.38,.106)*(brass*(.32+.54*satin)+scallop*.32);
+   color+=trim*(.015+.009*radial+.19*pow(satin,8.))*smoothstep(.13,.41,d);
+   float wave=1.-smoothstep(.014,.22,abs(d-touch*1.49));
+   color+=resonance*(.51*wave+.19)*max(0.,1.-touch);
    gl_FragColor=vec4(color,1.-cut*.79);
  `));
  lid.rotation.x=-Math.PI*.5;lid.position.y=.044;
@@ -207,10 +216,22 @@ function railArt(raft,foot,venue){
    float pulse=fract(h-time*.53);
    float lines=pow(max(0.,cos(v.x*75.39822)),8.);
    float gain=.021+.064*lines+.21*pow(h,6.)+.14*pow(1.-h,10.);
-   gain+=.08*smoothstep(.945,.998,pulse);
-   gl_FragColor=vec4(trim,gain*(.69+.38*load));
+   float spiral=.5+.5*cos(v.x*18.84956+h*4.97-time*1.64);
+   gain+=.08*smoothstep(.945,.998,pulse)+.095*pow(spiral,18.);
+   gl_FragColor=vec4(trim,gain*(.69+.38*load+.58*max(0.,1.-touch)));
  `,true));
- return (height,t,occupied,behind)=>{
+ let contact=-100,loaded=false;
+ return (o,t,occupied,behind,game,still)=>{
+  const height=o.h;
+  const e=game.impacts?.at(-1);
+  if(occupied&&!loaded)contact=game.frame;
+  loaded=occupied;
+  const hit=e&&(e.kind==='hit'||e.kind==='parry')&&Math.abs(e.y-height)<.9&&
+   (e.x-o.x)**2+(e.z-o.z)**2<(o.r+.37)**2&&e.at>=contact;
+  if(hit)contact=e.at;
+  const age=game.frame-contact;
+  uniforms.touch.value=still||age<0?2:Math.min(2,age/14);
+  uniforms.resonance.value.set(hit?0xffce68:trim);
   uniforms.load.value=occupied?1:0;uniforms.cut.value=behind?1:0;uniforms.time.value=t;
   column.visible=!behind;
   column.scale.y=Math.max(.08,height-(height<1.5?.24:.389));
@@ -223,16 +244,16 @@ function terrace(root,venue,index){
  const parts=[mesh(raft,ledge,metal),mesh(raft,neon,enamel)];
  const art=railArt(raft,foot,venue);
  const plume=glow(raft,'#2ff9ff',1.64,0,-.31,0,.56);
- return (o,frame,t,still,players)=>{
+ return (o,frame,t,still,players,game)=>{
   foot.position.set(o.x,0,o.z);raft.position.set(o.x,o.h,o.z);
   foot.scale.set(o.r,1,o.r);raft.scale.set(o.r,o.h<1.5?.6:1,o.r);
   // Project along the play camera's downward pitch. A platform far
   // behind the fighter cannot obscure them even if their X matches.
   const behind=players.some(p=>p.lives&&p.h<o.h-.31&&Math.abs(p.x-o.x)<o.r+.62&&
    Math.abs(o.z-p.z-.99*(o.h-p.h-.99))<o.r+.82);
-  art(o.h,still?0:t,players.some(p=>p.lives&&p.deck===index),behind);
+  art(o,still?0:t,players.some(p=>p.lives&&p.deck===index),behind,game,still);
   parts[0].material=behind?smoked[0]:metal;parts[1].material=behind?smoked[1]:enamel;
-  plume.material.opacity=behind?.06:.35+.17*Math.sin(t*5+o.z);
+  plume.material.opacity=behind?.06:still?.35:.35+.17*Math.sin(t*5+o.z);
  };
 }
 const dents=batch((add,ring,band)=>{
@@ -788,7 +809,7 @@ export function installations(parent,game){
  return (g,t,still)=>{
   if(!g.field)return;
   sweep?.(g,t,still);
-  obstacles.forEach((f,i)=>f(g.field.props[i],g.frame,t,still,g.players));
+  obstacles.forEach((f,i)=>f(g.field.props[i],g.frame,t,still,g.players,g));
   drops.forEach((f,i)=>f(g.field.drops[i],g.frame,t,still,g.players,g.tour));
   award(g,still);
  };

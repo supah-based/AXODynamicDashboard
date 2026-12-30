@@ -301,5 +301,18 @@ export function playTurn(list,flash,battle,t,beat,reduced){
   f.shadow.position.set(f.model.position.x,.034,f.model.position.z);
   f.shadow.scale.set(2.46+hop,1.59+hop,1);
  });
+ // Sample both fighters after posing so incoming and outgoing light
+ // share the turn clock, including the vault dodge and the final cut.
+ for(const [i,f] of list.entries()){
+  if(!f.spill)continue;
+  const glow=f.spill.value.setRGB(0,0,0);
+  if(reduced)continue;
+  for(const [j,m] of marks.entries()){
+   if(!m.active||j===1&&last?.move==='vault')continue;
+   const strength=peak(m.after,i===j?-.104:-.018,0,.148);
+   if(strength)glow.set(m.blocked?'#65eaff':kits[list[j].form].color)
+    .multiplyScalar(strength*(i===j?.63:.9)*(m.showpiece?1:.56));
+  }
+ }
  return {hit,marks};
 }

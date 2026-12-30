@@ -15,7 +15,7 @@ const digest=s=>createHash('sha256').update(s).digest('hex');
 const cookieName='axo-project-raid';
 const chatPattern=/^-[1-9]\d{4,15}$/,handlePattern=/^@[a-z][a-z0-9_]{3,31}$/i;
 const validUsername=s=>typeof s==='string'&&/^[a-z][a-z0-9_]{2,31}$/i.test(s);
-const cardLink=pid=>publicOrigin()+'/?view=compact-intel&stream=home&room=raid&projectRaid='+pid;
+const cardLink=pid=>publicOrigin()+'/raids/?projectRaid='+pid;
 function xPost(raw){
  const m=typeof raw==='string'&&raw.length<=512&&/^https:\/\/(?:www\.)?(?:x|twitter)\.com\/([a-z0-9_]{1,15})\/status\/([1-9]\d{0,19})\/?(?:[?#]\S*)?$/i.exec(raw.trim());
  check(m&&BigInt(m[2])<2n**64n,'Use a public X post link with its numeric post ID.');

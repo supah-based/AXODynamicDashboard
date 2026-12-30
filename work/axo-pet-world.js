@@ -385,6 +385,18 @@ function terminal(k,rng){
  p('tube',0xf3ddc2,0,2.92,0,.862,3.48,.862);
  p('cup',0xf3e3db,0,4.87,0,.865,.545,.865);
  p('cone',0xf32a34,0,6.12,0,.707,2.04,.707);
+ // Enamel identification bands, a beacon and lit fuel manifolds.
+ p('rod',iron,0,7.23,0,.031,.41,.031);lamp(red,0,7.46,0,.071);
+ for(let i=0;i<16;i++){
+  const a=i/16*tau;
+  p('box',i%2?0xa72a35:0xefcf9b,sin(a)*.861,2.17,cos(a)*.861,.332,.411,.052,a);
+  if(i%2)continue;
+  p('tube',bronze,sin(a)*.54,.675,cos(a)*.54,.132,.57,.132);
+  p('tube',0xff8846,sin(a)*.54,.54,cos(a)*.54,.15,.167,.15,0,0,0,1.52);
+ }
+ loop(amber,0,.512,0,.754,1.37);
+ loop(iron,0,1.906,0,.863);
+ loop(0xffbb60,0,4.885,0,.787,.87);
  for(const [h,c] of [[1.32,red],[1.6,red],[2.49,bronze],[4.49,red],[4.69,red]])loop(c,0,h,0,.867);
  for(let j=0;j<4;j++){
   const a=j*pi/2,x=sin(a),z=cos(a);
@@ -412,6 +424,8 @@ function city(k,rng,u){
   for(const s of [-1,1])p('box',0x17335c,x+s*r*.82,h*.5-6,z+r*.83,.067,h,.092);
   p('box',j%2?0x283865:0x424367,x,h*.5-6,z,r*1.67,h,r*1.64);
   p('box',iron,x,h-5.8,z,r*1.36,.51,r*1.31);
+  p('box',j%2?0x70edff:0xff8664,x,h-5.714,z,r*1.484,.045,r*1.47,0,0,0,1.26);
+  for(let n=0;n<3;n++)p('box',0x222334,x+.34*r*(n-1),h-5.45,z+.3*r,.17,.242,.39);
   p('rod',brassColor,x,h-5,z,.035,1.87,.035);
   lamp(red,x,h-4,z,.096);
   for(let i=0;i<h;i++){
@@ -1182,7 +1196,10 @@ function make(parent,name,skyline){
    for(let j=0;j<4;j++){
     const a2=a+j*.19,rd=22+rng()*9;
     k.anchor(rd*sin(a2),-10-rng()*6,-rd*cos(a2),-a2,1);
-    k.piece('rock',sea?0x133650:pad?0x422a57:0x283c63,0,-6,0,4,5+rng()*9,4);
+    // The high camera sees through the skyline to the painted district.
+    // Avoid distant rocks that become large flat silhouettes in the mist.
+    const height=5+rng()*9;
+    if(!skyline&&!pad)k.piece('rock',sea?0x133650:0x283c63,0,-9,0,2.4,height*.68,2.6);
    }
   }
   for(let i=0;i<8;i++){

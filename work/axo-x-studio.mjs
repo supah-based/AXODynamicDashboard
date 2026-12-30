@@ -32,7 +32,7 @@ function callback(res){
     if(r.ok&&(await r.json()).ok===true)result='connected';
    }
   }catch{}
-  location.replace('/?view=compact-intel&stream=home&room=raid&raidTab=studio&xResult='+result);
+  location.replace('/raids/?raidTab=studio&xResult='+result);
  })()</script>`);
  return true;
 }

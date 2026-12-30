@@ -46,6 +46,33 @@ html[data-theme=light] .app>header .header-actions #axoPlay{border-color:#168575
  header .header-actions #walletButton:before{content:"";width:20px;height:20px;display:inline-block;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27black%27 stroke-width=%272%27%3E%3Cpath d=%27M3 7l14-4v4M3 7h17v14H3zM20 12h-6v5h6%27/%3E%3C/svg%3E") center/contain no-repeat}
 }
 
+html[data-theme] .app>header .header-actions #axoRaids{
+ display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;height:37px;
+ padding:0 12px;border:1px solid #92cdaa78;color:var(--ax-text);background:#71e4b713;border-radius:9px;
+ text-decoration:none;font:800 13px/1 Geist,system-ui,sans-serif;letter-spacing:-.02em;flex:none
+}
+#axoRaids svg{color:inherit;width:18px;height:18px}
+html[data-theme] .app>header .header-actions #axoRaids:is(:hover,:focus-visible){background:#71e4b731;outline:1px solid #74d9b8}
+@media(min-width:801px) and (max-width:980px),(min-width:1311px) and (max-width:1354px),(max-width:575px){
+ html[data-theme] .app>header .header-actions #axoRaids{padding:0 6px;width:33px;height:34px}
+ #axoRaids span{display:none}
+}
+@media(min-width:801px) and (max-width:1050px){
+ html[data-theme] .app>header .header-actions #connection{max-width:104px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ html[data-theme] .app>header .header-actions #walletButton{flex:none;padding-inline:9px;white-space:nowrap}
+}
+@media(max-width:505px){
+ html[data-theme] .app>header .header-actions #walletButton{width:43px;min-width:43px!important;font-size:0!important;padding:0 6px}
+ html[data-theme] .app>header .header-actions #walletButton:before{content:"";width:20px;height:20px;display:inline-block;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27black%27 stroke-width=%272%27%3E%3Cpath d=%27M3 7l14-4v4M3 7h17v14H3zM20 12h-6v5h6%27/%3E%3C/svg%3E") center/contain no-repeat}
+}
+@media(max-width:410px){
+ #axoPlay svg{display:none}
+ html[data-theme] .app>header .header-actions #axoPlay{font-size:10px;padding:0 5px}
+}
+@media(max-width:379px){
+ html[data-theme] .app>header .header-actions #axoRaids{width:26px;padding:0 4px}
+ html[data-theme] .app>header .header-actions #walletButton{width:28px;min-width:28px!important;padding:0 4px}
+}
 .axo-trading-desk, .axo-chain-signal-cards, .axo-chain-rotation {
  --desk-accent: var(--ax-action);
  --desk-positive: var(--ax-green);

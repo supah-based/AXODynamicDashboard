@@ -78,14 +78,14 @@ export function raidBot({env=process.env,now=Date.now,fetchImpl=fetch}={}){
   }
   return members.has(k)?m:null;
  }
- const home=publicOrigin()+'/?view=compact-intel&stream=home&room=raid';
+ const home=publicOrigin()+'/raids/';
  const open=(text,q)=>({text,url:home+q});
  async function card(r){
   const hunt=r.type==='hunt',name=hunt?'🦊 Fox Hunt':'📣 Raid Room';
   const text=['AXO · '+name+(r.done?' · Recap':''),r.title,
    r.joined.length+' joined  ·  '+r.items.filter(g=>g.out).length+' / '+r.items.length+(hunt?' drafted':' ready'),
    r.done?'Thanks for teaming up. Find the recap in Streams.':'Ends '+new Date(r.end).toISOString().slice(11,16)+' UTC · '+(hunt?'Bring a question. Help draft one useful answer.':'Choose a role or help someone finish.')].join('\n');
-  const buttons=[open(r.done?'See recap':'Open Streams','&round='+r.id)];
+  const buttons=[open(r.done?'See recap':'Open AXO Raids','?round='+r.id)];
   if(!r.done)buttons.unshift({text:'Join',callback_data:'rr:join:'+r.id});
   const args={chat_id:chat,text,link_preview_options:{is_disabled:true},reply_markup:{inline_keyboard:[buttons]}};
   if(r.messageId)args.message_id=r.messageId;
@@ -129,7 +129,7 @@ export function raidBot({env=process.env,now=Date.now,fetchImpl=fetch}={}){
   seen.set(throttle,{until:now()+60000});
   const action=command==='room'?'':command==='raid'?'raid':'hunt';
   await call('sendMessage',{chat_id:chat,text:'AXO · '+({raid:'Set up a raid',foxhunt:'Set up a Fox Hunt',room:'Community rounds'})[command],
-   reply_markup:{inline_keyboard:[[open('Open in Streams',action?'&create='+action:'')]]}});
+   reply_markup:{inline_keyboard:[[open('Open AXO Raids',action?'?create='+action:'?raidTab=raid')]]}});
  }
  return {enabled,projectEnabled,call,setup,authorize,link,verify,member,logout,card,receive,scope:alias('community')};
 }

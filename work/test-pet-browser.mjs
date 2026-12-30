@@ -37,7 +37,7 @@ try{
  assert.equal(await page.evaluate(()=>localStorage.getItem('axo-pet-preview-1')),idle,'Greeting should never change XP or spend a care action');
  await click('den','quests');
  assert.equal(await page.locator('[data-quest]:disabled').count(),2);
- assert.match(await page.locator('.questboard a').first().getAttribute('href'),/room=raid&quest=hunt/);
+ assert.match(await page.locator('.questboard a').first().getAttribute('href'),/\/raids\/\?quest=hunt/);
  await click('den','back');await click('den','scout');
  await click('chain','bsc');
  await page.locator('#feedSearch input').fill('0x'+'2'.repeat(40));await page.locator('#feedSearch button').click();
@@ -64,8 +64,8 @@ try{
  assert.equal(await page.locator('#pool').inputValue(),copies[0].key);
  await page.locator('#pool').selectOption('base:'+wallet+':'+wallet);
  await page.getByText('Already fed this token',{exact:false}).waitFor();
- await click('den','back');await nav('log');await page.getByText('Practice',{exact:true}).waitFor();
- await page.reload();await page.getByText('Practice',{exact:true}).waitFor();await nav('den');await page.locator('#habitat canvas').waitFor();
+ await click('den','back');await nav('log');await page.locator('body[data-screen=log]').waitFor();assert.equal(new URL(page.url()).hash,'#log');
+ await page.reload();await page.locator('body[data-screen=log]').waitFor();await page.locator('.rushChallenge[data-duel=host]').waitFor();await nav('den');await page.locator('#habitat canvas').waitFor();
  await page.locator('.denBreed').first().getByText(/Amethyst/).waitFor();
  await page.locator('.denName h1').getByText('Capy').waitFor();
  assert.equal(await button('form',6).getAttribute('aria-pressed'),'true');
@@ -125,7 +125,8 @@ try{
   if(d?.action==='close')room.rooms[0].done=true;
   return route.fulfill({json:room});
  });
- await click('desk-page','raids');
+ await page.locator('#axoRaids').click();await page.waitForURL(/\/raids\//);
+ assert.equal(await page.locator('.axo-trading-desk').count(),0);
  const raid=page.locator('axo-raid-room');
  await raid.locator('[data-a=tab][data-id=raid]').first().click();
  await raid.locator('[data-a=claim]').click();await raid.locator('[data-a=submit]').click();

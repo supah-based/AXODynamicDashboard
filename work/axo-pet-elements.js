@@ -3,6 +3,7 @@
 import * as T from './three.module.js';
 import {clamp,rise,peak} from './choreography.js';
 import {glow} from './temple.js';
+import {holdGoal} from './reef.js';
 
 const tau=2*Math.PI;
 const colorPairs=[['#16abff','#90fff5'],['#ff4412','#ffe45d'],['#38be62','#c5ff39'],
@@ -236,48 +237,152 @@ export function element(parent,kind,live=false){
  };
 }
 
-// Ground markers for hosted and practice events use the server's coordinates.
+// The outer rim is the simulation boundary. The inner amber ring shows
+// captured time or a shrinking warning, without inflating the hit radius.
+const pad=new T.PlaneGeometry(2.16,2.16);
+function eventPad(root){
+ const u={clock:{value:0},ink:{value:new T.Color()},dial:{value:0},type:{value:0}};
+ const mat=new T.ShaderMaterial({uniforms:u,transparent:true,depthWrite:false,toneMapped:false,
+  vertexShader:`
+   varying vec2 p;
+   void main(){
+    p=position.xy;
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+   }`,
+  fragmentShader:`
+   varying vec2 p;
+   uniform float clock,dial;
+   uniform vec3 ink;
+   uniform int type;
+   float rail(float x,float w,float aa){return 1.-smoothstep(w,w+aa,abs(x));}
+   void main(){
+    float r=length(p);
+    float aa=clamp(fwidth(r),.005,.06);
+    if(r>1.08)discard;
+    float a=atan(p.x,p.y+.00001)*.15915494;
+    float edge=rail(r-1.,.009,aa);
+    float halo=exp2(-17.*abs(1.-r));
+    float face=1.-smoothstep(.97,1.,r);
+    float mark=0.,hot=0.;
+    float opacity=.11;
+    if(type==0){
+     // Inward pressure wave and outward arrows mark a rug blast.
+     float arrow=abs(fract(a*12.+.5)-.5);
+     float chevrons=rail(r-.912+arrow*.36,.012,aa)*(1.-smoothstep(.24,.35,arrow));
+     float wave=1.-dial;
+     float hatch=smoothstep(.33,.51,fract((p.x+p.y)*7.));
+     mark=chevrons+rail(r-.728,.006,aa)*.6;
+     hot=rail(r-wave,.018,aa)+.25*exp2(-11.*abs(r-wave));
+     opacity=.19+.26*dial+.12*hatch;
+    }else if(type==1){
+     float ticks=smoothstep(.32,.44,abs(fract(a*12.)-.5));
+     float lit=1.-smoothstep(dial-.004,dial+.004,fract(a));
+     mark=rail(r-.868,.034,aa)*(1.-ticks)*(.23+.77*lit);
+     hot=rail(r-.766,.006,aa)*lit;
+     float dust=pow(max(0.,cos(25.13274*a-1.6*clock)),8.);
+     mark+=dust*halo;
+    }else{
+     float spokes=abs(fract(4.*a+clock*.18)-.5);
+     mark=rail(r-.79,.023,aa)*smoothstep(.15,.24,spokes);
+     hot=.54*exp2(-6.*r);
+    }
+    float light=clamp(mark+hot+edge,0.,1.);
+    vec3 col=mix(ink,vec3(1.,.98,.82),.57*light);
+    float strength=min(1.,.39*halo+light+opacity*face);
+    gl_FragColor=vec4(col,strength);
+    #include <colorspace_fragment>
+   }`
+ });
+ mat.userData.element=true;
+ const m=make(root,pad,mat);m.name='Objective dial';
+ m.rotation.x=-Math.PI*.5;m.position.y=.107;
+ return m;
+}
+
+// A brilliant cut with a table, staggered crown and pointed pavilion.
+// Vary the normals of adjacent facets so highlights cross them in steps.
+function cutGem(){
+ const positions=[];
+ const at=(i,r,h)=>[Math.cos(tau*i/8)*r,h,Math.sin(tau*i/8)*r];
+ for(let i=0;i<8;i++){
+  const a=at(i,.43,.075),b=at(i+1,.43,.075),c=at(i+.5,.25,.276),d=at(i+1.5,.25,.276);
+  positions.push(...a,...b,...c,...c,...b,...d,...c,...d,0,.276,0,...b,...a,0,-.418,0);
+ }
+ const g=new T.BufferGeometry();
+ g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+ g.computeVertexNormals();return g;
+}
+const gem=cutGem(),token=new T.CylinderGeometry(.376,.376,.112,32);
+function prize(root,coin){
+ const u={ink:{value:new T.Color()},clock:{value:0},coin:{value:coin}};
+ const mat=new T.ShaderMaterial({uniforms:u,side:T.DoubleSide,toneMapped:false,
+  vertexShader:`
+   varying vec3 n;
+   varying vec3 local;
+   void main(){
+    n=normalMatrix*normal;
+    local=position;
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+   }`,
+  fragmentShader:`
+   varying vec3 n;
+   varying vec3 local;
+   uniform vec3 ink;
+   uniform float clock;
+   uniform bool coin;
+   void main(){
+    vec3 eye=normalize(n);
+    vec3 ref=reflect(vec3(0.,0.,1.),eye);
+    float panel=dot(ref,vec3(.62,-.72,.26));
+    float shine=pow(max(0.,cos(8.*panel+clock*2.7)),14.);
+    float rim=1.-abs(eye.z);
+    vec3 col;
+    if(coin){
+     vec2 p=local.xz/.376;
+     float r=length(p),cut=abs(p.x)+.62*abs(p.y);
+     float aa=clamp(fwidth(cut),.02,.16);
+     float crest=(1.-smoothstep(.32,.32+aa,cut))*smoothstep(.05,.12,cut);
+     float outer=smoothstep(.76,.83,r);
+     float glint=1.-smoothstep(.01,.21,abs(p.x-.41*p.y+.89*sin(clock*2.46)));
+     float grooves=.5+.5*cos(24.*atan(p.x,p.y+.00001));
+     float value=mix(.22+.23*p.y+.78*crest,.46+.45*grooves,outer);
+     col=ink*(value+.06)+vec3(1.,.91,.54)*(.6*crest+glint*.57+.45*outer);
+    }else{
+     float facets=.5+.43*sin(8.*panel+2.*ref.x);
+     col=mix(ink*vec3(.079,.093,.37),ink,facets)+vec3(.09,.19,.41)*rim;
+     col+=vec3(.74,1.,1.)*(.34*rim+shine+.21*max(0.,ref.y));
+    }
+    gl_FragColor=vec4(max(col,vec3(.01)),1.);
+    #include <colorspace_fragment>
+   }`
+ });
+ mat.userData.element=true;
+ return make(root,coin?token:gem,mat);
+}
 export function eventMarkers(field){
- const root=group(field),zone=group(root),loot=group(root),crown=group(root);
- const halo=light('#5fffee'),stone=light('#fff2a1');
- const border=make(crown,ring,halo);
- border.rotation.x=Math.PI/2;
- const prism=make(crown,new T.OctahedronGeometry(.389),stone);
- prism.geometry.userData.temporary=true;
- const pool=make(crown,new T.CircleGeometry(1,48),light('#1fe6fa'));
- pool.rotation.x=-Math.PI*.5;pool.geometry.userData.temporary=true;
- pool.material.opacity=.19;
- glow(crown,'#6bfaff',2.08,0,.49,0,.77);
- const red=light('#ff436c'),amber=light('#ffd888'),sun=light('#ff9f19');
- const disk=make(zone,new T.CircleGeometry(1,48),red);disk.rotation.x=-Math.PI*.5;
- disk.geometry.userData.temporary=true;
- const rim=make(zone,ring,amber);rim.rotation.x=-Math.PI*.5;
- const coin=make(loot,new T.CylinderGeometry(.36,.36,.104,10),sun);
- coin.geometry.userData.temporary=true;coin.rotation.x=Math.PI*.5;
- const rimCoin=make(loot,ring,amber);rimCoin.scale.setScalar(.32);
- const shine=make(loot,bits[1],amber);shine.position.z=.087;shine.scale.set(.145,.211,.106);
- glow(loot,'#ffb129',2.45,0,0,.02,.59);
+ const root=group(field),dial=eventPad(root),gem=prize(root,false),coin=prize(root,true);
+ const u=dial.material.uniforms;
+ const halo=glow(root,'#ffffff',2.24,0,.7,0,.52);
+ root.visible=false;
  return (g,t)=>{
   const e=g.event;
-  crown.visible=!!e&&g.mode==='diamond';
-  if(crown.visible){
-   crown.position.set(e.x,.106,e.z);
-   border.scale.setScalar(e.radius);pool.scale.setScalar(e.radius);
-   prism.position.y=.6+.08*Math.sin(t*5);prism.rotation.y=t*3;
-   halo.color.setHex(e.contested?0xff8585:e.owner===null?0x82ebff:0xffe26b);
-   pool.material.color.copy(halo.color);
-  }
-  zone.visible=!!e&&g.mode==='rug';
-  loot.visible=!!e&&g.mode==='bags';
-  if(zone.visible){
-   zone.position.set(e.x,.121,e.z);
-   zone.scale.setScalar(e.radius);
-   red.opacity=.13+.33*rise(g.frame,e.at-30,e.at);
-   amber.opacity=.94;
-  }
-  if(loot.visible){
-   loot.position.set(e.x,.67+.101*Math.sin(t*5),e.z);
-   loot.rotation.y=.72*Math.sin(t*3);
-  }
+  const danger=g.mode==='rug',capture=g.mode==='diamond',reward=g.mode==='bags';
+  root.visible=!!e&&(danger||capture||reward)&&!g.over;
+  if(!root.visible)return;
+  root.position.set(e.x,0,e.z);
+  gem.visible=capture;coin.visible=reward;halo.visible=!danger;
+  u.clock.value=t;
+  dial.scale.setScalar(reward?.86:e.radius);
+  u.type.value=danger?0:capture?1:2;
+  u.dial.value=danger?clamp(1-(e.at-g.frame)/48):capture?clamp((g.players[e.owner]?.held||0)/holdGoal):0;
+  u.ink.value.setHex(danger?0xff2954:reward?0xffaf29:e.contested?0xff788d:e.owner==null?0x57f7ff:0xffd457);
+  if(danger)return;
+  const item=capture?gem:coin,shine=item.material.uniforms;
+  item.position.y=.84+.084*Math.sin(3.75*t);
+  if(capture)item.rotation.set(-.53+.084*Math.sin(t*2),1.55*t,.044);
+  else item.rotation.set(1.09,.86*Math.sin(2.7*t),-.14,'YXZ');
+  shine.clock.value=t;shine.ink.value.copy(u.ink.value);
+  halo.position.y=item.position.y;
+  halo.material.color.copy(u.ink.value);
  };
 }

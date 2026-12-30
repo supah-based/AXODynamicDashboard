@@ -77,17 +77,20 @@ const fragment=`
   float heart=boundary+flame*(.56+.42*rush)+.28*rush-.18*drawIn;
   float f=heart-r;
   float inside=smoothstep(-.018,.12,f)*(1.-smoothstep(.1,.62,f));
+  float bevel=sat(.5+.5*cos(a*3.+time*3.14));
   float core=ridge(f-.065,.072)+.38*ridge(f-.24,.055)*sat(.46+v);
+  // Scanning highlights cross the edges, separate from the release pulse.
+  float spec=ridge(f,.105)*pow(bevel,9.);
   float flare=ridge(f,.57);
   float rays=rush*(.32+.68*jets)*sat(2.76-r+jets)*
               smoothstep(-.28,.05,f+.89*jets);
   float ring=ridge(r-(1.14+1.65*(1.-rush)+.05*w),.046+.08*rush);
   float glint=ring*rush*sat(.22+w+v);
   float mask=smoothstep(.46,1.12,r)*(1.-smoothstep(2.7,3.18,r));
-  float alpha=weight*mask*sat(inside*.95+flare*.65+core+glint+rays+etch);
+  float alpha=min(1.,weight*(1.+.67*spec))*mask*sat(inside*.93+flare*.48+core+glint+rays+etch+spec*.6);
   if(alpha<.012)discard;
   vec3 heat=mix(tint*.4,tint,sat(inside+flare+.32+etch));
-  vec3 col=mix(heat,vec3(1.),sat(.79*core+.56*etch+.87*glint+.4*rays));
+  vec3 col=mix(heat,vec3(1.),sat(.46*core+.56*etch+.87*glint+.4*rays+.63*spec));
   gl_FragColor=vec4(col,alpha);
   #include <colorspace_fragment>
  }`;
@@ -106,7 +109,7 @@ const cap=n=>Math.min(1,Math.max(0,n));
 function brushes(model){
  const geometry=new T.BufferGeometry();
  geometry.userData.temporary=true;
- const points=2*30+16*12; // two arcs, up to two six-vertex sparks per mote
+ const points=4*38+16*12; // four orbit strips, up to two six-vertex sparks per mote
  const pos=new T.BufferAttribute(new Float32Array(points*3),3).setUsage(T.DynamicDrawUsage);
  const ink=new T.BufferAttribute(new Float32Array(points*4),4).setUsage(T.DynamicDrawUsage);
  geometry.setAttribute('position',pos);
@@ -120,9 +123,9 @@ function brushes(model){
  const brush=new T.Mesh(geometry,mat);
  brush.frustumCulled=false;brush.visible=false;
  model.add(brush);
- let count=0,tint;
+ let count=0,tint,depth=.072;
  function vertexAt(x,y,hot,alpha){
-  pos.setXYZ(count,x,y+.51,.072);
+  pos.setXYZ(count,x,y+.51,depth);
   ink.setXYZW(count++,tint.r+(1-tint.r)*hot,tint.g+(1-tint.g)*hot,tint.b+(1-tint.b)*hot,alpha);
  }
  function edge(x,y,dx,dy,alpha){
@@ -138,13 +141,35 @@ function brushes(model){
   edge(x,y,-dy*width,dx*width,alpha);
   tip(x+dx,y+dy);
  }
- function arc(side,radius,start,span,width,light,tilt){
-  for(let i=0;i<=14;i++){
-   const h=i/14,a=start+span*h;
-   const x=side*Math.cos(a),y=Math.sin(a);
-   const taper=Math.sin(h*3.141593);
-   const r=radius+.24*h;
-   edge(x*r,y*r*.54+tilt*x-.46,x*width*taper,y*width*taper,light*taper);
+ // A single strip is projected in front of the toes and behind the face.
+ // Its trailing edge stays transparent as it wraps around the 3D fighter.
+ function orbit(radius,start,span,width,light,tilt,base,lift,corners,detail){
+  const steps=detail?18:12;
+  for(let i=0;i<=steps;i++){
+   const h=i/steps,a=start+span*h,dx=Math.cos(a),dz=Math.sin(a);
+   const taper=i===0||i===steps?0:Math.sin(h*Math.PI);
+   const polygon=corners?Math.cos(Math.PI/corners)/Math.cos(a-Math.round(a*corners/(2*Math.PI))*2*Math.PI/corners):1;
+   const r=(radius+.18*h)*polygon;
+   depth=dz*r*.54;
+   const x=r*dx,y=base+dx*tilt-.36*dz+lift*h;
+   // Ease through the near corners, leaving facial features unobscured.
+   const clear=dz>0&&y>-.5&&y<1.46?cap((Math.abs(x)-.85)*2.7):1;
+   const size=width*taper*(.5+.66*h);
+   edge(x,y,dx*size,-size*(.6+.53*dz),light*taper*clear);
+  }
+  depth=.072;
+ }
+ function jets(kind,side,t,radius,width,amount,detail){
+  const speed=kind==='gas',rise=kind==='moon';
+  const steps=detail?15:9;
+  for(let j=0;j<=steps;j++){
+   const h=j/steps,v=1-h;
+   const a=side*1.83+h*2.7-t*(speed?11:6);
+   const wave=Math.sin(a)*.12,ion=speed?.054*Math.cos(h*17+2.6*t):0;
+   const x=side*(rise?.59+h*.78:radius*(1.39-.79*h)+wave);
+   const y=rise?-1.31+2.3*v:-.04-h*.85+.09*Math.sin(t*7);
+   const size=width*3.2*h*v;
+   edge(x+ion,y+wave,rise?side*size:.41*size,rise?-.24*size:size,amount*4*h*v);
   }
  }
  return (color,t,kind,amount,shock,charge,phase,detail)=>{
@@ -153,11 +178,29 @@ function brushes(model){
   count=0;tint=color;
   const radius=1.28+shock*.39+.21*charge;
   const spin=t*4.5;
-  const width=.049+.052*shock;
-  // Front stroke stays below the chin. Satellites rise outside the ears.
-  const tilt=.24*Math.sin(spin)+.3*shock;
-  arc(1,radius,-2.84+.43*Math.sin(spin),2.39,width,amount,tilt);
-  arc(-1,radius-.21,-2.97+.4*Math.sin(spin+1),1.98,width*.6,amount*.81,tilt);
+  const width=.091+.066*shock;
+  const tilt=.23*Math.sin(spin)+.21*shock;
+  // Echo the movement granted by each pickup. Keep the rear half dimmer
+  // on the actual mesh by passing behind the opaque sprite.
+  if(kind==='cover'){
+   for(let j=0;j<3;j++)
+    orbit(radius+.25,spin*.43+j*2.094,1.97,width*1.6,amount,.19,-.25,.04,6,detail);
+  }else if(kind==='heal'||kind==='buyback'||kind==='pump'){
+   const speed=kind==='pump'?1.5:.84;
+   for(let j=0;j<2;j++)
+    orbit(radius,spin*speed+j*Math.PI,4.71,width,amount,.13,-.98,kind==='pump'?1.98:1.55,0,detail);
+  }else if(kind==='moon'||kind==='gas'||kind==='blink'){
+   for(const side of [-1,1])jets(kind,side,t,radius,width*1.46,amount,detail);
+   orbit(radius-.27,spin,4.68,width,amount,.07,-.82,0,0,detail);
+  }else if(kind==='whale'||kind==='refund'){
+   orbit(radius+.2,spin*.64,5.5,width*1.44,amount,.28,-.48,.2,0,detail);
+   orbit(radius+.02,-spin*.84,-5.5,width,amount,-.3,-.67,.31,0,detail);
+  }else{
+   // Inward trails meet the charge. Their orbit widens on discharge.
+   const pull=radius+.32*(1-charge);
+   for(const side of [-1,1])
+    orbit(pull,spin*1.19+side*1.57,3.54,width*1.24,amount,tilt,-.7,.74,0,detail);
+  }
   const number=detail?16:8;
   for(let j=0;j<number;j++){
    const side=j%2?1:-1;
@@ -166,7 +209,7 @@ function brushes(model){
    const rise=charge?1-u:u;
    const a=drift+.31*Math.sin(t*2+drift);
    const power=Math.sin(Math.PI*u);
-   const length=(.137+.17*shock)*power;
+   const length=(.177+.17*shock)*power;
    let x=side*(1.15+.28*rise+.29*Math.sin(a+rise*3.));
    let y=rise*3.25-1.42;
    let dx=side*.013,dy=length;
@@ -181,7 +224,7 @@ function brushes(model){
     dx=length*side;dy=length*.36;
    }
    if(Math.abs(x)<.99&&y>-.5&&y<1.27)continue;
-   const glow=power*amount*1.23;
+   const glow=power*amount*1.43;
    if(kind==='heal'||kind==='buyback'){
     spark(x,y,0,length,.33,glow);
     spark(x,y,length,0,.33,glow);
@@ -241,7 +284,7 @@ export function fighterEnergy(f,index,local){
   const phase=wind?1:fire?(21-p.pulse)/9:spent?(now-p.spent.at)/10:
    collecting?elapsed/17:dash?1-p.evade/7:1;
   const shock=active?Math.pow(1-cap(phase),1.35):0;
-  const sustain=held?cap(p.left/18)*.4:0;
+  const sustain=held?cap(p.left/18)*.49:0;
   const lit=wind?.41+.53*drawIn:skill||spent?shock:sustain+(1-sustain)*shock;
   const weight=reduced?.28:lit*(local?1:.78);
   const t=reduced?0:now/ticks+index*.93;

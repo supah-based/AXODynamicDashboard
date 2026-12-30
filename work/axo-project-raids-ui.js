@@ -9,7 +9,7 @@ const postURL=s=>{
  return m&&BigInt(m[2])<2n**64n?'https://x.com/'+m[1]+'/status/'+m[2]:'';
 };
 const wallet=()=>typeof axoHolderMatches==='function'&&axoHolderMatches()&&typeof axoWallet!=='undefined'?axoWallet?.address?.toLowerCase():'';
-const roomURL=id=>location.origin+'/?'+new URLSearchParams({view:'compact-intel',stream:'home',room:'raid',projectRaid:id});
+const roomURL=id=>location.origin+'/raids/?'+new URLSearchParams({projectRaid:id});
 const activeLock=l=>l?.enabled===true&&l.chainId===4663&&/^0x[0-9a-f]{40}$/i.test(l.token)&&number(l.amount)!=='—';
 
 export function mountProjectRaids({host,esc,icon,target,choose}){

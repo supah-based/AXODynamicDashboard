@@ -7,7 +7,7 @@ const btn=(a,label,id='',type='')=>`<button type="button" data-pk="${a}" data-id
 const avatar=(name,host=false)=>`<span class="pkAvatar${host?' pkHost':''}" aria-hidden="true">${initial(name)}</span>`;
 const labels={update:'Project update',brief:'Creative brief',event:'Co-host an event'};
 const source='/api/raids/projects/packt';
-const href=id=>location.origin+'/?view=compact-intel&stream=home&room=raid&raidTab=packt&packt='+encodeURIComponent(id);
+const href=id=>location.origin+'/raids/?raidTab=packt&packt='+encodeURIComponent(id);
 export function mountPackt({host,wallet,connect,studio}){
  const invitation=new URLSearchParams(location.search).get('packt');
  const lifetime=new AbortController(),signal=lifetime.signal;

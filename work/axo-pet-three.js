@@ -352,6 +352,24 @@ function boot(){
     f.traitEffect(x,m,targets.frame,active&&!cut);
     f.wake(x,m,k,reduced.matches,pose,cut);
     f.energy(targets,x.cast?kit.super.windup:tech.windup,reduced.matches,quality);
+    if(f.spill){
+     const glow=f.spill.value.setRGB(0,0,0);
+     if(active||cut){
+      if(feature)glow.set(kit.color).multiplyScalar(.35*Math.max(0,1-Math.abs(1-feature.q)*1.6));
+      const hits=targets.impacts;
+      for(let n=(hits?.length||0)-1;n>=0;n--){
+       const e=hits[n];
+       if(i!==e.j&&i!==e.i)continue;
+       if(e.kind!=='hit'&&e.kind!=='parry'&&e.kind!=='block')continue;
+       const age=cut?(cut.ms-contactMs)/480:(targets.frame-e.at)/8;
+       if(age<0||age>=1||!targets.players[e.i])continue;
+       const power=e.move===4||e.move===5?1.12:e.move===3||e.precision?.78:.4;
+       glow.set(e.kind==='hit'?kitFor(targets.players[e.i]).color:'#65eaff')
+        .multiplyScalar((1-age)**2*power*(i===e.j?1:.76));
+       break;
+      }
+     }
+    }
     const viewer=targets.players[seat],activeCast=m.visible&&!cut&&!targets.over&&charged;
     pulses[i](activeCast?pose:null,range,viewer&&hostile(viewer,x),x.charge,reduced.matches);
     let ground=x.deck>=0?pose.h+.04:0;

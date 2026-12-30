@@ -1,4 +1,4 @@
-// One shared strip, two flares and sixteen tiny spark quads. Project
+// One strip, two flares, sixteen sparks and three wave fronts. Project
 // both anchors every draw so the finishing camera can orbit a frozen hit.
 import * as T from './three.module.js';
 import {kits} from './axo-pet-combat.mjs';
@@ -14,6 +14,7 @@ const geometry=(()=>{
   indices.push(n,n+1,n+2,n,n+2,n+3);
  }
  quad(0);quad(1);quad(2);
+ for(let i=0;i<3;i++)quad(5+i,i+1);
  for(let i=0;i<16;i++)quad(i<6?3:4,i+1);
  g.setIndex(indices);
  g.setAttribute('position',new T.Float32BufferAttribute(verts,3));
@@ -60,6 +61,19 @@ const vertexShader=`
   if(layer<.5){
    p=mix(a,b,coord.x);
    p.xy+=normal*coord.y*width;
+  }else if(layer>4.5){
+   // Compress the traveling rings along the view-projected axis. When
+   // the attack points into camera the same rings become circular.
+   float phase=(layer-5.)/3.;
+   float u=fract(age*1.67+phase);
+   float roundness=abs(b.z-a.z)/max(.001,span);
+   float spread=width*(.63+u*1.25);
+   float aspect=mix(.26,.9,roundness);
+   coord.x=coord.x*2.-1.;
+   p=mix(a,b,.12+.76*u);
+   float reach=smoothstep(.72,1.56,span)*smoothstep(.42,.82,power);
+   fade=reach*smoothstep(.0,.21,u)*(1.-smoothstep(.7,1.,u))*(1.-age)*(1.-miss)*(1.-guard);
+   p.xy+=spread*(coord.y*normal+coord.x*aspect*dir)*min(1.,fade*8.);
   }else{
    coord.x=2.*coord.x-1.;
    float target=mod(layer+1.,2.);
@@ -103,25 +117,30 @@ const fragmentShader=`
    float phase=(pattern.x*x-pattern.z*age)*6.2831853;
    float amp=pattern.y*t*(.62+.38*power);
    float path=y-.16*amp*sin(phase);
+   float wave=sin(phase*2.7+age*7.)*.046*t*power;
+   path+=wave;
    float taper=(.52+.48*t)*(1.-.48*age);
    float flicker=.88+.12*cos(phase*2.);
    float d=abs(path);
    float pixel=clamp(fwidth(path)*.51,.018,.27);
-   float w=(.136+.094*power)*taper*flicker;
+   float w=(.114+.078*power)*taper*flicker;
    float core=1.-smoothstep(w,w+pixel,d);
    float mantle=exp(-d*4.85/taper);
    float shell=exp(-3.65*d*d)*(1.-smoothstep(.52,.98,d));
    float twist=amp*sin(phase);
-   float ray=min(abs(path-twist),abs(path+twist));
+   float ray=min(abs(path-twist-wave),abs(path+twist+wave));
+   float filament=abs(path-.74*amp*cos(.42+phase*1.74));
+   float thread2=(1.-smoothstep(.009,.027+pixel,filament))*t*power;
    float thread=(1.-smoothstep(.021,.043+pixel,ray))*t;
    float sweep=fract(x*1.78-age*1.93);
    float pulse=1.-smoothstep(.03,.24,abs(sweep-.5));
    float endFade=1.-miss*smoothstep(.42,1.,x);
    float tail=smoothstep(-.21,.06,x-.68*age*age);
    float energy=tail*endFade*(1.-smoothstep(.27,1.,age));
-   rgb=(rim*(.29*shell+.64*thread)+tint*(1.42*mantle+.17*shell)+vec3(1.,.98,.93)*core)*(.79+.32*pulse);
+   rgb=(rim*(.16*shell+.69*thread)+tint*(1.32*mantle+.09*shell)+vec3(1.,.98,.93)*core)*(.79+.32*pulse);
+   rgb+=mix(tint,rim,.35)*thread2*.64;
    // A narrow keyline preserves the silhouette over bright arena tiles.
-   alpha=(.83*core+.33*thread+.27*shell+.31*(1.-smoothstep(w+.08,w+.08+pixel,d)));
+   alpha=(.89*core+.48*thread+.27*thread2+.32*shell+.31*(1.-smoothstep(w+.08,w+.08+pixel,d)));
    rgb*=energy;
    alpha*=energy;
   }else if(layer<2.5){
@@ -131,6 +150,15 @@ const fragmentShader=`
    float energy=1.-smoothstep(.05,.81,age);
    rgb=(mix(tint,rim,layer-1.)*(flash+.19*exp(-4.*d))+vec3(.96,1.,.94)*star*star)*energy;
    alpha=.89*flash*energy;
+  }else if(layer>4.5){
+   float r=length(coord);
+   float angle=atan(y,x+.0001);
+   float signal=.5+.5*cos(angle*3.+age*13.*sign(pattern.z)+layer*2.);
+   float d=abs(r-.76);
+   float stroke=1.-smoothstep(.012,.036+min(.19,fwidth(r)),d);
+   float arc=stroke*(.13+.87*smoothstep(.29,.92,signal));
+   rgb=mix(rim,tint,.27)*(.66*arc+.065*exp(-10.*d));
+   alpha=.67*arc;
   }else{
    float spark=max(0.,1.-abs(x)*.94-abs(y)*.99);
    rgb=mix(rim,vec3(1.),spark)*spark*2.;

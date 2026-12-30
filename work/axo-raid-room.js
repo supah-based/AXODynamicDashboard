@@ -8,6 +8,7 @@ class AxoRaidRoom extends HTMLElement {
  connectedCallback(){
   if(this.cleanup)return;
   const params=new URLSearchParams(location.search);
+  const standalone=this.hasAttribute('standalone');
   const root=this.shadowRoot||this.attachShadow({mode:'open'});
   root.innerHTML='<link rel="stylesheet" href="/raid-room.css"><div class="shell"><div class="between title"><div><h2><strong>AXO</strong> Raids</h2><p id="permission">Connecting to Streams…</p></div><div class="row tight" id="start"></div></div><nav id="tabs" aria-label="Room"></nav><main id="app"></main><div class="between foot" id="foot"></div></div><dialog id="modal"><form id="form"></form></dialog><div class="toast" id="toast" role="status"></div>';
 const $=id=>root.getElementById(id);
@@ -32,14 +33,16 @@ async function connect(){
  if(typeof axoHolderSignIn!=='function')throw Error('Open the dashboard to verify your wallet.');
  await axoHolderSignIn();
 }
-function updateLocation(){
+function updateLocation(push=false){
  const u=new URL(location.href);
  for(const k of ['round','create','projectRaid','quest','xResult'])u.searchParams.delete(k);
  if(mode!=='packt')u.searchParams.delete('packt');
  if(!['events','polls'].includes(mode)){u.searchParams.delete('communityId');u.searchParams.delete('activity');}
- u.searchParams.set('room','raid');u.searchParams.set('raidTab',mode);
+ if(!standalone)u.searchParams.set('room','raid');
+ u.searchParams.set('raidTab',mode);
  if(mode==='projects'&&projectTarget)u.searchParams.set('projectRaid',projectTarget);
- history.replaceState(history.state,'',u);
+ if(push&&standalone)history.pushState(null,'',u);
+ else history.replaceState(history.state,'',u);
 }
 function visit(next){
  const add=next==='new';
@@ -49,9 +52,10 @@ function visit(next){
  ++generation;releaseProjects();target=null;intent=null;
  if(add)projectTarget='new';
  else if(next==='projects')projectTarget='';
- mode=next;previous='';updateLocation();draw();
+ mode=next;previous='';updateLocation(true);draw();
  if(pilot(mode))void refresh();
- if($('tabs').getBoundingClientRect().top<15)$('tabs').scrollIntoView({block:'start'});
+ if(standalone)window.scrollTo(0,0);
+ else if($('tabs').getBoundingClientRect().top<15)$('tabs').scrollIntoView({block:'start'});
  $('tabs').querySelector('[aria-current=page]')?.focus({preventScroll:true});
 }
 function mountService(){
@@ -121,12 +125,28 @@ function draw(){
  const closed=mode==='end',hunt=mode==='hunt',enabled=state.enabled;
  $('permission').textContent=me?state.title+' · '+name(me)+(state.mod?' · Admin':''):enabled?'AXO community · Members only':'AXO community · Pilot offline';
  $('start').innerHTML=me&&!state.paused?btn('new','Call a raid','primary','horn','raid')+btn('new','Start Fox Hunt','','fox','hunt'):btn('setup-project','Add a project','','plus');
- const menu=sections.concat(pilot(mode)?[['end','Recaps','clock']]:[]);
+ const menu=standalone?['services','raid','hunt','end','events','polls','projects','studio','packt'].map(key=>
+  key==='end'?[key,'Recaps','clock']:key==='services'?[key,'Overview','services']:sections.find(([k])=>k===key)):sections.concat(pilot(mode)?[['end','Recaps','clock']]:[]);
+ if(standalone){
+  const title=menu.find(([k])=>k===mode)?.[1]||'Services';
+  $('tabs').setAttribute('aria-label','AXO Raids');
+  $('permission').previousElementSibling.textContent=mode==='services'?'Community hub':title;
+  document.title=title+' · AXO Raids';
+  root.host.dataset.view=mode;
+ }
  $('tabs').innerHTML=menu.map(([k,t,i])=>btn('tab',t,k===mode?'on':'',i,k)).join('');
- $('tabs').querySelector('.on')?.setAttribute('aria-current','page');
+ const selected=$('tabs').querySelector('.on');
+ selected?.setAttribute('aria-current','page');
+ if(standalone&&selected&&$('tabs').scrollWidth>$('tabs').clientWidth){
+  $('tabs').scrollLeft=selected.offsetLeft-($('tabs').clientWidth-selected.offsetWidth)/2;
+ }
  if(!pilot(mode)){
   $('permission').textContent=({services:'Community services',projects:'Telegram · Setup & eligibility',studio:'Publishing · Review queue',packt:'Project groups',events:'Community calendar',polls:'Holder decisions'})[mode];
   $('start').innerHTML=mode==='projects'?'':btn('setup-project','Add project','small','plus');$('foot').innerHTML='';
+  if(standalone&&mode==='services'){
+   $('permission').textContent='';
+   $('start').innerHTML=btn('open-room','Open raids','small','horn','raid')+btn('setup-project','Add project','small','plus');
+  }
   mountService();return;
  }
  releaseProjects();
@@ -213,7 +233,7 @@ async function handle(a,id){
  if(a==='refresh')return refresh();
  if(a==='setup-project')return visit('new');
  if(a==='retry-service'){releaseProjects();draw();return;}
- if(a==='tab')return visit(id);
+ if(a==='tab'||a==='open-room')return visit(id);
  if(a==='link')return link();
  if(a==='logout'){await request('logout',{});++generation;apply({enabled:true});return;}
  if(a==='wallet'){
@@ -240,7 +260,15 @@ const watch=setInterval(()=>{if(!document.hidden&&!working)refresh()},5500);
 const clockTick=setInterval(()=>{
  const r=active();if(r&&!r.done)root.querySelectorAll('[data-time]').forEach(n=>n.textContent=clock(r));
 },1000);
-this.cleanup=()=>{detached=true;clearTimeout(timer);clearInterval(watch);clearInterval(clockTick);root.removeEventListener('click',click);modal.close();releaseProjects();};
+// Rebuild the room on history navigation so every tab receives its own
+// URL state, even when the previous view was an individual project or poll.
+const restoreTab=()=>{this.cleanup();this.cleanup=null;this.connectedCallback();};
+const recheck=()=>{if(pilot(mode)&&!working){previous='';void refresh();}};
+if(standalone){
+ window.addEventListener('popstate',restoreTab);
+ window.addEventListener('axo:holder-access',recheck);
+}
+this.cleanup=()=>{window.removeEventListener('popstate',restoreTab);window.removeEventListener('axo:holder-access',recheck);detached=true;clearTimeout(timer);clearInterval(watch);clearInterval(clockTick);root.removeEventListener('click',click);modal.close();releaseProjects();};
 draw();
 refresh();
  }

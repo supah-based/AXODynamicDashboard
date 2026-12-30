@@ -14,9 +14,10 @@ try{
  const n=await page.evaluate(async()=>{
   const T=await import('./three.module.js');
   const {fighterEnergy}=await import('./energy.js');
+  const {eventMarkers}=await import('./elements.js');
   const {sheet,paintedFighter}=await import('./sprites.js');
   const {createDecal,disposeDecals}=await import('./decals.js');
-  const {fighter}=await import('./reef.js');
+  const {fighter,holdGoal}=await import('./reef.js');
   const {grant,powers,spend,resetExtras,pickupNoticeTicks}=await import('./axo-pet-field.mjs');
   const {clearFX}=await import('./fx.js');
   const gear={form:0};
@@ -71,6 +72,11 @@ try{
     check(aura.visible===!!power.seconds,'Instant or persistent state for '+id);
     if(power.seconds){
      const peak=u.weight.value;
+     if(id==='cover'){
+      const points=ribbons.geometry.attributes.position;
+      const z=Array.from({length:2+ribbons.geometry.drawRange.count/3},(_,j)=>points.getZ(j));
+      check(Math.min(...z)<-.1&&Math.max(...z)>.1,'Cover did not wrap the fighter');
+     }
      p.left=4;refresh();
      check(u.weight.value<peak,'Missing expiry taper');
     }
@@ -105,9 +111,35 @@ try{
    disposeDecals(scene);clearFX(scene);
    check(disposed===3,'Lost dynamic GPU resources');
   }
-  renderer.dispose();
+  // The perimeter is always authoritative even as the warning contracts.
+  const scene=new T.Scene(),update=eventMarkers(scene);
+  scene.rotation.x=.74;
+  const game={event:{x:1,z:.61,radius:2.45,at:50,owner:null},frame:2,players:[{held:holdGoal*.25}]};
+  const dial=scene.getObjectByName('Objective dial'),state=dial.material.uniforms;
+  function draw(mode,time=1){
+   game.mode=mode;
+   const snapshot=JSON.stringify(game);
+   update(game,time);renderer.render(scene,camera);frames++;
+   check(snapshot===JSON.stringify(game),'Marker changed a match');
+   check(renderer.info.render.calls<=3,'Objective draw budget');
+   return renderer.info.render.calls;
+  }
+  check(draw('rug')===1&&state.dial.value===0,'Rug warning started late');
+  game.frame=26;draw('rug');
+  check(state.dial.value===.5&&dial.scale.x===2.45,'Rug timer changed real radius');
+  game.event.radius=2.08;
+  check(draw('diamond')===3&&state.dial.value===0,'Unclaimed gem');
+  const neutral=state.ink.value.getHex();
+  game.event.owner=0;draw('diamond');
+  check(state.dial.value===.25&&state.ink.value.getHex()!==neutral,'First player progress');
+  game.event.owner=null;game.event.contested=true;draw('diamond');
+  check(state.dial.value===0&&state.ink.value.getHex()!==neutral,'Contested gem color');
+  check(draw('bags',0)===3&&dial.scale.x===.86&&state.clock.value===0,'Bag radius and still mode');
+  game.event=null;
+  check(draw('bags')===0,'Collected coin visible');
+  clearFX(scene);renderer.dispose();
   return frames;
  });
  assert.deepEqual(errors,[]);
- console.log('PASS '+n+' Painted and Ink frames. All nine pickups, windups, cancellations, releases, expiry, motion limits and cleanup.');
+ console.log('PASS '+n+' frames. Painted and Ink, all nine pickups, windups, releases, expiry, motion limits, three objective dials and cleanup.');
 }finally{await browser.close();}

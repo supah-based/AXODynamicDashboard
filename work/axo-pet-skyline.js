@@ -162,6 +162,85 @@ function sign(p,label,c,w,x,y,z){
  }
  return part(p,labelPlane,lettering.get(key),x,y,z,w,w/6,1);
 }
+// Glazed enamel. Reuse the printed deck and its UVs for the varnish,
+// localized supply glow and contact reflection, with no second camera.
+const deckContact=e=>e.kind==='hit'||e.kind==='parry'||e.kind==='break'||e.kind==='block';
+function glaze(texture,mode,base){
+ const [,rim,hue,aux]=skins[mode];
+ const uniforms={ink:{value:texture},hue:{value:new T.Color(hue)},aux:{value:new T.Color(aux)},
+  glint:{value:new T.Color(rim).lerp(new T.Color(aux),.4)},clock:{value:0},
+  signal:{value:new T.Color()},charge:{value:0},target:{value:0},
+  shock:{value:new T.Vector3(0,0,9)},tone:{value:new T.Color()}};
+ const material=new T.ShaderMaterial({
+  uniforms,side:T.DoubleSide,
+  vertexShader:`
+   varying vec2 uv0;varying vec3 point;
+   void main(){
+    uv0=uv;
+    vec4 p=modelMatrix*vec4(position,1.);
+    point=p.xyz;
+    gl_Position=projectionMatrix*viewMatrix*p;
+   }`,
+  fragmentShader:`
+   uniform sampler2D ink;
+   uniform vec3 hue,aux,signal,shock,tone,glint;
+   uniform float clock,charge,target;
+   varying vec2 uv0;
+   varying vec3 point;
+   void main(){
+    vec2 p=uv0*2.-1.;
+    vec3 viewDir=normalize(cameraPosition-point);
+    vec3 print=texture2D(ink,uv0).rgb;
+    float rim=max(abs(p.x),abs(p.y));
+    // Broad reflection of the opposing floodlights with a low, brushed
+    // metallic lobe. The highlight travels with the viewing angle.
+    float brush=sin(point.x*3.1+point.z*8.2)*.012;
+    vec3 r=reflect(-viewDir,normalize(vec3(brush,1.,.04)));
+    float light=r.x*3.88+r.z*.71+.31*point.x+.37*point.z+clock*.26;
+    float bands=.5+.5*cos(light);
+    float sheen=pow(bands,7.)+.31*pow(.5+.5*cos(light*2.7+.61),17.);
+    float edge=pow(1.-abs(viewDir.y),2.);
+    vec3 metal=print*(.74+.13*bands)+(.021+.39*edge)*sheen*(.19+glint);
+    metal+=hue*(.009+.066*pow(rim,9.));
+    float trim=smoothstep(.835,1.,rim);
+    metal+=aux*trim*(.024+.38*pow(.5+.5*cos(clock*2.27-7.*p.x+2.8*p.y),10.));
+    #ifdef GLASS
+     float ripple=sin(point.x*2.5+clock*.74)+cos(point.z*3.2-point.x*1.03+clock*.83);
+     metal+=hue*.12*pow(1.-min(1.,abs(ripple)*.76),4.);
+    #endif
+    // Objective beacons keep the artwork legible through the gold wash.
+    vec3 objectiveTint=mix(vec3(1.,.51,.018),vec3(1.,.082,.006),max(0.,target-1.));
+    metal=mix(metal,objectiveTint*(.41+rim*.32+trim*.46+print.g*.57)+print*.48,min(1.,target));
+    metal+=signal*charge*(.48-.34*rim+trim*.46);
+    vec2 delta=point.xy-shock.xy;
+    float distance2=dot(delta,delta)+p.y*p.y*1.7;
+    float front=distance2-shock.z*shock.z*10.;
+    float wave=1./(1.+front*front*6.);
+    metal+=tone*max(0.,1.-shock.z)*(.53*wave+1.24/(1.+distance2*1.58));
+    gl_FragColor=vec4(metal,1.);
+    #include <colorspace_fragment>
+   }`,
+  defines:mode==='wallet'?{GLASS:1}:{}
+ });
+ material.userData.element=true;
+ return {material,step(game,index,t,still){
+  uniforms.clock.value=still?0:t;
+  const beacon=game.sky.beacon;
+  uniforms.target.value=!base&&beacon?.pad===index?(beacon.contested?2:1):0;
+  const drop=!base&&game.field?.drops.find(d=>d.pad===index);
+  const c=drop&&powers[drop.kind]?.color;
+  uniforms.charge.value=c?(still?.31:.33+.12*Math.sin(t*3)):0;
+  if(c)uniforms.signal.value.set(c);
+  const e=game.impacts?.findLast(deckContact),elapsed=e?(game.frame-e.at)/12:-1;
+  if(still||elapsed<0||elapsed>1){
+   uniforms.shock.value.z=9;
+  }else{
+   uniforms.shock.value.set(e.x,e.y,elapsed);
+   const form=game.players[e.i]?.gear?.form??0;
+   uniforms.tone.value.set(e.kind==='hit'?kits[form]?.color||hue:0x8cffff);
+  }
+ }};
+}
 // Recessed runway panels and luminous landing marks. One enamel map per
 // venue and deck type, shared by every moving platform in the room.
 function runway(parent,mode,w,floor){
@@ -172,6 +251,40 @@ function runway(parent,mode,w,floor){
   wash.addColorStop(0,'#1b3847');wash.addColorStop(.31,hex(colors[0]));
   wash.addColorStop(.8,'#0e2031');wash.addColorStop(1,'#293647');
   c.fillStyle=wash;c.fillRect(0,0,W,H);
+  // Print into the cached map once. Each venue has its own substrate:
+  // lattice silk, banknote guilloché, pressure glass, scallops or vents.
+  c.save();
+  c.lineWidth=3;c.strokeStyle=aux;c.globalAlpha=.27;
+  if(mode==='vault'){
+   for(let j=0;j<20;j++){
+    c.strokeStyle=j%3?aux:hue;c.beginPath();
+    for(let i=0;i<=W;i+=4)c.lineTo(i,H/2+164*Math.sin(i*.012+j*.317)*Math.sin(i*.026-j*.109));
+    c.stroke();
+   }
+  }else if(mode==='climb'){
+   for(let y=0;y<H+120;y+=48)for(let x=(y%96?-48:0);x<W+50;x+=96){
+    c.fillStyle='#153950';
+    for(let i=4;i>0;i--){
+     c.beginPath();c.arc(x,y,11.8*i,pi,tau);
+     if(i===4)c.fill();c.stroke();
+    }
+   }
+  }else if(mode==='wallet'){
+   for(let y=0;y<H+48;y+=81)for(let x=y%162?-47:0;x<W+44;x+=94){
+    c.beginPath();
+    for(let j=0;j<7;j++)c.lineTo(x+Math.sin(j*pi/3)*51,y+Math.cos(j*pi/3)*51);
+    c.stroke();
+   }
+  }else if(mode==='rugfall'){
+   c.lineWidth=6;
+   for(let x=-H;x<W+H;x+=69)for(const d of [-1,1]){
+    c.beginPath();c.moveTo(x,0);c.lineTo(x+d*H,H);c.stroke();
+   }
+  }else{
+   c.fillStyle='#010710';c.globalAlpha=.59;
+   for(let i=0;i<W;i+=32)for(let j=0;j<H;j+=27)c.fillRect(i+(j%54?16:0),j,21,9);
+  }
+  c.restore();
   const n=floor?16:6,step=W/n;
   for(let j=0;j<n;j++){
    const x=j*step;
@@ -221,15 +334,28 @@ function runway(parent,mode,w,floor){
    if(mode==='ball'){
     c.stroke(new Path2D('M282 -225V-141C588 -141 588 141 282 141V225M1024 -215V215'));
    }else if(mode==='climb'){
-    for(let i=0;i<5;i++){
-     c.save();c.translate(306+i*84,7-22*Math.sin(i));c.strokeStyle=i%2?hue:aux;
-     c.beginPath();c.arc(0,0,69,0,tau);c.stroke();c.restore();
+    // Two sprays of inlaid cherry blossoms.
+    c.stroke(new Path2D('M255 94Q412 61 506 -45T767 -148M435 15Q513 12 591 65M639 -101L706 -54M378 48L357 -36'));
+    for(const [x,y,r] of [[356,-46,36],[524,-48,66],[705,-52,36],[594,65,41]]){
+     c.save();c.translate(x,y);
+     c.fillStyle='#ffafbd';
+     for(let i=0;i<5;i++){
+      c.rotate(tau/5);c.beginPath();c.ellipse(0,-r*.62,r*.29,r*.46,0,0,tau);c.fill();
+     }
+     c.restore();
     }
    }else if(mode==='wallet'){
     c.stroke(new Path2D('M277 -90H517L632 26H728M265 74H397L438 116H659'));
     for(const [x,y] of [[728,26],[659,116],[276,-90]]){c.beginPath();c.arc(x,y,16,0,tau);c.stroke();}
    }else{
-    for(let i=0;i<18;i++)c.fillRect(274+i*24,-57,10,i%3===0?122:57);
+    c.strokeStyle=aux;c.lineWidth=10;
+    for(let j=0;j<3;j++){
+     c.save();c.translate(375+j*163,0);
+     c.stroke(new Path2D('M-87 0L0 -91L87 0L0 91Z'));
+     c.rotate(pi/4);
+     c.fillStyle=hue;c.fillRect(-21,-21,42,42);
+     c.restore();
+    }
    }
    c.restore();
   }
@@ -247,11 +373,13 @@ function runway(parent,mode,w,floor){
   c.stroke(new Path2D(insignia[mode]));
   c.restore();
  });
- const top=part(parent,labelPlane,deck,0,.005,0,2*w-.1,d*1.97,1);top.rotation.x=-pi*.5;
+ const finish=glaze(deck.map,mode,floor);
+ const top=part(parent,labelPlane,finish.material,0,.005,0,2*w-.1,d*1.97,1);top.rotation.x=-pi*.5;
  if(floor){
   badge(parent,1.34,0,-.565,2.482).rotation.x=-.14;
   for(const s of [-1,1]){
-   const panel=sign(parent,mode==='vault'?(s<0?'DIAMOND':'HANDS'):s<0?'AXO':'ARENA','#beff46',2.51,2.02*s,-.525,2.458);
+   const marks={vault:['DIAMOND','HANDS'],wallet:['COLD','STORAGE'],climb:['CANDLE','CLIMB'],ball:['GAS','WORKS']};
+   const panel=sign(parent,marks[mode][s<0?0:1],hue,2.51,2.02*s,-.525,2.458);
    panel.scale.y=.559;
   }
  }else{
@@ -269,6 +397,7 @@ function runway(parent,mode,w,floor){
   });
   part(parent,labelPlane,face,0,-.225,d+.075,w*1.22,.344,1);
  }
+ return finish.step;
 }
 // Two exhausts and a bounce light under each tile, all in one pass.
 // A touchdown pulses the engines as the feet meet the authoritative pad.
@@ -353,21 +482,20 @@ function pads(parent,g){
  const floor=group(parent),hue=skins[g.mode][2];
  const construct=(root,w,base)=>{
   const {plates,lights}=platform(g.mode,w,base);
-  part(root,plates,core);part(root,lights,paint);runway(root,g.mode,w,base);
+  part(root,plates,core);part(root,lights,paint);return runway(root,g.mode,w,base);
  };
- if(!g.rugs)construct(floor,skyWidth,true);
+ const floorLight=!g.rugs?construct(floor,skyWidth,true):null;
 
  const jets=turbines(parent,g,hue);
  const tiles=g.sky.pads.map(p=>{
-  const root=group(parent);construct(root,p.w,false);
+  const root=group(parent),shine=construct(root,p.w,false);
   const arrow=[-1,1].map(side=>part(root,gem,bright(0xffdf36),side*(p.w-.179),.316,.952,.12,.33,.13));
-  const cap=part(root,box,bright(0xffdb53),0,-.051,0,p.w*2,.17,2.23);
-  return (a,i,t,b)=>{
+  return (a,i,t,still,game)=>{
    // Even the brass trim must sit behind the Z=0 action plane
    // or a low shelf can cut through a fighter's face.
-   root.position.set(a.x,a.h,lipZ);cap.visible=b?.pad===i;
-   arrow.forEach(v=>{v.visible=cap.visible;v.position.y=.38+.1*Math.sin(t*5.2);});
-   cap.material=bright(b?.contested?0xff773f:0xffdd41);
+   root.position.set(a.x,a.h,lipZ);
+   shine(game,i,t,still);
+   arrow.forEach(v=>{v.visible=game.sky.beacon?.pad===i;v.position.y=still?.38:.38+.1*Math.sin(t*5.2);});
   };
  });
  const wall=group(parent);
@@ -378,7 +506,8 @@ function pads(parent,g){
  const rally=sign(wall,'BULL RUN','#b9ff66',6.68,0,-.55,2.68);
  return (s,t,still,game)=>{
   jets(s.pads,t,still,game);
-  tiles.forEach((f,i)=>f(s.pads[i],i,t,s.beacon));
+  floorLight?.(game,-1,t,still);
+  tiles.forEach((f,i)=>f(s.pads[i],i,t,still,game));
   wall.visible=!!s.storm;
   if(!s.storm)return;
   const {bull,age}=s.storm,u=Math.max(0,age-59)/18;
@@ -471,6 +600,54 @@ function arcTail(root,gravity){
   trail.instanceMatrix.needsUpdate=true;
  };
 }
+// A flared energy net begins at the exact goal radius and tapers away
+// from the play area. A successful shot ripples down its diamond mesh.
+function goalNet(socket,side){
+ const shape=new T.CylinderGeometry(goalRadius*.62,goalRadius,1.52,40,1,true);
+ // Shear the opening to the same three-quarter angle as its metal rim.
+ const points=shape.attributes.position;
+ for(let i=0;i<points.count;i++){
+  const depth=points.getY(i)+.76;
+  const z=points.getZ(i),blend=1-depth/1.52;
+  points.setY(i,points.getY(i)-z*Math.cos(1.11)*blend);
+  points.setZ(i,z*(1-(1-Math.sin(1.11))*blend));
+ }
+ shape.userData.temporary=true;
+ const uniforms={clock:{value:0},score:{value:2}};
+ const net=new T.ShaderMaterial({transparent:true,side:T.DoubleSide,depthWrite:false,uniforms,
+  vertexShader:`
+   varying vec2 uv0;uniform float score;
+   void main(){
+    uv0=uv;
+    vec3 p=position;
+    p.y+=uv.y*.64*max(0.,1.-score);
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+   }`,
+  fragmentShader:`
+   uniform float clock,score;
+   varying vec2 uv0;
+   void main(){
+    float h=uv0.y;
+    vec2 weave=uv0.x*13.+vec2(1.,-1.)*h*3.1;
+    vec2 d=abs(fract(weave+.5)-.5);
+    float line=1.-smoothstep(.035,.035+clamp(fwidth(weave.x),.012,.24),min(d.x,d.y));
+    float flow=.5+.5*cos(clock*3.-10.*h);
+    float wave=1.-smoothstep(.001,.29,abs(h-1.6*score));
+    vec3 tint=mix(vec3(.015,.39,.69),vec3(.11,.97,.76),flow);
+    vec3 glow=mix(tint,vec3(1.,.51,.02),wave);
+    gl_FragColor=vec4(glow,(.045+.42*line+.41*wave)*(.67+.33*h));
+    #include <colorspace_fragment>
+   }`});
+ net.userData.element=true;net.forceSinglePass=true;
+ const surface=part(socket,shape,net,side*.76,0,0);
+ surface.rotation.z=-side*pi/2;
+ const rim=part(socket,hoop,bright(0x6cb3d3),side*1.52,0,0,goalRadius*.62);
+ rim.rotation.y=pi/2;
+ return (t,age,still)=>{
+  uniforms.clock.value=still?0:t;uniforms.score.value=still?2:age;
+  rim.position.x=side*(1.52+.64*Math.max(0,1-uniforms.score.value));
+ };
+}
 function goals(parent){
  const ball=group(parent);
  const skin=new T.MeshPhongMaterial({color:0xffcb25,emissive:0x9d5106,shininess:48});
@@ -485,12 +662,11 @@ function goals(parent){
   const socket=group(parent);socket.position.set(side*goalX,goalY,0);
   const h=part(socket,hoop,bright(0x6fffc8),0,0,0,goalRadius);
   h.rotation.y=side*1.11;
-  for(let j=1;j<5;j++){
-   const x=part(socket,hoop,bright(0x2a97bc),side*j*.318,0,0,goalRadius*(1-j*.081));
-   x.rotation.y=h.rotation.y;
-  }
+  const pulse=goalNet(socket,side);
+  const lip=part(socket,hoop,bright(0xffde70),side*.085,0,0,goalRadius*1.05);
+  lip.rotation.y=h.rotation.y;
   sign(socket,'GOAL','#a3ffb3',1.79,side*.341,1.656,0);
-  return glow(socket,0x52ffe0,4.4,0,0,.19,.28);
+  return {pulse,lamp:glow(socket,0x52ffe0,4.4,0,0,.19,.28)};
  });
  return (s,t,still,g)=>{
   const b=s.ball;
@@ -504,7 +680,7 @@ function goals(parent){
     v.rotation.set(a+age*7,j,age*8+j);v.scale.set(.075,.19,.05).multiplyScalar(1-age);
    });
   }
-  ball.position.set(b.x,b.h,.68);ball.rotation.z=t*4.5;
+  ball.position.set(b.x,b.h,.68);ball.rotation.z=still?0:t*4.5;
   ball.scale.setScalar(b.wait?Math.max(.06,1-b.wait/24):1);
   const saved=g.frame-b.save?.at,perfect=b.save?.perfect;
   const tint=perfect?0x87faff:0xffcb25;
@@ -518,7 +694,11 @@ function goals(parent){
    flash.scale.setScalar(.48+saved*(perfect?.159:.101));
   }
   tail.material.opacity=g.frame-b.hit<7?1:.54;
-  nets.forEach((f,i)=>f.material.opacity=g.frame-b.goal<26&&b.side===(i?1:-1)?.95:.24);
+  nets.forEach(({lamp,pulse},i)=>{
+   const scored=age>=0&&age<1&&b.side===(i?1:-1);
+   lamp.material.opacity=scored&&!still?.24+.67*(1-age):.24;
+   pulse(t,scored?age:2,still);
+  });
  };
 }
 
@@ -666,18 +846,32 @@ function rugMarket(root){
   }
   const fringe=part(tile,cache.get('loom'),core);
   const lamp=part(tile,box,bright(0xfc7fce),0,-.033,1.92,width,.101,.1);
-  const burn=part(tile,box,bright(0xff3934),0,.017,.19,width,.04,3.46);
+  const danger=enamel('loom-alert',384,512,(c,W,H)=>{
+   c.fillStyle='#9f1024';c.fillRect(0,0,W,H);
+   c.strokeStyle='#ff5832';c.lineWidth=28;
+   for(let j=-H;j<W;j+=64){c.beginPath();c.moveTo(j,0);c.lineTo(j+H,H);c.stroke();}
+   c.fillStyle='#370a1e';c.fillRect(14,32,W-28,H-64);
+   c.fillStyle='#ff3025';c.fillRect(21,39,W-42,H-78);
+   c.fillStyle='#571126';c.fill(new Path2D('M192 60L334 401H50Z'));
+   c.fillStyle='#ffe996';c.fillRect(173,184,38,116);c.fillRect(173,327,38,38);
+  });
+  const warningFace=danger.clone();warningFace.userData.element=true;
+  const burn=part(tile,labelPlane,warningFace,0,.039,0,width,3.81,1);
+  burn.rotation.x=-pi/2;
   const alert=sign(tile,'!  RUG  !','#ffbf6f',width*.98,0,-.311,2.074);
   alert.scale.y=.48;
   const ghost=part(root,box,bright(0x8e6ab9),(i-4)*w,-.79,1.31,width,.042,.053);
   return (g,t,still)=>{
-   const a=g.rugs[i],broken=hole(a,g.frame),warn=warning(a,g.frame),q=Math.min(1,(g.frame-a.fall)/13);
+   // During the countdown and tours a negative frame precedes every
+   // unarmed tile's zero sentinel. Never advertise those tiles as hazards.
+   const a=g.rugs[i],broken=hole(a,g.frame),warn=a.fall>0&&warning(a,g.frame),q=Math.min(1,(g.frame-a.fall)/13);
    tile.position.set((i-4)*w,broken?-q*q*8:0,0);
    tile.rotation.z=broken?q*(i%2?.83:-.83):0;
    tile.visible=!broken||(!still&&q<1);
    ghost.visible=broken;ghost.scale.x=width*(1-(a.returnAt-g.frame)/150);
    fringe.visible=!warn;
-   alert.visible=warn;burn.visible=warn&&(still||g.frame%10<6);
+   alert.visible=warn;burn.visible=warn;
+   if(warn)warningFace.color.setScalar(still?1:.76+.24*Math.cos((a.fall-g.frame)*tau/15));
    lamp.material=bright(warn?0xff3934:0xff7dce);
   };
  });

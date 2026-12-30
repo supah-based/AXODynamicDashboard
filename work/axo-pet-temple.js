@@ -177,13 +177,16 @@ function wetStone(root,pulse,origin){
  texture.repeat.set(.977,.977);texture.offset.set(.0115,.0115);
  const rt=new T.WebGLRenderTarget(1,1),vp=new T.Matrix4(),reflect=new T.PerspectiveCamera();
  const mirror={value:0},water={value:0},deck={value:0},inlay={value:null},danger={value:0};
+ const strike=new T.Vector4(),spill=new T.Vector3();
  const mat=new T.MeshStandardMaterial({map:texture,metalness:.32,roughness:.48,
   bumpMap:texture,bumpScale:.0045,roughnessMap:texture});
  mat.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,{moonVP:{value:vp},floorMirror:{value:rt.texture},wet:mirror,flow:water,venue:deck,inlay,danger,relay:{value:pulse},sourceXZ:{value:origin}});
   shader.vertexShader='varying vec3 stone;\n'+shader.vertexShader.replace('#include <project_vertex>',
    '#include <project_vertex>\n stone = (modelMatrix * vec4(transformed, 1.)).xyz;');
-  shader.fragmentShader='varying vec3 stone; uniform mat4 moonVP; uniform sampler2D floorMirror,inlay; uniform float wet,flow,venue,danger; uniform vec4 relay; uniform vec3 sourceXZ;\n'+shader.fragmentShader
+  shader.uniforms.strike={value:strike};
+  shader.uniforms.spill={value:spill};
+  shader.fragmentShader='varying vec3 stone; uniform mat4 moonVP; uniform sampler2D floorMirror,inlay; uniform float wet,flow,venue,danger; uniform vec4 relay,strike; uniform vec3 sourceXZ,spill;\n'+shader.fragmentShader
    .replace('#include <roughnessmap_fragment>','float roughnessFactor = 0.32 + min(0.37, diffuseColor.g * 0.8);')
    .replace('#include <opaque_fragment>',`
     // Compress the specular hotspot without dimming the gilded motif.
@@ -265,6 +268,22 @@ function wetStone(root,pulse,origin){
       outgoingLight+=relay.rgb*relay.a*(pulse*(.037+.23*die.r+.54*die.g+.087*crest)+.11*die.g);
      }
     }
+    if(venue<-.5){
+     // Pool the warm lanterns on the high spots in the wet stone.
+     vec2 edge=vec2(abs(stone.x),stone.z);
+     float lamp=1.-smoothstep(.0,1.93,length((edge-vec2(4.62,-.69))*vec2(1.,.51)));
+     lamp+=1.-smoothstep(.0,1.75,length((edge-vec2(3.88,-3.12))*vec2(1.,.65)));
+     lamp+=.72*(1.-smoothstep(.0,1.29,length(edge-vec2(1.14,-4.58))));
+     float grain=texture2D(map,vMapUv*vec2(.52,1.)+.053).r;
+     float streak=abs(stone.x+.39*(grain-.2));
+     float path=1.-smoothstep(.04,1.62,streak);
+     float moonlight=path*path*(.44+.56*smoothstep(-1.,4.7,-stone.z));
+     float fleck=.47+.61*smoothstep(.04,.31,grain);
+     float shimmer=.95+.05*cos(flow*2.7+stone.z*3.);
+     outgoingLight*=vec3(.69,.78,.99);
+     outgoingLight+=vec3(.073,.124,.19)*moonlight*fleck;
+     outgoingLight+=vec3(.41,.146,.028)*lamp*fleck*shimmer;
+    }
     if(wet>0.) {
      vec4 coord=moonVP*vec4(stone,1.);
      vec2 uv=coord.xy/coord.w*.5+.5;
@@ -279,6 +298,14 @@ function wetStone(root,pulse,origin){
      float fade=smoothstep(0.,.04,min(uv.x,1.-uv.x))*smoothstep(0.,.05,min(uv.y,1.-uv.y));
      outgoingLight = outgoingLight*(1.-reflected.a*.4*fade)+reflected.rgb*fade*.29;
     }
+    if(strike.w>0.){
+     // The ring expands from a recorded contact in metres, independent
+     // of the camera zoom and the shrinking arena.
+     float dist=length(stone.xz-strike.xy);
+     float halo=1.-smoothstep(.0,2.24,dist);
+     float ring=1.-smoothstep(.0,.48,abs(dist-.29-2.27*strike.z));
+     outgoingLight+=spill*strike.w*(.41*halo*halo+.14*ring)*(.63+diffuseColor.g);
+    }
     #include <opaque_fragment>
    `);
  };
@@ -287,11 +314,27 @@ function wetStone(root,pulse,origin){
  const look=new T.Vector3();
  return {
   resize(w,h){rt.setSize(Math.min(720,Math.ceil(w*.62)),Math.min(460,Math.ceil(h*.62)));},
-  update(renderer,scene,camera,world,t,enabled,venue,mode){
-   deck.value=venue==='whale'?4:venue==='tank'?3:venue==='launch'?2:venue==='reef'?1:0;
-   if(deck.value)inlay.value=engraving(venue,mode||venue);
+  update(renderer,scene,camera,world,t,enabled,venue,game){
+   deck.value=venue==='gate'?-1:venue==='whale'?4:venue==='tank'?3:venue==='launch'?2:venue==='reef'?1:0;
+   if(deck.value>0)inlay.value=engraving(venue,game?.mode||venue);
    water.value=t;mirror.value=enabled?1:0;
-   danger.value=deck.value?1-T.MathUtils.smoothstep(root.scale.z,3.8,5.1):0;
+   danger.value=deck.value>0?1-T.MathUtils.smoothstep(root.scale.z,3.8,5.1):0;
+   strike.w=0;
+   if(t&&deck.value>0&&game?.impacts&&!game.over&&!game.cut&&!game.tour){
+    for(let i=game.impacts.length-1;i>=0;i--){
+     const hit=game.impacts[i],age=(game.frame-hit.at)/12;
+     if(age>=1)break;
+     const block=hit.kind==='parry'||hit.kind==='block'||hit.kind==='break';
+     if(age<0||hit.y>2.2||(!block&&hit.kind!=='hit'))continue;
+     const gain=hit.move===5?1.32:(hit.move===4||hit.precision) ? .94:.48;
+     strike.set(hit.x,hit.z,age,gain*(1-age)**2/(1+hit.y*hit.y));
+     if(block)spill.set(.16,.78,1);
+     else if(hit.precision)spill.set(1,.63,.1);
+     else if(hit.move===5)spill.set(.97,.36,.15);
+     else spill.set(.15,.83,.85);
+     break;
+    }
+   }
    if(!enabled)return;
    reflect.projectionMatrix.copy(camera.projectionMatrix);
    reflect.position.copy(camera.position);reflect.position.y=.026-reflect.position.y;
@@ -307,6 +350,16 @@ function wetStone(root,pulse,origin){
 function lanterns(world){
  const lamps=group(world);
  const flame=new T.CylinderGeometry(.144,.115,.427,8),cap=new T.CylinderGeometry(.109,.313,.165,4);
+ const silk=enamel('lantern-paper',256,96,(ctx,w,h)=>{
+  const fire=ctx.createLinearGradient(0,0,0,h);
+  for(const [s,c] of [[0,'#e56a13'],[.15,'#ffb93d'],[.51,'#fffada'],[.67,'#fffce5'],[.91,'#ffac34'],[1,'#d94f16']])fire.addColorStop(s,c);
+  ctx.fillStyle=fire;ctx.fillRect(0,0,w,h);
+  ctx.fillStyle='#be5a163f';
+  for(let i=0;i<8;i++)ctx.fillRect(32*i,0,2,h);
+  ctx.fillStyle='#8c311827';
+  for(let i=0;i<9;i++)ctx.fillRect(0,i*12,w,2);
+ });
+ const finial=new T.OctahedronGeometry(.086);
  const parts=[];
  for(const a of [-1,1]){
   let last;
@@ -325,11 +378,20 @@ function lanterns(world){
    mesh(l,cube,brass,0,-.418,0,.285,.06,.285);
    mesh(l,cube,iron,0,-.319,0,.414,.126,.414);
    mesh(l,cube,brass,0,-.229,0,.448,.05,.448);
-   mesh(l,flame,hot,0,0,0);
+   mesh(l,flame,silk,0,0,0);
+   // Pierced metal collars, filigree on the roof and a hanging amber.
+   for(const k of [-1,1]){
+    mesh(l,cube,brass,0,.136*k,0,.319,.014,.319);
+    mesh(l,cube,brass,0,-.726+k*.151,0,.247,.037,.247);
+    mesh(l,cube,brass,0,-.73,k*.113,.037,.449,.019);
+    mesh(l,cube,brass,.112*k,-.73,0,.019,.449,.037);
+   }
+   mesh(l,cube,hot,0,-.716,.117,.059,.059,.021).rotation.z=Math.PI/4;
    for(const u of [-1,1])for(const v of [-1,1])mesh(l,cube,iron,.15*u,0,.15*v,.034,.45,.034);
    mesh(l,cap,iron,0,.299,0).rotation.y=.7854;
    mesh(l,cap,brass,0,.228,0,1.063,.17,1.063).rotation.y=.7854;
-   mesh(l,new T.OctahedronGeometry(.086),hot,0,.423,0);
+   mesh(l,cube,brass,0,.379,0,.139,.034,.139).rotation.y=Math.PI/4;
+   mesh(l,finial,hot,0,.463,0,.64,1.08,.64);
    parts.push(glow(l,0xff8424,2.01,0,0,.22,.85));
   }
  }
@@ -366,13 +428,15 @@ function wind(world){
  const dust=new T.Points(points,new T.PointsMaterial({color:'#ffbb57',map:halo,blending:T.AdditiveBlending,size:.13,transparent:true,depthWrite:false}));world.add(dust);
  return (t,mode)=>{
   dust.rotation.y=t*.021;dust.position.y=.47*Math.sin(t*.64);
+  petals.visible=mode!=='reef';
+  if(!petals.visible)return;
   for(let i=0;i<count;i++){
    const k=i*95.126,z=Math.sin(k)*6-3,size=(i%7===0?1.27:.66)*(.027+.01*Math.cos(i));
    m.position.set((k+t*(.74+.28*Math.sin(i)))%17-8.5,5.6-(k+t*.52)%6+.21*Math.sin(t*2.1+i),z+.22*Math.sin(t+i));
    m.rotation.set(k+t*1.1,i+t*.943,t*1.3+k);m.scale.set(size,size*1.58,size);
    m.updateMatrix();petals.setMatrixAt(i,m.matrix);
   }
-  petals.instanceMatrix.needsUpdate=true;petals.visible=mode!=='reef';
+  petals.instanceMatrix.needsUpdate=true;
  };
 }
 // Floating anchors below the shrinking reef. Rings and crystals share the
@@ -406,6 +470,151 @@ function anchors(world){
    }
   }
   for(const a of [gems,sockets,lamp])a.instanceMatrix.needsUpdate=true;
+ };
+}
+// A world-space layer behind the fighters and in front of the scenery.
+// Drifting humidity catches the backlight in the hollows. The centre
+// stays cool and quiet so a raised platform still has a crisp outline.
+function vapour(parent,pulse){
+ const side=64,pixels=new Uint8Array(side*side);
+ let seed=2179;
+ for(let i=0;i<pixels.length;i++){
+  seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+  pixels[i]=seed>>>24;
+ }
+ const noise=new T.DataTexture(pixels,side,side,T.RedFormat);
+ noise.wrapS=noise.wrapT=T.RepeatWrapping;
+ noise.minFilter=noise.magFilter=T.LinearFilter;noise.needsUpdate=true;
+ const u={drift:{value:0},fog:{value:new T.Color()},sun:{value:new T.Color()},
+  gate:{value:0},deep:{value:0},vapourMap:{value:noise},relay:{value:pulse}};
+ const curtain=new T.ShaderMaterial({
+  uniforms:u,transparent:true,depthWrite:false,
+  vertexShader:`
+   varying vec2 uv0;
+   void main(){
+    uv0=position.xy;
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+   }`,
+  fragmentShader:`
+   uniform sampler2D vapourMap;
+   uniform float drift,gate,deep;
+   uniform vec4 relay;
+   uniform vec3 fog,sun;
+   varying vec2 uv0;
+   void main(){
+    vec2 p=uv0*vec2(60.,40.)*mix(1.,2.,gate);
+    // Opposed currents. The nearest mist skims the foot of the stairs.
+    vec2 q=vec2(p.x*.0054-drift*.0018,p.y*.031+drift*.0013);
+    float billow=texture2D(vapourMap,q).r*.58+texture2D(vapourMap,q*2.15+vec2(.004*drift,.0)).r*.29;
+    billow+=texture2D(vapourMap,q*4.43).r*.13;
+    float foot=p.y-.82+1.79*(billow-.5);
+    float bank=1.-smoothstep(.0,2.4+deep*3.,abs(foot));
+    float angle=(p.x+.12*sin(drift*.28))/(19.-min(12.,p.y));
+    float bands=texture2D(vapourMap,vec2(angle*.57+.007*sin(drift*.18),.81)).r;
+    float shaft=.62*bands+.38*texture2D(vapourMap,vec2(angle*1.74+.006*cos(drift*.3),.4)).r;
+    float arc=1.-smoothstep(.18,.84,abs(angle));
+    float sunbeam=arc*smoothstep(.22,.91,shaft)*smoothstep(-2.,6.,p.y);
+    float shine=gate*exp(-.10*p.x*p.x-.21*(p.y-2.1)*(p.y-2.1))*.81;
+    float outer=1.-smoothstep(.27,.5,max(abs(uv0.x),abs(uv0.y)));
+    vec3 glow=mix(sun,relay.rgb,.26*relay.a);
+    float density=mix(.28,.044,gate)+bank*(.115+.22*billow);
+    float light=shine+sunbeam*mix(.31+.19*deep,.74,gate);
+    vec3 color=mix(fog,glow,light);
+    gl_FragColor=vec4(color,outer*(density+light*.37));
+    #include <colorspace_fragment>
+   }`
+ });
+ const sheet=mesh(parent,new T.PlaneGeometry(1,1),curtain,0,0,0,60,40,1);
+ sheet.renderOrder=-3;
+ return (t,camera,mode,venue,skyline,r,stretch)=>{
+  const gate=mode==='duel';
+  sheet.visible=gate||mode==='reef';
+  if(!sheet.visible)return;
+  const sea=venue==='tank'||venue==='whale',red=venue==='rugfall';
+  const bearing=gate?0:Math.atan2(camera.position.x,camera.position.z);
+  const x=Math.sin(bearing),z=Math.cos(bearing);
+  const range=gate?5.4:skyline?5.7:r*Math.hypot(stretch*x,z)+.75;
+  sheet.position.set(-x*range,0,-z*range);sheet.rotation.y=bearing;
+  u.gate.value=gate?1:0;u.deep.value=sea?1:0;u.drift.value=t;
+  u.fog.value.setHex(gate?0x6989b7:sea?0x05305b:red?0x260d3b:0x0b243b);
+  u.sun.value.setHex(gate?0xffd791:sea?0x46efff:red?0xff969f:venue==='reef'?0x71ffcc:0xffcc66);
+ };
+}
+// Silhouettes float in actual depth behind the sakura trees. The
+// distant sparks, carved lantern ribs and their halos share one draw.
+// A small subset of the same motes catches the light in other venues.
+function wishLights(parent){
+ const g=new T.InstancedBufferGeometry().copy(labelQuad),scales=[];
+ for(let i=0;i<136;i++)scales.push((i*.75487766+.031)%1,(i*.56984029+.293)%1,(i*.417131+.09)%1,i);
+ g.setAttribute('spark',new T.InstancedBufferAttribute(new Float32Array(scales),4));
+ const u={drift:{value:0},festival:{value:0},accent:{value:new T.Color()},cool:{value:0}};
+ const mat=new T.ShaderMaterial({
+  uniforms:u,transparent:true,depthWrite:false,
+  vertexShader:`
+   attribute vec4 spark;
+   uniform float drift,festival,cool;
+   varying vec2 uv0;
+   varying float lamp,life;
+   void main(){
+    float n=spark.w;
+    lamp=n<18.?festival:0.;
+    float z=-5.8-7.*spark.x;
+    float t=drift*(.014+.009*spark.x);
+    float h=fract(spark.y+t);
+    float bob=.28*sin(spark.y*20.+drift*.51);
+    float x=(mod(n,2.)<.5?-1.:1.)*(1.9+spark.z*9.)+bob;
+    float y=h*8.-2.4;
+    if(lamp<.5){
+     x=27.*spark.z-13.5+.69*sin(n+t*15.);
+     y=h*18.-6.+bob;
+     z+=1.2;
+    }
+    vec4 center=modelViewMatrix*vec4(x,y,z,1.);
+    float tilt=lamp*.21*sin(n*3.+drift*.88);
+    mat2 roll=mat2(cos(tilt),sin(tilt),-sin(tilt),cos(tilt));
+    float size=mix(.153+.11*spark.x+.077*cool,1.66+.89*spark.z,lamp);
+    center.xy+=size*(roll*position.xy);
+    life=smoothstep(.0,.13,h)*(1.-smoothstep(.76,1.,h));
+    life*=mix(.68+.31*sin(drift*2.7+n),.91+.09*sin(drift*3.+n),lamp);
+    gl_Position=projectionMatrix*center;
+    uv0=uv*2.-1.;
+   }`,
+  fragmentShader:`
+   varying vec2 uv0;
+   varying float lamp,life;
+   uniform vec3 accent;
+   uniform float cool;
+   void main(){
+    float r=dot(uv0,uv0);
+    float light=exp(-6.*r);
+    vec3 rgb=accent;
+    float a=light*.34+exp(-32.*r)*.69;
+    if(lamp>.5){
+     vec2 local=uv0*vec2(8.7,6.1);
+     float d=max(abs(local.x)*(1.-.072*local.y)+.16*local.y*local.y,abs(local.y));
+     float paper=1.-smoothstep(.91,1.07,d);
+     float rib=.87+.13*cos(local.x*8.);
+     float flame=exp(-2.7*dot(local+vec2(.0,.48),local+vec2(.0,.48)));
+     vec3 parchment=mix(vec3(1.,.092,.022),vec3(1.,.61,.12),.51-.49*local.y)*rib;
+     rgb=mix(vec3(1.,.258,.035),parchment+flame*vec3(.11,.64,.31),paper);
+     a=max(paper,.32*light+.44*exp(-16.*r));
+    }else{
+     float ring=1.-smoothstep(.0,.14,abs(r-.27));
+     a=mix(a,.22*light+.36*ring,cool);
+    }
+    gl_FragColor=vec4(rgb,a*life);
+    #include <colorspace_fragment>
+   }`
+ });
+ const dots=mesh(parent,g,mat,0,0,0);dots.frustumCulled=false;dots.renderOrder=-2;
+ return (t,camera,mode,venue,quality)=>{
+  const gate=mode==='duel',sea=venue==='tank'||venue==='whale';
+  dots.visible=gate||mode==='reef';
+  if(!dots.visible)return;
+  g.instanceCount=quality?136:84;
+  dots.rotation.y=gate?0:Math.atan2(camera.position.x,camera.position.z);
+  u.festival.value=gate?1:0;u.cool.value=sea?1:0;u.drift.value=t;
+  u.accent.value.setHex(sea?0x71fffb:venue==='rugfall'?0xff70bc:0xffcb70);
  };
 }
 // Wind-driven confetti at the rim or a trail of bubbles below the reef.
@@ -516,21 +725,48 @@ function pitLane(stage){
 // the sightline up the steps stay clear.
 function gateFlags(root){
  const flag=enamel('gate-flag',256,512,c=>{
-  c.fillStyle='#0a1a29';c.fill(new Path2D('M0 0H256V508L128 449L0 508Z'));
+  const sky=c.createLinearGradient(0,0,0,504);
+  sky.addColorStop(0,'#162631');sky.addColorStop(.58,'#081622');sky.addColorStop(1,'#185c5a');
+  c.fillStyle=sky;c.fill(new Path2D('M0 0H256V508L128 449L0 508Z'));
+  c.strokeStyle='#76ffff53';c.lineWidth=2;
+  for(let j=0;j<4;j++)for(let i=0;i<4;i++){
+   c.beginPath();c.arc(36+j*61,430,27-6*i,Math.PI,tau);c.stroke();
+  }
   c.strokeStyle='#c2fb55';c.lineWidth=8;
   c.stroke(new Path2D('M11 0V490L128 433L245 490V0 M11 38H245'));
   crest(c,128,165,94);
   c.fillStyle='#bcff47';c.font='italic 1000 77px Arial';c.textAlign='center';c.fillText('AXO',128,317);
-  c.fillStyle='#ff84a9';
-  for(let i=0;i<3;i++)c.fillRect(81+i*38,354,18,38);
+  for(let i=0;i<3;i++){
+   c.save();c.translate(88+i*40,361);c.rotate(Math.PI/4);
+   c.fillStyle=i===1?'#ff84a9':'#ffce67';c.fillRect(-10,-10,20,20);c.restore();
+  }
  });
- const groupRoot=group(root);
+ const groupRoot=group(root),clock={value:0};
+ const silk=flag.clone(),cloth=new T.PlaneGeometry(1,1,16,19);
+ silk.onBeforeCompile=shader=>{
+  shader.uniforms.wind=clock;
+  shader.vertexShader='uniform float wind; varying float strand;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+   #include <begin_vertex>
+   float freeEdge=1.-uv.y;
+   float breeze=uv.x*9.+modelMatrix[3].x-1.6*wind+freeEdge*4.;
+   float ripple=sin(breeze)+.21*cos(breeze*2.7+.61*wind);
+   transformed.z+=freeEdge*(.127*ripple+.157*sin(wind*1.6+uv.y*3.1));
+   transformed.x+=.048*freeEdge*cos(wind*1.36+freeEdge*2.6);
+   transformed.y+=.016*freeEdge*ripple;
+   strand=.75+.21*cos(breeze)+.06*sin(breeze*2.7);
+  `);
+  shader.fragmentShader='varying float strand;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+   outgoingLight*=strand;
+   #include <opaque_fragment>
+  `);
+ };
  for(const s of [-1,1]){
   const rail=group(groupRoot);rail.position.set(s*5.38,2.97,-4.32);rail.rotation.y=-s*.32;
   mesh(rail,cube,brass,0,.04,0,1.58,.089,.092);
-  mesh(rail,labelQuad,flag,0,-1.16,0,1.16,2.32,1);
+  mesh(rail,cube,hot,0,.055,.048,1.48,.013,.012);
+  mesh(rail,cloth,silk,0,-1.16,0,1.16,2.32,1);
  }
- return groupRoot;
+ return (t,duel)=>{groupRoot.visible=duel;clock.value=t;};
 }
 // Lights react to authoritative timestamps. No local timers survive a
 // rematch, and the flash never appears during a replay or reduced motion.
@@ -562,7 +798,7 @@ export function temple(scene){
  mesh(stage,cylinder,brass,0,-.115,0,1.004,.012,1.004);
  mesh(stage,cylinder,mint,0,-.068,0,1.003,.009,1.003);
  const rim=mesh(stage,new T.TorusGeometry(1,.0065,6,144),light(0x99ffe0),0,.017,0);rim.rotation.x=Math.PI/2;
- const lane=pitLane(stage),flags=gateFlags(world);
+ const lane=pitLane(stage),flags=gateFlags(world),mist=vapour(world,pulse),wishes=wishLights(world);
  const {lamps,parts}=lanterns(world),gust=wind(world),drift=anchors(world),ambient=atmosphere(world),horizon=surroundings(world);
  return {world,resize:stone.resize,frame(renderer,camera,mode,radius,t,reflections,stretch=1,venue,skyline=false,game=null){
   const duel=mode==='duel',reef=mode==='reef';
@@ -571,12 +807,13 @@ export function temple(scene){
   horizon(mode,venue,r,stretch,camera,t,skyline,pulse);
   const finish=venue;
   if(venue==='whale')venue='tank';
-  stage.visible=!skyline;lane.visible=reef;flags.visible=duel;
-  flags.rotation.y=.013*Math.sin(t*1.86);
+  stage.visible=!skyline;lane.visible=reef;flags(t,duel);
+  mist(t,camera,mode,finish,skyline,r,stretch);
+  wishes(t,camera,mode,finish,reflections);
   stage.scale.set(r*stretch,1,r);
   rim.visible=reef;rim.material.color.setHex(radius<4.2?0xff6253:venue==='launch'?0xffc763:venue==='tank'?0x75edff:0x73ffe0);
   lamps.visible=duel;parts.forEach((s,i)=>s.material.opacity=.86+.094*Math.sin(t*3+i*8));
   gust(t,mode);drift(t,r,reef&&!skyline,stretch,venue);ambient(t,reef?venue:null);
-  stone.update(renderer,scene,camera,world,t,duel&&reflections,skyline?null:finish,game?.mode);
+  stone.update(renderer,scene,camera,world,t,duel&&reflections,skyline?null:duel?'gate':finish,game);
  }};
 }

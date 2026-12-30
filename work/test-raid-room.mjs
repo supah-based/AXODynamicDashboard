@@ -62,7 +62,7 @@ try{
  assert.equal(await forward({update_id:111,message:{chat:{id:chat},text:'unrelated chat'}}),false);
  assert.equal(await forward({update_id:112,message:{chat:{id:chat+1},text:'/raid'}}),false);
  assert.equal(await forward({update_id:113,message:{chat:{id:chat},from:{id:2},date:Math.floor(time/1000),text:'/room'}}),true);
- assert.equal(posts()[0].d.reply_markup.inline_keyboard[0][0].url,publicOrigin()+'/?view=compact-intel&stream=home&room=raid');
+ assert.equal(posts()[0].d.reply_markup.inline_keyboard[0][0].url,publicOrigin()+'/raids/?raidTab=raid');
  calls.length=0;
  await request(0,'telegram',{},403);
  await request(0,'action',{},403,{origin:'https://example.org'});

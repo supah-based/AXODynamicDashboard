@@ -175,8 +175,8 @@ export function mountServices({host,esc,icon,wallet,connect,mode,visit}){
    if(key==='close'){confirm=item.id;paint();return;}
    if(key==='calendar')return calendar(item);
    if(key==='copy'){
-    const q=new URLSearchParams({view:'compact-intel',stream:'home',room:'raid',raidTab:mode,communityId:selected,activity:item.id});
-    const url=location.origin+'/?'+q;
+    const q=new URLSearchParams({raidTab:mode,communityId:selected,activity:item.id});
+    const url=location.origin+'/raids/?'+q;
     try{await navigator.clipboard.writeText(url);if(ok())note('Community link copied.');}catch{if(ok())note(url);}
     return;
    }

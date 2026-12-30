@@ -16,7 +16,18 @@
  play.title='Play AXO Arena';play.setAttribute('aria-label',play.title);
  play.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 5.5h11c2.4 0 3.2 2.4 3.7 5l1 6a2.45 2.45 0 0 1-4.1 2.2l-3.8-3.5H9.7l-3.8 3.5a2.45 2.45 0 0 1-4.1-2.2l1-6c.5-2.6 1.3-5 3.7-5Z"/><path d="M6 10.6h4m-2-2v4m7-1.1h.1m2.8-2.1h.1"/></svg><span>Arena</span>';
  play.onclick=e=>{if(!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&e.button===0){e.preventDefault();window.axoOpenArena();}};
- document.querySelector('.app>header .header-actions')?.prepend(play);
+ const raids=document.createElement('a');
+ raids.href='/raids/';raids.id='axoRaids';raids.className='btn';
+ raids.setAttribute('aria-label','Open AXO Raids');raids.title='AXO Raids';
+ raids.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h5l11-5v16L8 15H3z M6 15l2 6h4l-2-5 M8 9v6 M22 10v4"/></svg><span>Raids</span>';
+ window.axoOpenRaids=()=>{
+  const from=new URLSearchParams(location.search),back=new URLSearchParams({view:'compact-intel'});
+  for(const key of ['stream','chain','section','id','address','pool','sniper'])if(from.has(key))back.set(key,from.get(key));
+  try{sessionStorage.setItem('axo-raids-return','/?'+back);}catch{}
+  location.assign('/raids/');
+ };
+ raids.onclick=e=>{if(!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&e.button===0){e.preventDefault();window.axoOpenRaids();}};
+ document.querySelector('.app>header .header-actions')?.prepend(play,raids);
  const id='stream-data-action-desk',rotationId='stream-data-chain-rotation',storageKey='axo-trading-desk-v1',pageSize=8;
  const picked=new Map(),painted=new WeakMap();
  let filters=Desk.criteria(axoReadJson(storageKey,{})||{}),sample=null,loading=false,error='',startedAt=0,limit=pageSize,showAll=false;
@@ -25,16 +36,17 @@
  let manualPoll=false;
  let deskPage='setups',outcomeHours=1,selectedSignal=null;
  let activeHub=null;
- const communityPages=['today','alpha','scout'],roomPages=['pet','raids','radar',...communityPages];
- window.axoDeskShowPage=page=>{if(page==='arena')return window.axoOpenArena();deskPage=page;paint();};
+ const communityPages=['today','alpha','scout'],roomPages=['pet','radar',...communityPages];
+ window.axoDeskShowPage=page=>{if(page==='raids')return window.axoOpenRaids();if(page==='arena')return window.axoOpenArena();deskPage=page;paint();};
  function showPage(page,params={}){
+  if(page==='raids')return window.axoOpenRaids();
   if(page==='arena')return window.axoOpenArena();
   axoResetBoardGeometry();
   deskPage=page;
   const dest=new URL(location.href);
   if(dest.searchParams.has('room')||roomPages.includes(page)){
    for(const k of ['room','round','create','projectRaid','raidTab','packt','xResult','communityId','activity','quest','profile','compose','pickChain','pickAddress'])dest.searchParams.delete(k);
-   if(roomPages.includes(page))dest.searchParams.set('room',page==='raids'?'raid':page);
+   if(roomPages.includes(page))dest.searchParams.set('room',page);
    if(page==='scout'&&params.profile)dest.searchParams.set('profile',params.profile);
    if(page==='alpha'&&params.compose)dest.searchParams.set('compose','1');
    if(dest.hash.startsWith('#invite=')||dest.hash==='#passport')dest.hash='';
@@ -411,7 +423,7 @@
    if(fallback)fallback.innerHTML='<a href="">Reconnect to AXO</a>';
   });
   const profile=deskPage==='scout'?new URL(location.href).searchParams.get('profile')||'':'';
-  const material=hub?'<axo-scout-hub data-page="'+deskPage+'" data-route="'+esc(profile)+'" style="display:block;width:100%;min-width:0;grid-column:1/-1">Loading AXO…</axo-scout-hub>':deskPage==='radar'?'<axo-alpha-radar style="display:block;width:100%;grid-column:1/-1"><a href="/pet/#league">Open Scout League and Alpha Radar ↗</a></axo-alpha-radar>':deskPage==='raids'?'<axo-raid-room style="display:block;width:100%;grid-column:1/-1"></axo-raid-room>':
+  const material=hub?'<axo-scout-hub data-page="'+deskPage+'" data-route="'+esc(profile)+'" style="display:block;width:100%;min-width:0;grid-column:1/-1">Loading AXO…</axo-scout-hub>':deskPage==='radar'?'<axo-alpha-radar style="display:block;width:100%;grid-column:1/-1"><a href="/pet/#league">Open Scout League and Alpha Radar ↗</a></axo-alpha-radar>':
    deskPage==='pet'?'<axo-pet-host style="display:block;width:100%;grid-column:1/-1"></axo-pet-host>':
    deskPage==='markets'&&window.AxoMarkets?AxoMarkets.view(sample,filters.chain):
    deskPage==='personal'&&window.AxoForYou?AxoForYou.view(sample,filters.chain):

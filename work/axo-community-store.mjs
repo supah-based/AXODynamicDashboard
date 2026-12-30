@@ -104,6 +104,7 @@ const assets={
  '/pet/axo-pet-combat.mjs':'work/axo-pet-combat.mjs','/pet/axo-pet-melee.mjs':'work/axo-pet-melee.mjs',
  '/pet/impacts.js':'work/axo-pet-impacts.js','/pet/sound.js':'work/axo-pet-sound.js',
  '/pet/arena-fx.wav':'outputs/axo-pet/arena-fx.wav',
+ '/pet/arena-strikes.wav':'outputs/axo-pet/arena-strikes.wav','/pet/arena-places.wav':'outputs/axo-pet/arena-places.wav',
  '/pet/animation.js':'work/axo-pet-animation.mjs',
  ...Object.fromEntries(coats.map(key=>['/pet/action-'+key+'.webp','outputs/axo-pet/action-'+key+'.webp'])),
  '/pet/world.js':'work/axo-pet-world.js',
@@ -147,6 +148,7 @@ const assets={
  '/project-raids-ui.js':'work/axo-project-raids-ui.js','/project-raids.css':'work/axo-project-raids.css',
  '/pet/league.js':'work/axo-pet-league.js','/pet/league.css':'work/axo-pet-league.css',
  '/pet/radar.js':'work/axo-alpha-radar.js','/pet/radar.css':'work/axo-alpha-radar.css',
+ '/raids/':'work/axo-raids.html','/raids/login.js':'work/axo-raids-login.js','/raids/main.css':'work/axo-raids.css',
  '/raid-room.js':'work/axo-raid-room.js','/raid-room.css':'work/axo-raid-room.css',
  '/arena/':'work/axo-pet.html','/pet/play.css':'work/axo-pet-play.css',
  '/pet/':'work/axo-pet.html','/pet/pet.js':'work/axo-pet-ui.js','/pet/pet.css':'work/axo-pet.css',
@@ -156,16 +158,19 @@ const assets={
 };
 export async function communityAsset(root,req,res,u){
  if(req.method!=='GET')return false;
- if(/^\/raids\/?$/.test(u.pathname)){
-  const q=new URLSearchParams(u.search);
-  q.set('view','compact-intel');q.set('stream','home');q.set('room','raid');
-  res.writeHead(302,{location:'/?'+q.toString()});res.end();return true;
+ if(['/raids','/raid-room','/raid-room/'].includes(u.pathname)||
+    (u.pathname==='/'||u.pathname==='/index.html')&&u.searchParams.get('room')==='raid'){
+  const q=new URLSearchParams();
+  for(const key of ['raidTab','projectRaid','communityId','activity','packt','xResult','round','quest','create']){
+   if(u.searchParams.has(key))q.set(key,u.searchParams.get(key));
+  }
+  res.writeHead(302,{location:'/raids/'+(q.size?'?'+q:''),'cache-control':'no-store'});res.end();return true;
  }
  if(u.pathname==='/arena'){
   res.writeHead(302,{location:'/arena/'+u.search});res.end();return true;
  }
- if(u.pathname==='/pet'||u.pathname==='/raid-room'||u.pathname==='/raid-room/'){
-  res.writeHead(302,{location:u.pathname==='/pet'?'/pet/'+u.search:'/?view=compact-intel&stream=home&room=raid'});res.end();return true;
+ if(u.pathname==='/pet'){
+  res.writeHead(302,{location:'/pet/'+u.search});res.end();return true;
  }
  if(!Object.hasOwn(assets,u.pathname))return false;
  const file=assets[u.pathname],ext=path.extname(file);

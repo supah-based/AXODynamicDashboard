@@ -170,7 +170,7 @@ function quests(){
  return '<section class="questboard"><button class="rushEntry" data-nav="league"><b>Scout League</b> · Play Fox Hunt →</button><div class="between"><b>Community quests</b><span class="kicker">Daily</span></div>'+
   rows.map(([kind,name,help])=>{
    const done=p.quests?.[kind]===day(s.now);
-   return '<div class="task"><div>'+link('/?view=compact-intel&stream=home&room=raid&quest='+kind,name)+'<p>'+help+'</p></div>'+
+   return '<div class="task"><div>'+link('/raids/?quest='+kind,name)+'<p>'+help+'</p></div>'+
     '<button data-quest="'+kind+'" '+(done||!s.owner||!s.questsEnabled?'disabled':'')+'>'+(done?'Claimed ✓':'Claim +5')+'</button></div>';
   }).join('')+'<p class="small">'+reset+'</p></section>';
 }

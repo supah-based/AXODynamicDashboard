@@ -14,12 +14,14 @@ const data={enabled:true,linked:true,signed:true,lock:{amount:'5000000'},owner,p
 const probe=()=>({checkedAt:Date.now()});
 const activities=createProjectActivities({db:{read:()=>data,update:fn=>fn(data)},enabled:true,limit(){},control:probe,
  qualified:()=>({holder:{eligible:true},proof:probe()}),now:Date.now});
-const html='<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{background:#050a0d;color:#eef;margin:0}axo-raid-room{max-width:1120px;margin:auto}</style><axo-raid-room></axo-raid-room><script>window.axoWallet={address:"'+owner+'"};function axoHolderMatches(){return !!axoWallet;}</script><script src="/raid-room.js"></script>';
 const server=http.createServer(async(req,res)=>{
  try{
   const u=new URL(req.url,'http://localhost'),p=u.pathname;
   if(await communityAsset(process.cwd(),req,res,u))return;
-  if(p==='/'){res.setHeader('content-type','text/html');return res.end(html);}
+  if(p==='/api/auth/status'){
+   res.setHeader('content-type','application/json');
+   return res.end(JSON.stringify({wallet:owner,authenticated:true,expiresAt:Date.now()+60000}));
+  }
   if(p.startsWith('/api/raids/projects/community/')){
    req.headers.origin=publicOrigin();
    return await activities(req,res,p.slice('/api/raids/projects/community'.length),{s:{owner},m:{uid:4},live(){}});
@@ -54,7 +56,14 @@ try{
   assert.deepEqual(clipped,[],width+'px '+clipped);
   if(name&&process.env.AXO_CAPTURE_DIR)await page.screenshot({path:path.join(process.env.AXO_CAPTURE_DIR,'raids-'+name+'.png'),fullPage:true});
  }
- await page.goto(home+'/raids');await shows('Community services');await shows('Project setup');
+ await page.goto(home+'/raids');await shows('Community hub');await shows('Project setup');
+ assert.equal(page.url(),home+'/raids/');
+ await page.locator('#raidWallet:has-text("Disconnect")').waitFor();
+ assert.equal(await page.locator('.app, .axo-trading-desk, iframe').count(),0);
+ await tab('raid');await shows('Waiting for the AXO bot');
+ await page.goBack();await shows('Community hub');
+ await page.goForward();await shows('Waiting for the AXO bot');
+ await page.goBack();await shows('Project setup');
  await fit(1120,'services');await fit(810);await fit(390,'mobile');await fit(320);
  await click('holder');await shows('Get involved');
  await room.locator('[data-go=events]').first().click();
@@ -75,6 +84,40 @@ try{
  await room.locator('[data-go=studio]').first().click();await room.locator('.xsBody').waitFor();
  await tab('packt');await page.waitForTimeout(250);assert.equal(await room.getByText('Couldn’t load this service.').count(),0);
  await tab('hunt');await shows('Find real questions');
- await tab('services');await shows('Project setup');assert.deepEqual(errors,[]);
+ await tab('services');await shows('Project setup');
+ await page.goto(home+'/?view=compact-intel&stream=home&room=raid&raidTab=polls&communityId=wave&unexpected=drop');
+ assert.equal(page.url(),home+'/raids/?raidTab=polls&communityId=wave');
+ await shows('No polls yet');
+ await page.goto(home+'/raid-room/?quest=hunt');await shows('Find real questions');
+
+ // The dedicated page must work without the Streams document. Use a
+ // test provider and in-memory challenge to exercise signing and logout.
+ const actions=[];
+ await page.route('**/api/auth/**',route=>{
+  const key=new URL(route.request().url()).pathname.split('/').pop();
+  actions.push(key);
+  const json=key==='challenge'?{message:'Test session'}:
+   key==='verify'?{wallet:owner,authenticated:true,expiresAt:Date.now()+60000}:{authenticated:false};
+  return route.fulfill({json});
+ });
+ await page.addInitScript(address=>{
+  const listeners={};
+  window.ethereum={on:(name,fn)=>{listeners[name]=fn;},request:async({method,params})=>{
+   if(method==='eth_accounts'||method==='eth_requestAccounts')return [address];
+   if(method==='eth_chainId')return '0x1';
+   if(method==='personal_sign'&&params[1]===address&&params[0]==='0x546573742073657373696f6e')return 'fixture';
+   throw Error('Unexpected wallet request');
+  }};
+  window.switchAccount=()=>listeners.accountsChanged(['0x'+'2'.repeat(40)]);
+ },owner);
+ await page.goto(home+'/raids/');await shows('Community hub');
+ const sign=page.locator('#raidWallet');
+ await sign.click();
+ await page.locator('#raidWallet:has-text("Disconnect")').waitFor();
+ assert(await page.evaluate(()=>window.axoHolderMatches()));
+ await page.evaluate(()=>window.switchAccount());
+ await page.waitForFunction(()=>!window.axoHolderMatches()&&document.querySelector('#raidStatus').textContent.includes('Wallet changed'));
+ assert.deepEqual(actions,['status','challenge','verify','logout']);
+ assert.deepEqual(errors,[]);
  console.log('AXO Raids Chrome passed • service hub, holder mode, Events, RSVP, private polls, community switch, Studio, PACKT, Fox Hunt and 320–1120 px.');
 }finally{await browser.close();server.close();}

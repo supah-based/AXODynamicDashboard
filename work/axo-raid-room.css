@@ -215,3 +215,51 @@ dialog{color:var(--txt);font:14px/1.53 Geist,system-ui,sans-serif}
 @container(max-width:900px){#tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}#tabs:has(button:nth-child(9)){grid-template-columns:repeat(3,minmax(0,1fr))}}
 @container(max-width:520px){.shell>.title .row{width:auto}.shell>.title h2{font-size:23px}#tabs button{font-size:12px;padding:6px 0;gap:3px}#tabs{gap:2px;padding:3px}#tabs svg{display:none}.shell>.title p{font-size:11px}}
 @container(max-width:340px){.shell>.title button{padding-inline:7px}.shell>.title button svg{display:none}#tabs button{font-size:11px}}
+
+/* The community section owns its navigation and space at /raids/. */
+:host([standalone]){--bg:#080f13;background:none;border-radius:0;color:var(--txt);text-align:left}
+:host([standalone]) .shell{max-width:none;padding:0;width:100%;margin:0;min-width:0}
+:host([standalone]) .shell>.title{align-items:center;margin:20px 0}
+:host([standalone]) .shell>.title h2{font-size:clamp(23px,2.1cqw,30px)}
+:host([standalone]) .shell>.title p{margin:2px 0 0;font-size:12px}
+:host([standalone]) #app{min-width:0;container-type:inline-size}
+:host([standalone]) #app .ars{container-type:normal}
+:host([standalone]) #permission:empty,:host([standalone]) .shell>.title .row:empty,:host([standalone]) #foot:empty{display:none}
+:host([standalone]) #tabs button{position:relative}
+:host([standalone]) #tabs button.on{background:#bffb5514;color:var(--lime);border-color:#bffb5529}
+:host([standalone]) :focus-visible{outline:2px solid #a9fbdf;outline-offset:2px}
+@container(min-width:1040px){
+ :host([standalone]) .shell{display:grid;grid-template-columns:clamp(166px,15cqw,204px) minmax(0,1fr);column-gap:clamp(19px,2.4cqw,40px);align-items:start}
+ :host([standalone]) :is(.shell>.title,#foot,#app){grid-column:2}
+ :host([standalone]) #tabs{display:flex;flex-flow:column;justify-content:start;position:sticky;top:97px;align-self:start;grid-column:1;grid-row:1/4;margin:22px 0 0;padding:0 12px 0 0;background:none;border:none;border-right:1px solid #22333a;border-radius:0;max-height:calc(100dvh - 112px);overflow-y:auto;scrollbar-width:thin}
+ :host([standalone]) #tabs button{width:100%;font-size:14px;min-height:44px;text-align:left;justify-content:flex-start;gap:12px;padding:8px 13px}
+ :host([standalone]) #tabs svg{width:19px;height:19px}
+ :host([standalone]) #tabs::before,:host([standalone]) #tabs button[data-id=projects]::before{color:#8eabb3;font:760 10px/1.1 Geist,sans-serif;letter-spacing:.14em;text-transform:uppercase}
+ :host([standalone]) #tabs::before{text-align:left;align-self:start;content:'Community';padding:11px 14px 10px}
+ :host([standalone]) #tabs button[data-id=projects]{margin-top:42px}
+ :host([standalone]) #tabs button[data-id=projects]::before{content:'Project tools';position:absolute;top:-28px;left:13px;pointer-events:none}
+ :host([standalone]) #tabs button:focus-visible{outline-offset:-2px}
+}
+@container(max-width:1039px){
+ :host([standalone]) #tabs{display:flex;position:relative;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;scrollbar-width:thin;scrollbar-color:#506364 transparent;gap:3px;margin:12px 0 16px}
+ :host([standalone]) #tabs button{min-width:max-content;gap:6px;padding:9px 11px;font-size:13px}
+ :host([standalone]) .shell>.title{margin:16px 0 0;gap:8px}
+ :host([standalone]) .shell>.title .row{width:auto}
+ :host([standalone]) .shell>.title .row button{min-height:38px}
+}
+@container(min-width:521px) and (max-width:1039px){
+ :host([standalone]) #tabs{display:grid;grid-template-columns:repeat(9,minmax(0,1fr))}
+ :host([standalone]) #tabs button{flex-direction:column;justify-content:center;min-width:0;padding:7px 0;font-size:12px}
+}
+@container(max-width:650px){
+ :host([standalone]) #tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ :host([standalone]) #tabs button{flex-direction:row}
+}
+@container(max-width:520px){
+ :host([standalone]) #tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}
+ :host([standalone]) #tabs button{min-width:0;min-height:38px;font-size:12px;padding:6px 3px}
+ :host([standalone]) #tabs svg{display:inline-block;width:15px;height:15px}
+ :host([standalone][data-view=services]) #start [data-a=open-room]{display:none}
+ :host([standalone]) .shell>.title h2{font-size:23px}
+}
+@container(max-width:336px){:host([standalone]) #tabs svg{display:none}}
