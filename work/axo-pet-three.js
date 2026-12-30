@@ -16,7 +16,7 @@ import {formMove,kitFor} from './axo-pet-combat.mjs';
 import {animation} from './animation.js';
 import {duelClock,contactMs} from './axo-pet-finish.mjs';
 import {eventMarkers} from './elements.js';
-import {framing} from './axo-pet-tracking.mjs';
+import {framing,routeTarget} from './axo-pet-tracking.mjs';
 import {wins,teamColors} from './axo-pet-heists.mjs';
 import {skyline} from './skyline.js';
 import {installations} from './props.js';
@@ -130,7 +130,7 @@ function boot(){
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  const mobile=matchMedia('(pointer:coarse)');
  const point=new T.Vector3();
- let bounds,flag;
+ let bounds,flag,routeFlag,playTop,playBottom;
  let width,height,host,figures=[],mode,action=-Infinity,spin=0,drag,targets,pulses=[],marks=[];
  let seat=0,localPush=0,tracking={},landscape,selectedAt=0;
  let impacts,markers,objects,roster='',zoom=1,lastFrame=-100,quality=2,slow=0,samples=0,arrival=-Infinity;
@@ -150,9 +150,11 @@ function boot(){
   const free=mode==='reef',duel=mode==='duel';
   camera.clearViewOffset();
   camera.aspect=width/height;
+  playTop=0;playBottom=height;
   if(free&&bounds&&bounds.clientHeight>=120){
    const h=bounds.clientHeight;
-   camera.setViewOffset(width,h,0,-bounds.offsetTop,width,height);
+   playTop=bounds.offsetTop;playBottom=playTop+h;
+   camera.setViewOffset(width,h,0,-playTop,width,height);
   }
   camera.position.set(0,free?14.81:duel?3.09:2.36,free?17.1:duel?9.73:7.09);
   camera.up.set(0,1,0);
@@ -218,7 +220,9 @@ function boot(){
    let cx=0,cy=tour?.58:0,cz=0;
    if(tour){
     if(targets.sky)cy=2.92;
-    distance=Math.max(distance,42/camera.aspect);
+    const zoom=tour.close?Math.max(.43,Math.min(.74,camera.aspect*.59)):1;
+    tour.lens=reduced.matches?zoom:(tour.lens??1)+(zoom-(tour.lens??1))*(1-Math.exp(-dt/164));
+    distance=Math.max(distance,42/camera.aspect)*tour.lens;
    }else if(!cut){
     const focus=framing(tracking,targets,camera.aspect,dt,reduced.matches||wideView,seat);
     cx=focus.x;cy=focus.y;cz=focus.z;
@@ -383,15 +387,33 @@ function boot(){
   if(flag){
    const actor=targets.players[seat];
    flag.hidden=!!(cut||targets.over||!actor?.lives);
+   let showRoute=false;
    if(!flag.hidden){
-    const pos=figures[seat].model.position;
-    const h=figures[seat].model.scale.x*3.48;
+    const me=figures[seat],pos=me.model.position;
+    // The painted sheet has a transparent margin above the ears.
+    const carrying=targets.vault?.carrier===seat||targets.sky?.wallet?.owner===seat;
+    const h=carrying?3.06:me.model.scale.x*(me.painted?2.54:3.48);
     camera.updateMatrixWorld();
     point.copy(pos);
     point.y+=h*Math.cos(pitch);point.z-=h*Math.sin(pitch);
     point.project(camera);
     flag.style.transform='translate3d('+Math.round((1+point.x)*width/2)+'px,'+Math.round((1-point.y)*height/2)+'px,0)';
+    const target=routeFlag&&routeTarget(targets,seat);
+    if(target){
+     point.set(target.x,target.h,target.z).project(camera);
+     const x=(1+point.x)*width/2,y=(1-point.y)*height/2;
+     if(point.z<1&&(x<0||x>width||y<playTop||y>playBottom)){
+      const cx=width/2,cy=(playTop+playBottom)/2,dx=x-cx,dy=y-cy;
+      const t=Math.min((cx-48)/Math.abs(dx),(cy-playTop-28)/Math.abs(dy));
+      routeFlag.dataset.side=dx>0?'right':'left';
+      routeFlag.style.transform='translate3d('+Math.round(cx+dx*t)+'px,'+Math.round(cy+dy*t)+'px,0)';
+      routeFlag.style.setProperty('--dir',Math.atan2(dy,dx)+Math.PI/4+'rad');
+      if(routeFlag.lastElementChild.textContent!==target.label)routeFlag.lastElementChild.textContent=target.label;
+      showRoute=true;
+     }
+    }
    }
+   if(routeFlag)routeFlag.hidden=!showRoute;
   }
   renderer.render(scene,camera);
   film(0,2);
@@ -432,6 +454,7 @@ function boot(){
   if(kind==='reef')for(const f of figures)f.track={};
   bounds=kind==='reef'?el.parentNode.querySelector('#playBounds'):null;
   flag=bounds&&el.parentNode.querySelector('#playerFlag');
+  routeFlag=bounds&&el.parentNode.querySelector('#routeFlag');
   size();obs.observe(el);if(bounds)obs.observe(bounds);animate(performance.now());
  }
  return {show,animateMove:()=>{

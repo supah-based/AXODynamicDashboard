@@ -32,7 +32,7 @@ const cache=new Map();
 const vent=new T.CylinderGeometry(.76,1,1,10);
 const rivet=new T.IcosahedronGeometry(1,0);
 function platform(mode,width,floor){
- const key=mode+':'+width;
+ const key=mode+':'+width+':'+floor;
  if(cache.has(key))return cache.get(key);
  const [base,ridge,hue,aux]=skins[mode],w=width,d=floor?2.36:1.04;
  const plates=batch((a)=>{
@@ -66,6 +66,32 @@ function platform(mode,width,floor){
     for(const z of [-1,1]){
      plate(0x233d47,x,-.308,z*.874,.847,.159,.178);
      for(const dx of [-.25,.25])a(rivet,aux,x+dx,-.31,z*.976,.065,.062,.032);
+    }
+    // Each venue has its own silhouette under the shared landing plane.
+    const edge=side*(w-.235);
+    if(mode==='rugfall'){
+     plate(0xd78642,edge,-.382,1.012,.383,.098,.128);
+     for(let j=0;j<4;j++){
+      const dx=side*(w-.12-j*.121);
+      a(vent,j%2?0xa03472:0xea8747,dx,-.519,1.036,.069,.29-.044*j,.068);
+     }
+    }else if(mode==='vault'){
+     plate(0xbd7332,edge,-.255,1.123,.43,.423,.127,.786);
+     plate(0x392239,edge,-.255,1.193,.295,.286,.07,.786);
+     plate(0xb68243,side*(w-.89),-.366,.833,.881,.136,.174,side*.174);
+    }else if(mode==='wallet'){
+     for(let j=0;j<3;j++){
+      const dx=side*(w-.135-j*.183);
+      a(gem,0x775ca8,dx,-.31,1.026,.144,.51-.104*j,.12,0,side*(.29-j*.094));
+     }
+    }else if(mode==='climb'){
+     for(let j=0;j<3;j++){
+      plate(j===1?0x35736d:0xc99664,edge+side*(.154-j*.105),-.181-.145*j,
+       .061,.344,.076,2.214-j*.281,side*(.46-.11*j));
+     }
+    }else{
+     plate(0xdb6339,edge,-.302,1.077,.476,.152,.128,side*.69);
+     plate(0xd39049,edge-.214*side,-.437,1.077,.385,.134,.128,side*.669);
     }
     for(let n=0;n<3;n++)plate(0x364052,side*(.157+.27*n),-.393,.625,.116,.226,.312,side*.556);
    }
@@ -103,8 +129,13 @@ function platform(mode,width,floor){
     for(const z of [-.57,.57])a(vent,hue,sign*(w-.54),-.654,z,.172,.051,.172);
     a(box,hue,sign*(w-.54),-.494,.779,.229,.054,.068);
    }
-   // Gill-shaped vents sit below the surface, clear of landing edges.
-   for(let j=0;j<3;j++)a(box,[0xe66895,0xffa4af,0xbbfa4a][j],sign*(w-.34-.194*j),-.282,d+.089,.086,.238,.046,0,0,sign*-.53);
+   if(!floor&&mode==='vault'){
+    a(box,hue,sign*(w-.235),-.255,1.239,.175,.175,.039,0,0,.785);
+   }else if(!floor&&mode==='wallet'){
+    for(let j=0;j<3;j++)a(gem,j===1?aux:hue,sign*(w-.135-j*.183),-.385,1.067,.091,.389-j*.071,.108,0,0,sign*(.29-j*.094));
+   }else{
+    for(let j=0;j<3;j++)a(box,j===1?aux:hue,sign*(w-.34-.194*j),-.257,d+.113,.076,.187,.041,0,0,sign*-.53);
+   }
    a(box,aux,sign*(w-.068),-.014,0,.063,.06,2*d+.07);
    const count=floor?9:2;
    for(let j=0;j<count;j++){
@@ -161,26 +192,59 @@ function runway(parent,mode,w,floor){
    c.save();c.translate(s===1?0:W,H*.5);c.scale(s,1);
    c.fillStyle='#09131d';c.fillRect(0,-201,step*1.13,402);
    for(let j=0;j<3;j++){
-    c.fillStyle=j===1?aux:hue;
+    c.fillStyle=j===1?aux:hue;c.globalAlpha=j===0?.34:j===1?.58:.93;
     c.fill(new Path2D('M0 -124L38 -124L92 0L38 124L0 124L55 0Z'));c.translate(55,0);
    }
    if(floor){
-    c.fillStyle='#bafd47';c.fillRect(86,-126,6,252);
+    c.fillStyle=aux;c.fillRect(86,-126,6,252);
     c.fillStyle='#719aa999';c.fillRect(102,-126,381,6);c.fillRect(102,120,381,6);
    }
    c.restore();
   }
-  if(floor){
-   c.fillStyle='#132536';c.fillRect(W*.5-244,48,488,H-96);
-   c.fillStyle='#769394';c.fillRect(W*.5-244,48,3,H-96);c.fillRect(W*.5+241,48,3,H-96);
-   c.globalAlpha=.63;
-   c.strokeStyle=hue;c.lineWidth=6;c.beginPath();c.arc(W*.5,H*.5,167,0,tau);c.stroke();
-   c.strokeStyle=aux;c.lineWidth=12;
-   for(let i=0;i<12;i++){
-    c.beginPath();c.arc(W*.5,H*.5,185,i*tau/12,i*tau/12+.214);c.stroke();
+  // The playing lines and central crest identify the district even on
+  // a narrow screen. Use the same baked surface as the exposed deck.
+  const insignia={
+   vault:'M0 -100L94 -18L0 108L-94 -18ZM-94 -18H94 M-39 -18L0 108L39 -18L0 -100L-39 -18',
+   wallet:'M-40 -95H78L10 -12H68L-59 110L-16 21H-81Z',
+   climb:'M-86 -78L0 25L86 -78M-86 10L0 113L86 10',
+   ball:'M0 -95L89 -30L53 72H-53L-89 -30ZM0 -95V-153 M89 -30L149 -52M53 72L89 121M-53 72L-89 121M-89 -30L-149 -52',
+   rugfall:'M0 -104L103 0L0 104L-103 0ZM0 -46L46 0L0 46L-46 0Z'
+  };
+  c.save();
+  c.lineCap=c.lineJoin='round';
+  c.globalAlpha=floor?.64:.52;
+  c.lineWidth=7;
+  if(floor)for(const side of [-1,1]){
+   c.save();c.translate(side===1?0:W,H*.5);c.scale(side,1);
+   c.strokeStyle=aux;
+   if(mode==='ball'){
+    c.stroke(new Path2D('M282 -225V-141C588 -141 588 141 282 141V225M1024 -215V215'));
+   }else if(mode==='climb'){
+    for(let i=0;i<5;i++){
+     c.save();c.translate(306+i*84,7-22*Math.sin(i));c.strokeStyle=i%2?hue:aux;
+     c.beginPath();c.arc(0,0,69,0,tau);c.stroke();c.restore();
+    }
+   }else if(mode==='wallet'){
+    c.stroke(new Path2D('M277 -90H517L632 26H728M265 74H397L438 116H659'));
+    for(const [x,y] of [[728,26],[659,116],[276,-90]]){c.beginPath();c.arc(x,y,16,0,tau);c.stroke();}
+   }else{
+    for(let i=0;i<18;i++)c.fillRect(274+i*24,-57,10,i%3===0?122:57);
    }
-   c.fillStyle=hue;c.fill(new Path2D('M922 305L1024 134L1126 305L1024 229Z'));
+   c.restore();
   }
+  c.translate(W/2,H/2);
+  if(!floor)c.scale(1.015,1.4);
+  const polish=c.createRadialGradient(0,0,27,0,0,208);
+  polish.addColorStop(0,'#1d3347');polish.addColorStop(.8,'#0c182b');polish.addColorStop(1,'#0c182b00');
+  c.fillStyle=polish;c.fillRect(-216,-216,432,432);
+  c.strokeStyle=hue;c.lineWidth=8;c.beginPath();c.arc(0,0,161,0,tau);c.stroke();
+  c.strokeStyle=aux;c.lineWidth=12;
+  for(let i=0;i<12;i++){
+   c.beginPath();c.arc(0,0,183,i*tau/12,i*tau/12+.214);c.stroke();
+  }
+  c.strokeStyle=hue;c.lineWidth=mode==='climb'?31:15;
+  c.stroke(new Path2D(insignia[mode]));
+  c.restore();
  });
  const top=part(parent,labelPlane,deck,0,.005,0,2*w-.1,d*1.97,1);top.rotation.x=-pi*.5;
  if(floor){
@@ -205,6 +269,57 @@ function runway(parent,mode,w,floor){
   part(parent,labelPlane,face,0,-.225,d+.075,w*1.22,.344,1);
  }
 }
+// Two exhausts and a bounce light under each tile, all in one pass.
+// A touchdown pulses the engines as the feet meet the authoritative pad.
+const plumePlane=new T.PlaneGeometry(1,1),lipZ=-1.37;
+function turbines(parent,g,hue){
+ const uniforms={tone:{value:new T.Color(hue)},clock:{value:0}};
+ const mat=new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+  vertexShader:`
+   varying vec2 offset;
+   varying float thrust;
+   void main(){
+    offset=position.xy*2.;
+    thrust=instanceMatrix[1].y;
+    gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+   }`,
+  fragmentShader:`
+   uniform float clock;
+   uniform vec3 tone;
+   varying vec2 offset;
+   varying float thrust;
+   void main(){
+    float h=max(0.,offset.y*.5+.5);
+    float r=abs(offset.x);
+    float jet=pow(h,1.54)*(1.-smoothstep(.0,.63,r/(.22+.78*h)));
+    float halo=h*(1.-smoothstep(.0,1.,r));
+    float flow=.88+.12*sin(18.*h+clock*12.);
+    vec3 rgb=mix(tone,vec3(.85,.96,1.),jet*jet);
+    gl_FragColor=vec4(rgb,(jet*.73*flow+halo*.35)*(.44+.41*thrust));
+    #include <colorspace_fragment>
+   }`});
+ mat.userData.element=true;
+ const exhaust=new T.InstancedMesh(plumePlane,mat,2*g.sky.pads.length);
+ exhaust.instanceMatrix.setUsage(T.DynamicDrawUsage);
+ exhaust.frustumCulled=false;parent.add(exhaust);
+ const matrix=new T.Matrix4(),occupied=[],landed=[];
+ return (pads,t,still,game)=>{
+  uniforms.clock.value=still?0:t;
+  pads.forEach((pad,i)=>{
+   const active=game.players.some(f=>f.lives&&f.deck===i);
+   if(active&&!occupied[i])landed[i]=t;
+   occupied[i]=active;
+   const boost=active&&!still?Math.max(0,1-(t-landed[i])/.38):0;
+   const h=still?.51:.59+.087*Math.sin(5.3*t+i)+boost*.41+(active?.12:0);
+   matrix.makeScale(.891,h,1);
+   for(let j=0;j<2;j++){
+    matrix.setPosition(pad.x+(j?1:-1)*(pad.w-.54),pad.h-.636-h/2,lipZ+.573);
+    exhaust.setMatrixAt(2*i+j,matrix);
+   }
+  });
+  exhaust.instanceMatrix.needsUpdate=true;
+ };
+}
 function pads(parent,g){
  const floor=group(parent),hue=skins[g.mode][2];
  const construct=(root,w,base)=>{
@@ -213,21 +328,17 @@ function pads(parent,g){
  };
  if(!g.rugs)construct(floor,skyWidth,true);
 
+ const jets=turbines(parent,g,hue);
  const tiles=g.sky.pads.map(p=>{
-  const root=group(parent),height=p.h;construct(root,p.w,false);
-  const halo=glow(root,hue,1.66,0,-.39,0,.63);
-  halo.scale.set(p.w*2,.81,1);
-  const engines=[-1,1].map(side=>glow(root,hue,.72,side*(p.w-.54),-.665,.599,.75));
+  const root=group(parent);construct(root,p.w,false);
   const arrow=[-1,1].map(side=>part(root,gem,bright(0xffdf36),side*(p.w-.179),.316,.952,.12,.33,.13));
   const cap=part(root,box,bright(0xffdb53),0,-.051,0,p.w*2,.17,2.23);
   return (a,i,t,b)=>{
-   root.position.set(a.x,a.h,-1.34);cap.visible=b?.pad===i;
+   // Even the brass trim must sit behind the Z=0 action plane
+   // or a low shelf can cut through a fighter's face.
+   root.position.set(a.x,a.h,lipZ);cap.visible=b?.pad===i;
    arrow.forEach(v=>{v.visible=cap.visible;v.position.y=.38+.1*Math.sin(t*5.2);});
    cap.material=bright(b?.contested?0xff773f:0xffdd41);
-   engines.forEach((v,j)=>{
-    const pushing=(a.h-height)*1.1;
-    v.scale.y=.652+.15*Math.sin(t*7.4+i+j)+Math.max(-.14,Math.min(.29,pushing));
-   });
   };
  });
  const wall=group(parent);
@@ -236,7 +347,8 @@ function pads(parent,g){
  const beams=Array.from({length:16},(_,i)=>part(wall,gem,amber,(i-7.5)*skyWidth/8.25,0,.64,.187,.47,.12));
  const warn=sign(wall,'SELL-OFF','#ff9477',6.68,0,-.55,2.68);
  const rally=sign(wall,'BULL RUN','#b9ff66',6.68,0,-.55,2.68);
- return (s,t,still)=>{
+ return (s,t,still,game)=>{
+  jets(s.pads,t,still,game);
   tiles.forEach((f,i)=>f(s.pads[i],i,t,s.beacon));
   wall.visible=!!s.storm;
   if(!s.storm)return;
@@ -423,6 +535,7 @@ function safeHouse(root){
  const stone=part(loot,gem,new T.MeshStandardMaterial({color:0x9dffda,emissive:0x1af697,emissiveIntensity:.42,roughness:.19,flatShading:true}),0,0,0,.43,.58,.43);
  part(loot,hoop,bright(0xf5ffe2),0,0,.03,.62);
  glow(loot,0x23ffa1,2.38,0,0,-.1,.79);
+ stone.material.userData.element=true;
  const payout=Array.from({length:14},()=>part(root,disc,gold));
  return (s,t,still,g)=>{
   const v=g.vault,d=s.pads[v.target],age=(g.frame-v.scored)/31;
@@ -528,7 +641,7 @@ export function skyline(parent,game){
  const effects=group(root);
  const shots=[],rings=game.players.map(()=>slam(effects));
  return (g,t,still)=>{
-  stage?.(g.sky,t,still);objective?.(g.sky,t,still,g);
+  stage?.(g.sky,t,still,g);objective?.(g.sky,t,still,g);
   while(shots.length<(g.shots?.length||0))shots.push(payload(root,!!game.sky));
   shots.forEach((draw,i)=>draw(g.cut?null:g.shots[i],t));
   effects.visible=!still;

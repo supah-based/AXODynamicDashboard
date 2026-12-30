@@ -159,6 +159,13 @@ export function advance(g,inputs){
   if(u.jump&&!p.jumpHeld)p.jumpBuffer=4;
   else if(p.jumpBuffer&&!p.freeze)p.jumpBuffer--;
   p.jumpHeld=!!u.jump;
+  // A tap during the last three locked ticks may dodge on the next
+  // legal frame. Remember its direction even after the stick re-centres.
+  if(p.dodgeTap&&g.frame>p.dodgeTap.until)p.dodgeTap=null;
+  if(u.dash&&!p.dashHeld&&p.stun<=4&&p.dash<=4&&!p.diving&&!p.cast&&!p.charge){
+   p.dodgeTap={x:clamp(u.x),z:clamp(u.z),until:g.frame+3};
+  }
+  p.dashHeld=!!u.dash;
   if(p.freeze){
    if(p.pursuit&&p.jumpBuffer&&u.pulse)p.queued=10;
    paused.add(p);p.freeze--;continue;
@@ -201,6 +208,11 @@ export function advance(g,inputs){
    contacts(g,p,before);
    if(distance(g,p)>g.radius+.18&&p.h===0)eliminate(i);
   }
+  // Let a neutral landing plant the feet. Preserve intentional run-outs,
+  // enemy launches, slides, dodges and the existing breakfall timing.
+  if(before>p.h&&!wasOnDeck&&(!p.h||p.deck>=0)&&!p.vy&&!p.stun&&!p.diving&&
+     !p.evade&&!p.cast&&!p.charge&&g.frame-p.hitAt>14&&Math.hypot(p.vx,p.vz)<.26&&
+     !inputs[i]?.x&&!inputs[i]?.z){p.vx*=.55;p.vz*=.55;}
   // Resolve only after legal collision / elimination. Never rescue a ring
   // out, removed rug or an intentional dive. No damage or stock is restored.
   if(p.lives&&p.brace&&before>p.h&&(!p.h||p.deck>=0)&&!p.diving&&!p.evade&&!p.cast&&!p.charge&&p.guardHP>=22){

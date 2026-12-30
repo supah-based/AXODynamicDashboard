@@ -19,7 +19,7 @@ function axoSignalBoard({rowFor,money,pct,tone,share,stamp,asOf,chainMark,watchL
  }
  function tabs(page){
   return '<div class="sb-tabs" role="group" aria-label="Trading Desk view">'+
-   [['today','AXO Today'],['alpha','Alpha Feed'],...(page==='scout'?[['scout','Scout profile']]:[]),...(window.AxoMarkets?[['markets','Markets'],...(window.AxoForYou?[['personal','For you']]:[]),['positions','Positions']]:[]),['setups','Setups'],['pools','All pools'],['radar','Alpha Radar'],['hatchery','Hatchery'],['pet','AXO Pet'],['raids','AXO Raids'],['results','Results']].map(([key,title])=>
+   [['today','AXO Today'],['alpha','Alpha Feed'],...(page==='scout'?[['scout','Scout profile']]:[]),...(window.AxoMarkets?[['markets','Markets'],...(window.AxoForYou?[['personal','For you']]:[]),['positions','Positions']]:[]),['setups','Setups'],['pools','All pools'],['radar','Alpha Radar'],['hatchery','Hatchery'],['pet','AXO Pet'],['arena','Arena'],['raids','AXO Raids'],['results','Results']].map(([key,title])=>
     '<button type="button" data-desk-page="'+key+'" aria-pressed="'+(page===key)+'">'+title+(key==='positions'?window.AxoPositions?.badge()||'':'')+'</button>').join('')+'</div>';
  }
  function pager(ranked,current){
@@ -219,7 +219,7 @@ function axoSignalBoard({rowFor,money,pct,tone,share,stamp,asOf,chainMark,watchL
    label('Crew / verified XP',amount(epoch?.participants)+' / '+amount(epoch?.xp))+
    label('Prize pool',brief(epoch?.poolStatus))+label('Calls scored / filed',amount(feed?.scored)+' / '+amount(feed?.calls))+'</dl>'+
    '<p>Robinhood · '+(feed?'Snapshot '+esc(asOf(feed.at)):'Public queue unavailable')+' · '+(current&&epoch.claimsEnabled===false?'Claims disabled':'Check claims in Hatchery')+'</p>'+
-   '<div class="sb-crew-actions"><button class="btn" type="button" data-desk-page="pet">AXO Pet · Arena</button><a href="'+esc(rush)+'" title="Compare fresh pools in three short rounds" target="_blank" rel="noopener noreferrer">Play Scout Rush ↗</a><button class="btn" type="button" data-desk-page="raids">AXO Raids</button><button type="button" class="btn" data-desk-page="radar">Alpha Radar</button><a href="/pet/#league" target="_blank" rel="noopener">Scout League ↗</a><a href="https://axo.pet/hatchery" target="_blank" rel="noopener noreferrer">Pet &amp; quests ↗</a>'+
+   '<div class="sb-crew-actions"><button class="btn" type="button" data-desk-page="arena">Play AXO Arena</button><a href="'+esc(rush)+'" title="Compare fresh pools in three short rounds" target="_blank" rel="noopener noreferrer">Play Scout Rush ↗</a><button class="btn" type="button" data-desk-page="raids">AXO Raids</button><button type="button" class="btn" data-desk-page="radar">Alpha Radar</button><a href="/pet/#league" target="_blank" rel="noopener">Scout League ↗</a><a href="https://axo.pet/hatchery" target="_blank" rel="noopener noreferrer">Pet &amp; quests ↗</a>'+
    '<a href="https://axo.pet/hatchery?view=quests#contracts-title" target="_blank" rel="noopener noreferrer">Feed a project ↗</a></div></div></div>'+
    '<axo-scout-calls></axo-scout-calls>'+(window.AxoHatcheryHeat?.passport?.()||'')+
    AxoHatcheryScout.form(sample,now)+

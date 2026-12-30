@@ -1,0 +1,86 @@
+/* Dedicated game viewport. The same controls work in browser fullscreen,
+   installed display mode and the regular, edge-to-edge tab. */
+body:is([data-screen=battle],[data-screen=live]){margin:0;overscroll-behavior:none;overflow:hidden}
+body:is([data-screen=battle],[data-screen=live]) #gameShell{max-width:none;width:100%;margin:0}
+#gameShell .gameBrand{display:flex;align-items:center;gap:14px;flex:none}
+.gameBrand .streamsExit{display:grid;place-items:center;min-height:36px;width:32px;color:#c6d6df;border-right:1px solid #ecfdff31;padding-right:10px}
+.gameBrand .streamsExit svg{width:20px;height:20px}
+.gameBrand .streamsExit:hover{color:var(--lime)}
+body:is(.embedded,.cinema) .gameBrand .streamsExit{display:none}
+body.cinema .gameBrand{margin-right:auto}
+body[data-screen=locker]:not(.maximized) #gameShell .lockerTop{position:relative;inset:auto;transform:none;padding-top:8px;margin-top:0}
+#gameShell #browse{max-height:min(90dvh,960px);padding:0 20px 20px;overscroll-behavior:contain;color:#eff8ff;background:linear-gradient(155deg,#102939,#091323 48%,#070d1d)}
+#browse::backdrop{background:rgba(0,6,16,.78);backdrop-filter:blur(8px)}
+#gameShell #browse>.between{margin:0 -20px 14px;padding:12px 20px;top:0;background:#0b1726fa;border-bottom:1px solid #a4dbea29}
+#browse>.between b{font:900 italic clamp(18px,2.4vw,27px)/1 Geist;letter-spacing:-.03em;color:white}
+#browse .games{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(204px,100%),1fr))}
+#browse .games button[data-browse-stage]{--rim:#caff58;min-height:138px;position:relative;isolation:isolate;overflow:hidden;display:flex;flex-flow:column;justify-content:flex-end;align-items:flex-start;text-align:left;gap:3px;padding:13px;border:1px solid #dcf6ff33;border-radius:4px 14px 4px 14px;background:#102233 var(--stage-cover) 50% 35%/cover;color:#fff;box-shadow:none}
+#browse .games button[data-browse-stage]:before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,#020812 0%,#030b1ad6 26%,#040c1b42 62%,#09172720)}
+#browse .games button[data-browse-stage]:after{display:none}
+#browse .games button[data-browse-stage] img{position:absolute;height:106%;width:62%;max-width:none;object-fit:contain;inset:0 -3% auto auto;z-index:-2;opacity:1;filter:drop-shadow(0 6px 6px #0007)}
+#browse .games button[data-browse-stage] small{padding:4px 6px;background:#051021dc;color:#e5fff9;border-radius:4px;font:800 10px/1.1 Space;text-transform:uppercase;margin-bottom:auto}
+#browse .games button[data-browse-stage] b{font:900 italic 22px/1.1 Geist;letter-spacing:-.03em}
+#browse .games button[data-browse-stage] span{font:600 12px/1.3 Geist;color:#d9e7f2}
+#browse .games button[data-browse-stage]:is([aria-pressed=true],:hover){border-color:var(--rim);box-shadow:inset 0 -3px var(--rim)}
+#browse .games button[data-browse-stage][aria-pressed=true] small{background:var(--rim);color:#041224}
+#gameShell .arenaHome .playPractice{font-weight:900}
+#gameShell .arenaHome #goal{text-wrap:pretty}
+#routeFlag{position:absolute;top:0;left:0;display:flex;gap:5px;align-items:center;translate:-50% -50%;padding:6px 9px;border-radius:7px;background:#071324ed;color:#ffe18a;box-shadow:0 0 0 1px #ffd98377,0 6px 12px #02061b66;pointer-events:none;will-change:transform;font:900 italic 11px/1 Geist;text-transform:uppercase}
+#routeFlag i{height:8px;width:8px;border-top:solid 3px;border-right:solid 3px;transform:rotate(var(--dir))}
+#routeFlag[data-side=right] i{order:1}
+#routeFlag[hidden],.matchHud:has(.finalCut:not([hidden])) #routeFlag{display:none}
+@media(min-width:1040px) and (max-width:1220px){
+ #gameShell .consoleBar nav button{gap:4px;padding-inline:7px}
+ #gameShell .consoleBar nav{gap:3px}
+ #gameShell .consoleBar .playerID button:not(.idTag){display:none}
+}
+@media(max-width:1039px){
+ #gameShell .gameBrand{gap:7px}.gameBrand .streamsExit{width:25px;padding-right:6px}
+}
+@media(max-width:930px) and (orientation:landscape){
+ #gameShell .consoleBar nav{gap:2px}
+ #gameShell .gameMark img{display:none}
+}
+@media(min-width:810px){
+ #browse .games{grid-template-columns:repeat(12,minmax(0,1fr))}
+ #browse .games button[data-browse-stage]{grid-column:span 3}
+ #browse .games button[data-browse-stage]:nth-child(-n+3){grid-column:span 4;min-height:158px}
+}
+@media(min-width:621px) and (max-width:809px){
+ #browse .games{grid-template-columns:repeat(6,minmax(0,1fr))}
+ #browse .games button[data-browse-stage]{grid-column:span 2}
+ #browse .games button[data-browse-stage]:nth-child(-n+2){grid-column:span 3}
+}
+@media(max-width:620px){
+ #browse .games button[data-browse-stage]:first-child{grid-column:1/-1}
+ #gameShell #browse{padding:0 10px 12px}
+ #gameShell #browse>.between{margin:0 -10px 8px;padding:10px}
+ #browse .games{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ #browse .games button[data-browse-stage]{min-height:121px;padding:9px}
+ #browse .games button[data-browse-stage] b{font-size:clamp(15px,4vw,19px)}
+ #browse .games button[data-browse-stage] span{font-size:11px;min-height:2.55em}
+ #gameShell #browse>.between button{font-size:11px;padding:7px}
+}
+@media(max-width:378px),(max-width:660px) and (orientation:landscape){
+ #gameShell .gameMark img{display:none}
+}
+@media(max-width:630px) and (orientation:landscape){
+ #gameShell .gameMark b{display:none}#gameShell .gameBrand{gap:0}
+}
+/* Stage tours and private lobbies share the same full-screen play surface. */
+body[data-screen=live] #reef>.waiting{min-height:100dvh;padding-top:calc(var(--safeT) + 4vh);padding-bottom:calc(var(--safeB) + 4vh)}
+body[data-screen=live] #reef>.live.tour{height:100dvh;isolation:isolate;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden}
+body[data-screen=live] #reef>.live.tour #map{height:100%;width:100%;position:absolute;inset:0;border:none;border-radius:0;z-index:-1}
+.tour .liveTop{background:linear-gradient(#050c1ce6,transparent);text-shadow:0 2px 6px black;padding-bottom:24px}
+.tour .orbit{display:flex;justify-content:center;flex-wrap:wrap;margin:auto auto 0;background:#051121ef;padding:7px;gap:6px;border-radius:12px}
+.tour .orbit button{min-height:34px}
+.tour .orbit button[aria-pressed=true]{color:var(--lime)}
+body[data-screen=live] #reef .tour .small{margin:0 auto;text-align:center;text-shadow:0 2px 3px #010817;background:#051121d9;padding:5px 12px 10px;color:#e5f6ff;max-width:760px}
+@media(max-height:460px),(max-width:480px){
+ .tour .orbit{margin-bottom:6px}.tour .small{display:none}
+}
+@media(prefers-reduced-motion:no-preference){
+ #browse[open]{animation:enterGames .19s ease-out}
+ @keyframes enterGames{from{opacity:0;translate:0 10px}}
+ .arenaHome .fighterBadge:focus-within{box-shadow:0 0 24px #aaff5030}
+}

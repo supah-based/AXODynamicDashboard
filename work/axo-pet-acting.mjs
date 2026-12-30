@@ -12,6 +12,39 @@ export const strides=[1.76,1.43,1.98,1.62,2.26,1.54,2.04,1.86];
 const breath=[3.55,5.9,2.31,4.76,2.82,3.8,1.89,3.22];
 const tempo=[2.6,1.72,3.1,2.16,2.78,2.24,3.48,2.39];
 const neutral=Object.freeze({x:0,y:0,tilt:0,turn:0,nod:0,ears:0,wag:0,paw:0,open:0,blink:false,show:0,pose:null});
+// Shoulder travel, vertical arc, rotation, delayed return and spring.
+// The pet determines the weight of the movement, even with a new lineage.
+const footwork=[
+ [.205,.10,.17,.73,.11], // AXO rolls through the shoulders
+ [.282,.04,.22,.59,.06], // Runner stays low
+ [.146,.18,.27,.54,.145],// Cat springs onto one paw
+ [.205,.14,.12,.89,.16], // Shiba bounds and rebounds
+ [.135,.23,.15,.78,.20], // Frog uncoils
+ [.287,.025,.13,.98,.04],// Penguin glides through
+ [.132,.055,.10,1,.045], // Capy plants late
+ [.186,.13,.31,.66,.13]  // Bandit twists away
+];
+// The strike has already resolved. Carry the shoulders through contact,
+// exchange the planted foot on link two, then settle the hips. Both the
+// turn-based and the real-time games use the same normalized local clock.
+export function followThrough(form,pose,u,cross=false,strength=1){
+ if(!pose||!(u>=0&&u<1))return null;
+ const [stride,arcHeight,yaw,weight,spring]=footwork[form];
+ const hit=gate(u,0,.17,.21,.53+.26*weight)*strength;
+ const turn=beat(u,0,.18+.14*weight,.86)*strength;
+ const sink=beat(u,.32,.49+.18*weight,.87)*strength;
+ const recover=beat(u,.62,.81,1)*strength;
+ const high=pose==='rise',low=pose==='slam',kick=pose==='kick',fast=pose==='dash';
+ const reach=fast?1.18:low?.43:high?.52:kick?.84:.74;
+ const lift=low?-.27:high?1.4:kick?.86:fast?.21:.303;
+ return {
+  step:stride*reach*(hit-.31*recover),
+  hop:arcHeight*lift*hit+spring*.34*recover,
+  bank:(cross?-1:1)*yaw*(turn-.31*recover),
+  coil:(low?1.4:high?.9:.7)*sink,
+  lag:turn-.83*sink-.29*recover
+ };
+}
 // In the Den the eyes lead the head and the ears keep moving briefly
 // after the body stops. Notice, respond, then settle.
 // The same samples drive the painted exposures and the skeleton.

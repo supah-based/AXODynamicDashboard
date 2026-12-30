@@ -143,6 +143,7 @@ const assets={
  '/pet/league.js':'work/axo-pet-league.js','/pet/league.css':'work/axo-pet-league.css',
  '/pet/radar.js':'work/axo-alpha-radar.js','/pet/radar.css':'work/axo-alpha-radar.css',
  '/raid-room.js':'work/axo-raid-room.js','/raid-room.css':'work/axo-raid-room.css',
+ '/arena/':'work/axo-pet.html','/pet/play.css':'work/axo-pet-play.css',
  '/pet/':'work/axo-pet.html','/pet/pet.js':'work/axo-pet-ui.js','/pet/pet.css':'work/axo-pet.css',
  '/pet/art.js':'work/axo-pet-art.js','/pet/battle.js':'work/axo-pet-battle.mjs',
  '/community/relay.jpg':'outputs/axo-telegram/relay.jpg','/community/compass.jpg':'outputs/axo-telegram/compass.jpg',
@@ -154,6 +155,9 @@ export async function communityAsset(root,req,res,u){
   const q=new URLSearchParams(u.search);
   q.set('view','compact-intel');q.set('stream','home');q.set('room','raid');
   res.writeHead(302,{location:'/?'+q.toString()});res.end();return true;
+ }
+ if(u.pathname==='/arena'){
+  res.writeHead(302,{location:'/arena/'+u.search});res.end();return true;
  }
  if(u.pathname==='/pet'||u.pathname==='/raid-room'||u.pathname==='/raid-room/'){
   res.writeHead(302,{location:u.pathname==='/pet'?'/pet/'+u.search:'/?view=compact-intel&stream=home&room=raid'});res.end();return true;

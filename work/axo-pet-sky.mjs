@@ -49,16 +49,28 @@ export function lineUp(g,p,i){
 }
 // A jump tap can spend one air recovery after leaving a surface. Holding
 // jump never spends the recovery automatically. A drop ignores only its pad.
-export function land(g,p,before){
+function deckBelow(g,p,x,before,h){
+ // Sample the top surface first when a fast descent crosses multiple levels.
  const pads=g.sky.pads;
+ let next=-1;
+ for(const [i,pad] of pads.entries()){
+  if(p.ignore===i&&p.drop>0||Math.abs(x-pad.x)>pad.w+.09)continue;
+  if(before>=pad.h-.035&&h<=pad.h&&(next<0||pads[next].h<pad.h))next=i;
+ }
+ return next;
+}
+export function skyLanding(g,p,x){
+ const after=p.h+p.vy;
+ if(Math.abs(x)>skyWidth+3.1)return false;
+ if(deckBelow(g,p,x,p.h,after)>=0)return true;
+ const tile=g.rugs?.[floorSlot(x,skyWidth)];
+ return after<=0&&Math.abs(x)<=skyWidth+.18&&!hole(tile,g.frame);
+}
+export function land(g,p,before){
  p.deck=-1;
  if(p.vy>0)return;
- for(const [i,pad] of pads.entries()){
-  if(p.ignore===i&&p.drop>0||Math.abs(p.x-pad.x)>pad.w+.09)continue;
-  if(before>=pad.h-.035&&p.h<=pad.h){
-   p.h=pad.h;p.vy=0;p.deck=i;
-  }
- }
+ p.deck=deckBelow(g,p,p.x,before,p.h);
+ if(p.deck>=0){p.h=g.sky.pads[p.deck].h;p.vy=0;}
  if(!p.h||p.deck>=0)p.airUsed=0;
 }
 const relay=[2,3,1,5,0,4];
@@ -199,8 +211,19 @@ export function skyCPU(g,i,q){
  if(v){
   const carrier=g.players[v.carrier],pad=s.pads[v.target];
   if(v.carrier===i)goal=pad;
-  else if(carrier?.side===p.side)goal=Math.abs(p.x-carrier.x)<2.9?q:pad;
-  else goal=carrier||(v.wait?{x:(i%2?1:-1)*1.6,h:0}:{x:v.x,h:Math.max(0,v.h-.84)});
+  else if(carrier?.side===p.side){
+   // Leave the safe's centre clear. A partner can receive the pass
+   // from its inner edge or turn back to screen an approaching rival.
+   const screening=Math.abs(carrier.x-q.x)<3&&Math.abs(q.x-p.x)<3.5;
+   goal=screening?q:{x:pad.x-Math.sign(pad.x)*(pad.w-.65),h:pad.h};
+  }else if(carrier){
+   // The closer teammate pursues. The other cuts off the scoring lane
+   // instead of stacking both hunters behind the same gem carrier.
+   const ally=g.players.find(a=>a!==p&&a.side===p.side&&a.lives);
+   const gap=a=>Math.hypot(carrier.x-a.x,carrier.h-a.h);
+   const cover=ally&&gap(ally)+.6<gap(p)&&Math.abs(carrier.x-pad.x)>2;
+   goal=cover?{x:pad.x-Math.sign(pad.x)*1.2,h:pad.h}:carrier;
+  }else goal=v.wait?{x:(i%2?1:-1)*1.6,h:0}:{x:v.x,h:Math.max(0,v.h-.84)};
  }
  let falling=false;
  if(g.rugs){
@@ -215,6 +238,20 @@ export function skyCPU(g,i,q){
  const danger=s.storm&&!s.storm.bull&&s.storm.age>48&&s.storm.age<62&&p.h<.6;
  const ballNear=b&&!b.wait&&Math.hypot(p.x-b.x,p.h+.89-b.h)<1.73;
  const busy=p.charge||p.cast||p.pulse>13;
+ // React to an actual shot crossing the keeper's reach. Either side can
+ // save, and a keeper cannot guard through a committed attack or a jump.
+ if(b&&!b.wait&&b.owner!=null&&b.owner!==i&&!busy&&!p.counter&&p.guardHP>=18&&
+    (!p.h||p.deck>=0)&&Math.abs(b.vx)>.14&&age%12<9){
+  const eta=(p.x-b.x)/b.vx;
+  const height=b.h+b.vy*eta-.009*eta*(eta-1);
+  if(eta>0&&eta<3.6&&Math.abs(height-p.h-.86)<1.14)return {block:true};
+ }
+ // Recover toward the runway before aiming for a high objective. If the
+ // dodge is spent, steer the remaining air jump away from the boundary.
+ if(near&&p.h>0&&p.deck<0&&p.vy<.13&&(p.x*p.vx>0||Math.abs(p.x)>skyWidth)){
+  const air=p.airUsed<(p.buff==='moon'?2:1),dash=p.dash<=1&&p.stun<=2;
+  return {x:-Math.sign(p.x),z:air&&dash?-1:0,dash,jump:air&&!dash&&!p.jumpHeld};
+ }
  // Don't hop off a held beacon just because a challenger appears below.
  const repel=defend&&Math.abs(p.x-q.x)<2.83&&Math.abs(q.h-p.h)<.94;
  const slide=formOf(p.gear)===5&&!avoiding&&!defend&&Math.abs(p.h-q.h)<.94
@@ -223,7 +260,7 @@ export function skyCPU(g,i,q){
  return {x:near?-Math.sign(p.x):Math.abs(dx)<.44?0:Math.sign(dx)*.94,z:drop?1:0,
   jump:!drop&&!p.jumpHeld&&(danger||falling&&p.vy<.12||g.rugs&&threat&&!p.h&&age%27===4||up&&p.vy<.113||near&&!p.h&&p.damage>72),
   dash:v?.carrier===i ? threat&&age%11===2&&g.players.some(a=>a!==p&&a.side===p.side&&Math.abs(goal.x-a.x)+2<Math.abs(dx)):near&&p.vx*p.x>0&&!p.stun||avoiding&&threat&&age%27===4,
-  block:!busy&&(threat&&q.charge>0&&q.charge<=4&&age%10<7||b&&b.owner!==i&&b.vx*(p.x-b.x)>0&&ballNear&&i%2===0),
+  block:!busy&&threat&&q.charge>0&&q.charge<=4&&age%10<7,
   pulse:!!ballNear||threat&&age%17<12||!!p.counter,
   special:shoot||repel&&!busy||threat&&!busy&&age%37<4,pet:!busy&&(slide||threat&&age%29<4&&(!defend||p.x*dx<=0)),
   toss:!busy&&!threat&&!slide&&age%47<3&&Math.abs(q.h-p.h)<1.52,

@@ -102,18 +102,20 @@ try{
  await page.goto(home+'/?view=compact-intel&stream=home&room=pet',{waitUntil:'domcontentloaded'});
  const frame=page.frameLocator('axo-pet-host iframe');
  await frame.locator('#habitat canvas').waitFor();
- await frame.locator('nav [data-nav=battle]').click();
- await frame.locator('#champ canvas').waitFor();
  await page.waitForTimeout(500);
  const height=()=>page.locator('axo-pet-host iframe').evaluate(f=>f.clientHeight);
  const initial=await height();
- await page.waitForTimeout(400);assert.equal(initial,await height(),'Embedded lobby must not resize itself indefinitely');
- assert(initial<=812);
- await frame.locator('[data-action=practice]').click();
- await frame.locator('#map canvas').waitFor();
- assert.equal(initial,await height());
- await frame.locator('.liveTop [data-nav=battle]').click();
+ await page.waitForTimeout(400);assert.equal(initial,await height(),'Embedded den must not resize itself indefinitely');
+ await frame.locator('nav [data-nav=battle]').click();
+ await page.waitForURL(/\/arena\//);
+ await page.locator('#champ canvas').waitFor();
+ assert.equal(await page.locator('axo-pet-host iframe').count(),0);
+ await page.locator('.playPractice').click();
+ await page.locator('#map canvas').waitFor();
+ assert.equal(await page.locator('#map').evaluate(f=>f.clientHeight),812);
+ await page.locator('.liveTop [data-nav=battle]').click();
  await noOverflow();
+ await page.locator('.gameBrand .streamsExit').click();
  const me='0a1b2c',other='edcba9';
  const room={enabled:true,me,signed:true,mod:true,now:Date.now(),title:'Fixture group',rooms:[{id:'room',host:other,type:'raid',title:'Collect a source',brief:'Add context together.',joined:[other],end:Date.now()+900000,start:Date.now(),delivery:'Posted',items:[{title:'Verify sources',owner:null,thanks:[],help:[],out:''}]}]};
  await page.route('**/api/raids/**',route=>{

@@ -2,6 +2,8 @@
 
 Updated 2026-12-30
 
+[AXO 0.3.61 · Full-screen Arena](docs/OPENCLAW_RELEASE_0.3.61.md) gives the games their own `/arena/` route, an eleven-game picker, new controls and animation, and interactive stage tours. Update both the game files and the room server together once active matches finish. Keep `/pet/` for the habitat and existing links.
+
 [AXO 0.3.60 · Sniper paper strategy review](docs/OPENCLAW_RELEASE_0.3.60.md) adds four prospective 28-day comparisons, cost stress, adaptive stop sizing, a read-only AXO cost check and an operator audit. Keep the current paper ledger and all existing pauses. No accounts may send trades.
 
 [AXO 0.3.59 · Five-chain Sniper paper checks](docs/OPENCLAW_RELEASE_0.3.59.md) adds two-way pool pricing on Solana, Robinhood Chain and Arc. Modeled fills have separate evidence, size limits and performance breakdowns. No wallet transactions are made. Back up the shared paper ledger before upgrading.

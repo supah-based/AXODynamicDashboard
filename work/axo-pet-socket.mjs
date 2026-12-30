@@ -9,6 +9,19 @@ import {createRushRooms} from './axo-pet-rush-server.mjs';
 // A tap can arrive in the same server tick as its release. Preserve the edge
 // for one simulation step, then return to the newest held button states.
 const buttons=['jump','dash','block','pulse','pet','special','toss','smash'];
+export function queueInput(seat,d,sky,at){
+ const input={x:clamp(d.x),z:clamp(d.z)},pending={...input};
+ for(const key of buttons){
+  input[key]=d[key]===true;
+  pending[key]=input[key]||seat.pending?.[key]===true;
+ }
+ // Preserve a flick + dodge when its release lands in the same room tick.
+ // New steering still takes precedence. The next held state stays neutral.
+ if(seat.pending?.dash&&!input.x&&!input.z){
+  pending.x=seat.pending.x;pending.z=seat.pending.z;
+ }else if(sky&&seat.pending?.z>.5&&input.z===0&&!pending.dash)pending.z=seat.pending.z;
+ seat.last=at;seat.input=input;seat.pending=pending;
+}
 function readInput(s,at){
  const packet=s.pending||s.input;
  s.pending=null;
@@ -122,13 +135,7 @@ export function attachPetArena(server,{db,identity,now=Date.now,pools,rushAwards
     broadcast(r);
    }
    if(d?.action==='input'&&r.game&&!r.game.over&&r.pair.includes(r.seats.indexOf(seat))){
-    const input={x:clamp(d.x),z:clamp(d.z)},pending={...input};
-    for(const key of buttons){
-     input[key]=d[key]===true;
-     pending[key]=input[key]||seat.pending?.[key]===true;
-    }
-    if(r.game.sky&&seat.pending?.z>.5&&input.z===0)pending.z=1;
-    seat.last=now();seat.input=input;seat.pending=pending;
+    queueInput(seat,d,r.game.sky,now());
    }
   });
  }

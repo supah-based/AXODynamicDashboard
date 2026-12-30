@@ -32,7 +32,7 @@ export function moveLab(p){
   a.x=-.96;b.x=.96;a.z=b.z=0;a.inv=b.inv=0;
  }
  setup();
- host.innerHTML=`<article class="card live matchHud moveLab" style="--fighter:${kit.color}">
+ host.innerHTML=`<article class="live matchHud moveLab" style="--fighter:${kit.color}">
   <div class="arenaView">
    <div id="map" class="stage" data-venue="launch"><div class="flat"></div></div>
    <div id="playBounds"></div><div id="playerFlag" hidden><b>YOU</b></div>

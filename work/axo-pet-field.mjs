@@ -173,6 +173,12 @@ export function crack(g,strikes){
   }
  }
 }
+const onSurface=(o,before,after,d)=>(o.kind==='deck'||o.kind==='rail')&&before>=o.h-.02&&after<=o.h&&d<o.r+.12;
+export function ringLanding(g,p,x,z){
+ const after=p.h+p.vy;
+ if(after<=0&&Math.hypot(x/g.stretch,z)<=g.radius+.18)return true;
+ return g.field?.props.some(o=>onSurface(o,p.h,after,Math.hypot(x-o.x,z-o.z)));
+}
 export function contacts(g,p,oldHeight){
  p.deck=-1;
  if(!p.h)p.airUsed=0;
@@ -187,7 +193,7 @@ export function contacts(g,p,oldHeight){
    continue;
   }
   if(d>=o.r+.37)continue;
-  if((o.kind==='deck'||o.kind==='rail')&&oldHeight>=o.h-.02&&p.vy<=0&&p.h<=o.h&&d<o.r+.12){
+  if(p.vy<=0&&onSurface(o,oldHeight,p.h,d)){
    p.h=o.h;p.vy=0;p.deck=index;p.airUsed=0;continue;
   }
   if(o.kind==='rail'||p.h>=o.h-.02)continue;

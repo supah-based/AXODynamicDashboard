@@ -1,6 +1,22 @@
 /* The home desk uses the shared public sample. Following stays in this browser's workspace. */
 (function(){
  const Desk=AxoTradingDesk;
+ // Launch the game as a document. Keep return state local and exclude
+ // invitation, profile and authentication parameters from the route.
+ window.axoOpenArena=(hash='')=>{
+  try{
+   const from=new URLSearchParams(location.search),back=new URLSearchParams({view:'compact-intel'});
+   for(const k of ['stream','chain','section','id','address','pool','sniper'])if(from.has(k))back.set(k,from.get(k));
+   sessionStorage.setItem('axo-arena-return','/?'+back);
+  }catch{}
+  location.assign('/arena/'+(/^#(battle|fighter|invite=[\w-]{24})$/.test(hash)?hash:''));
+ };
+ const play=document.createElement('a');
+ play.href='/arena/';play.id='axoPlay';play.className='btn';
+ play.title='Play AXO Arena';play.setAttribute('aria-label',play.title);
+ play.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 5.5h11c2.4 0 3.2 2.4 3.7 5l1 6a2.45 2.45 0 0 1-4.1 2.2l-3.8-3.5H9.7l-3.8 3.5a2.45 2.45 0 0 1-4.1-2.2l1-6c.5-2.6 1.3-5 3.7-5Z"/><path d="M6 10.6h4m-2-2v4m7-1.1h.1m2.8-2.1h.1"/></svg><span>Arena</span>';
+ play.onclick=e=>{if(!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&e.button===0){e.preventDefault();window.axoOpenArena();}};
+ (document.getElementById('axoPortfolioButton')||document.getElementById('walletButton'))?.before(play);
  const id='stream-data-action-desk',rotationId='stream-data-chain-rotation',storageKey='axo-trading-desk-v1',pageSize=8;
  const picked=new Map(),painted=new WeakMap();
  let filters=Desk.criteria(axoReadJson(storageKey,{})||{}),sample=null,loading=false,error='',startedAt=0,limit=pageSize,showAll=false;
@@ -10,8 +26,9 @@
  let deskPage='setups',outcomeHours=1,selectedSignal=null;
  let activeHub=null;
  const communityPages=['today','alpha','scout'],roomPages=['pet','raids','radar',...communityPages];
- window.axoDeskShowPage=page=>{deskPage=page;paint();};
+ window.axoDeskShowPage=page=>{if(page==='arena')return window.axoOpenArena();deskPage=page;paint();};
  function showPage(page,params={}){
+  if(page==='arena')return window.axoOpenArena();
   axoResetBoardGeometry();
   deskPage=page;
   const dest=new URL(location.href);

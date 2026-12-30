@@ -40,6 +40,35 @@ for(const stream of [15,30])for(const x of timing.filter(x=>x[1]===stream))toler
 
 const a={},p={...fighter(0),deck:-1};
 {
+ // Taking a hit interrupts an attack on this tick, even during hit stop.
+ const attack={...p,gear:{form:2},aimX:0,aimZ:1,swing:2,pulse:21};
+ const m=animation({},attack,11,.4,10);
+ animation(m,{...attack,pulse:19},13,.466,10);
+ assert(m.focusZ===1&&m.focusX===0&&m.carry.step>0&&m.twist<0);
+ animation(m,{...attack,pulse:18,stun:4,hitAt:14,vz:.38},14,.5,10);
+ assert(m.snapZ>0&&m.twist===0&&m.carry===null);
+ const held={...attack,pulse:21,swing:5,freeze:2};
+ animation(m,held,15,.533,10);
+ assert.equal(animation(m,held,15,.551,10).feature.q,1);
+ const reply={...p,guardHP:99,blocking:true};
+ animation(m,reply,16,.566,10);
+ animation(m,{...reply,guardHP:74},17,.60,10);
+ assert(m.brace>.3&&m.carry===null);
+ animation(m,p,18,.633,10);
+ assert.equal(m.brace,0);
+ animation(m,{...reply,counter:16},19,.666,10);
+ assert.equal(m.parry,1);
+ const dive={...p,evade:6,h:1.55,vy:-.38};
+ assert.equal(liveFrame(animation(m,dive,20,.70,10)),16);
+ assert.equal(liveFrame(animation(m,{...dive,vy:.38},21,.733,10)),15);
+ // Reduced motion and a respawn clear all presentation offsets.
+ animation(m,attack,22,.766,10,true);
+ assert.equal(m.carry,null);
+ for(const field of ['twist','slip','parry','brace','snapZ','dodgeY'])assert.equal(Math.abs(m[field]),0);
+ animation(m,{...p,inv:30,lives:1},23,.800,10);
+ assert.equal(m.guard,0);
+}
+{
  const land=(speed,t,overrides={},still=false)=>{
   const track=animation({},{...p,h:.35,vy:speed},5,.1,10);
   animation(track,p,6,.133,10);

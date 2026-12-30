@@ -70,7 +70,7 @@ try{
  await host.locator('#challenge').selectOption('rug');
  await host.locator('[data-action=host]').click();
  const url=await host.locator('.invite input').inputValue();
- assert(url.startsWith(home+'/pet/#invite='));
+ assert(url.startsWith(home+'/arena/#invite='));
  await rival.goto(url);
  await rival.locator('[data-action=invite]').click();
  await host.locator('#start').click();

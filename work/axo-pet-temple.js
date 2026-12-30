@@ -108,14 +108,14 @@ function wetStone(root){
  texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=8;
  texture.repeat.set(.977,.977);texture.offset.set(.0115,.0115);
  const rt=new T.WebGLRenderTarget(1,1),vp=new T.Matrix4(),reflect=new T.PerspectiveCamera();
- const mirror={value:0},water={value:0},deck={value:0},inlay={value:null};
+ const mirror={value:0},water={value:0},deck={value:0},inlay={value:null},danger={value:0};
  const mat=new T.MeshStandardMaterial({map:texture,metalness:.32,roughness:.48,
   bumpMap:texture,bumpScale:.0045,roughnessMap:texture});
  mat.onBeforeCompile=shader=>{
-  Object.assign(shader.uniforms,{moonVP:{value:vp},floorMirror:{value:rt.texture},wet:mirror,flow:water,venue:deck,inlay});
+  Object.assign(shader.uniforms,{moonVP:{value:vp},floorMirror:{value:rt.texture},wet:mirror,flow:water,venue:deck,inlay,danger});
   shader.vertexShader='varying vec3 stone;\n'+shader.vertexShader.replace('#include <project_vertex>',
    '#include <project_vertex>\n stone = (modelMatrix * vec4(transformed, 1.)).xyz;');
-  shader.fragmentShader='varying vec3 stone; uniform mat4 moonVP; uniform sampler2D floorMirror,inlay; uniform float wet,flow,venue;\n'+shader.fragmentShader
+  shader.fragmentShader='varying vec3 stone; uniform mat4 moonVP; uniform sampler2D floorMirror,inlay; uniform float wet,flow,venue,danger;\n'+shader.fragmentShader
    .replace('#include <roughnessmap_fragment>','float roughnessFactor = 0.32 + min(0.37, diffuseColor.g * 0.8);')
    .replace('#include <opaque_fragment>',`
     // Compress the specular hotspot without dimming the gilded motif.
@@ -147,15 +147,31 @@ function wetStone(root){
       vec2 tide=sin(3.35*p+bend*1.52+flow*.47);
       float ray=1.-smoothstep(.0,.32,abs(tide.x+tide.y));
       outgoingLight*=mix(bed,vec3(.86,.95,1.),crest);
-      outgoingLight+=trim*(.015+(.028+.086*shoulder)*ray);
+      // Cross two moving sheets of caustics over the marble. Keep
+      // luminous crests broad enough to read on low-resolution screens.
+      float roof=sin(p.x*.92+p.y*.46+flow*.67)*cos(p.y*1.53-.47*flow);
+      float crestLight=1.-smoothstep(.0,.13,abs(roof+w*.17));
+      outgoingLight+=trim*(.014+(.035+.115*shoulder)*ray+.047*crestLight);
+      outgoingLight+=vec3(.019,.087,.113)*smoothstep(.39,1.,roof);
+      if(hunt)outgoingLight+=vec3(.103,.018,.154)*pow(.5+.5*cos(phase*6.-flow*.51+d*13.),6.)*d;
      }else{
       bool ignition=venue>1.5;
-      trim=ignition?vec3(.11,.63,1.):vec3(.035,.98,.69);
+      trim=ignition?vec3(1.,.51,.045):vec3(.035,.98,.69);
       bed=ignition?vec3(.29,.375,.63):vec3(.18,.445,.495);
       vec2 sweep=local*vec2(4.5,2.1)+vec2(.15,.43)*sin(flow*.52);
       float pool=pow(.5+.5*cos(sweep.x-sweep.y),4.);
       outgoingLight*=mix(bed,vec3(.91,.82,.67),crest);
       outgoingLight+=mix(trim,metal,smoothstep(-1.6,1.6,stone.x))*pool*shoulder*.067;
+      if(ignition){
+       // Radial guide lamps illuminate the outer launch rails.
+       float stripe=smoothstep(.86,.99,cos(phase*28.+.47));
+       float beam=pow(.5+.5*cos(flow*1.23-d*8.),5.);
+       outgoingLight+=vec3(.058,.093,.22)*stripe*shoulder*beam;
+       outgoingLight+=trim*(.072+.116*beam)*smoothstep(.60,.88,d);
+      }else{
+       float jadeVeins=.5+.5*sin(dot(stone.xz,vec2(1.37,.78))+flow*.58+cos(stone.z*.77-flow*.34));
+       outgoingLight+=trim*jadeVeins*jadeVeins*(.013+.071*shoulder);
+      }
      }
      vec3 die=texture2D(inlay,abs(local)).rgb;
      float glint=pow(.5+.5*cos(phase*4.-flow*.67),7.);
@@ -164,7 +180,13 @@ function wetStone(root){
      outgoingLight=mix(outgoingLight,metal*(.065+.18*glint+.31*polish),die.r*(.36+.56*seam));
      outgoingLight=mix(outgoingLight,trim*(.22+.26*glint+.4*polish),die.g*(.25+.71*seam));
      outgoingLight+=mix(trim,metal,smoothstep(-.4,.4,sin(phase*4.)))*glint*seam*.093;
-     outgoingLight+=trim*(.036+.29*glint)*smoothstep(.84,1.,d);
+     // A continuous boundary remains bright beneath the printed marks.
+     // The danger colour is tied to the authoritative collision radius.
+     trim=mix(trim,vec3(1.,.083,.022),danger);
+     float weave=.64+.36*sin(phase*8.-flow*2.7);
+     outgoingLight+=trim*(.055+.42*glint+.16*weave)*smoothstep(.74,1.,d);
+     outgoingLight+=trim*smoothstep(.949,.99,d)*(.35+danger*.43);
+     outgoingLight+=vec3(.39,.012,.008)*danger*shoulder*weave;
     }
     if(wet>0.) {
      vec4 coord=moonVP*vec4(stone,1.);
@@ -192,6 +214,7 @@ function wetStone(root){
    deck.value=venue==='whale'?4:venue==='tank'?3:venue==='launch'?2:venue==='reef'?1:0;
    if(deck.value)inlay.value=engraving(venue);
    water.value=t;mirror.value=enabled?1:0;
+   danger.value=deck.value?1-T.MathUtils.smoothstep(root.scale.z,3.8,5.1):0;
    if(!enabled)return;
    reflect.projectionMatrix.copy(camera.projectionMatrix);
    reflect.position.copy(camera.position);reflect.position.y=.026-reflect.position.y;

@@ -43,6 +43,7 @@ export function mountDeck({kit,sky,local,menu,active}){
  const abort=new AbortController(),listen=(el,name,fn)=>el.addEventListener(name,fn,{signal:abort.signal});
  const held=new Map(),taps=new Set(),gameKeys=new Set(),coarse=matchMedia('(pointer:coarse)');
  let pointer=null,palm=[0,0],analog=[0,0],pivot,gamepad=false,start=false,awaitRelease=false;
+ let flick=null,unread=false,tiltUp=false;
  pad.innerHTML=`<div class="moveZone">
   <div class="moveKey"><kbd>WASD</kbd><b>Move</b></div>
   <div id="stick" role="group" aria-label="Move with joystick" title="Drag to move"><i></i>
@@ -59,6 +60,7 @@ export function mountDeck({kit,sky,local,menu,active}){
  }
  function reset(){
   held.clear();taps.clear();gameKeys.clear();analog=[0,0];rest();awaitRelease=gamepad;
+  flick=null;unread=tiltUp=false;
   for(const b of buttons)b.classList.remove('held');
  }
  function toggle(){
@@ -91,19 +93,26 @@ export function mountDeck({kit,sky,local,menu,active}){
  listen(window,'keyup',e=>held.delete(e.code));
  const pos=e=>{
   const x=(e.clientX-pivot.x)/pivot.r,z=(e.clientY-pivot.y)/pivot.r;
-  palm=stick(x,z);
+  palm=stick(x,z);unread=true;
   joystick.style.setProperty('--dx',palm[0]*pivot.r+'px');
   joystick.style.setProperty('--dz',palm[1]*pivot.r+'px');
  };
  listen(joystick,'pointerdown',e=>{
   if(!playing()||pointer!==null)return;
-  e.preventDefault();pointer=e.pointerId;joystick.setPointerCapture(pointer);
+  e.preventDefault();pointer=e.pointerId;joystick.setPointerCapture(pointer);flick=null;
+  if(e.pointerType==='touch')inputType('touch');
   const r=joystick.getBoundingClientRect();
   pivot={x:r.left+r.width*.5,y:r.top+r.height*.5,r:r.width*.37};
   joystick.classList.add('engaged');pos(e);
  });
  listen(joystick,'pointermove',e=>{if(e.pointerId===pointer)pos(e);});
- for(const type of ['pointerup','pointercancel','lostpointercapture'])listen(joystick,type,e=>{if(e.pointerId===pointer)rest();});
+ for(const type of ['pointerup','pointercancel','lostpointercapture'])listen(joystick,type,e=>{
+  if(e.pointerId!==pointer)return;
+  // A fast flick + action can begin and end between two room ticks.
+  // Deliver that direction exactly once, never after a cancel or a pause.
+  if(type==='pointerup'&&unread&&playing())flick=palm;
+  rest();unread=false;
+ });
  for(const b of buttons){
   if(!joystick.contains(b)){
    listen(b,'pointerdown',e=>{
@@ -139,12 +148,15 @@ export function mountDeck({kit,sky,local,menu,active}){
   if(!playing())return {action:'input',x:0,z:0};
   const pressed=new Set([...held.values(),...taps,...gameKeys]);
   taps.clear();
-  const [dx,dz]=pointer===null?analog:palm;
+  const [dx,dz]=pointer===null?flick||analog:palm;
+  flick=null;unread=false;
   const x=Number(pressed.has('right'))-Number(pressed.has('left'))||dx;
   const z=Number(pressed.has('down'))-Number(pressed.has('up'))||dz;
   const packet={action:'input',x,z};
   for(const [k] of keys)packet[k]=pressed.has(k);
-  if(sky&&(pressed.has('up')||z<-.63))packet.jump=true;
+  // Stick jitter at the up threshold must not burn the double jump.
+  tiltUp=sky&&z<(tiltUp?-.42:-.63);
+  if(sky&&(pressed.has('up')||tiltUp))packet.jump=true;
   for(const b of buttons){
    const on=!!packet[b.dataset.pad]||pressed.has(b.dataset.pad);
    if(b.classList.contains('held')!==on)b.classList.toggle('held',on);

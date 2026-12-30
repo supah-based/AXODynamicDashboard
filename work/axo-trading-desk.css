@@ -1,3 +1,19 @@
+/* Permanent Arena launch point. Keep both game and wallet accessible on phones. */
+#axoPlay{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:36px;height:36px;padding:0 10px;background:var(--ax-inset);color:var(--ax-text);text-decoration:none;font-weight:720}
+#axoPlay svg{color:var(--ax-accent,currentColor);flex:none}
+#axoPlay:hover{border-color:currentColor}
+@media(max-width:1279px){
+ #axoPlay span{display:none}
+ #axoPlay{padding:0;width:34px;min-width:34px;height:34px}
+}
+@media(max-width:405px){
+ header .header-actions #walletButton{font-size:0!important;width:clamp(43px,100vw - 288px,100px);min-width:0!important;padding-inline:4px;overflow:hidden;height:34px}
+ header .header-actions #walletButton:before{content:"Wallet";font:700 11px/1 Geist,sans-serif}
+}
+@media(max-width:350px){
+ header .header-actions #walletButton:before{content:"";width:20px;height:20px;display:inline-block;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27black%27 stroke-width=%272%27%3E%3Cpath d=%27M3 7l14-4v4M3 7h17v14H3zM20 12h-6v5h6%27/%3E%3C/svg%3E") center/contain no-repeat}
+}
+
 .axo-trading-desk, .axo-chain-signal-cards, .axo-chain-rotation {
  --desk-accent: var(--ax-action);
  --desk-positive: var(--ax-green);

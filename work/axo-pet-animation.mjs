@@ -1,6 +1,6 @@
 import {contactMs} from './axo-pet-finish.mjs';
-import {strides} from './axo-pet-acting.mjs';
-import {formOf,kitFor,formMove,kits,linkGap,canLink} from './axo-pet-combat.mjs';
+import {strides,followThrough} from './axo-pet-acting.mjs';
+import {formOf,kitFor,formMove,kits,linkGap,canLink,defense} from './axo-pet-combat.mjs';
 // Presentation only. The room broadcasts at 15 Hz and practice advances at
 // 30 Hz. Sample both on the render clock without pushing a character past
 // its latest authoritative position. Never retain a mutable game snapshot.
@@ -26,7 +26,8 @@ export function animation(track,p,frame,time,windup,reduced=false,over=false,won
    x0:p.x,z0:p.z,h0:p.h,tx:p.x,tz:p.z,th:p.h,x:p.x,z:p.z,h:p.h,
    phase:0,run:0,face:inward,yaw:inward*.73,turn:-Infinity,
    landed:-Infinity,braked:-Infinity,lifted:-Infinity,ground:!airborne,
-   drop:0,velocity:0,travelX:0,brakeX:0,
+   drop:0,velocity:0,travelX:0,brakeX:0,guardHP:p.guardHP,braceAt:-Infinity,
+   focusX:inward,focusZ:0,twist:0,
    idleSince:time,stagger:0,air:0,ended:null,swingAt:-1,origin:null});
  }
  const dt=reset?0:elapsed;
@@ -90,8 +91,15 @@ export function animation(track,p,frame,time,windup,reduced=false,over=false,won
  track.landAge=time-track.landed;
  track.land=live?1-soft(track.landAge/.177):0;
  track.skid=live?1-soft((time-track.braked)/.14):0;
- track.dash=live?soft((p.evade||0)/5):0;
- track.guard=live&&(frame-p.techAt<5||p.blocking||p.guard||p.inv>9&&!p.charge&&!p.cast&&!(p.pulse>9))?1:0;
+ // Spawn protection has its own shield. Keep the running pose readable
+ // under that shield, reserving the bracing gesture for an active guard.
+ track.guard=live&&(frame-p.techAt<5||p.blocking||p.guard)?1:0;
+ if(track.guard&&p.blocking&&track.guardHP-p.guardHP>4)track.braceAt=time;
+ track.guardHP=p.guardHP;
+ if(!p.blocking)track.braceAt=-Infinity;
+ const sinceBrace=time-track.braceAt;
+ track.parry=track.guard&&p.blocking&&p.counter?unit(p.counter/defense.window):0;
+ track.brace=track.guard?peak(sinceBrace,-.041,.025,.184):0;
  const kit=kitFor(p);
  track.feature=live&&p.lives&&!p.stun&&!p.evade&&!p.blocking?liveFeature(p,track,windup,kit,cut,blow):null;
  track.diving=live&&p.diving;
@@ -100,17 +108,43 @@ export function animation(track,p,frame,time,windup,reduced=false,over=false,won
  const active=live&&!p.stun&&!p.blocking&&!p.evade;
  const charge=p.charge||p.cast,duration=p.cast?kit.super.windup:windup;
  const fraction=Math.min(track.span*30,Math.max(0,(time-track.start)*30));
+ // Pulse and evade are room ticks. The release phase, including the
+ // disappearing dodge, should be continuous between packets.
+ track.dash=live?soft(((p.evade||0)-fraction)/5):0;
+ track.slip=live&&p.evade?peak((defense.dodge-p.evade+fraction)/defense.dodge,-.08,.41,1):0;
+ // Render the resolved dodge, including an upward or diving platform
+ // save. Velocity already accounts for blocked and exhausted air jumps.
+ const slide=track.dash/Math.max(.19,Math.hypot(p.vx,p.vz,airborne?p.vy:0));
+ track.dodgeX=slide*p.vx;
+ track.dodgeZ=slide*p.vz;
+ track.dodgeY=airborne?slide*p.vy:0;
  const age=p.pulse&&active&&!charge?21-p.pulse+(p.freeze?0:fraction):Infinity;
  const ready=p.echo?p.echo:linkGap(p)-age;
  const preload=p.echo||((canLink(p)||p.hooked)&&(p.queued||p.buffer));
  const link=active&&!charge&&preload?soft(1-ready/3.65):0;
  const stage=p.swing>=7&&p.swing<=9?p.swing-6:p.swing;
  const end=stage===1?6.6:stage===2?6.1:9.5;
- track.pose=age<end?formMove(kit,p.swing)?.pose:null;
+ const gesture=age<end+3?formMove(kit,p.swing)?.pose:null;
+ track.pose=age<end?gesture:null;
  track.wind=active&&charge?soft((duration-charge+1+fraction)/(.66*duration)):link;
  track.strike=(1-soft((age-1.6)/(end-1.6)))*(1-link);
  track.recover=active?soft((age-2.7)/3.4)*(1-soft((age-6.8)/3.7))*(1-link):0;
  const cross=stage===2||p.swing===6;
+ // Preserve the launch direction during recovery. A hit aimed across
+ // the platform must not lunge sideways.
+ if(live&&(charge||p.pulse&&age<end)){
+  const mag=Math.hypot(p.aimX,p.aimZ);
+  track.focusX=mag>.01?p.aimX/mag:track.face;
+  track.focusZ=mag>.01?p.aimZ/mag:0;
+ }else if(!live||!gesture){
+  track.focusX=track.face;track.focusZ=0;
+ }
+ track.carry=active&&!track.feature?followThrough(formOf(p.gear),gesture,age/(end+3),cross,1-link):null;
+ // Catch a change of heading at the shoulders. The face itself still
+ // follows the authoritative move, including a same-tick counter.
+ const stance=track.carry;
+ const target=live&&!p.stun?(stance?.bank||0)+.16*track.slip-.20*track.wind+.13*track.step:0;
+ track.twist=live&&!p.stun?approach(track.twist,target,dt,.027):0;
  const low=track.pose==='slam',up=track.pose==='rise',fast=track.pose==='dash';
  const follow=track.strike*(.75+.25*soft(age/1.44));
  const wind=track.wind*(p.cast||p.charge?1:.76);
@@ -123,6 +157,7 @@ export function animation(track,p,frame,time,windup,reduced=false,over=false,won
  const struck=live&&p.stun&&p.hitAt>=0&&p.hitAt<=frame;
  const recoil=struck?(1-soft((frame-p.hitAt+fraction-1)/7))*unit(p.stun/2):0;
  track.snap=recoil*Math.tanh(p.vx*4.6);
+ track.snapZ=recoil*Math.tanh(p.vz*4.6);
  // Give airborne launches a rolling shoulder, then unwind before landing.
  const flight=live&&airborne&&p.last>=0&&p.hitAt>=0&&p.hitAt<=frame?
   soft(p.h/.8)*(1-soft((frame-p.hitAt-5)/10)):0;
@@ -161,6 +196,9 @@ export function liveGesture(m,kind,body,k,still){
   lift:Math.max(.79*air,wind)
  };
  if(live&&m.diving)Object.assign(gesture,{action:'slam',fall:true,strike:.87,upper:false,twist:.28,tuck:.87,flap:-.93});
+ else if(live&&Math.abs(m.dodgeY)>.56)Object.assign(gesture,{
+  upper:m.dodgeY>0,fall:m.dodgeY<0,rush:false,air:true,tuck:.89
+ });
  return live&&m.feature?exposureForForm(gesture,body,m.feature.q,m.feature.ult):gesture;
 }
 
@@ -174,7 +212,7 @@ function liveFeature(p,pose,windup,kit,cut,blow){
  }
  const wind=p.charge||p.cast;
  const span=p.charge?windup:kit.super.windup;
- const age=Math.min(1.8,Math.max(0,(pose.clock-pose.start)*30));
+ const age=p.freeze?0:Math.min(1.8,Math.max(0,(pose.clock-pose.start)*30));
  if(wind)return {q:Math.min(.978,1-(wind-age)/span),ult:!!p.charge};
  if(p.pulse&&[4,5,6].includes(p.swing)){
   const q=1+(21-p.pulse+age)/(p.swing===5?29:19);

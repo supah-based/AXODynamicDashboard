@@ -140,12 +140,35 @@ function lighting(tone){
      local.x+=.185*sin(local.y*1.7-clock*1.41+local.z);
      local.y+=.31*sin(bell);
     }
+    if(detail.w>=15.){
+     bool flight=detail.w==15.;
+     bool ray=detail.w==16.;
+     float speed=flight?.098:ray?.044:.053;
+     // Wrap only outside the camera frustum. The span clears the wide
+     // framing on phones. A dip into fog feathers the distant turnaround.
+     float x=26.-52.*fract(.36+clock*speed);
+     float t=clock*2.37,tail=smoothstep(.15,3.98,local.x);
+     float span=abs(local.z-detail.y);
+     if(ray){
+      float a=t-local.x*.587-span*.519;
+      local.y+=sin(a)*.59*span+.38*tail*sin(.8*t-local.x*.85);
+      n.z-=sign(local.z-detail.y)*.55*(sin(a)-.519*span*cos(a))*abs(n.y);
+     }else if(!flight){
+      local.z+=sin(t*1.18-local.x)*(.13+.911*tail);
+      local.y+=.23*tail*sin(t-local.x*.65);
+     }
+     local.x+=x;
+     local.y+=sin(x*.26)*.65-4.*smoothstep(20.,26.,abs(x));
+     local.z+=1.07*cos(x*.343);
+    }
     vec4 world=modelMatrix*local;
     float facing=dot(detail.xy/max(length(detail.xy),.01),normalize(cameraPosition.xz));
     float nearSide=smoothstep(.04,.59,facing)*step(1.,length(detail.xy));
-    // Tall portrait framing sees considerably farther down into the
-    // scene. Clear the close side fully to avoid an upside-down skyline.
+    // Clip the close-side grouping as one unit after it has lowered
+    // below the water. In portrait a much taller frustum can still
+    // see those underwater buildings through the ocean.
     world.y-=nearSide*mix(12.5,42.,smoothstep(2.,4.5,projectionMatrix[0][0]));
+    if(nearSide>.985){gl_Position=vec4(0.,0.,-2.,1.);return;}
     if(detail.w==1.)world.y+=.16*sin(clock*1.6+world.z*.8+world.x*.6);
     if(detail.w==2.)world.x+=.12*cos(clock*2.7+world.y*4.+world.z);
     if(detail.w==3.)world.y+=.25*sin(clock*2.+instanceMatrix[3].x*4.);
@@ -435,12 +458,12 @@ function sky(parent,name){
  const tex=backdrop(name).tex;
  const tint={vault:0xffd984,whale:0x67eeff,rugfall:0xff82cb,launch:0xffae72,reef:0x8af6d9,tank:0x56bfff,gate:0xffe6ad};
  const mat=new T.ShaderMaterial({
-  uniforms:{art:{value:tex},shafts:{value:new T.Color(tint[name])},drift:{value:0},atmosphere:{value:name==='gate'?0:1},pitch:{value:name==='gate'?.16:.68},tone:{value:new T.Color(name==='tank'?0x0d3351:name==='launch'?0x432949:0x203554)}},
+  uniforms:{art:{value:tex},mistNoise:{value:patina},shafts:{value:new T.Color(tint[name])},drift:{value:0},atmosphere:{value:name==='gate'?0:1},pitch:{value:name==='gate'?.16:.68},tone:{value:new T.Color(name==='tank'?0x0d3351:name==='launch'?0x432949:0x203554)}},
   side:T.BackSide,depthWrite:false,
   vertexShader:`varying vec3 pos;
    void main(){pos=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
   fragmentShader:`varying vec3 pos;
-   uniform sampler2D art;
+   uniform sampler2D art,mistNoise;
    uniform float pitch,drift,atmosphere;
    uniform vec3 tone,shafts;
    void main(){
@@ -460,7 +483,18 @@ function sky(parent,name){
     vec3 lit=mix(p*.85,tone,.135+.72*fog);
     float center=1.-smoothstep(.16,.59,abs(vy-.48));
     vec3 haze=vec3(.014,.028,.054)+.041*shafts;
-    lit=mix(lit,mix(lit,haze,.28*center)*.82+shafts*well*.083,atmosphere);
+    // The light strip and drifting mist move more slowly than the
+    // middle-distance hardware. Cut the contrast near the contact line.
+    vec2 vp=uv*vec2(1.38,.338);
+    float veil=texture2D(mistNoise,vp*.068+vec2(.0009*drift,.0)).g;
+    float trough=1.-smoothstep(.0,.51,abs(vy-.32));
+    float pool=.46+.52*veil;
+    float beam=texture2D(mistNoise,vec2(ray*.41+drift*.0012,.53)).r;
+    vec3 aerial=mix(haze*.58,vec3(.008,.015,.037),trough*.77);
+    vec3 canvas=mix(lit,aerial,.27+.17*center+.27*trough);
+    canvas*=.72+.26*pool;
+    canvas+=shafts*(well*.051+beam*beam*.051)*smoothstep(.14,.94,vy);
+    lit=mix(lit,canvas,atmosphere);
     gl_FragColor=vec4(lit,1.);
     #include <colorspace_fragment>
    }`
@@ -490,12 +524,14 @@ function ocean(parent,name){
     float f=noise(a+clock*.091)*.6+noise(a*2.7-clock*.11)*.27+noise(a*6.)*.13;
     float d=length(p.xz);
     float intensity=pow(f,4.)+pow(.5+.5*cos(d*1.6-clock*1.7+f*3.),9.)*.095;
-    float fade=(1.-smoothstep(8.,25.,d))*.82;
+    float toward=smoothstep(4.,14.,dot(p.xz,normalize(cameraPosition.xz)));
+    float fade=mix((1.-smoothstep(8.,25.,d))*.82,.97,toward);
+    intensity*=1.-.83*toward;
     gl_FragColor=vec4(ink+light*intensity,fade);
     #include <colorspace_fragment>
    }`
  });
- const m=new T.Mesh(new T.PlaneGeometry(71,71),mat);m.position.y=-5.85;m.rotation.x=-pi*.5;
+ const m=new T.Mesh(new T.PlaneGeometry(160,160),mat);m.position.y=-5.85;m.rotation.x=-pi*.5;
  m.renderOrder=-4;parent.add(m);return mat.uniforms.clock;
 }
 function whale(parent,mat){
@@ -713,6 +749,71 @@ function wings(k,name){
   }
  }
 }
+// Moving scenery is built into the existing instance batches. The shuttle
+// travels nose-left, the koi swims along a bending spine and the deep-water
+// ray banks with independently flexing wing tips. All remain beyond the play
+// volume, including through the low-angle knockout camera.
+function landmark(k,name,raised){
+ const pad=name==='launch',sea=name==='whale'||name==='tank';
+ const travel=pad?15:sea?16:17;
+ k.anchor(0,raised?5.12:(sea?-2.4:-1.35),raised?-12:(sea?-14.2:-10.44),0,raised?1:.82);
+ const p=(shape,c,x,y,z,w,h,d,yaw=0,roll=0,pitch=0,lit=0)=>
+  k.piece(shape,c,x,y,z,w,h,d,yaw,roll,pitch,lit,travel);
+ const glow=(x,y,z,c,r)=>p('globe',c,x,y,z,r,r,r,0,0,0,1.58);
+ if(pad){
+  // Express freight. Heatshields, two pod engines and a sloping canopy.
+  p('globe',0xf3b665,-.53,0,0,1.89,.516,.74);
+  p('globe',0x163462,-.74,.371,0,.95,.349,.593);
+  p('globe',0x58bee1,-1.03,.448,0,.643,.27,.54,0,.19,0,.81);
+  p('box',red,.686,.034,0,1.76,.81,1.2);
+  p('box',gold,.69,.43,0,1.62,.09,1.19);
+  p('box',iron,.182,-.455,0,2.38,.21,.952);
+  for(const s of [-1,1]){
+   p('box',iron,.78,.062,.76*s,1.99,.23,.872,-s*.55,0,.096);
+   p('box',gold,1.25,.476,.64*s,.56,1.084,.097,0,-.52);
+   p('box',red,1.21,.476,.64*s,.36,1.18,.096,0,-.52);
+   p('tube',bronze,.823,.024,1.04*s,.278,1.54,.278,0,pi/2);
+   p('tube',iron,1.54,.024,1.04*s,.316,.428,.316,0,pi/2);
+   p('globe',0x36b8ff,2.673,.025,1.04*s,1.08,.089,.092,0,0,0,.74);
+   p('globe',0xa5f4ff,2.048,.024,1.04*s,.48,.175,.176,0,0,0,1.73);
+   p('box',0x16203c,-.33,0,.685*s,2.97,.146,.1);
+   for(let j=0;j<5;j++)glow(j*.294-1.42,.012,.751*s,ivory,.046);
+  }
+  glow(-2.28,.012,.18,0xffffda,.081);
+ }else if(sea){
+  // A velvet manta, wings built in overlapping cross sections.
+  p('globe',0x173965,-.36,0,0,1.83,.347,.875);
+  p('globe',0x9edee0,-.51,-.14,0,1.64,.258,.763);
+  for(let n=0;n<12;n++)p('globe',n%2?0x4ab7df:0x9ce3ff,1.11+n*.245,.01,0,.238,.081-.004*n,.081-.004*n);
+  for(const s of [-1,1]){
+   for(let n=0;n<11;n++){
+    const u=n/11,z=s*(.38+u*3.93),l=1-u;
+    p('globe',n>8?0x318acc:0x14588a,-.25+u*1.72,.05,z,l*1.52+.25,.055+l*.125,.444);
+    p('globe',0x57b8d5,-.35+u*1.72,-.028,z,l*1.51+.21,.043+l*.109,.44);
+    glow(-.72+u*2.39,.24-.115*u,z,n%3?cyan:0x969fff,.054+l*.032);
+   }
+   p('globe',0x326789,-2,.059,s*.566,.715,.131,.171,-s*.24,.15);
+   p('globe',0x081b41,-1.371,.14,s*.645,.246,.143,.181);
+   glow(-1.5,.207,.719*s,cyan,.075);
+  }
+ }else{
+  p('globe',0xe8c698,-.12,0,0,1.86,.697,.589);
+  p('globe',0xd64b23,-.869,.376,0,.85,.37,.515);
+  p('globe',0xf6bd68,1.44,.015,0,.947,.367,.356);
+  for(const s of [-1,1]){
+   p('globe',0xed7332,2.71,.443*s,0,1.04,.302,.109,0,s*.533);
+   p('globe',ivory,2.91,.612*s,0,.78,.135,.12,0,s*.553);
+   p('globe',0xef692b,.716,.156,s*.431,.551,.391,.181);
+   p('globe',0xf56c42,-.01,-.222,s*.783,.795,.133,.336,-s*.63,-.31);
+   p('globe',0x451c1a,-1.398,.083,s*.417,.174,.179,.112);
+   glow(-1.447,.134,.526*s,amber,.05);
+   for(let j=0;j<6;j++)p('globe',gold,-1.71-.079*j,-.146-j*.061,s*(.184+.046*j),.104,.044,.043);
+   p('ring',gold,-.174+.074*s,.008,0,.752,.714,.69,pi/2,0,0,.52);
+  }
+  p('globe',ivory,.48,.608,0,.685,.334,.084,0,-.21);
+  p('globe',0xef6b2e,.43,.693,0,.636,.239,.088,0,-.178);
+ }
+}
 function arcadeDistrict(parent,name){
  const root=group(parent),rng=random(2026),safe=name==='vault',sea=name==='whale';
  const mat=lighting(sea?0x07549b:safe?0x2a5535:0x511f65),k=kit(root,mat),p=k.piece;
@@ -807,6 +908,7 @@ function arcadeDistrict(parent,name){
   }
  }
  if(!sea)wings(k,name);
+ else landmark(k,name,false);
  k.build();
  const prop=courier(root,mat,name);
  prop.scale.setScalar(sea?1.22:safe?1.23:1.14);
@@ -888,6 +990,7 @@ function make(parent,name,skyline){
   }
  }
  if(skyline)wings(k,name);
+ if(!gate)landmark(k,name,skyline);
  k.build();
  const giant=sea?whale(root,mat):null,school=sea?swimmers(root,mat):null;
  const rockets=pad?Array.from({length:3},()=>flare(root,mat)):[];

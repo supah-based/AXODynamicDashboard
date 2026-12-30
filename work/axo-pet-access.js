@@ -49,12 +49,16 @@ export function createAccess(state,refresh,notice){
    const signature=await req('personal_sign',[hex,address]);
    await call('auth/verify',{message,signature});
   }else{
-   const dest='/?view=compact-intel&stream=home&room=pet'+(/^#(?:invite|rush)=[\w-]{24}$/.test(location.hash)||location.hash==='#log'?location.hash:'#battle');
+   const dest='/?view=compact-intel&stream=home&room=pet&gameLogin=1'+(/^#(?:invite|rush)=[\w-]{24}$/.test(location.hash)||location.hash==='#log'?location.hash:'#battle');
    window.top.location.href=dest;return;
   }
   await refresh();
   if(!state().owner)throw Error('Sign-in was not completed.');
   popup.close();notice('Connected · '+short(state().owner));
+  if(embed&&new URLSearchParams(location.search).has('gameLogin')){
+   const hash=parent.location.hash;
+   parent.location.replace(/^#(?:rush=[\w-]{24}|log)$/.test(hash)?'/pet/'+hash:'/arena/'+(/^#invite=[\w-]{24}$/.test(hash)?hash:''));
+  }
  }
  async function handle(key){
   const owner=state().owner;

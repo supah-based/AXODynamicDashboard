@@ -63,7 +63,7 @@ function bindMenu(kit,game){
 }
 function matchView(game,kit,me,challenge,place){
  const [trait,description]=traits[formOf(me.gear)];
- return `<div id="bracket"></div><article class="card live matchHud">
+ return `<div id="bracket"></div><article class="live matchHud">
  <div class="liveTop">
  <strong><small>${local?'Practice':'Live match'}<span> · ${place}</span></small>${challenge.name}<i id="trainingTag"></i></strong>
  <span id="clock"></span>
@@ -75,7 +75,7 @@ function matchView(game,kit,me,challenge,place){
  <div class="arenaView">
   <div id="objective" hidden></div>
   <div id="map" class="stage" data-venue="${challenge.venue}"><div class="flat"></div></div>
-  <div id="playBounds"></div><canvas id="radar" width="286" height="96" role="img" aria-label="Stage map · you are lime"></canvas><div id="playerFlag" hidden><b>YOU</b></div>
+  <div id="playBounds"></div><div id="routeFlag" hidden aria-hidden="true"><i></i><b></b></div><canvas id="radar" width="286" height="96" role="img" aria-label="Stage map · you are lime"></canvas><div id="playerFlag" hidden><b>YOU</b></div>
   <div id="countIn" hidden></div>
   <div class="chainMeter" id="chainMeter" style="--fighter:${kit.color}" hidden><b></b><span></span><i></i></div>
   <div class="finalCut" hidden><div class="reelTitle"><span>FINAL REPLAY</span><strong></strong></div><b>K.O.</b><button type="button" class="skipCut">Skip ›</button><i></i></div>
@@ -93,7 +93,8 @@ function matchView(game,kit,me,challenge,place){
    <div><b>Speed</b><button data-pace="0.5">½×</button><button data-pace="1">1×</button></div>
    <div><b>Bots</b><button data-bot="still">Static</button><button data-bot="spar">Spar</button><button data-bot="match">Match</button></div></section>`:'<p>Close this guide to regain control. Other players keep fighting.</p>'}
   <section class="moves">
-  <div><b>Move</b> WASD / Left stick · J / A to jump twice. ${game.sky?'Down drops through platforms.':''}</div>
+  <div><b>Move</b> WASD / Left stick · J / A to jump twice. ${game.sky?'Down drops through platforms. Tap jump just before landing to bounce.':''}</div>
+  ${game.sky?'<div><b>Air dodge</b> Hold up or down with Dodge to change altitude. Up uses an air jump. Queue a dodge as stun ends.</div>':''}
   <div><b>Guard</b> Q / LB to block. Tap before a hit to parry, then attack. Shift / B to dodge.</div>
   <div><b>Space / X · Hold</b> ${kit.combo.map(a=>a.name).join(' → ')}. Tap a skill after hit one or two to branch.</div>
   <div><b>C / LT · Lift</b> On hit, jump forward + attack. Lift in midair to dive. <b>R / RB · ${kit.toss.name}</b> ${kit.toss.tip}</div>
@@ -338,7 +339,7 @@ function eventBoard(data){
 }
 function waitingRoom(data,place,challenge,players,online,forms,you,root){
  warmStage(data.mode,players.map((species,i)=>({species,gear:{form:forms?.[i]}})));
- const url=location.origin+'/pet/#invite='+data.id;
+ const url=location.origin+'/arena/#invite='+data.id;
  const seats=Array.from({length:data.max},(_,i)=>{
   const x=players[i],gear={form:forms?.[i]},pet=kitFor({gear});
   const role=data.mode==='vault'?teamNames[i%2]:data.style==='cup'?'Semi '+(1+Math.floor(i/2)):i?'Guest':'Host';
@@ -347,7 +348,7 @@ function waitingRoom(data,place,challenge,players,online,forms,you,root){
    (i===you?' · You':'')+'<small>'+role+' · '+(online[i]?pets[x].name:'Offline')+'</small></span></strong>';
  }).join('');
  const ready=players.length>=data.min&&online.every(Boolean);
- root.innerHTML='<div class="card waiting scene-'+data.mode+'"><span class="kicker">Private '+formats[data.style].name+' · '+players.length+'/'+data.max+' players · '+place+'</span><h2>'+challenge.name+'</h2><p>'+formats[data.style].detail+' '+challenge.goal+'</p>'+
+ root.innerHTML='<div class="waiting scene-'+data.mode+'"><span class="kicker">Private '+formats[data.style].name+' · '+players.length+'/'+data.max+' players · '+place+'</span><h2>'+challenge.name+'</h2><p>'+formats[data.style].detail+' '+challenge.goal+'</p>'+
  '<div class="pot">'+(data.ante?'Preview only · '+data.ante.toLocaleString('en-US')+' AXO each · '+(data.ante*players.length).toLocaleString('en-US')+' AXO simulated pool · ':'')+'Free entry · No funds or payouts</div>'+
  '<div class="roster">'+seats+'</div><p>Anyone with this link and a signed wallet can join. Share privately.</p>'+
  '<div class="invite"><input aria-label="Private invite" readonly value="'+url+'"><button id="copy">Copy invite</button></div>'+
@@ -531,12 +532,17 @@ export function tourArena(p,mode,arcade){
  const challenge=modes[mode],place=challenge.title||venues[mode]||venues[challenge.venue];
  const game=reef([fighter(p.species,p.gear),fighter((p.species+1)%6,{form:formOf(p.gear)===3?2:3})],mode,arcade);
  game.tour={yaw:-.34,pitch:.462,paused:matchMedia('(prefers-reduced-motion: reduce)').matches};
- for(const f of game.players)f.inv=0;
+ // In the tour, pose on the first tier so the low decks don't cut across faces.
+ for(const [i,f] of game.players.entries()){
+  f.inv=0;
+  const pad=game.sky?.pads[i];
+  if(pad)Object.assign(f,{deck:i,x:pad.x,h:pad.h,z:0});
+ }
  const root=$('reef');
- root.innerHTML='<article class="card live tour"><div class="liveTop"><strong><small>3D arena tour</small>'+place+'</strong>'+
+ root.innerHTML='<article class="live tour"><div class="liveTop"><strong><small>3D arena tour</small>'+place+'</strong>'+
   '<div><button data-nav="battle">Back</button><button class="expandFight" aria-label="Toggle fullscreen" data-action="expand">⛶</button></div></div>'+
   '<div class="stage" data-venue="'+challenge.venue+'" id="map"></div>'+
-  '<div class="orbit"><button aria-label="Orbit left" id="turnLeft">↶</button><button id="rotate"></button><button aria-label="Orbit right" id="turnRight">↷</button>'+
+  '<div class="orbit"><button aria-label="Orbit left" id="turnLeft">↶</button><button id="rotate"></button><button aria-label="Orbit right" id="turnRight">↷</button><button id="tourZoom" aria-label="Closer view" aria-pressed="false">Zoom in</button>'+
   '<button class="spar" data-action="practice">Play '+challenge.name+'</button></div><p class="small">Drag to orbit or change elevation. '+(stageHint(challenge,arcade))+'</p></article>';
  const map=$('map'),cam=game.tour;
  const label=()=>{$('rotate').textContent=cam.paused?'Spin':'Pause';};
@@ -544,6 +550,11 @@ export function tourArena(p,mode,arcade){
  $('turnLeft').onclick=()=>{cam.yaw-=Math.PI/4;};
  $('turnRight').onclick=()=>{cam.yaw+=Math.PI/4;};
  $('rotate').onclick=()=>{cam.paused=!cam.paused;label();};
+ $('tourZoom').onclick=()=>{
+  cam.close=!cam.close;
+  $('tourZoom').setAttribute('aria-pressed',String(cam.close));
+  $('tourZoom').textContent=cam.close?'Zoom out':'Zoom in';
+ };
  display(map,'reef',game.players,game);
  map.scrollIntoView({block:'center',behavior:'instant'});
 }

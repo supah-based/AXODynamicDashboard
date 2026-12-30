@@ -140,27 +140,86 @@ const neon=batch((add,ring,band)=>{
  band(6,.608,.025,.225,.028,.052,0x65ece6);
  for(let i=0;i<2;i++)add(box,0xc0fff6,(i-.5)*.216,.024,0,.298,.032,.069,i?.622:-.622);
 });
-function terrace(root){
+// The emissive trim marks the landing area. The projected column below
+// shows its height, even when the foreground deck has become a cutaway.
+const railTop=new T.CircleGeometry(.889,48);
+const liftField=new T.CylinderGeometry(.68,.77,1,32,1,true);
+const railTrim={
+ reef:[0x072637,0x24e6c6],launch:[0x152340,0xffb94c],tank:[0x161b42,0x77dcff]
+};
+const smoked=[metal,enamel].map(mat=>{
+ const m=mat.clone();m.transparent=true;m.opacity=.21;m.depthWrite=false;return m;
+});
+function railArt(raft,foot,venue){
+ const [base,trim]=railTrim[venue]||railTrim.reef;
+ const uniforms={base:{value:new T.Color(base)},trim:{value:new T.Color(trim)},
+  time:{value:0},load:{value:0},cut:{value:0}};
+ const material=(fragment,beam=false)=>{
+  const m=new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,
+   blending:beam?T.AdditiveBlending:T.NormalBlending,
+   vertexShader:`varying vec2 v;
+    void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+   fragmentShader:`uniform float time,load,cut;
+    uniform vec3 trim,base;varying vec2 v;
+    void main(){
+     ${fragment}
+     #include <colorspace_fragment>
+    }`
+  });
+  m.userData.element=true;
+  return m;
+ };
+ const lid=mesh(raft,railTop,material(`
+   vec2 p=v*2.-1.;
+   float d=length(p);
+   float a=atan(p.y,p.x+.00001);
+   float circuit=smoothstep(.22,.92,cos(18.*a))*smoothstep(.77,.8,d)*(1.-smoothstep(.88,.9,d));
+   float rim=smoothstep(.945,.965,d);
+   float key=step(.49,cos(2.*a))*(1.-smoothstep(.006,.011+fwidth(d),abs(d-.666)));
+   float glow=pow(max(0.,cos(time*1.52-2.*a)),6.);
+   float crystal=abs(p.x)*1.31+abs(p.y);
+   float glyph=1.-smoothstep(.04,.07,abs(crystal-.38));
+   glyph+=.48*(1.-smoothstep(.135,.18,crystal));
+   vec3 color=base*(.53+d*.61)+trim*(.022+glow*.048+load*.19);
+   color+=trim*((.22+.42*glow)*circuit+glyph*.81+key*.52+rim*.78);
+   gl_FragColor=vec4(color,1.-cut*.79);
+ `));
+ lid.rotation.x=-Math.PI*.5;lid.position.y=.044;
+ const column=mesh(foot,liftField,material(`
+   float h=clamp(v.y,0.,1.);
+   float pulse=fract(h-time*.53);
+   float lines=pow(max(0.,cos(v.x*75.39822)),8.);
+   float gain=.021+.064*lines+.21*pow(h,6.)+.14*pow(1.-h,10.);
+   gain+=.08*smoothstep(.945,.998,pulse);
+   gl_FragColor=vec4(trim,gain*(.69+.38*load));
+ `,true));
+ return (height,t,occupied,behind)=>{
+  uniforms.load.value=occupied?1:0;uniforms.cut.value=behind?1:0;uniforms.time.value=t;
+  column.visible=!behind;
+  column.scale.y=Math.max(.08,height-(height<1.5?.24:.389));
+  column.position.y=column.scale.y*.5+.033;
+ };
+}
+function terrace(root,venue,index){
  const foot=group(root),raft=group(root);
  shadow(foot,3.3);
  const parts=[mesh(raft,ledge,metal),mesh(raft,neon,enamel)];
- const dim=parts.map(part=>{
-  const m=part.material.clone();m.transparent=true;m.opacity=.29;m.depthWrite=false;m.userData.element=true;return m;
- });
+ const art=railArt(raft,foot,venue);
  const plume=glow(raft,'#2ff9ff',1.64,0,-.31,0,.56);
- const pad=mesh(foot,torus,lit('#53a2a3'));pad.rotation.x=Math.PI/2;pad.scale.setScalar(.79);pad.position.y=.068;
  return (o,frame,t,still,players)=>{
   foot.position.set(o.x,0,o.z);raft.position.set(o.x,o.h,o.z);
-  // A low platform can pass over a tower as the ring contracts.
-  foot.scale.setScalar(o.r);raft.scale.set(o.r,o.h<1.5?.6:1,o.r);
+  foot.scale.set(o.r,1,o.r);raft.scale.set(o.r,o.h<1.5?.6:1,o.r);
+  // Project along the play camera's downward pitch. A platform far
+  // behind the fighter cannot obscure them even if their X matches.
   const behind=players.some(p=>p.lives&&p.h<o.h-.31&&Math.abs(p.x-o.x)<o.r+.62&&
-   Math.abs(o.z-p.z+.99*(o.h-p.h-.99))<o.r+1);
-  parts[0].material=behind?dim[0]:metal;parts[1].material=behind?dim[1]:enamel;
+   Math.abs(o.z-p.z-.99*(o.h-p.h-.99))<o.r+.82);
+  art(o.h,still?0:t,players.some(p=>p.lives&&p.deck===index),behind);
+  parts[0].material=behind?smoked[0]:metal;parts[1].material=behind?smoked[1]:enamel;
   plume.material.opacity=behind?.06:.35+.17*Math.sin(t*5+o.z);
  };
 }
-function prop(parent,kind){
- if(kind==='rail')return terrace(parent);
+function prop(parent,kind,venue,index){
+ if(kind==='rail')return terrace(parent,venue,index);
  const root=group(parent),body=group(root),[a,b]=props[kind];
  const cover=[];
  if(kind==='deck')badge(body,1.54,0,1.117,0).rotation.x=-Math.PI*.5;
@@ -293,7 +352,7 @@ function tide(parent){
 const enamelSpray=lit('#ffd4ff');
 export function installations(parent,game){
  const sweep=!game.sky&&game.field?.venue==='reef'?tide(parent):null;
- const obstacles=game.field?.props.map(o=>prop(parent,o.kind))||[];
+ const obstacles=game.field?.props.map((o,i)=>prop(parent,o.kind,game.field.venue,i))||[];
  const drops=game.field?Array.from({length:3},()=>drop(parent)):[];
  return (g,t,still)=>{
   if(!g.field)return;

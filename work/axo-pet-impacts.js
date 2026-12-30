@@ -44,9 +44,14 @@ function brush(parent){
  const mat=paint('#ffffff');mat.vertexColors=true;
  const ink=mesh(parent,geo,mat),color=new T.Color(),origin=new T.Vector3(),v=new T.Vector3(),q=new T.Quaternion();
  ink.frustumCulled=false;ink.renderOrder=5;
- let swipe=0,weight=0,distance=0,seat=0;
+ // Recent points on the launched pet's actual path. Reproject them from
+ // world space as the finishing camera orbits. Never span a respawn.
+ const knots=Array.from({length:12},()=>new T.Vector3());
+ const middle=new T.Vector3(),point=new T.Vector3(),mid=new T.Vector3();
+ let swipe=0,weight=0,distance=0,seat=0,at=0,used=0,stock=null,broken=false;
  function load(e,tint,pose,heavy){
-  seat=e.j;
+  seat=e.j;at=e.at;used=1;stock=null;broken=false;
+  knots[0].copy(parent.position);
   origin.set(e.ax-parent.position.x,e.ay+(pose==='slam'?.56:.84)-parent.position.y,e.az-parent.position.z);
   distance=origin.length();
   swipe=pose==='rise'?-1:pose==='slam'?1:pose==='kick'?-.77:e.move===6||e.move===2?.55:pose==='dash'?-.18:-.31;
@@ -58,16 +63,35 @@ function brush(parent){
   }
   rgb.needsUpdate=true;
  }
- function draw(camera,u,players,wake){
+ function follow(player){
+  if(broken)return;
+  if(stock===null)stock=player?.lives;
+  if(!player?.lives||stock!==player.lives||player.hitAt>at){broken=true;return;}
+  point.set(player.x,player.h+.84,player.z);
+  if(point.distanceToSquared(knots[used-1])<.018)return;
+  if(used===knots.length){
+   for(let i=1;i<used;i++)knots[i-1].copy(knots[i]);
+   used--;
+  }
+  knots[used++].copy(point);
+ }
+ function draw(camera,u,players,wake,miss=false){
   ink.visible=false;
+  if(!miss)follow(players[seat]);
   if(u>=1||distance<.58)return;
   q.copy(camera.quaternion).invert();
   v.copy(origin).applyQuaternion(q);
-  const target=players[seat];
   if(wake){
-   if(!target?.lives)return;
-   v.set(target.x,target.h+.84,target.z).sub(parent.position).applyQuaternion(q);
+   if(broken||used<2)return;
+   const end=knots[used-1];
+   point.copy(knots[0]).sub(parent.position).applyQuaternion(q);
+   v.copy(end).sub(knots[0]).applyQuaternion(q);
    if(v.lengthSq()<1.47)return;
+   // Fit the middle of the visible path to a quadratic. Clamp the bend
+   // so an abrupt reversal cannot turn a short trail into a giant loop.
+   middle.copy(knots[(used-1)>>1]).lerp(knots[used>>1],.5);
+   mid.copy(middle).sub(knots[0]).applyQuaternion(q).addScaledVector(v,-.5);
+   mid.clampLength(0,Math.min(.87,.29*v.length()));
   }
   // Fade from the point of origin, with a bright leading edge and
   // two narrow satellite slashes outside the main stroke.
@@ -78,7 +102,7 @@ function brush(parent){
   const head=wake?Math.max(.15,1-.48/length):1.012+.186*(1-(1-u)**3);
   const tail=wake?Math.max(.02,head-4.1/length):.31+.832*u*u;
   ink.visible=true;
-  mat.opacity=wake?.51*(1-u):.94*(1-u*u);
+  mat.opacity=wake?.58*(1-u):miss?.49*(1-u):.94*(1-u*u);
   let index=0;
   for(let layer=0;layer<passes;layer++){
    const bend=layer===2?1.32:layer===3?.67:1;
@@ -86,14 +110,14 @@ function brush(parent){
    for(let i=0;i<=n;i++){
     const t=i/n,f=tail+(head-tail)*t;
     const curve=f*(1-f)*bend;
-    const px=wake?v.x*f:v.x*(1-f)+x*curve;
-    const py=wake?v.y*f:v.y*(1-f)+y*curve;
-    const tx=wake?v.x:-v.x+x*(1-2*f)*bend;
-    const ty=wake?v.y:-v.y+y*(1-2*f)*bend;
+    const px=wake?point.x+v.x*f+4*mid.x*curve:v.x*(1-f)+x*curve;
+    const py=wake?point.y+v.y*f+4*mid.y*curve:v.y*(1-f)+y*curve;
+    const tx=wake?v.x+4*mid.x*(1-2*f)*bend:-v.x+x*(1-2*f)*bend;
+    const ty=wake?v.y+4*mid.y*(1-2*f)*bend:-v.y+y*(1-2*f)*bend;
     const inv=1/(Math.sqrt(tx*tx+ty*ty)||1);
     const spread=wake?(layer===2?.42:layer===3?-.38:0)*Math.sin(t*2.35):0;
     const size=width*Math.sin(t*Math.PI)*(.38+1.07*t)*(1-u*.66);
-    const z=wake?v.z*f-.12:v.z*(1-f)+.34+.3*Math.sin(t*2)+layer*.012;
+    const z=wake?point.z+v.z*f+4*mid.z*curve-.12:v.z*(1-f)+.34+.3*Math.sin(t*2)+layer*.012;
     pos.setXYZ(index++,px-ty*inv*(spread+size),py+tx*inv*(spread+size),z);
     pos.setXYZ(index++,px-ty*inv*(spread-size),py+tx*inv*(spread-size),z);
    }
@@ -113,9 +137,11 @@ function flare(parent){
  const ink=c.getContext('2d'),tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;
  const label=new T.Sprite(new T.SpriteMaterial({map:tex,transparent:true,depthWrite:false,depthTest:false}));
  label.userData.hitLabel=true;label.renderOrder=33;root.add(label);
- let start=0,heavy,block,out,painted,replay,offset;
- function fire(e,time,color,cut,kit){
-  label.visible=!cut;
+ let start=0,heavy,block,out,painted,replay,offset,miss;
+ function fire(e,time,color,cut,kit,source){
+  miss=e.kind==='miss';
+  label.visible=!miss&&!cut;
+  shard.visible=!miss;
   start=time;out=e.kind==='out';block=['block','dodge','parry','break','tech'].includes(e.kind);
   heavy=out||!block&&e.move>=3&&e.move!==7&&e.move!==8;
   const accent=e.kind==='break'?'#ff5362':e.kind==='parry'||e.move===10?'#ffda51':block?'#74ecff':out?'#ff5257':color;
@@ -123,6 +149,15 @@ function flare(parent){
   root.visible=true;
   replay=!!cut;
   painted=e.kind==='hit'&&Number.isFinite(e.ax);
+  if(miss){
+   // Only the pet's air cut, without a hit marker, flash, or camera kick.
+   // A short swing is legible even when no opponent enters its range.
+   const move=formMove(kit,e.move),reach=Math.min(2.23,.72*move.range);
+   const x=source.aimX||0,z=source.aimZ||0;
+   root.position.set(e.x+x*reach,e.y+(move.pose==='rise'?1.42:move.pose==='slam'?.25:.92),e.z+z*reach);
+   stroke.load({...e,ax:e.x,ay:e.y,az:e.z},color,move.pose,false);
+   outer.visible=inner.visible=trail.visible=false;return;
+  }
   const ahead=painted?Math.min(.62,Math.hypot(e.ax-e.x,e.az-e.z)*.31):.18;
   root.position.set(e.x-ahead*e.dx,e.y+(out?.46:.84),e.z-ahead*e.dz);
   if(painted)stroke.load(e,color,formMove(kit,e.move)?.pose,heavy);
@@ -140,8 +175,14 @@ function flare(parent){
  function draw(t,camera,players){
   if(!root.visible)return;
   const age=t-start;
+  if(miss){
+   if(age<0||age>=.192){root.visible=false;return;}
+   root.quaternion.copy(camera.quaternion);
+   stroke.draw(camera,age/.192,players,false,true);return;
+  }
   const duration=replay?(out?.52:.83):out?.67:heavy?.5:.355;
-  const wake=painted&&(heavy||replay)&&age>duration*.64;
+  const release=duration*(replay?.64:.38);
+  const wake=painted&&(heavy||replay)&&age>release;
   const span=replay?1.49:.53;
   if(age<0||age>=(wake?span:duration)){root.visible=false;return;}
   const u=clamp(age/duration);
@@ -149,7 +190,7 @@ function flare(parent){
   root.quaternion.copy(camera.quaternion);
   eye.set(1,0,0).applyQuaternion(camera.quaternion);
   const vx=direction.dot(eye);
-  if(painted)stroke.draw(camera,wake?clamp((age-duration*.64)/(span-duration*.64)):u/.64,players,wake);
+  if(painted)stroke.draw(camera,wake?clamp((age-release)/(span-release)):age/(heavy?release:duration*.64),players,wake);
   const flash=Math.max(0,1-u*3.78);
   outer.visible=inner.visible=!block&&flash>0;
   outer.rotation.z=inner.rotation.z=.38+u*.88;
@@ -192,10 +233,12 @@ export function impactPool(parent,player){
    slots[cursor++%slots.length].fire({kind:'out',x:p.x,y:p.h,z:p.z,dx:0,dz:0},outMs/1000,kit.color,cut,kit);
   }
   for(const e of game.impacts||[]){
-   if(e.id<=last||game.frame-e.at>5||e.kind==='miss')continue;
+   if(e.id<=last||game.frame-e.at>5)continue;
    const source=game.players[e.i],local=e.i===player||e.j===player;
    const kit=kits[formOf(source.gear)];
-   slots[cursor++%slots.length].fire(e,cut?contactMs/1000:t,e.move===5?pets[source.species].color:kit.color,cut,kit);
+   if(e.kind==='miss'&&(cut||!source.lives||!formMove(kit,e.move)?.range||e.move===11||e.move===4))continue;
+   slots[cursor++%slots.length].fire(e,cut?contactMs/1000:t,e.move===5?pets[source.species].color:kit.color,cut,kit,source);
+   if(e.kind==='miss')continue;
    if(local&&e.kind!=='block'&&e.kind!=='dodge'){
     const f=e.kind==='out'?1:e.move>=3&&e.move!==7&&e.move!==8?.78:.27;
     if(t-kick>.085||f>=force){force=f;kick=t;side=e.dx||1;}

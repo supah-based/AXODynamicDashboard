@@ -1,14 +1,16 @@
 // Combat settles on the room clock. Input only contains button states. Never
 // accept hit targets, form, damage, cooldowns or combo counters from clients.
 import {throwGem,hostile} from './axo-pet-heists.mjs';
-import {blocked,crack,hasShield,launchPower} from './axo-pet-field.mjs';
+import {blocked,crack,hasShield,launchPower,ringLanding} from './axo-pet-field.mjs';
+import {skyLanding} from './axo-pet-sky.mjs';
 import {kits,formOf,kitFor,formMove,canLink,linkGap,readyToStrike,defense,stunt,airborne,stageOf} from './axo-pet-combat.mjs';
 
 export function resetFight(p){
  Object.assign(p,{chain:0,pursuit:0,follow:0,opponent:-1,tossCool:0,smashCool:0,diving:false,petCool:0,cast:0,echo:0,freeze:0,
   airChain:false,blocking:false,guardHP:defense.max,guardRest:0,perfect:0,evade:0,
   calm:0,springJump:false,traitAt:-120,guardHeld:false,attackHeld:false,brace:0,techAt:-120,stuntTap:0,
-  counter:0,countering:-1,swing:0,struckAt:-1,queued:0,buffer:0,hooked:false,guard:0,aimX:p.x>0?-1:1,aimZ:0});
+  counter:0,countering:-1,swing:0,struckAt:-1,queued:0,buffer:0,hooked:false,guard:0,aimX:p.x>0?-1:1,aimZ:0,
+  dashHeld:false,dodgeTap:null,fallUntil:-1});
 }
 function clearChain(p){p.pursuit=0;p.chain=0;p.follow=0;p.opponent=-1;p.hooked=false;p.airChain=false;}
 function aim(g,p,x,z){
@@ -46,7 +48,7 @@ export function actions(g,p,i,u,x,z,strikes,skill,recovery){
  p.attackHeld=!!u.pulse;
  const down=g.sky&&u.z>.5&&!p.downHeld;
  p.downHeld=!!(g.sky&&u.z>.5);
- if(p.stun){p.diving=false;lower(p);clearChain(p);p.stuntTap=p.queued=p.buffer=p.counter=0;return;}
+ if(p.stun){p.diving=false;lower(p);clearChain(p);p.stuntTap=p.queued=p.buffer=p.counter=0;p.fallUntil=-1;return;}
  // Accept the last lift/throw tap up to three ticks before recovery.
  // Refreshing the input cannot shorten the cooldown or create extra strikes.
  if(p.stuntTap)p.stuntTap-=Math.sign(p.stuntTap);
@@ -83,16 +85,28 @@ export function actions(g,p,i,u,x,z,strikes,skill,recovery){
  // A successful defense grants a single manual reply against its source.
  // The player can press attack without first releasing block.
  if(p.counter&&u.pulse){
+  p.dodgeTap=null;
   lower(p);clearChain(p);p.inv=p.evade=0;
   strike(10);return;
  }
- if(u.dash&&!p.dash){
-  throwGem(g,p,x);
+ if((u.dash||p.dodgeTap)&&!p.dash){
+  const dx=p.dodgeTap?.x??x;
+  const axis=p.dodgeTap?.z??(g.sky&&Number.isFinite(u.z)?Math.max(-1,Math.min(1,u.z)):z);
+  const dz=g.sky?0:axis;
+  throwGem(g,p,dx);
   lower(p);clearChain(p);p.stuntTap=p.queued=p.buffer=p.echo=p.counter=0;
+  p.dodgeTap=null;p.fallUntil=-1;
   p.dash=defense.cool;p.evade=defense.dodge;p.inv=Math.max(p.inv,p.evade);
-  // A neutral dodge slips in place. Directional input also moves the body.
-  p.vx=.52*x/mag;p.vz=.52*z/mag;
-  if(airborne(p))p.vy*=.54;
+  // Skyline players can spend one remaining air jump to angle up,
+  // or dive at a platform. Diagonals share the same displacement budget.
+  const vertical=g.sky&&airborne(p)&&Math.abs(axis)>.62&&(axis>0||p.airUsed<(p.buff==='moon'?2:1));
+  const len=Math.max(1,Math.hypot(dx,vertical?axis:dz));
+  p.vx=.52*dx/len;p.vz=.52*dz/len;
+  if(vertical){
+   p.jumpBuffer=p.ledge=0;
+   if(axis<0)p.airUsed++;
+   p.vy=-(axis>0?.49:p.buff==='moon'?.447:.377)*axis/len;
+  }else if(airborne(p))p.vy*=.54;
   return;
  }
  if(p.evade)return;
@@ -101,6 +115,12 @@ export function actions(g,p,i,u,x,z,strikes,skill,recovery){
  }
  lower(p);
  const grounded=p.h===0||p.deck>=0;
+ const speed=(p.buff==='gas'?.0532:.038)*(g.sky?1.09:1);
+ const driveX=x/mag*speed,driveZ=z/mag*speed;
+ // Near the apex, keep a quick down tap until the descent starts. A held
+ // direction cannot cause a second drop through the destination platform.
+ if(down&&!grounded&&p.vy<=.16)p.fallUntil=g.frame+3;
+ if(grounded||jump)p.fallUntil=-1;
  if(down&&p.deck>=0){
   p.ignore=p.deck;p.deck=-1;p.drop=6;p.vy=-.175;p.ledge=p.jumpBuffer=0;
  }else if(jump&&(grounded||p.ledge)){
@@ -109,12 +129,20 @@ export function actions(g,p,i,u,x,z,strikes,skill,recovery){
   // the rising target. Horizontal direction remains under player control.
   p.vy=p.springJump?.52:p.pursuit?.46:p.buff==='moon'?.458:g.sky?.411:.34;p.springJump=false;
  }else if(jump&&p.airUsed<(p.buff==='moon'?2:1)){
-  p.jumpBuffer=0;p.airUsed++;p.vy=p.buff==='moon'?.447:.377;
-  p.vx=p.vx*.57+.12*x;p.vz=p.vz*.57+.12*z;
- }else if(down&&!grounded&&p.vy<=.035){
+  // Defer by a single tick on a definite landing. A pre-landing tap
+  // becomes a full jump instead of needlessly spending the air recovery.
+  // Falling off the stage or into a gap always allows immediate recovery.
+  const nextX=p.x+p.vx+driveX;
+  const planting=p.jumpBuffer>1&&p.vy<0&&!u.pulse&&!u.smash&&
+   (g.sky?skyLanding(g,p,nextX):ringLanding(g,p,nextX,p.z+p.vz+driveZ));
+  if(!planting){
+   p.jumpBuffer=0;p.airUsed++;p.vy=p.buff==='moon'?.447:.377;
+   p.vx=p.vx*.57+.12*x;p.vz=p.vz*.57+.12*z;
+  }
+ }else if(p.fallUntil>=g.frame&&!grounded&&p.vy<=.035){
   // Tap down after the apex for a quick landing. Holding it never
   // sends you through the next platform.
-  p.vy=Math.min(p.vy,-.49);p.ledge=0;
+  p.vy=Math.min(p.vy,-.49);p.ledge=0;p.fallUntil=-1;
  }
  if(readyToStrike(p)&&p.stuntTap){
   clearChain(p);aim(g,p,x,z);p.buffer=p.queued=0;
@@ -160,8 +188,13 @@ export function actions(g,p,i,u,x,z,strikes,skill,recovery){
   const aerial=airborne(p)||p.vy>0;
   strike((aerial?6:0)+(canLink(p)?p.chain+1:1));
  }
- const speed=(p.buff==='gas'?.0532:.038)*(g.sky?1.09:1);
- p.vx+=x/mag*speed;p.vz+=z/mag*speed;
+ // Plant and turn on a deliberate reversal, preserving lateral motion.
+ // Neither airborne steering nor an opponent's launch is shortened.
+ if(grounded&&p.vy===0&&p.pulse<=13&&!p.charge&&!p.cast&&g.frame-p.hitAt>14&&Math.hypot(p.vx,p.vz)<.26){
+  const opposite=Math.min(0,(p.vx*x+p.vz*z)/(mag*mag));
+  p.vx-=opposite*x*.65;p.vz-=opposite*z*.65;
+ }
+ p.vx+=driveX;p.vz+=driveZ;
 }
 export function event(g,kind,i,j,move,damage=0){
  const p=g.players[i],q=g.players[j];
@@ -285,7 +318,7 @@ export function resolveMelee(g,strikes){
   if(light){
    p.chain=stage;p.airChain=air;p.follow=air?15:24;p.opponent=j;
   }else if(move!==11){clearChain(p);if(move===12)p.pursuit=14;}
-  if(move!==11&&Math.abs(dx)>.01){p.aimX=dx;p.aimZ=dz;}
+  if(move!==11&&Math.hypot(dx,dz)>.01){p.aimX=dx;p.aimZ=dz;}
   // Let damage amplify launchers without making setup jabs impossible
   // to follow. The tongue stops pulling once opponents are toe-to-toe.
   const pull=skill.pose==='pull',echo=move===4&&!!kitFor(p).echo;
@@ -316,6 +349,7 @@ export function resolveMelee(g,strikes){
   if(q.charge){q.charge=0;q.cool=60;}
   if(q.cast){q.cast=0;q.petCool=34;}
   q.diving=false;q.echo=0;q.brace=q.stuntTap=q.queued=q.buffer=q.counter=0;
+  q.dodgeTap=null;q.fallUntil=-1;
   q.stun=Math.max(q.stun,skill.stun??(light||echo?4:pull?6:8));
   q.last=i;q.hitAt=g.frame;q.damage+=skill.hit;q.inv=light||echo?6:9;
   // Give the victim one physics step to show the impact silhouette, then

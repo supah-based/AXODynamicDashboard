@@ -5,6 +5,29 @@ import {skyWidth,goalX,goalY} from './axo-pet-sky.mjs';
 const slope=Math.tan(33*Math.PI/360);
 const clamp=(x,low,high)=>Math.max(low,Math.min(x,high));
 const follow=(a,b,ms,lag)=>a+(b-a)*(1-Math.exp(-ms/lag));
+// Portrait players see a close follow shot. Give them one navigable target
+// from the current rules, without drawing a pointer toward a hazard.
+export function routeTarget(g,seat){
+ const pilot=g.players[seat];
+ if(!pilot?.lives||g.over||g.tour||g.frame<0)return null;
+ const {ball,wallet,beacon,pads}=g.sky||{};
+ const marker=(p,label,rise=0)=>p&&({x:p.x,h:(p.h??0)+rise,z:p.z??0,label});
+ if(g.vault){
+  const v=g.vault;
+  if(v.wait)return null;
+  return v.carrier===seat?marker(pads[v.target],'BANK',.6):marker(v,'GEM');
+ }
+ if(ball)return ball.wait?null:marker(ball,'BALL');
+ if(beacon)return marker(pads[beacon.pad],'GOLD',.6);
+ if(wallet&&wallet.owner!=null&&wallet.owner!==seat)return marker(g.players[wallet.owner],'HOT',1);
+ if(g.hunt&&g.hunt.turn!==seat)return marker(g.players[g.hunt.turn],'WHALE',1);
+ if(g.mode==='diamond'||g.mode==='bags')return marker(g.event,g.mode==='bags'?'COIN':'ZONE',.5);
+ if(g.players.length===2){
+  const rival=g.players[1-seat];
+  if(rival?.lives)return marker(rival,'RIVAL',.9);
+ }
+ return null;
+}
 export function framing(state,g,aspect,dt,fixed=false,focusSeat=-1){
  const sky=!!g.sky,wide=fixed||g.over||g.frame<0;
  const pts=[];
