@@ -2,7 +2,7 @@
    eligible observation supplies the price, even when it gaps through the stop. */
 import Sentinel from './axo-sentinel-model.cjs';
 import {studySale,validCosts} from './axo-sniper-costs.mjs';
-import {security} from './axo-sniper-patterns.mjs';
+import {eligibleScreen,security} from './axo-sniper-patterns.mjs';
 export {studyEntry,studyCosts} from './axo-sniper-costs.mjs';
 const minute=60000;
 export const whole=1_000_000;
@@ -182,7 +182,7 @@ export function invalidStudyExit(pos,row,at){
  if(!pos.study||!row)return null;
  const p=row.project,screen=security(row,at);
  if(screen.status==='stale')return 'Security data expired';
- if(screen.status!=='passed')return row.execution?.status==='simulated'?'Security check lost':'Sell route unavailable';
+ if(!eligibleScreen(screen))return row.execution?.status==='simulated'?'Security check lost':'Sell route unavailable';
  if(Number.isFinite(p?.liquidity)&&p.liquidity<=pos.entryLiquidity*.75||row.activity?.liquidityChange<=-25)return 'Liquidity deterioration';
  return null;
 }
@@ -230,7 +230,7 @@ export function followAlternative(closed,rule,row,at){
     !Number.isFinite(closed.closedAt)||closed.closedAt<=closed.entryAt||
     a.baseline?.closedAt&&a.trailing?.closedAt||
     !(p.seenAt>Math.max(closed.closedAt,a.alternativeAt??0))||p.seenAt>at||
-    at-p.seenAt>2*minute||security(row,at).status!=='passed')return false;
+    at-p.seenAt>2*minute||!eligibleScreen(security(row,at)))return false;
  const costs=closed.entryCosts;
  const fee=['fee','network','impact','slippage','tax'].reduce((sum,k)=>sum+costs?.[k],0);
  const original=closed.debit-fee;
@@ -251,7 +251,7 @@ function compareAlternatives(pos,rule,q,row,at){
  for(const id of ['baseline','trailing']){
   const b=a[id];
   if(b){
-   if(!b.closedAt&&q.markAt>b.at)Object.assign(b,{closedAt:q.markAt,pnl:q.pnl,price:q.mark,fee:q.fee});
+   if(!b.closedAt&&q.markAt>b.at&&(!pos.setup?.paper||row.execution?.at>b.at&&row.execution.block>pos.setup.paper.block))Object.assign(b,{closedAt:q.markAt,pnl:q.pnl,price:q.mark,fee:q.fee});
    continue;
   }
   const trigger=id==='baseline'?(pct>=rule.target?'Target':null):

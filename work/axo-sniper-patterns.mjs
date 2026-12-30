@@ -1,5 +1,6 @@
 // Forward research only. Percentage points throughout. A high score is not
 // a probability and never waives a market, security or execution check.
+import {quoteChains,paperEvidence} from './axo-paper-pool.mjs';
 import Desk from './axo-trading-desk-model.cjs';
 import Stream from './axo-stream-schema.cjs';
 import Stable from './axo-stablecoins.cjs';
@@ -48,12 +49,14 @@ export function regimes(rows,at){
  return out;
 }
 
+export const eligibleScreen=screen=>screen?.status==='passed'||screen?.status==='modeled'&&!!screen.paper;
 export function security(row,at){
  const risk=row?.risk,detail=risk?.sniper,e=row?.execution,p=row?.project;
  const result=(status,reason,buyTax=null,sellTax=null)=>({status,reason,buyTax,sellTax});
  if(risk?.excluded||risk?.status==='excluded'||detail?.status==='rejected'||e?.status==='restriction')
   return result('rejected',detail?.status==='rejected'?detail.reason:'Token or sell restriction reported');
  if(risk?.status==='warning'||detail?.status==='warning')return result('warning',detail?.reason||'Contract control warning');
+ if(quoteChains.includes(p?.chain))return paperEvidence(row,at);
  if(detail?.status==='stale'||risk?.observedAt&&!fresh(risk.observedAt,at))return result('stale','Security report expired');
  if(!exact(p)||risk?.status!=='screened'||!risk.fresh||detail?.status!=='passed'||detail.source!=='GoPlus'||
     !fresh(detail.at,at)||detail.at!==risk.observedAt)return result('insufficient',detail?.status==='insufficient'?detail.reason:'Current contract and holder checks needed');
@@ -147,11 +150,11 @@ export function evaluate(rule,row,history,regime,at,anchor=null){
    (form.observations>=8&&form.volatility<=8?(form.volatility<=4?6:4):0)+
    (regime?.tokens>=8?(regime.breadth>=.6?6:regime.breadth>=.4?3:0):0)+
    (count(u)&&u>=10?6:u==null&&hour?2:0),
-  safety:risk.status==='passed'?30:0
+  safety:risk.status==='passed'?30:risk.paper?(risk.paper.holdersMeasured?25:20):0
  };
  const score=parts.discovery+parts.market+parts.safety;
  const result=(stage,reason)=>({...form,observation:p.seenAt,ageMinutes:age,score,parts,
-  security:risk.status,buyTax:risk.buyTax,sellTax:risk.sellTax,stage,reason,ok:stage==='qualified'});
+  security:risk.status,...(risk.paper?{paper:risk.paper}:{}),buyTax:risk.buyTax,sellTax:risk.sellTax,stage,reason,ok:stage==='qualified'});
  if(risk.status==='rejected')return result('security',risk.reason);
  if(!exact(p)||!current(row,at))return result('market','Need a fresh, coherent exact-pool observation');
  if(!Stable.isSuggestedProject(p))return result('market','Stable assets excluded');
@@ -164,7 +167,7 @@ export function evaluate(rule,row,history,regime,at,anchor=null){
  if(u!=null&&(!count(u)||u<10||u>b.buys))return result('market','Need ten distinct hourly buyers when reported');
  if(!between(p.change1,-20,50))return result('market','Hourly change outside −20% to +50%');
  if(p.volume1>10*p.liquidity||row.activity?.liquidityChange<=-20)return result('market','Extreme turnover or deteriorating liquidity');
- if(risk.status!=='passed')return result('security',risk.reason);
+ if(!eligibleScreen(risk))return result('security',risk.reason);
  if(!form.pattern)return result('pattern',form.reason);
  if(score<80)return result('score','Research score below 80');
  return result('qualified',rule.label+' evidence matched');

@@ -2,8 +2,9 @@
 // builds decisions from observations already collected by Trading Desk.
 import Desk from './axo-trading-desk-model.cjs';
 import Stream from './axo-stream-schema.cjs';
+import {quoteKind,quoteChains,fitsModel} from './axo-paper-pool.mjs';
 import {rules,regimes,evaluate,security} from './axo-sniper-patterns.mjs';
-import {basis,studyEntry,followAlternative} from './axo-trader-exits.mjs';
+import {basis,studyEntry,whole,followAlternative} from './axo-trader-exits.mjs';
 import {comparison} from './axo-sniper-performance.mjs';
 
 const minute=60000,day=1440*minute,windows=[5,15,30,60,360,1440];
@@ -40,12 +41,13 @@ const checkedRef=p=>{
 export function newStudy(lanes){
  return {version,lanes,startedAt:null,asOf:0,history:{},watch:{},episodes:[],opportunities:[],targets:[],regimes:{},diagnostics:{},health:{},portfolio:{}};
 }
+const qualifying=a=>a?.security==='passed'||a?.security==='modeled'&&a.paper?.kind===quoteKind;
 export function validStudy(s,expected,validLane){
  if(!s||s.version!==version||!Array.isArray(s.lanes)||s.lanes.length!==expected.lanes.length||
     ![s.portfolio,s.history,s.watch,s.health,s.regimes,s.diagnostics].every(o=>o&&typeof o==='object'&&!Array.isArray(o))||!Array.isArray(s.episodes)||!Array.isArray(s.targets)||!Array.isArray(s.opportunities)||
     ![s.asOf,s.startedAt].every(t=>Number.isSafeInteger(t)&&t>0)||s.asOf<s.startedAt)return false;
  const matches=o=>o.study===true&&o.version===version&&checkedRef(o)&&o.setup?.score>=0&&o.setup.score<=100&&
-  o.setup.security==='passed'&&o.setup.ok===true&&o.firstAt>0&&o.firstAt<=o.signalAt&&o.confirmedAt-o.firstAt>=30000&&o.confirmedAt<=o.signalAt&&o.confirmedAt-o.firstAt<=3*minute;
+  qualifying(o.setup)&&o.setup.ok===true&&o.firstAt>0&&o.firstAt<=o.signalAt&&o.confirmedAt-o.firstAt>=30000&&o.confirmedAt<=o.signalAt&&o.confirmedAt-o.firstAt<=3*minute;
  const trade=o=>matches(o)&&o.entryAt>o.signalAt&&o.plan?.study===true;
  if(!expected.lanes.every((lane,i)=>{
   const l=s.lanes[i];
@@ -64,7 +66,7 @@ export function validStudy(s,expected,validLane){
  }
  for(const [k,w] of Object.entries(s.watch)){
   if(!checkedRef(w)||!withRule(w.style)||k!==key(w)+w.style||!fresh(w.at,s.asOf,3*minute)||
-    !(w.price>0)||!w.anchor?.ok||w.anchor.security!=='passed')return false;
+    !(w.price>0)||!w.anchor?.ok||!qualifying(w.anchor))return false;
  }
  return s.opportunities.every(checkedRef)&&s.targets.every(checkedRef)&&s.episodes.every(p=>checkedRef(p)&&p.at>0&&p.at<=s.asOf&&p.price>0&&
   Array.isArray(p.marks)&&p.marks.length===windows.length&&p.marks.every((m,i)=>m.minutes===windows[i]));
@@ -142,10 +144,12 @@ function exposure(s,l,p,t,limits,seed,halt){
 }
 function terms(l,r,setup,rule,regime,limits,cap=Infinity){
  const p=r.project,vol=Math.max(0,setup.volatility||0);
- const adjust=1/(1+vol/7)*(regime.label==='bearish'?.55:regime.label==='volatile'?.65:1);
+ const model=setup.paper;
+ const confidence=model?(model.holdersMeasured?.7:.5):1;
+ const adjust=confidence/(1+vol/7)*(regime.label==='bearish'?.55:regime.label==='volatile'?.65:1);
  const riskBudget=Math.floor(l.cash*limits.risk*adjust);
  const depth=Math.min(p.liquidity,p.activeLiquidity??p.liquidity/2);
- const grossLimit=Math.min(depth*.1,p.volume5*.35)*(1-setup.buyTax/100);
+ const grossLimit=Math.min(depth*.1,p.volume5*.35,model?model.units*p.price*95:Infinity)*(1-(setup.buyTax??.5)/100);
  const nominal=Math.floor(Math.min(cap,l.cash*limits.allocation*adjust,grossLimit,riskBudget*100/rule.stop));
  if(nominal<1000)return null;
  // Size from a conservative stop + modeled round trip. Reprice the actual
@@ -167,8 +171,8 @@ function snapshot(row,rule,a,regime,observations,at){
   change5:finite(p.changes?.m5),change1:finite(p.change1),route:row.execution?.status||'unknown',
   style:rule.key,label:rule.label,score:a.score,parts:a.parts,security:a.security,stop:rule.stop,target:rule.target,
   support:finite(a.support),resistance:finite(a.resistance),buyTax:a.buyTax,sellTax:a.sellTax,
-  securityReason:security(row,at).reason,
-  holderShare:finite(row.risk?.sniper?.share),largestShare:finite(row.risk?.sniper?.largest),
+  securityReason:security(row,at).reason,paper:a.paper||null,
+  holderShare:a.paper?.share??finite(row.risk?.sniper?.share),largestShare:a.paper?.largest??finite(row.risk?.sniper?.largest),
   minutes:rule.minutes,regime:regime.label,observations,firstAt:null,friction:null};
 }
 function shadow(s,item,at){
@@ -207,7 +211,7 @@ function positions(l,all,at,cards){
    const evidence=p&&security(current,at);
    if(p)Object.assign(item,{
     ageMinutes:p.createdAt>0&&p.createdAt<=p.seenAt?(p.seenAt-p.createdAt)/minute:null,
-    holderShare:finite(current.risk?.sniper?.share),largestShare:finite(current.risk?.sniper?.largest),
+    holderShare:evidence.paper?.share??finite(current.risk?.sniper?.share),largestShare:evidence.paper?.largest??finite(current.risk?.sniper?.largest),paper:evidence.paper||null,
     securityReason:evidence.reason,buyTax:evidence.buyTax,sellTax:evidence.sellTax,
     buys:finite(p.transactions?.m5?.buys),sells:finite(p.transactions?.m5?.sells),
     buyRatio:p.transactions?.m5?.sells?finite(p.transactions.m5.buys/p.transactions.m5.sells):null,
@@ -302,22 +306,25 @@ export function scanStudy(s,sample,quotes,at,ctx){
    };
    const rec={item,l,rule,row,wk,novel,a,pending};
    records.push(rec);
-   if(pending&&!novel&&a.security==='passed'&&!['promotion','security','market'].includes(a.stage)){
+   if(pending&&!novel&&qualifying(a)&&!['promotion','security','market'].includes(a.stage)){
     item.state='pending';item.reason='Waiting for a new timestamp';continue;
    }
    if(!a.ok){
-    if(w&&(novel||a.security!=='passed'||a.stage==='promotion')){
+    if(w&&(novel||!qualifying(a)||a.stage==='promotion')){
      if(!a.pattern)shadow(s,{...w,label:rule.label,state:'blocked',security:w.anchor.security,reason:'Confirmation failed · '+a.reason},w.at);
      delete s.watch[wk];
     }
-    if(a.stage==='pattern'&&a.security==='passed'){
+    if(a.stage==='pattern'&&qualifying(a)){
      item.state='watching';item.reason=a.reason;
      increment(l.scan.rejections,a.reason);increment(s.diagnostics[l.chain].rejections,a.reason);
     }else block(a.reason);
     if(a.pattern)addTarget(p,50+a.score);
     continue;
    }
-   if(!a.pattern||a.security!=='passed'){block('Research checks incomplete');delete s.watch[wk];continue;}
+   if(!a.pattern||!qualifying(a)){block('Research checks incomplete');delete s.watch[wk];continue;}
+   if(anchor&&(anchor.paper||a.paper)&&!fitsModel(anchor.paper,a.paper)){
+    block('Pool model or quote currency changed');delete s.watch[wk];continue;
+   }
    if(halt){block('Emergency pause');delete s.watch[wk];continue;}
    const setup={...a,regime:regime.label,liquidity:p.liquidity,volume5:p.volume5,marketCap:finite(p.marketCap),
     change1:p.change1,buyRatio:item.buyRatio,ageMinutes:item.ageMinutes};
@@ -337,7 +344,7 @@ export function scanStudy(s,sample,quotes,at,ctx){
     item.firstAt=p.seenAt;
     s.watch[wk]={...id(p),style:l.style,at:p.seenAt,price:p.price,decisionAt:at,anchor:setup};
    }
-   if(!w||!novel||p.seenAt-w.at<30000||p.seenAt<=w.decisionAt||at-w.decisionAt<30000){
+   if(!w||!novel||a.paper&&(a.paper.at<=w.decisionAt||a.paper.block<=w.anchor.paper.block)||p.seenAt-w.at<30000||p.seenAt<=w.decisionAt||at-w.decisionAt<30000){
     item.state=w||novel?'confirming':'watching';
     item.reason='Need another matching reading at least 30s later';
     if(s.watch[wk])addTarget(p,200+a.score);
@@ -354,7 +361,7 @@ export function scanStudy(s,sample,quotes,at,ctx){
   let reject=halt?'Emergency pause':conflicts.has(k)?'Conflicting observations':
    at-order.firstAt>3*minute?'Confirmation expired':null;
   if(!reject&&rec&&['blocked','watching'].includes(rec.item.state))reject=rec.item.reason;
-  if(!reject&&(!rec?.novel||p.seenAt<=order.signalAt))continue;
+  if(!reject&&(!rec?.novel||p.seenAt<=order.signalAt||rec.a.paper&&(rec.a.paper.at<=order.signalAt||rec.a.paper.block<=order.setup.paper.block)))continue;
   if(!reject)reject=exposure(s,l,p,at,limits,seed,halt);
   const meta=reject?null:{...order,setup:rec.setup,entry:rec.entry};
   advance(l,all,at,{research:true,reject,meta});
@@ -415,7 +422,23 @@ export function scanStudy(s,sample,quotes,at,ctx){
  // Scope the extra reads. Warming a limited number of candidates also makes
  // a second reading possible on slower chains without changing scan clocks.
  for(const item of cards)if(item.observations>=4&&item.volume5>=2000&&item.liquidity>=50000&&item.security!=='rejected')addTarget(item,item.score);
- s.targets=[...checks.values()].sort((a,b)=>b.rank-a.rank).slice(0,15).map(r=>r.p);
+ // Reserve one representative per new chain so a busy venue cannot
+ // monopolize the preflight queue. A probe cannot qualify a market entry.
+ for(const row of latest){
+  const p=row.project;
+  if(!quoteChains.includes(p.chain)||row.risk?.excluded||!(p.liquidity>0)||row.promoted)continue;
+  const age=(at-p.createdAt)/minute,young=age>=10&&age<=4320;
+  const priority=(young?12:0)+(p.volume5>=2000?8:0)+(p.volume1>=5000?6:0);
+  addTarget(p,-100+priority+Math.log10(p.liquidity));
+  // Venue hints only order the reads. The adapter verifies the pool
+  // program or factory on chain before any price can enter the ledger.
+  const item=checks.get(key(p));
+  if(p.chain==='solana'&&!/pump[-_ ]?swap|raydium/i.test(p.dex||''))item.rank-=300;
+  if(row.execution?.status==='unavailable')item.rank-=40;
+ }
+ const ranked=[...checks.values()].sort((a,b)=>b.rank-a.rank);
+ const first=quoteChains.flatMap(c=>ranked.filter(r=>r.p.chain===c).slice(0,2));
+ s.targets=[...new Set([...first,...ranked])].slice(0,15).map(r=>r.p);
  for(const [chain,d] of Object.entries(s.diagnostics)){
   const pendingCount=s.lanes.filter(l=>l.chain===chain&&l.order).length;
   d.qualified=[...sampled].filter(k=>k.startsWith(chain+':')).length;
@@ -427,37 +450,61 @@ export function scanStudy(s,sample,quotes,at,ctx){
  const ok=providerAt&&providerAt>(s.health.providerAt||0);
  s.health={attemptAt:at,successAt:ok?at:s.health.successAt||null,providerAt:ok?providerAt:s.health.providerAt||null,
   usable:latest.length,total:sample.rows.length,history:Object.keys(s.history).length,
+  models:quoteChains.map(chain=>{
+   const rows=latest.filter(r=>r.project.chain===chain);
+   const quoted=rows.filter(r=>r.execution?.status==='paper-quoted'&&r.execution.expiresAt>at);
+   return {chain,observed:rows.length,quoted:quoted.length,usable:quoted.filter(r=>security(r,at).status==='modeled').length};
+  }),
   missingChains:Desk.CHAIN_IDS.filter(c=>!s.coverage[c]),pausedReason:halt?'Emergency pause':s.portfolio.reason};
 }
 // Warm only public, supported exact pools. Background failures leave
 // evidence missing and cannot turn an observation into a fill.
 export function createPreflight({risk,simulation}){
- let tick=0,busy=false;
- return async function check(list){
-  if(busy)return;
-  const pools=list.filter(p=>['base','bsc'].includes(p.chain)&&checkedRef(p)&&/^0x[0-9a-f]{40}$/i.test(p.pair));
+ let tick=0,refreshing=false,scanning=false;
+ const rotations=new Map();
+ return async function check(list,heldOnly=false){
+  if(heldOnly?refreshing:scanning)return;
+  const pools=list.filter(p=>checkedRef(p)&&(
+   quoteChains.includes(p.chain)||!heldOnly&&['base','bsc'].includes(p.chain)&&/^0x[0-9a-f]{40}$/i.test(p.pair)));
   if(!pools.length)return;
   const active=pools.filter(p=>p.sniperRefresh).slice(0,6);
-  const rest=pools.filter(p=>!p.sniperRefresh);
+  const rest=pools.filter(p=>!p.sniperRefresh&&!quoteChains.includes(p.chain));
   const selected=active.concat(rest.length>1?[rest[0],rest[1+(tick++%(rest.length-1))]]:rest);
-  busy=true;
+  if(!heldOnly)for(const chain of quoteChains){
+   const others=pools.filter(p=>!p.sniperRefresh&&p.chain===chain);
+   if(!others.length)continue;
+   const i=rotations.get(chain)||0;rotations.set(chain,i+1);
+   selected.push(others[i%others.length]);
+  }
+  if(heldOnly)refreshing=true;else scanning=true;
   try{
-   for(let i=0;i<selected.length;i+=2){
-    await Promise.allSettled(selected.slice(i,i+2).map(p=>Promise.allSettled([
-     Promise.resolve().then(()=>risk(p)),Promise.resolve().then(()=>simulation({...p,pool:p.pair}))
-    ])));
-   }
-  }finally{busy=false;}
+   // Run different RPC networks independently. Avoid making a slow
+   // provider consume another chain's quote validity window.
+   await Promise.allSettled(Desk.CHAIN_IDS.map(async chain=>{
+    for(const p of selected.filter(item=>item.chain===chain)){
+     await Promise.allSettled([
+      Promise.resolve().then(()=>risk(p)),Promise.resolve().then(()=>simulation({...p,pool:p.pair,sniperScan:true}))
+     ]);
+    }
+   }));
+  }finally{if(heldOnly)refreshing=false;else scanning=false;}
  };
 }
 export function targets(s,at){
  const priorities=s.lanes.map(l=>l.open||l.order).filter(Boolean);
- const active=new Set(priorities.map(key));
+ const active=new Set([...priorities,...Object.values(s.watch)].map(key));
  const reserves=s.lanes.flatMap(l=>l.reserved||[]);
  const alternatives=s.lanes.flatMap(l=>l.results.filter(t=>needsAlternative(t,withRule(l.style),at)));
  const due=s.episodes.filter(e=>e.marks.some(m=>m.status==='pending'&&e.at+m.minutes*minute<=at+minute&&e.at+m.minutes*minute>=at-5*minute));
  const todo=[...priorities,...Object.values(s.watch),...alternatives,...s.targets,...reserves,...due.slice(0,15)];
- return [...new Map(todo.map(p=>[key(p),{...id(p),sniperRefresh:active.has(key(p))}])).values()];
+ const unique=new Map();
+ for(const p of todo){
+  const k=key(p),prev=unique.get(k);
+  const lot=p.units>0?p.units*p.plan.remaining/whole:0;
+  if(!prev)unique.set(k,{...id(p),sniperRefresh:active.has(k),requiredUnits:lot});
+  else if(lot>prev.requiredUnits)prev.requiredUnits=lot;
+ }
+ return [...unique.values()];
 }
 export function studyView(s,control,book,now,halt){
  const health={...s.health,pausedReason:halt?'Emergency pause':s.portfolio.reason||null};

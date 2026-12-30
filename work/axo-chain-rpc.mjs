@@ -181,5 +181,19 @@ export function createChainRpc({apiKey=null,source=publicSources,now=Date.now}={
    return {tx:tx.data,receipt:receipt.data,tip:head.data};
   });
  }
- return {head,token,metadata,checkTrade,settlement,localHead:chain=>heads.get(chain)||null,configured:Boolean(key)};
+ // Internal transport for paper observations only. No raw send, account
+ // management, signing, or caller-supplied URLs are exposed to adapters.
+ const readMethods={
+  solana:new Set(['getSlot','getBlockTime','getAccountInfo','getTokenLargestAccounts','getMultipleAccounts','getTokenSupply']),
+  evm:new Set(['eth_blockNumber','eth_getBlockByNumber','eth_getCode','eth_call','eth_getLogs','eth_getStorageAt'])
+ };
+ function withPaperRpc(chain,operation){
+  if(!['robinhood','arc','solana'].includes(chain)||typeof operation!=='function')return Promise.resolve({status:'unsupported'});
+  const allow=chain==='solana'?readMethods.solana:readMethods.evm;
+  return onNetwork(chain,(rpc,provider)=>operation((method,params=[],ttl=15000)=>{
+   if(!allow.has(method)||!Array.isArray(params)||!Number.isSafeInteger(ttl)||ttl<=0)throw Error('Unsupported paper read');
+   return rpc(method,params,Math.min(ttl,300000));
+  },provider));
+ }
+ return {head,token,metadata,checkTrade,settlement,withPaperRpc,localHead:chain=>heads.get(chain)||null,configured:Boolean(key)};
 }

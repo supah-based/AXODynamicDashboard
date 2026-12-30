@@ -1,3 +1,4 @@
+import {quoteKind} from './axo-paper-pool.mjs';
 import Desk from './axo-trading-desk-model.cjs';
 import Stream from './axo-stream-schema.cjs';
 import Market from './axo-market-intel.cjs';
@@ -64,7 +65,10 @@ function evidenceRow(raw,project,{getRisk,getSimulation,getProgression,promotion
   promotionAt:promo?.at??(promotion==='unknown'?null:project.seenAt),promotionSource:promo?.source??(promotion==='unknown'?null:project.provider),
   risk:{status:risk.status,excluded:risk.excluded,fresh:risk.fresh,label:risk.label,observedAt:risk.observedAt,source:risk.source,
    reasons:risk.reasons.slice(0,5).map(r=>r.label),sniper},
-  execution:currentSimulation
+  execution:simulation?.kind===quoteKind&&simulation.paperOnly===true?
+   (samePool(project,simulation)&&simulation.status==='quoted'
+    ?{...simulation,status:'paper-quoted',exact:true,at:simulation.receivedAt}
+    :{kind:quoteKind,status:'unavailable',message:simulation.message,paperOnly:true}):currentSimulation
    ?{status:simulation.isHoneypot===true?'restriction':simulation.simulationSuccess===true&&simulation.isHoneypot===false?'simulated':'inconclusive',at:simulation.receivedAt,source:simulation.source,
      exact:simulation.status==='available'&&simulation.source==='Honeypot.is'&&simulation.simulationSuccess===true&&simulation.isHoneypot===false,
      buyTax:Number.isFinite(simulation.buyTax)?Math.max(simulation.buyTax,sniper.buyTax??0):null,

@@ -37,7 +37,7 @@ function stats(list,capital,holdoutFrom){
   paired:pairs.length,vsFixed:pairs.length?sum(pairs,t=>t.pnl-t.plan.baseline.pnl):null,
   vsTrail:pairs.length?sum(pairs,t=>t.pnl-t.plan.trailing.pnl):null};
  // This is a sample-size warning, never an instruction to switch strategies.
- result.review=result.days<7||result.tokens<10||earlier.length<20||later.length<10?'insufficient':
+ result.review=trades.some(t=>t.setup?.paper)?'model':result.days<7||result.tokens<10||earlier.length<20||later.length<10?'insufficient':
   net(earlier)>0&&net(later)>0&&result.withoutBest>0?'review':'weak';
  return result;
 }
@@ -50,6 +50,7 @@ function segments(t){
  }
  const hour=new Date(t.entryAt).getUTCHours();
  return {
+  'execution model':a.paper?a.paper.venue+' · '+(a.paper.holdersMeasured?'holder sample':'partial checks'):'Honeypot.is simulation',
   'exit reason':t.exitReason,'exit plan':t.plan.profile,'regime':a.regime,
   'age':bin(a.ageMinutes,[60,360,1440],['<1h','1–6h','6–24h','24h+']),
   'liquidity':bin(a.liquidity,[100000,500000],['<$100k','$100k–500k','$500k+']),

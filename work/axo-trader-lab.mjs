@@ -7,7 +7,7 @@ import Stream from './axo-stream-schema.cjs';
 import Assets from './axo-stablecoins.cjs';
 import {entryEvidence} from './axo-signal-book.mjs';
 import {basis,cost,makePlan,compareTarget,decideExit,sellQuote,recordTrim,validPlan,studyCosts,vetoTrim,invalidStudyExit} from './axo-trader-exits.mjs';
-import {rules,security} from './axo-sniper-patterns.mjs';
+import {rules,security,eligibleScreen} from './axo-sniper-patterns.mjs';
 import {newStudy,validStudy,researchQuotes,studyView,scanStudy,targets,policy,refreshStudy} from './axo-sniper-research.mjs';
 
 const minute=60000,day=1440*minute,seed=50000;
@@ -122,7 +122,7 @@ const paused=(lane,at)=>at<lane.pauseUntil||lane.cash<lane.dayStart*.95||lane.ca
 function exitQuote(open,r,at){
  const p=r?.project;
  if(!usable(r,at)||blocked(r)||p.seenAt<(open.lastMarkAt||open.entryAt)||!(p.transactions?.m5?.sells>0))return null;
- if(open.study&&security(r,at).status!=='passed')return null;
+ if(open.study&&!eligibleScreen(security(r,at)))return null;
  return sellQuote(open,p,undefined,r);
 }
 function summary(lane){
@@ -209,7 +209,7 @@ function step(lane,all,at,assessEntry,scan){
   if(!q){
    if(!pos.missingSince)pos.missingSince=at;
    pos.quote=null;
-   const lost=pos.study&&r?(invalidStudyExit(pos,r,at)||(security(r,at).status!=='passed'?'Security evidence lost':null)):null;
+   const lost=pos.study&&r?(invalidStudyExit(pos,r,at)||(!eligibleScreen(security(r,at))?'Security evidence lost':null)):null;
    if((!pos.exit||pos.exit.parts)&&(lost||blocked(r||{})||at>=pos.until))pos.exit={at,reason:lost||(blocked(r||{})?'Risk flagged':'Time limit')};
    if(pos.exit&&!pos.exit.parts&&overdue(pos,at))quarantine(lane,pos,at);
    return;
@@ -255,7 +255,7 @@ function step(lane,all,at,assessEntry,scan){
   if(!fill)return skip('Missing fill evidence');
   if(typeof fill==='string')return skip(fill);
   const {amount,fee}=fill;
-  const evidence=lane.study?{checked:true,conviction:setup.score}:fill.evidence;
+  const evidence=lane.study?{checked:setup.security==='passed',conviction:setup.score}:fill.evidence;
   const plan=makePlan(rule,p,evidence,setup);
   const debit=amount+fee,units=amount/100/p.price;
   if(debit>lane.cash||!positive(units))return skip('Insufficient depth or available cash');

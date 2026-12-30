@@ -118,7 +118,7 @@
    '<div><small>'+(closed?'Net P&L':open?'Open P&L':'Size limit')+'</small><b class="'+tone(value)+'">'+cash(open||closed?value:t.limit)+'</b></div>'+
    '<details><summary>Trade details</summary><p>'+esc(t.reason)+' · Signal '+when(t.signalAt)+(t.entryAt?' · Entry '+when(t.entryAt):'')+
     (closed?' · Exit signal '+when(t.exitSignalAt)+' · Net return '+pct(t.returnPct)+' · Total costs '+cash(t.costs):open?' · Time limit '+when(t.until)+' · Last mark '+when(mark?.markAt):' · Waiting for a later quote')+
-    (t.debit?' · Entry cost '+cash(t.debit)+' · '+(t.checked?'Core checks observed at entry':'Incomplete checks at entry'):'')+
+    (t.debit?' · Entry cost '+cash(t.debit)+' · '+(t.setup?.paper?esc(t.setup.paper.venue)+' paper model · '+plainPct(t.setup.paper.lossPct)+' two-way loss · '+when(t.setup.paper.at):t.checked?'Core checks observed at entry':'Incomplete checks at entry'):'')+
     ((research?t.plan?.profile==='quarters':running(t.plan))?' · Scaled exits':t.debit?' · Target +'+rule.target+'%':' · Exit plan set at fill')+' · Initial stop −'+rule.stop+'%</p>'+
     (t.recoveredAt?'<p>Reserved '+when(t.reservedAt)+' · Sellable quote returned '+when(t.recoveredAt)+' · Recovery proceeds '+cash(t.finalNet)+' included in P&L</p>':'')+
     (open&&!mark?'<p>Unpriced basis '+cash(t.basis)+' · '+(t.missingSince?'Quote missing since '+when(t.missingSince):'Waiting for current market data')+'</p>':'')+
@@ -202,7 +202,7 @@
  // The research accounts share the trader shell, but never pool balances or
  // outcome samples with the controls. Amounts in the ledger are integer cents.
  const states={watching:'Watching',confirming:'Awaiting confirmation',pending:'Entry queued',blocked:'Blocked',open:'Paper position open',protected:'Protection armed',exiting:'Exit pending',unpriced:'Unpriced'};
- const security={passed:'Passed',insufficient:'Insufficient evidence',stale:'Stale data',warning:'Warning',rejected:'Rejected'};
+ const security={modeled:'Paper checks only',passed:'Passed',insufficient:'Insufficient evidence',stale:'Stale data',warning:'Warning',rejected:'Rejected'};
  const numeric=Number.isFinite;
  const amount=v=>numeric(v)?'$'+v.toLocaleString('en-US',{notation:'compact',maximumFractionDigits:2}):'—';
  const duration=m=>!numeric(m)||m<0?'—':m<60?Math.round(m)+'m':m<1440?(m/60).toFixed(1)+'h':(m/1440).toFixed(1)+'d';
@@ -213,7 +213,7 @@
  function costs(t){
   const c=t.costBreakdown;
   if(!c)return '';
-  return `<p>Costs across all fills · Fees ${cash(c.fee)} · Network ${cash(c.network)} · Impact ${cash(c.impact)} · Slippage ${cash(c.slippage)} · Tax ${c.taxKnown?cash(c.tax):'unknown'}</p>`;
+  return `<p>Costs across all fills · Fees ${cash(c.fee)} · Network ${cash(c.network)} · Impact ${cash(c.impact)} · Slippage ${cash(c.slippage)} · ${c.taxKnown?'Tax '+cash(c.tax):'Tax allowance '+cash(c.tax)+' (unknown rate)'}</p>`;
  }
  function studyExit(t,closed){
   const a=t.plan;
@@ -237,6 +237,7 @@
    <span>${p.open??'—'} open · ${p.pending??'—'} queued · ${p.reserved??'—'} reserved${p.unpriced?' · '+p.unpriced+' unpriced':''}</span></summary>
    <dl class="tr-facts">${stat('Last attempt',when(h.attemptAt),'Broad scan')+stat('Last success',when(h.successAt),h.history==null?'History unavailable':h.history+' pools with history')+stat('Provider data',when(h.providerAt),'Latest observation')+stat('Account group',p.unpriced?'Unpriced':pct(p.dayPct),'Today · Drawdown '+(p.unpriced?'—':plainPct(p.drawdownPct)))}</dl>
    <p>${Desk.CHAIN_IDS.map(c=>{const r=b.regimes?.[c];return esc(axoChainNames[c])+': '+(r?esc(r.label)+' · '+rate(r.breadth)+' breadth / '+esc(r.tokens):'—');}).join(' &nbsp; / &nbsp; ')}</p>
+   ${h.models?.length?`<p>Last scan · two-way pool models with usable checks / quoted pools · ${h.models.map(m=>esc(axoChainNames[m.chain])+' '+esc(m.usable)+' / '+esc(m.quoted)).join(' · ')}</p>`:''}
    <p>The health and exposure figures cover the entire research group. A tradable route and a live execution price are never assumed.</p></details>`;
  }
  function projectLink(p){
@@ -252,7 +253,7 @@
  function candidate(b,p){
   const dated=b.status!=='running'||stale(b)||!Desk.fresh(p.seenAt,Date.now(),120000);
   const status=dated?'Last seen · ':'';
-  const securityLabel=dated&&p.security==='passed'?'Stale data':security[p.security]||security.insufficient;
+  const securityLabel=dated&&['passed','modeled'].includes(p.security)?'Stale data':security[p.security]||security.insufficient;
   const eligible=!dated&&p.security==='passed'&&['open','protected'].includes(p.state);
   const showPrice=!dated&&p.state!=='unpriced';
   const rr=p.stop>0&&p.target>0?(p.target/p.stop).toFixed(2)+' : 1':'—';
@@ -272,6 +273,7 @@
    <details><summary>Strategy thresholds &amp; pool</summary>
     ${!dated&&p.parts?`<p>${p.setupAt?'Setup '+when(p.setupAt)+' · ':''}Discovery ${esc(p.parts.discovery)}/25 · Market ${esc(p.parts.market)}/45 · Safety ${esc(p.parts.safety)}/30</p>`:''}
     ${!dated&&p.securityReason?`<p>${esc(p.securityReason)}. Reported holders after pool exclusions ${rate(p.holderShare)} · Largest ${rate(p.largestShare)} · Buy tax ${plainPct(p.buyTax)} · Sell tax ${plainPct(p.sellTax)}</p>`:''}
+    ${!dated&&p.paper?`<p>${esc(p.paper.venue)} · ${p.chain==='solana'?'Slot':'Block'} ${esc(p.paper.block)} · ${when(p.paper.at)} · Two-way loss ${plainPct(p.paper.lossPct)} before allowances. Transfers untested.</p>`:''}
     <p>Net stop ${numeric(p.stop)?'−'+p.stop+'%':'—'} · Target ${numeric(p.target)?'+'+p.target+'%':'—'} · Reward / risk ${rr} · Limit ${duration(p.minutes)}</p>
     <p>${esc(p.regime||'Regime unavailable')} · First seen ${when(p.firstAt)}. Counts are 5m transactions, including repeat wallets. Costs are estimated at setup. A later observation must confirm any entry.</p>${source(p)}</details>
   </article>`;
@@ -321,12 +323,13 @@
   const cohorts=b.cohorts||[],dimensions=[...new Set(cohorts.map(r=>r.dimension))];
   const selected=dimensions.includes(segment)?segment:dimensions[0];
   const group=cohorts.filter(r=>r.dimension===selected);
-  const strength={insufficient:'Early sample',weak:'Weak results',review:'Ready for review'};
+  const strength={model:'Includes paper pool models',insufficient:'Early sample',weak:'Weak results',review:'Ready for review'};
   const title=v=>String(v).replace(/[_-]/g,' ').replace(/^./,s=>s.toUpperCase());
   return `<div class="tr-label"><h3>After-cost performance</h3><span>${chain?esc(axoChainNames[chain]):'All chains'} · Same evaluation window</span></div>
    <p>Closed positions only. Original strategies are shown alongside each selection as controls. Results can depend on a single win. Check the sample and later trades separately.</p>
    <details class="tr-health"><summary>How to read the comparison</summary>
     <p>Later net uses the last 30% of the shared time window by signal time. This rolling diagnostic changes as new trades arrive. Drawdown measures the largest drop from peak equity using starting capital and closed trades. Missed fills are counted since the study began.</p>
+    <p>Pool models on Solana, Robinhood and Arc measure quoted amounts without a wallet transfer. Their outcomes appear separately in the breakdown. They cannot qualify a combined result for review.</p>
     <p>Review requires 20 earlier and 10 later closes, 7 active days, 10 tokens and net gains in both periods and without the best trade. Passing is a reason for further research.</p>
    </details>
    <div class="tr-candidates">${rows.map(r=>`<article class="tr-candidate">
@@ -352,6 +355,7 @@
    <p><b>Exits.</b> The protective trigger tightens as gains build. At peak net returns of 3%, 4%, 7%, 11% and 16%, the respective triggers are 0.25%, 0.5%, 3%, 7% and 12%. Trailing protection starts at 5%. An exit trigger waits for a new sellable quote and can fill below its threshold.</p>
    <p><b>Runners.</b> Eligible runners scoring at least 95 replace the full target with trims of 25% of original units at 5%, 10% and 20% net. Remaining units trail. See positions for modeled proceeds.</p>
    <p><b>Costs.</b> Modeled fees, slippage, network charges, liquidity impact and tax apply per fill. Gaps, missing sell quotes and failed exits can leave equity unpriced. No trades are sent to a wallet.</p>
+   <p><b>Pool models.</b> Solana, Robinhood and Arc use exact-pool estimates for both legs. Unverified transfer taxes carry a 0.50% allowance per unknown leg. Incomplete holder coverage halves the risk budget. A model does not verify sellability.</p>
    <p><b>Outcomes.</b> The research and control books have separate paper capital. Open marks, unfilled decisions and skipped price moves never count as completed wins. No result guarantees future profit.</p>
   </div>`;
  }

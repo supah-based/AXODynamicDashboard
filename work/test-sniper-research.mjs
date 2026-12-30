@@ -190,7 +190,8 @@ try{
  const check=createPreflight({risk:p=>{risk.push(p);throw Error('offline')},simulation:p=>sim.push(p.pool)});
  const targets=Array.from({length:10},(_,i)=>({...observation(clock,1,i).project,sniperRefresh:i<3}));
  await check([...targets,{...targets[0],chain:'arc'}]);await check(targets);
- assert.equal(risk.length,10);assert.equal(sim.length,10);
+ assert.equal(risk.length,11);assert.equal(sim.length,11);
+ assert.equal(risk.filter(p=>p.chain==='arc').length,1);
  assert.ok(sim.includes(targets[5].pair));
  console.log('PASS unified Sniper v2 migration, fail-closed persistence, timestamped checks, after-cost ledger, risk caps, reserve recovery, shadows, cohorts and preflight.');
 }finally{

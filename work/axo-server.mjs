@@ -34,6 +34,10 @@ import {createReboundDevelopment} from './axo-rebound-development.mjs';
 import {createHolderAuth} from './axo-holder-auth.mjs';
 import {createPaperRoutes} from './axo-paper-routes.mjs';
 import {createSimulationApi} from './axo-simulation-api.mjs';
+import {createPoolSimulator} from './axo-paper-pool.mjs';
+import {createPaperScreen} from './axo-paper-screen.mjs';
+import {createEvmSimulation} from './axo-evm-simulation.mjs';
+import {createSolanaSimulation} from './axo-solana-simulation.mjs';
 import {createChangeLedger} from './axo-change-ledger.mjs';
 import {createVoiceProfiles} from './axo-voice-profiles.mjs';
 import {createAdmin} from './axo-admin.mjs';
@@ -140,7 +144,12 @@ const lunaQueue=createLunaQueue({path:path.join(runtimeRoot,'axo-luna-budget.jso
 const voiceLunaQueue=createLunaQueue({path:path.join(runtimeRoot,'axo-voice-luna-budget.json'),hourlyLimit:null,maxQueued:null,concurrency:1});
 const lunaRun=(kind,key,args,web=false)=>lunaQueue.run(kind,kind+':'+jobKey(key),()=>codexAnswer(args,web),{signal:args.signal,maxWaitMs:kind==='question'?60000:180000,eligible:()=>kind==='question'||discovery.status().active});
 const voiceLunaRun=(key,args)=>voiceLunaQueue.run('question','voice:'+jobKey(key),()=>codexAnswer(args,false),{signal:args.signal,maxWaitMs:null});
-const simulationApi=createSimulationApi();
+const paperTransport={withPaperRpc:chainRpc.withPaperRpc};
+const paperPools=createPoolSimulator({
+ solana:createSolanaSimulation(paperTransport),evm:createEvmSimulation(paperTransport),
+ screen:createPaperScreen(paperTransport).screen
+});
+const simulationApi=createSimulationApi({paperPools});
 const paperRoutes=createPaperRoutes();
 const changeLedger=createChangeLedger({cachePath:path.join(runtimeRoot,'axo-change-observations.json')});await changeLedger.load();
 const intelligenceChanges=async()=>{await changeLedger.observe(state,chains.map(c=>chainApi.local(c.id)));return changeLedger.context()};
@@ -292,7 +301,10 @@ const refreshCrew=()=>void ecosystemApi.refreshHatchery(chainRpc.token).catch(()
 setTimeout(refreshCrew,3000).unref();
 setInterval(refreshCrew,300000).unref();
 setInterval(scanSignals,60000).unref();
-setInterval(()=>void tradingDesk.monitor().catch(()=>console.warn('Paper exit check unavailable')),15000).unref();
+setInterval(()=>{
+ void preflight(traderLab.researchTargets(),true).catch(()=>console.warn('Paper route refresh unavailable'));
+ void tradingDesk.monitor().catch(()=>console.warn('Paper exit check unavailable'));
+},15000).unref();
 setTimeout(scanSignals,10000).unref();
 let discoveryCommunityBusy=false;
 async function updateDiscoveryMemory(){const pools=[...chains.flatMap(c=>chainApi.local(c.id).pools||[]),...launchpadApi.context(null).projects,...(state.feeds.launches?.data?.items||[])];for(const p of pools)observationBook.observe(p,securityApi.local(p));await discoveryMemory.ingest(pools);if(!discoveryCommunityBusy){discoveryCommunityBusy=true;void intelligence.community.snapshot().then(d=>discoveryMemory.collectCommunity(d,p=>projectData.primary(p))).catch(()=>{}).finally(()=>{discoveryCommunityBusy=false;});}}

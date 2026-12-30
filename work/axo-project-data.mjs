@@ -41,14 +41,15 @@ export function createProjectData({gecko=geckoPublic,dex=publicSources,profiles,
    const pools=mergePools(groups,now()),selected=pool?pools.find(p=>eq(p.pair,pool,chain))||null:pools[0]||null;
    const metadataJob=selected&&getTokenMetadata&&chain!=='solana'
     ?Promise.resolve().then(()=>getTokenMetadata({chain,address:normalizedAddress})).catch(()=>null):Promise.resolve(null);
-   const [identity,contract,tradeSimulation,external,metadataResult]=await Promise.all([profileJob,securityJob,selected&&simulation?Promise.resolve().then(()=>simulation.simulation({chain,address,pool:selected.pair})).catch(()=>({status:'unavailable',chain,address,pool:selected.pair,message:'Exact-pool simulation provider unavailable; no passed test inferred.'})):Promise.resolve({status:selected?'not_checked':'unavailable',chain,address,pool:selected?.pair||pool||null,message:selected?'No simulation adapter configured.':'No exact pool available for simulation.'}),enrichment?Promise.resolve().then(()=>enrichment.info({chain,address})).catch(()=>({status:'unavailable',source:'GMGN Agent API',chain,address,observedAt:null,receivedAt:null})):Promise.resolve({status:'not_configured',source:'GMGN Agent API'}),metadataJob]);
+   const [identity,contract,tradeSimulation,external,metadataResult]=await Promise.all([profileJob,securityJob,selected&&simulation?Promise.resolve().then(()=>simulation.preview?simulation.preview({chain,address,pool:selected.pair}):simulation.simulation({chain,address,pool:selected.pair})).catch(()=>({status:'unavailable',chain,address,pool:selected.pair,message:'Exact-pool simulation provider unavailable; no passed test inferred.'})):Promise.resolve({status:selected?'not_checked':'unavailable',chain,address,pool:selected?.pair||pool||null,message:selected?'No simulation adapter configured.':'No exact pool available for simulation.'}),enrichment?Promise.resolve().then(()=>enrichment.info({chain,address})).catch(()=>({status:'unavailable',source:'GMGN Agent API',chain,address,observedAt:null,receivedAt:null})):Promise.resolve({status:'not_configured',source:'GMGN Agent API'}),metadataJob]);
    const tokenMetadata=metadataResult?.status==='available'&&metadataResult.source==='Alchemy Token API'&&metadataResult.chain===chain&&
     eq(metadataResult.address,normalizedAddress,chain)&&finite(metadataResult.observedAt)&&metadataResult.observedAt>0&&metadataResult.observedAt<=now()&&
     now()-metadataResult.observedAt<=21600000?metadataResult:null;
    if(!selected)gaps.push(pool?'The requested exact pool was not returned by current providers.':'No exact base-token pool was returned by current providers.');
    if(identity?.status!=='available')gaps.push(...(identity?.gaps||['Exact-token project metadata unavailable.']).slice(0,2));
    if(contract?.status!=='available')gaps.push(contract?.message||'Contract and holder checks unavailable.');
-   if(tradeSimulation?.status!=='available')gaps.push(tradeSimulation?.message||'Exact-pool trade simulation unavailable.');
+   if(tradeSimulation?.paperOnly&&tradeSimulation.status==='quoted')gaps.push('Two-way pool estimate only. A wallet transfer remains untested.');
+   else if(tradeSimulation?.status!=='available')gaps.push(tradeSimulation?.message||'Exact-pool trade simulation unavailable.');
    if(selected&&observations)selected.progression=observations.observe(selected,contract);
    if(selected)await remember(selected).catch(()=>false);
    const links=[...(identity?.websites||[]),...(identity?.socials||[])];
