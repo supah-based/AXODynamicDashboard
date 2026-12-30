@@ -25,7 +25,7 @@ function destinationId(value){
 }
 const interval=n=>n%1440===0?`${n/1440} day${n===1440?'':'s'}`:n%60===0?`${n/60} hour${n===60?'':'s'}`:`${n} min`;
 
-export function mountProjectRaids({host,esc,icon,target,choose,studio,ghost}){
+export function mountProjectRaids({host,esc,icon,target,choose,studio,ghost,agent}){
  const lifetime=new AbortController();
  const listen=(el,type,fn)=>el.addEventListener(type,fn,{signal:lifetime.signal});
  const find=key=>host.querySelector(key);
@@ -105,11 +105,13 @@ export function mountProjectRaids({host,esc,icon,target,choose,studio,ghost}){
   const steps=rows.map(([title,detail,done],i)=>`<li ${i===step?'aria-current="step"':''} class="${done?'complete':''}"><span>${done?icon('check'):i+1}</span><div><b>${title}</b><small>${detail}</small></div></li>`).join('');
   const pending=note('GemPad verification offline','Wait for lock verification to come back online before creating a new lock.',button('refresh','Check again','clock'));
   const panel=!online()||!signed()?g:!ready?pending:needsLock?lockStep(cfg):!linked()?g:reviewReady?registration(draft):channel?projectForm():destinationForm();
-  return `<div class="prWizard"><aside><div class="prCap">${icon('horn')} Project setup</div>
+  return `<div class="prWizard${agent?' osWizard':''}"><aside><div class="prCap">${icon('horn')} Project setup</div>
     <ol aria-label="Application progress">${steps}</ol>
     <p>Only the project owner locks AXO. Holders join with your project token.</p>
    </aside>
-   <div class="box prStage">${!signed()?ghost('dispatch'):''}${panel}
+   ${agent?`<div class="osGuide">${agent(step===2?'scribe':step===3?'rally':'dispatch',['lock.verify()','telegram.link()','access.rules()','raid.activate()'][step])}<h3>${['Your AXO <em>lock.</em>','Your Telegram <em>chat.</em>','Your holder <em>rules.</em>','Ready for <em>review.</em>'][step]}</h3>
+    <p>${['Access runs until the lock expires. Check your Telegram setup before committing funds.','Only the selected group or channel receives your project’s raids.','Members must hold more than your threshold to post.','Check the destination, token and lock details before activating.'][step]}</p></div>`:''}
+   <div class="box prStage">${panel}
     ${!needsLock&&signed()&&!reviewReady?`<div class="prBack">${button('pick-lock',lockProof?'Change AXO lock':'Return to AXO lock','','inline')}</div>`:''}
    </div></div>`;
  }

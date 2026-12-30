@@ -11,7 +11,7 @@ function calendar(item){
  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000);
 }
 
-export function mountServices({host,esc,icon,wallet,connect,mode,visit,ghost}){
+export function mountServices({host,esc,icon,wallet,connect,mode,visit,agent}){
  const lifetime=new AbortController(),signal=lifetime.signal;
  const home=mode==='services',poll=mode==='polls',kind=poll?'poll':'event';
  const find=q=>host.querySelector(q);
@@ -20,6 +20,10 @@ export function mountServices({host,esc,icon,wallet,connect,mode,visit,ghost}){
  let creating=false,confirm='',rev=0,working=false;
  host.className='ars';
  host.innerHTML='<link rel="stylesheet" href="/raid-services.css"><div class="arsNotice" role="status"></div><div class="arsView">Checking your project access…</div>';
+ if(agent&&home){
+  const style=document.createElement('link');
+  style.rel='stylesheet';style.href='/raids/finder.css';host.prepend(style);
+ }
  const view=find('.arsView'),notice=find('.arsNotice');
  const note=msg=>{notice.textContent=msg;};
  const gate=()=>info.signed&&wallet()&&wallet()===info.owner;
@@ -27,30 +31,72 @@ export function mountServices({host,esc,icon,wallet,connect,mode,visit,ghost}){
  const action=(key,label,glyph,cls='')=>`<button type="button" data-do="${key}" class="${cls}">${glyph?icon(glyph):''}${label}</button>`;
  const entries=()=>info.projects||[];
  const project=()=>entries().find(p=>p.id===selected);
+ let finder,traceMode=0;
+ function terminal(projects){
+  const guest=!gate();
+  const status=[
+   ['lock.chain',String(info.lock?.chainId||4663),true],
+   ['project.setup',failed?'unavailable':info.enabled?'enabled':'offline',info.enabled],
+   ['gempad.lock',failed?'unknown':info.lock?.enabled?'enabled':'offline',info.lock?.enabled],
+   ['wallet.sign',guest?'not signed':'verified',!guest],
+   ['telegram.link',guest?'sign in':info.linked?'linked':'not linked',!guest&&info.linked],
+   ['projects.list',failed||!info.enabled?'unavailable':projects.length+' listed',!failed&&info.enabled]
+  ];
+  const trace=status.map(([name,value,ok],i)=>`<li><small>0${i+1}</small><b>${name}</b><span class="${ok?'ok':''}">${esc(value)}</span></li>`).join('');
+  return `<div class="osSide">
+   <section class="osConsole" aria-label="Agent terminal">
+    <div class="between"><h2><i aria-hidden="true">&gt;_</i> Agent terminal</h2>
+    <button type="button" class="osReload" data-do="reload" title="Refresh project status" aria-label="Refresh project status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a7.5 7.5 0 0 1 13-3l1 2m0-5v5h-5M19 14a7.5 7.5 0 0 1-13 3l-1-2m0 5v-5h5"/></svg></button></div>
+    <div class="osModes">${['Trace','Projects','Holders'].map((name,i)=>`<button type="button" data-trace="${i}" aria-pressed="${traceMode===i}">${name}</button>`).join('')}</div>
+    <div class="osLog">
+     <ol ${traceMode===0?'':'hidden'}>${trace}</ol>
+     <div ${traceMode===1?'':'hidden'}><h3>One lock per project</h3><p>Verify your own ${esc(pretty(info.lock?.amount))} AXO GemPad lock. You can check the bot’s access to your Telegram group or channel before you lock.</p><p>Only activate after you’ve checked the token and chat. Access ends when the lock expires.</p></div>
+     <div ${traceMode===2?'':'hidden'}><h3>Post to your group</h3><p>Choose your project. Sign in with the wallet holding its token, then link the Telegram account you use in that chat.</p><p>Check your balance and cooldown. Preview the X link before sending it to the group.</p></div>
+    </div>
+    <div class="osLine"><span>${failed?'Check connection':info.enabled?'Setup enabled':'Preview mode'}<i></i></span>${guest?action('sign','Sign in','arrow','osLogin'):jump('projects','Projects','arrow',false)}</div>
+   </section>
+   <section class="osTools">
+    <h2>${icon('team')} Community tools</h2>
+    ${[['hunt','fox','Fox Hunt','Find questions'],['events','events','Events','Plan a session'],['polls','recap','Holder polls','Take a vote']].map(([key,glyph,label,hint])=>`<button type="button" data-go="${key}"><span>${icon(glyph)}</span>${label}<small>${hint}</small>${icon('arrow')}</button>`).join('')}
+   </section>
+  </div>`;
+}
  function drawHome(){
   const mine=gate()&&entries().filter(p=>p.managed),has=mine?.length>0,resume=gate()&&info.draft;
   const amount=esc(pretty(info.lock?.amount));
-  view.innerHTML=`<div class="arsHome">
+  const projects=info.enabled?entries().filter(p=>!p.managed||p.lock?.unlockAt>Date.now()):[];
+  const legacy='<div class="arsOrbit" aria-hidden="true"><div class="arsScan"></div><img src="/raids/dispatch.webp" alt=""><i></i><i></i></div>';
+  finder?.abort();
+  view.innerHTML=`<div class="arsHome${agent?' osDesk':''}">
    <div class="arsIdentity">
-    <div class="arsOrbit" aria-hidden="true"><div class="arsScan"></div>${ghost('dispatch')||'<img src="/raids/dispatch.webp" alt="">'}<i></i><i></i></div>
-    <div class="arsEyebrow">AXO / Telegram</div>
-    <h1>${has?'Manage your <em>raids.</em>':'Raids for <em>your community.</em>'}</h1>
+    ${agent?agent('dispatch','raid.dispatch()'):legacy}
+    <h1>${has?'Manage your <em>raids.</em>':'Your community <em>raid agent.</em>'}</h1>
     <p>Let holders share X posts in your Telegram group or channel. You control who can post and how often.</p>
+    ${agent?`<div class="osSearch"></div><div class="osJumps">${jump('raid','AXO room','horn',false)}${jump('studio','X Studio','x',false)}${jump('packt','PACKT','packt',false)}</div>`:''}
    </div>
    <div class="arsActions">
     <section class="arsSetup">
      <h2>${icon('tune')} Project setup</h2>
      <ol class="arsGuide">
-      <li><b>Lock <em>${amount} AXO</em></b><span>Verify one active GemPad lock on Robinhood. Access lasts until it unlocks.</span></li>
+      <li><b>Lock <em>${amount} AXO</em></b><span>Verify one GemPad lock on Robinhood. Access lasts until it unlocks.</span></li>
       <li><b>Connect Telegram</b><span>Add the bot as admin and verify your chat.</span></li>
-      <li><b>Set holder access</b><span>Set a token, minimum balance and posting cooldown. Activate to get your invite link.</span></li>
+      <li><b>Set holder access</b><span>Choose your token, balance requirement and cooldown. Activate to get your invite link.</span></li>
      </ol>
      <div class="row">${has?jump('projects','Manage projects','tg'):''}${jump('new',resume?'Resume setup':has?'Add project':info.enabled?'Set up my project':'Preview setup',has?'plus':'arrow',!has)}</div>
      ${failed?action('reload','Retry connection','clock','small'):!info.enabled?'<small>Registration is offline. Wait to lock AXO.</small>':''}
     </section>
-    <section class="arsJoin"><div><strong>Here as a holder?</strong><span><span class="arsToken">Use your project token. </span>No AXO lock needed.</span></div>${jump('projects','Find my project','team',false)}</section>
-   </div></div>`;
- }
+    <section class="arsJoin"><div><strong>${agent?icon('team'):''} Here as a holder?</strong><span>Use your project token. No AXO lock needed.</span></div>${jump('projects','Find my project','team',false)}</section>
+   </div>
+   ${agent?terminal(projects):''}
+  </div>`;
+  if(!agent)return;
+  const target=find('.osSearch');
+  finder=new AbortController();
+  const current=AbortSignal.any([signal,finder.signal]);
+  import('/raids/finder.js').then(({mountFinder})=>{
+   if(!current.aborted)mountFinder({host:target,projects,visit,icon,esc,signal:current});
+  }).catch(()=>{if(!current.aborted)target.innerHTML=jump('projects','Browse projects','team',false);});
+}
  async function request(url,d){
   const res=await fetch('/api/raids/projects'+url,{signal:AbortSignal.any([signal,AbortSignal.timeout(24000)]),cache:'no-store',
    ...(d?{method:'POST',headers:{'content-type':'application/json','x-axo-request':'1'},body:JSON.stringify({...d,owner:wallet(),id:selected})}:{})});
@@ -141,6 +187,7 @@ export function mountServices({host,esc,icon,wallet,connect,mode,visit,ghost}){
   }
  },{signal});
  host.addEventListener('submit',e=>{
+  if(!e.target.matches('.arsForm'))return;
   e.preventDefault();const f=new FormData(e.target);
   void run(async ok=>{
    const d={kind,when:Date.parse(f.get('when')),title:f.get('title'),details:f.get('details'),options:f.getAll('option').filter(v=>v.trim())};
@@ -153,10 +200,21 @@ export function mountServices({host,esc,icon,wallet,connect,mode,visit,ghost}){
   const button=e.target.closest('button');
   if(!button||button.type==='submit')return;
   const {go,do:key,choice}=button.dataset;
+  if(button.hasAttribute('data-trace')){
+   traceMode=Number(button.dataset.trace);
+   find('.osModes').querySelectorAll('button').forEach(el=>el.setAttribute('aria-pressed',el===button));
+   [...find('.osLog').children].forEach((el,i)=>el.hidden=i!==traceMode);
+   return;
+  }
   if(go)return visit(go);
   if(!key)return;
   void run(async ok=>{
-   if(key==='reload'){creating=false;return load(ok);}
+   if(key==='reload'){
+    creating=false;
+    await load(ok);
+    if(ok()&&button.matches('.osReload'))find('.osReload')?.focus({preventScroll:true});
+    return;
+   }
    if(key==='sign'){await connect();if(ok())await load(ok);return;}
    if(key==='create'||key==='cancel'){creating=key==='create';confirm='';paint();if(creating)find('[name=title]')?.focus();return;}
    const item=items.find(a=>a.id===button.closest('[data-item]')?.dataset.item);

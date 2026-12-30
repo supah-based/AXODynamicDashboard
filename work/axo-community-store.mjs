@@ -149,6 +149,7 @@ const assets={
  '/pet/league.js':'work/axo-pet-league.js','/pet/league.css':'work/axo-pet-league.css',
  '/pet/radar.js':'work/axo-alpha-radar.js','/pet/radar.css':'work/axo-alpha-radar.css',
  '/raids/logo.webp':'outputs/assets/axo-square-logo-v2.webp','/raids/ghost.js':'work/axo-raid-ghost.js',
+ '/raids/os.css':'work/axo-raid-os.css','/raids/finder.js':'work/axo-raid-finder.js','/raids/finder.css':'work/axo-raid-finder.css',
  ...Object.fromEntries(['dispatch','scribe','rally','hunt','packt'].map(key=>['/raids/'+key+'.webp','outputs/assets/raids-'+key+'-v1.webp'])),
  '/raids/streams-grotesk.woff2':'outputs/assets/streams-grotesk.woff2',
  '/raids/':'work/axo-raids.html','/raids/login.js':'work/axo-raids-login.js','/raids/main.css':'work/axo-raids.css',

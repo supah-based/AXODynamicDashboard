@@ -9,6 +9,7 @@
  <link rel="preload" href="/raids/streams-grotesk.woff2" as="font" type="font/woff2" crossorigin>
  <link rel="stylesheet" href="/raids/main.css">
  <link rel="preload" href="/raid-room.css" as="style">
+ <link rel="preload" href="/raids/os.css" as="style">
  <script src="/raids/login.js" defer></script>
  <script src="/raids/ghost.js" defer></script>
  <script src="/raid-room.js" defer></script>
@@ -17,8 +18,12 @@
  <header class="mast">
   <div class="top">
    <a class="brand" href="/raids/" aria-label="AXO Raids home"><svg class="word" aria-hidden="true" viewBox="0 0 352 79" fill="currentColor"><g transform="translate(15 2) skewX(-11)" fill-rule="evenodd"><path d="M0 75 29 0H73L102 75H72L67 61H33L28 75ZM41 41H60L51 14Z"/><path d="M89 0H124L142 21 160 0H194L159 37 194 75H158L141 54 123 75H89L124 37Z"/><path d="M214 0H272L287 15V60L272 75H214L199 60V15ZM231 21L226 26V49L231 54H255L260 49V26L255 21Z"/></g><path fill="#ec1668" d="M300 62H350L347 77H297Z"/></svg><b>RAIDS</b></a>
-   <a href="https://www.axo.vision/" class="siteHome">AXO OS ↗</a>
+   <span class="chain" title="AXO locks are checked on Robinhood Chain"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>Robinhood Chain <small>4663</small></span>
+   <div class="system"><time id="utc" aria-label="UTC time"></time>
+    <button type="button" id="motion" aria-pressed="true" aria-label="Animate AXO" title="Pause motion"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="playing" d="M4 10v4m4-8v12m4-15v18m4-15v12m4-8v4"/><path class="paused" d="M6 5l13 7-13 7z"/></svg></button>
+   </div>
    <nav aria-label="AXO">
+    <a href="https://www.axo.vision/" class="siteHome" title="AXO OS" aria-label="Open AXO OS"><svg viewBox="0 0 24 24"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></svg><span>AXO OS</span></a>
     <a id="backStreams" href="/?view=compact-intel" aria-label="Back to Streams" title="Streams"><svg viewBox="0 0 24 24"><path d="M3 17h3V6H3zM11 21h3V3h-3zM19 15h3V8h-3z"/></svg><span>Streams</span></a>
     <a href="/arena/" aria-label="Play AXO Arena" title="Arena"><svg viewBox="0 0 24 24"><path d="M7 6h10c2 0 3 2 4 6l1 5q0 4-4 2l-3-3H9l-3 3q-4 2-4-2l1-5q1-6 4-6ZM6 11h4m-2-2v4m7-2v.1m2-2v.1"/></svg><span>Arena</span></a>
    </nav>

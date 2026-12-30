@@ -1,0 +1,24 @@
+.arf{position:relative;z-index:3;max-width:570px;min-width:0;margin:16px auto 0;text-align:left;color:var(--txt,#241c2a)}
+.arf .arfBar{display:flex;align-items:center;gap:12px;padding:8px 9px 8px 16px;min-height:54px;background:#fff;border:1px solid #ff8cb4;border-radius:15px;box-shadow:0 0 0 4px #ff61a111,0 6px 24px #fa126819}
+.arf .arfBar:focus-within{border-color:#e51063;box-shadow:0 0 0 4px #eb14671c,0 8px 26px #e505601c}
+.arfBar>svg{width:21px;height:21px;color:#ed1168;flex:none}
+.arf .arfBar input{flex:1;min-width:0;width:0;padding:0;height:34px;background:transparent;color:inherit;border:0;box-shadow:none;outline:none;border-radius:0;font:13px/1.45 ui-monospace,Consolas,monospace;caret-color:#e41062}
+.arf .arfBar input::placeholder{color:#73657a;opacity:1}
+.arf .arfGo{flex:none;padding:0;width:35px;height:35px;min-height:0;border:1px solid #dd0d5c;color:white;border-radius:10px;background:linear-gradient(125deg,#df075f,#f72675);box-shadow:0 3px 8px #f7146b24}
+.arf .arfGo:hover{background:#c30953;border-color:#c30953}
+.arfGo svg{transform:rotate(45deg);stroke-width:2}
+.arfPanel{display:flex;flex-direction:column;position:absolute;inset:auto 0 calc(100% + 10px);padding:5px;border:1px solid var(--border,#e7dce5);border-radius:16px;background:white;box-shadow:0 12px 36px #58213e25,0 2px 6px #58213e0c}
+.arf [hidden]{display:none}
+.arf [role=listbox]{min-height:0;max-height:286px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#deccda transparent}
+.arf [role=option]{display:flex;align-items:center;min-height:46px;padding:8px 11px;gap:12px;cursor:pointer;font-size:14px;line-height:1.28;font-weight:600;letter-spacing:-.02em;border-radius:11px}
+.arf [role=option]>svg{flex:none;color:#df1160;width:18px;height:18px}
+.arf [role=option]>svg:last-child{margin-left:auto;color:#776779;width:15px}
+.arf [role=option]>span,.arf [role=option] small{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.arf [role=option] small{display:block;color:#695c70;font-size:12px;line-height:1.45;letter-spacing:0;font-weight:450}
+@media(hover:hover){.arf [role=option]:hover{background:#fff4f8}}
+.arf [role=option][aria-selected=true]{color:#a90a49;background:#ffe8f1;box-shadow:inset 0 0 0 1px #ffbad4}
+.arfNone{padding:10px 12px;font-size:13px;color:var(--mute,#695c70)}
+.arfStatus{position:absolute;width:1px;height:1px;overflow:hidden;white-space:nowrap;clip-path:inset(50%)}
+@media(pointer:coarse){.arf .arfBar input{font-size:16px}.arf .arfBar input::placeholder{font-size:13px}.arf .arfGo{width:40px;height:40px}.arf .arfBar{padding-block:6px}}
+@container(max-width:480px){.arf{margin-top:13px}.arf .arfBar{gap:7px;padding-inline:10px 7px}.arf .arfBar input::placeholder{font-size:12px}}
+@media(forced-colors:active){.arf .arfBar:focus-within,.arf [role=option][aria-selected=true]{outline:2px solid Highlight;outline-offset:-2px}}

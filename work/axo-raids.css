@@ -13,20 +13,32 @@ a{color:inherit;text-decoration:none}
 .brand{font:700 22px/1 Reef,Arial,sans-serif;letter-spacing:-.06em;gap:6px;white-space:nowrap}
 .brand .word{width:93px;height:auto}
 .brand b{color:var(--rose)}
-.siteHome{margin-left:10px;border-left:1px solid #e6dae6;padding-left:18px;font-size:14px;color:#625268}
-nav{gap:7px;margin-left:auto}
-nav a,#raidWallet{gap:7px;min-height:38px;border:1px solid #e5dbe6;color:#312537;font-weight:600;background:white;font-size:13px;border-radius:10px;padding:0 12px;box-shadow:0 2px 3px #24152d06}
+.chain{display:flex;align-items:center;gap:7px;border-left:1px solid #e6dae6;padding-left:19px;margin-left:10px;color:#564a5d;font-size:14px;font-weight:550}
+.chain small{border:1px solid #e8dee7;border-radius:4px;padding:4px;color:#806a83;font:10px ui-monospace,monospace}
+.system{margin-left:auto;display:flex;align-items:center;gap:17px}
+#utc{font:12px ui-monospace,monospace;color:#615361;font-variant-numeric:tabular-nums}
+.chain svg,#motion svg{stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;fill:none;width:18px;height:18px;color:var(--rose)}
+.system #motion{display:grid;place-items:center;min-height:34px;width:34px;padding:0;cursor:pointer;background:#fff2f8;border-color:transparent;box-shadow:none}
+.system #motion:hover{background:#ffdfed}
+#motion[aria-pressed=true] .paused,#motion[aria-pressed=false] .playing{display:none}
+@media(max-width:1090px){nav span{display:none}nav a[title]{padding:0 10px}.chain{font-size:13px}}
+@media(max-width:855px){.chain{display:none}}
+@media(max-width:635px){#utc{display:none}}
+@media(max-width:430px){nav a.siteHome{display:none}.system #motion{width:28px;min-height:31px}}
+@media(max-width:370px){nav a[title]{min-width:28px}.system #motion{width:24px}.top .brand .word{width:47px}#raidWallet{padding-inline:6px}}
+nav{gap:7px}
+nav a,#raidWallet,#motion{gap:7px;min-height:38px;border:1px solid #e5dbe6;color:#312537;font-weight:600;background:white;font-size:13px;border-radius:10px;padding:0 12px;box-shadow:0 2px 3px #24152d06}
 nav svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linejoin:round;stroke-linecap:round}
 #raidWallet{color:white;background:#241c2b;font:700 12px/1.2 Reef,sans-serif;padding:9px 16px;text-transform:uppercase;cursor:pointer;border-color:#241c2b}
 #raidWallet:hover{background:#462945}
 #raidStatus{margin:0 auto;padding:6px var(--pad) 12px;color:#842855;overflow-wrap:anywhere}
 #raidStatus a,nav a:hover,.siteHome:hover{color:#c80d54}
 :is(a,button):focus-visible{outline:2px solid var(--rose);outline-offset:3px}
-axo-raid-room{display:block;max-width:1230px;margin:auto;padding:0 var(--pad) calc(130px + env(safe-area-inset-bottom))}
+axo-raid-room{display:block;max-width:1610px;margin:auto;padding:0 var(--pad) calc(130px + env(safe-area-inset-bottom))}
 @media(max-width:680px){
  :root{--pad:13px}
  .top{min-height:55px;gap:7px}
- .siteHome,nav span{display:none}
+ nav span{display:none}nav a[title]{padding:0}
  .brand{gap:3px;font-size:16px}
  .brand .word{width:64px}
  nav{gap:5px}
@@ -34,3 +46,5 @@ axo-raid-room{display:block;max-width:1230px;margin:auto;padding:0 var(--pad) ca
  #raidWallet{font-size:10px;padding:6px 9px;min-height:35px;max-width:33vw;overflow-wrap:anywhere}
 }
 @media(max-width:360px){.brand .word{width:54px}.brand{font-size:14px}.top{gap:4px}nav a{width:30px}}
+
+axo-raid-room:not([data-view="services"]):not([data-view="projects"]){max-width:1230px}

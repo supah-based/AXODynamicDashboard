@@ -11,8 +11,23 @@ class AxoRaidRoom extends HTMLElement {
   const standalone=this.hasAttribute('standalone');
   const root=this.shadowRoot||this.attachShadow({mode:'open'});
   root.innerHTML='<link rel="stylesheet" href="/raid-room.css"><div class="shell"><div class="between title"><div><h2><strong>AXO</strong> Raids</h2><p id="permission">Connecting to Streams…</p></div><div class="row tight" id="start"></div></div><nav id="tabs" aria-label="Room"></nav><main id="app"></main><div class="between foot" id="foot"></div></div><dialog id="modal"><form id="form"></form></dialog><div class="toast" id="toast" role="status"></div>';
+if(standalone){
+ const style=document.createElement('link');
+ style.rel='stylesheet';style.href='/raids/os.css';root.prepend(style);
+}
 const $=id=>root.getElementById(id);
 const ghost=scene=>standalone?`<axo-raid-ghost scene="${scene}" aria-hidden="true"><img src="/raids/${scene}.webp" width="1536" height="1024" alt=""></axo-raid-ghost>`:'';
+const agent=standalone?(scene,command)=>`<div class="osAgent">
+ <div class="osMark" aria-hidden="true"><span>Community agent</span>${document.querySelector('.brand .word')?.outerHTML||'AXO'}</div>
+ <div class="osPortal">
+  <div class="osHalo" aria-hidden="true"><i></i><i></i><i></i></div>
+  <div class="osReticle" aria-hidden="true"></div>
+  <span class="osSource" aria-hidden="true"><i></i>AXO · RAIDS</span>
+  <button class="osReplay" type="button" data-replay title="Replay the AXO entrance" aria-label="Replay AXO and panel animations"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/></svg>Replay</button>
+  ${ghost(scene)}
+  <code class="osCommand" aria-hidden="true">&gt; ${command}<i></i></code>
+ </div>
+</div>`:null;
 const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
 const icons={home:'M3 11 12 3l9 8v9H3z M9 20v-6h6v6',lock:'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3',tune:'M3 6h6m4 0h8M3 18h10m4 0h4M9 4h4v4H9z M13 16h4v4h-4z',services:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',events:'M3 5h18v16H3z M3 10h18 M7 3v4 M17 3v4 M7 15l3 3 6-5',packt:'M12 2l9 5-9 5-9-5z M3 12l9 5 9-5 M3 17l9 5 9-5',horn:'M3 9h4l13-5v16L7 15H3z M7 15l2 6h4l-2-5 M7 9v6',fox:'M3 3l6 5h6l6-5-1 10-8 8-8-8z M4 13l4-1 4 9 4-9 4 1 M9 15h.2M15 15h.2',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 7v5l3 2',tg:'M3 11 21 4l-4 16-6-5-3 3v-5l9-6-10 5z',recap:'M4 20V4m0 16h16M9 16v-4m5 4V6m5 10V9',plus:'M4 12h16M12 4v16',flag:'M5 21V4m0 1c5-5 8 4 15-1v10c-7 5-10-4-15 1',check:'M4 12l5 5L20 6',heart:'M12 21 4 13C-3 5 7 0 12 7c5-7 15-2 8 6Z',x:'M4 4h4l12 16h-4z M4 20l6-7m4-4 6-5',team:'M4 21v-2a6 6 0 0 1 12 0v2 M14 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M17 4q6 3 0 6m1 4q4 1 3 7',close:'M5 5l14 14M19 5 5 19',arrow:'M6 17 18 5m-11 0h11v11',add:'M12 5v14M5 12h14'};
 const icon=i=>'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+icons[i]+'"/></svg>';
@@ -93,7 +108,7 @@ function mountService(){
  import(source).then(module=>{
   if(detached||projectMount!==host)return;
   const setup=module.mountProjectRaids||module.mountStudio||module.mountPackt||module.mountServices;
-  host.dispose=setup({host,esc,icon,wallet,connect,mode,visit,ghost,studio:id=>visit('studio',id),packt:()=>visit('packt'),projects:id=>visit('projects',id),
+  host.dispose=setup({host,esc,icon,wallet,connect,mode,visit,ghost,agent,studio:id=>visit('studio',id),packt:()=>visit('packt'),projects:id=>visit('projects',id),
    target:mode==='studio'?studioTarget:projectTarget,choose:id=>{if(projectMount===host){if(mode==='studio')studioTarget=id;else projectTarget=id;updateLocation();}}});
  }).catch(()=>{
   if(projectMount===host)host.innerHTML=block('<p>Couldn’t load this service.</p>'+btn('retry-service','Try again','pad'));
@@ -293,7 +308,8 @@ if(standalone){
  window.addEventListener('popstate',restoreTab);
  window.addEventListener('axo:holder-access',recheck);
 }
-this.cleanup=()=>{window.removeEventListener('popstate',restoreTab);window.removeEventListener('axo:holder-access',recheck);detached=true;clearTimeout(timer);clearInterval(watch);clearInterval(clockTick);root.removeEventListener('click',click);modal.close();releaseProjects();};
+const disconnectOS=standalone&&window.axoRaidOS?.attach(this);
+this.cleanup=()=>{if(disconnectOS)disconnectOS();window.removeEventListener('popstate',restoreTab);window.removeEventListener('axo:holder-access',recheck);detached=true;clearTimeout(timer);clearInterval(watch);clearInterval(clockTick);root.removeEventListener('click',click);modal.close();releaseProjects();};
 draw();
 refresh();
  }

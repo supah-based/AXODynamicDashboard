@@ -1,0 +1,236 @@
+/* Standalone Raids desktop. The embedded community room keeps its own layout. */
+:host([standalone]) #app{container-name:raid-workspace}
+:host{--mono:ui-monospace,Consolas,monospace;--pane:clamp(16px,1.52cqw,25px)}
+.ars .osDesk{
+ display:grid;grid-template-columns:minmax(274px,1fr) minmax(0,1.52fr) minmax(274px,1fr);
+ grid-template-areas:"setup agent terminal";align-items:stretch;gap:clamp(16px,1.85cqw,32px);
+ width:100%;max-width:none;overflow:visible;margin:auto;min-height:min(824px,calc(100svh - 188px));padding:20px 0 0
+}
+.osDesk .arsIdentity{grid-area:agent;align-self:center;min-width:0;padding:0;position:relative}
+.osDesk .arsActions{grid-area:setup;display:grid;grid-template-rows:1.55fr 1fr;gap:18px}
+.osSide{grid-area:terminal;display:grid;grid-template-rows:1.55fr 1fr;gap:18px;min-width:0}
+.osDesk :is(.arsSetup,.arsJoin,.osConsole,.osTools){
+ position:relative;display:flex;flex-direction:column;justify-content:space-between;align-items:stretch;
+ min-width:0;padding:var(--pane);border:1px solid var(--border);border-radius:20px;
+ background:linear-gradient(135deg,#fff,#fffafd);box-shadow:0 10px 24px #57244306
+}
+.osDesk :is(.arsSetup h2,.arsJoin strong,.osConsole h2,.osTools h2){display:flex;gap:9px;align-items:center;font:700 clamp(16px,1.27cqw,20px)/1.2 Reef,sans-serif;letter-spacing:-.04em}
+.osDesk :is(.arsSetup h2,.arsJoin strong,.osTools h2) svg{width:18px;height:18px;color:var(--rose)}
+.osDesk .arsGuide{display:flex;flex:1;flex-direction:column;margin:9px 0}
+.osDesk .arsGuide li{display:flex;flex:1;justify-content:center;flex-direction:column;padding:12px 0 12px 41px}
+.osDesk .arsGuide li:before{width:30px;height:30px;top:calc(50% - 15px);font:700 13px var(--mono);border-radius:10px}
+.osDesk .arsGuide b{font-size:clamp(15px,1.2cqw,18px)}
+.osDesk .arsGuide span{font-size:clamp(12.5px,1cqw,14px);line-height:1.42}
+.osDesk .arsSetup .row button{min-height:40px;font-size:13px}
+.osDesk .arsSetup small{font-size:12px;margin:9px 0 0}
+.osDesk .arsJoin{gap:15px}
+.osDesk .arsJoin>div{flex:1;display:flex;flex-direction:column;justify-content:space-between;gap:14px}
+.osDesk .arsJoin span{font-size:15px;max-width:29ch;line-height:1.55;text-wrap:pretty;margin:auto 0}
+.osDesk .arsJoin button{background:#fff5fa;color:#ba0951;border-color:#ffcce1}
+.osDesk .arsJoin button:hover{background:#ffe5ef}
+.osDesk .arsIdentity h1{font-size:clamp(23px,2.1cqw,34px);line-height:1.14;letter-spacing:-.048em}
+.osDesk .arsIdentity p,.pr .osGuide p{margin:10px auto 0;font:500 clamp(14px,1.1cqw,16px)/1.5 Reef,sans-serif;max-width:450px;text-wrap:balance;color:var(--mute)}
+.osSearch{min-height:54px;margin:17px auto 0;max-width:570px}
+.osDesk .osJumps{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:12px}
+.osJumps button{padding:7px 11px;font-size:12px;color:#523d54;white-space:nowrap;box-shadow:0 3px 4px #5b112305}
+.osJumps svg,.osTools svg{width:15px;height:15px;color:var(--rose)}
+.osJumps button:last-child{background:#fff3f9;border-color:#ffc3d9;color:#ae1554}
+.osDesk .osConsole{color:#fff6ff;background:linear-gradient(140deg,#322438,#211927);border-color:#412840;box-shadow:0 12px 26px #331c4110,inset 0 1px 1px #fff2}
+.osConsole h2 i{font:600 16px var(--mono);color:#ff63ab}
+.osConsole button{background:none;color:#f8e7f6;border:0;border-radius:6px;padding:4px 0;font-size:13px}
+.osConsole button:hover{color:white;background:#ffffff0e}
+.osConsole .osReload{width:29px;height:29px;border:1px solid #fff3;border-radius:9px}
+.osReload svg,.osReplay svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.osModes{display:flex;gap:18px;border-bottom:1px solid #fff2;margin-top:5px}
+.osModes button{border-radius:0;color:#c5b4cb;padding:7px 0;border-bottom:2px solid transparent}
+.osModes button[aria-pressed=true]{color:white;border-color:#ff54a0}
+.osLog{flex:auto;display:flex;flex-direction:column;justify-content:center;padding-block:10px}
+.osLog ol{flex:1;display:flex;flex-direction:column;list-style:none;margin:0;padding:0;justify-content:space-evenly}
+.osLog li{display:flex;align-items:center;gap:10px;font:clamp(11px,.94cqw,13px)/1.6 var(--mono);min-height:26px}
+.osLog small{color:#b4a1b6;font-size:10px}
+.osLog b{font-weight:550;color:#efe7f1}
+.osLog b:before{content:'↳';color:#b59bb9;padding-right:7px}
+.osLog li:first-child b:before{content:'>';color:#ff6cad}
+.osLog li span{margin-left:auto;color:#ffbe87}
+.osLog li span.ok{color:#edb3ff}
+.osLog p{font-size:13px;line-height:1.47;color:#e3d7e5;margin-top:10px}
+.osLine{display:flex;align-items:center;justify-content:space-between;border-top:1px solid #fff2;padding-top:10px;font:11px var(--mono);color:#dbcde0}
+.osLine i,.osCommand i{display:inline-block;height:1em;width:6px;background:#ff44a2;vertical-align:-2px;margin-left:4px}
+.osLine button{font:600 12px Reef,sans-serif;color:#ff8ac2}
+.osLine svg{order:1;height:14px;width:14px}
+.osTools h2{margin-bottom:14px}
+.osTools button{border:0;background:transparent;padding:10px 0;justify-content:start;flex:auto;border-radius:0;gap:10px;letter-spacing:-.015em;font-size:14px}
+.osTools button+button{border-top:1px solid #f1e7ef}
+.osTools button:hover{color:var(--rose)}
+.osTools button span{width:31px;height:31px;display:grid;place-items:center;background:#ffebf5;border-radius:10px}
+.osTools button:nth-of-type(2) span{background:#f4eaff}
+.osTools button:nth-of-type(2) span svg{color:#8846cd}
+.osTools button:last-child span{background:#f1eef5}
+.osTools button:last-child span svg{color:#63506f}
+.osTools button>svg{color:#82708b}
+.osTools button small{margin-left:auto;font-size:12px;font-weight:450}
+
+/* The projector frame holds its size while the image and fonts decode. */
+.osAgent{position:relative;isolation:isolate;width:100%;margin:auto;text-align:center;container-type:inline-size}
+.osMark{display:flex;flex-direction:column;align-items:center;gap:6px}
+.osMark span,.osSource,.osCommand{font:600 10px/1.35 var(--mono);color:#b41455;letter-spacing:.13em;text-transform:uppercase}
+.osMark span{display:flex;align-items:center;gap:11px}
+.osMark span:before,.osMark span:after{content:'';width:30px;height:5px;background:repeating-linear-gradient(117deg,#f84791 0 2px,transparent 2px 6px)}
+.osMark .word{width:clamp(95px,31cqw,181px);height:auto;color:#251a2a}
+.osPortal{position:relative;width:min(96%,clamp(345px,calc(115svh - 535px),580px));margin:6px auto 15px;aspect-ratio:1.26;display:flex;align-items:center;justify-content:center}
+.osHalo,.osHalo i{border-radius:50%;position:absolute;inset:0;border:1px solid #fc529642}
+.osHalo{width:78%;margin:auto;background:radial-gradient(closest-side,#ffc0de72,#ff499811 86%,transparent 99%);z-index:-1}
+.osHalo i:first-child{inset:-1.6%;background:repeating-conic-gradient(#f2428b7a 0 .24deg,transparent .24deg 1.8deg);mask:radial-gradient(closest-side,transparent 95%,black 95.1%,black 99%,transparent 99.1%)}
+.osHalo i:nth-child(2){inset:-6%;border-color:#ff64a52b}
+.osHalo i:last-child{inset:2%;border-color:#ee287d transparent;border-width:2px;transform:rotate(36deg)}
+.osHalo i:last-child:before,.osHalo i:last-child:after{position:absolute;content:'';background:white;width:9px;height:9px;top:50%;left:-6px;border:2px solid #ff528f;transform:rotate(45deg);box-shadow:0 0 0 4px #ffaed34d}
+.osHalo i:last-child:after{left:auto;right:-6px}
+.osReticle{position:absolute;inset:12% 0 8%;z-index:-1;--tick:linear-gradient(#fb4f975e,#fb4f975e);background:
+ var(--tick) left 0 top 0/19px 1px,var(--tick) left 0 top 0/1px 19px,var(--tick) right 0 top 0/19px 1px,var(--tick) right 0 top 0/1px 19px,
+ var(--tick) left 0 bottom 0/19px 1px,var(--tick) left 0 bottom 0/1px 19px,var(--tick) right 0 bottom 0/19px 1px,var(--tick) right 0 bottom 0/1px 19px;
+ background-repeat:no-repeat}
+.osSource,.osReplay,.osCommand{position:absolute;z-index:1}
+.osSource{left:0;top:5%;font-size:9px;letter-spacing:.04em}
+.osReplay,.pr .osReplay{top:3%;right:0;font:600 11px/1 Reef,sans-serif;min-height:30px;padding:6px 9px;border-radius:9px;gap:4px;color:#c6125a;background:#fff9fcdf;border:1px solid #ffc8df;box-shadow:none}
+.osReplay svg{width:12px;height:12px}
+.osCommand{bottom:2.5%;display:flex;align-items:center;font-size:10px;letter-spacing:.01em;text-transform:none;padding:4px 10px;border:1px solid #ffcde1;background:#fff9fcf7;border-radius:5px}
+.osPortal axo-raid-ghost{width:110%;filter:drop-shadow(0 10px 19px #ed167331);position:absolute}
+.osPortal axo-raid-ghost canvas,.hero axo-raid-ghost canvas,.xsArt axo-raid-ghost canvas,.prEmpty axo-raid-ghost canvas{inset:-10%;width:120%;height:120%}
+.osPortal axo-raid-ghost[forming]{filter:drop-shadow(0 0 14px #f7129266)}
+.osAgent .osPortal axo-raid-ghost img{filter:saturate(1.05)}
+:host(:not([motion])) .osReplay{display:none}
+@container(max-width:385px){
+ .osAgent .osSource{font-size:8px;top:2%}
+ .osAgent .osReplay{top:0;padding:5px 7px;font-size:10px}
+ .osAgent .osMark span{font-size:9px}
+}
+
+/* Keep the task first on narrow screens and the progress panel in view. */
+.pr:has(.osWizard){max-width:none;padding-top:22px}
+.pr .osWizard{grid-template-columns:minmax(350px,1.08fr) minmax(0,1.23fr) minmax(278px,.86fr);grid-template-areas:"task guide steps";align-items:start;gap:clamp(16px,2.1cqw,35px)}
+.pr .osWizard .prStage{grid-area:task;display:block;padding:clamp(19px,2cqw,30px);position:relative}
+.pr .osWizard aside{grid-area:steps}
+.osGuide{grid-area:guide;min-width:0;text-align:center;padding:8px 0 0}
+.pr .osGuide h3{font-size:clamp(21px,2cqw,28px)}
+.pr .osGuide em{font-style:normal;color:var(--rose)}
+.pr .osGuide p{max-width:320px}
+.pr .osGuide .osPortal{width:min(95%,54svh);margin-bottom:20px}
+.osDesk .osAgent{overflow:clip}
+.osGuide .osAgent{overflow-x:clip}
+.osPortal canvas{mask-image:linear-gradient(transparent,black 10%,black 89%,transparent)}
+.osDesk .osAgent{padding-bottom:4px}
+.osAgent .osPortal axo-raid-ghost{width:107%}
+@media(min-width:1040px){
+ :host([data-view=services]){padding-bottom:108px}
+}
+.pr .osWizard .osGuide .osReplay{min-height:29px;font-size:11px;color:#bf0c54;padding:6px 9px}
+.pr .osWizard .osGuide .osReplay svg{width:13px;height:13px}
+.pr .osGuide .osCommand{color:#ae1451;background:#fff9fcf7;font-size:10px;padding:4px 10px;margin:0}
+@media(min-width:1040px) and (max-height:850px){
+ .osDesk .osJumps{display:none}
+ .osDesk .arsSetup .arsGuide li{padding-block:9px}
+ .osDesk .arsGuide li span{line-height:1.32}
+ .osDesk .osSide,.osDesk .arsActions{grid-template-rows:1.75fr 1fr}
+ .osDesk .arsJoin span{font-size:14px}
+ .osDesk .arsJoin{gap:9px}
+ .osDesk .osTools button{padding-block:7px}
+}
+@media(min-width:1040px) and (max-height:745px){
+ .osDesk .osPortal{width:min(100%,44svh)}
+ .osDesk .arsIdentity{align-self:start}
+ .osDesk .arsIdentity p{font-size:13px}
+ .osDesk .arsIdentity h1{font-size:24px}
+ .osDesk .osMark .word{width:122px}
+}
+.pr .osWizard .prPrompt{min-height:218px;display:flex;flex-direction:column;justify-content:center}
+.pr .osWizard .prPrompt p{margin:12px 0 6px}
+.osWizard .prStage,.osWizard aside{min-width:0}
+@container raid-workspace (max-width:1100px){
+ .pr .osWizard{grid-template-columns:minmax(0,1.45fr) minmax(296px,1fr);grid-template-areas:"task guide" "task steps";grid-template-rows:auto 1fr}
+ .osGuide{padding:0}
+ .pr .osGuide .osPortal{width:min(270px,100%)}
+ .pr .osGuide h3,.pr .osGuide p,.osGuide .osMark{display:none}
+ .pr .osWizard .prPrompt{min-height:0}
+ .pr .osWizard aside{padding:18px}
+ .pr .osWizard li{padding-block:11px}
+}
+@container raid-workspace (max-width:985px){
+ .ars .osDesk{grid-template-columns:1fr 1.3fr;grid-template-areas:"setup agent" "terminal terminal";align-items:center}
+ .osDesk .osSide{grid-template-rows:auto;grid-template-columns:1fr 1fr}
+ .osDesk .arsActions{grid-template-rows:auto auto}
+ .osDesk .arsGuide li{padding-block:10px}
+ .osDesk .arsJoin{gap:9px}
+ .osDesk .arsJoin>div{gap:6px}
+ .osDesk .arsJoin span{font-size:13px;max-width:none}
+}
+@container raid-workspace (max-width:780px){
+ .pr .osWizard{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;grid-template-areas:"steps" "guide" "task";gap:12px}
+ .pr:has(.osWizard){max-width:540px;padding-top:15px}
+ .pr .osWizard aside{padding:12px 7px}
+ .pr .osWizard li{padding-block:0}
+ .pr .osGuide .osPortal{width:min(68%,clamp(185px,28svh,260px))}
+ .pr .osGuide .osPortal{margin-bottom:3px}
+ .osGuide .osSource{display:none}
+ .pr .osWizard .osGuide .osAgent .osReplay{right:-19%;top:3%;font-size:10px;padding:5px}
+ .osGuide .osCommand{font-size:9px;padding:2px 6px;bottom:0}
+}
+@container raid-workspace (max-width:718px){
+ .ars .osDesk{grid-template-columns:minmax(0,1fr);grid-template-areas:"agent" "setup" "terminal";max-width:540px;gap:17px;padding-top:17px}
+ .osDesk .arsIdentity{padding:0}
+ .osDesk .osSide{grid-template-columns:1fr;gap:14px}
+ .osDesk .arsActions{gap:14px}
+ .osDesk .arsIdentity p{font-size:14px;margin-top:8px}
+ .osDesk .arsSetup .row button{min-height:44px}
+ .osDesk .osPortal{width:min(93%,46svh,395px);margin-bottom:13px}
+ .osDesk .osReplay{top:-1%}
+ .osDesk .osJumps{gap:6px}
+ .osDesk .osJumps button{padding:7px 9px;font-size:12px;gap:6px}
+ .osDesk .osSearch{margin-top:13px}
+ .osDesk .arsGuide{margin-top:6px}
+ .osDesk .osTools button{min-height:51px}
+ .osDesk .osLog li{font-size:12px;min-height:30px}
+ .osDesk .arsJoin{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px}
+ .osDesk .arsJoin strong{font-size:15px}
+ .osDesk .arsJoin strong svg{display:none}
+}
+@container raid-workspace (max-width:355px){
+ .osDesk .osJumps button{font-size:11px;padding:7px;gap:4px}
+ .osDesk .osJumps svg{width:12px}
+ .osDesk .arsJoin{display:flex}
+ .pr .osWizard .osGuide .osAgent .osReplay{right:-15%}
+ .osDesk .osTools small{font-size:11px}
+}
+.osRibbon{display:none}
+@media(max-height:700px){
+ .pr .osWizard .osGuide .osPortal{width:min(77%,34svh)}
+ .pr .osWizard .osGuide .osAgent .osReplay{right:-10%}
+}
+@media(max-height:700px) and (max-width:740px){
+ .pr .osWizard .osGuide .osPortal{width:min(55%,21svh)}
+ .pr .osWizard .osGuide .osAgent .osReplay{right:-39%;top:5%}
+ .pr .osWizard .prPrompt p{margin:8px 0 0}
+ .pr .osWizard .prPrompt .row{margin-top:11px}
+}
+/* A short scan reveals text without rebuilding, moving or blocking controls. */
+@media(prefers-reduced-motion:no-preference){
+ :host([motion]) .osHalo i:last-child{animation:osTurn 28s linear infinite}
+ :host([motion]) .osHalo i:nth-child(2){animation:osPing 4.5s ease-in-out infinite}
+ :host([motion]) :is(.osCommand,.osLine) i{animation:osBlink 1.5s step-end infinite}
+ :host([motion]) .osResolve:not(:focus-within){animation:osReveal 760ms ease-out calc(var(--order,0)*75ms) backwards}
+ :host([motion]) .osResolve:is(.arsSetup,.arsJoin,.osConsole,.osTools,.prStage,aside){position:relative}
+ :host([motion]) .osResolve:not(:focus-within)>.osRibbon{
+  display:block;overflow:hidden;white-space:nowrap;pointer-events:none;user-select:none;position:absolute;left:3%;right:3%;height:20px;top:0;
+  color:#ff2585;font:600 10px/13px var(--mono);letter-spacing:.14em;text-align:left;
+  background:repeating-linear-gradient(90deg,transparent 0 4px,#ff71bc 4px 5px,transparent 5px 8px,#ec1668 8px 11px,transparent 11px 16px) center bottom /100% 5px no-repeat,linear-gradient(transparent,#f91b8e3d);
+  border-bottom:1px solid #ff3b9f;opacity:0;animation:osRead 620ms ease-out calc(130ms + var(--order,0)*75ms) both
+ }
+}
+@keyframes osReveal{
+ 0%,99%{mask-image:linear-gradient(black 39%,#000d 44%,#0004 48%,#0002 52%);mask-size:100% 250%}
+ 0%{mask-position:0 100%;filter:saturate(.6)}
+ 99%{mask-position:0 0;filter:saturate(1)}
+}
+@keyframes osRead{0%{top:0;opacity:0}20%,55%{opacity:.83}100%{top:calc(100% - 18px);opacity:0}}
+@keyframes osTurn{to{transform:rotate(396deg)}}
+@keyframes osPing{50%{opacity:.38;transform:scale(1.035)}}
+@keyframes osBlink{60%{opacity:0}}
