@@ -25,6 +25,10 @@ function xPost(raw){
 function listPosts(p){
  return p.posts.slice(0,8).map(({link,at,status})=>({link,at,status}));
 }
+const lockSummary=({lockId,amount,lockedAt,unlockAt})=>({lockId,amount,lockedAt,unlockAt});
+function unusedLock(data,lockId){
+ check(!data.projects.some(p=>p.lock.lockId===lockId),'This GemPad lock already backs a community.',409);
+}
 function cooldown(value=60){
  if(typeof value==='string'&&/^[1-9]\d{0,4}$/.test(value))value=Number(value);
  check(Number.isInteger(value)&&value>=1&&value<=10080,'Set the member cooldown to 1–10,080 whole minutes.');
@@ -92,7 +96,8 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
   return null;
  }
  function live(req,s,m){
-  check(signed(req)?.id===s.id&&(!m||member(req,s)===m),'Session changed. Sign in again.',401);
+  const active=signed(req);
+  check(active?.id===s.id&&active.owner===s.owner&&(!m||member(req,s)===m),'Session changed. Sign in again.',401);
  }
  function forget(req){
   pending.delete(session(req));sessions.delete(session(req));
@@ -196,12 +201,28 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
   return send(res,{draft:draftView(draft)});
  }
  async function verifyLock(owner,lockId){
-  check(typeof lockId==='string'&&lockId.trim()&&lockId.length<=180,'Enter your GemPad lock ID.');
+  check(typeof lockId==='string'&&/^(0|[1-9]\d{0,77})$/.test(lockId),'Enter your numeric GemPad lock ID.');
   const proof=await lock.verify({owner,lockId});
-  check(typeof proof?.lockId==='string'&&proof.lockId&&Number.isSafeInteger(proof.unlockAt)&&proof.unlockAt>now()&&
+  check(proof?.lockId===lockId&&Number.isSafeInteger(proof.unlockAt)&&proof.unlockAt>now()&&
    Number.isSafeInteger(proof.checkedAt)&&Math.abs(now()-proof.checkedAt)<60000,'A current, active GemPad lock is required.',403);
   const {amount,unlockAt,lockedAt,checkedAt}=proof;
   return {...lock.config,amount,unlockAt,lockedAt,checkedAt,lockId:proof.lockId};
+ }
+ // The manager can inspect their own locks before linking Telegram. This
+ // issues no grant or reservation. Registration checks everything again.
+ async function previewLocks(req,res,s,route,d){
+  const single=route==='/verify-lock';
+  limit((single?'pr:verify-lock:':'pr:locks:')+s.owner,5);
+  const rows=single?[await verifyLock(s.owner,d.lockId)]:await lock.find({owner:s.owner});
+  const data=await db.read();
+  live(req,s);
+  if(single){
+   unusedLock(data,rows[0].lockId);
+   check(rows[0].unlockAt>now(),'This GemPad lock expired. Choose another lock.',403);
+   return send(res,{lock:lockSummary(rows[0])});
+  }
+  const consumed=new Set(data.projects.map(p=>p.lock.lockId));
+  return send(res,{locks:rows.filter(p=>!consumed.has(p.lockId)&&p.unlockAt>now()).map(lockSummary)});
  }
  async function register(req,res,s,m,d){
   const draft=(await db.read()).drafts[s.owner];
@@ -214,7 +235,7 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
   await db.update(data=>{
    live(req,s,m);
    check(data.drafts[s.owner]?.id===draft.id&&draft.until>now()&&proof.unlockAt>now(),'Draft or lock expired. Check your project again.',409);
-   check(!data.projects.some(p=>p.lock.lockId===proof.lockId),'This GemPad lock already backs a community.',409);
+   unusedLock(data,proof.lockId);
    available(data,draft.chatId);
    data.projects.unshift(project);
    delete data.drafts[s.owner];
@@ -320,6 +341,7 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
   if(route==='/logout'){forget(req);saveCookie(req,res,'',0);return send(res,{ok:true});}
   check(enabled,'Project Raids are offline until the bot and GemPad verification are enabled.',503);
   limit('pr:all',240);limit('pr:'+s.owner,35);
+  if(route==='/locks'||route==='/verify-lock')return previewLocks(req,res,s,route,d);
   if(route==='/link')return start(req,res,s);
   if(route==='/verify')return verify(req,res,s,d.code);
   check(m,'Link Telegram for this wallet first.',401);
@@ -330,17 +352,6 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
    return send(res,{chatId,chatTitle});
   }
   if(route==='/prepare')return prepare(req,res,s,m,d);
-  if(route==='/locks'){
-   const data=await db.read(),draft=data.drafts[s.owner];
-   check(draft&&draft.admin===m.uid&&draft.until>now(),'Verify your project and Telegram destination first.',409);
-   limit('pr:locks:'+s.owner,5);
-   const options=await lock.find({owner:s.owner});
-   live(req,s,m);
-   const consumed=new Set((await db.read()).projects.map(p=>p.lock.lockId));
-   const locks=options.filter(p=>!consumed.has(p.lockId)&&p.unlockAt>now())
-    .map(({lockId,amount,lockedAt,unlockAt})=>({lockId,amount,lockedAt,unlockAt}));
-   return send(res,{locks});
-  }
   if(route==='/register')return register(req,res,s,m,d);
   const p=(await db.read()).projects.find(r=>r.id===d.id);
   check(p,'Choose a registered community.',404);

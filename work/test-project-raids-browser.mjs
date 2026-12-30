@@ -67,6 +67,9 @@ try{
    return route.fulfill({json:{draft:data.draft}});
   }else if(action==='locks'){
    return route.fulfill({json:{locks:[{lockId:'998877665544332211',amount:'5200000',unlockAt:Date.now()+86400000}]}});
+  }else if(action==='verify-lock'){
+   if(d.lockId!=='998877665544332211')return fail(409,'This lock is unavailable.');
+   return route.fulfill({json:{lock:{lockId:d.lockId,amount:'5200000',unlockAt:Date.now()+86400000}}});
   }else if(action==='register'){
    assert.equal(d.id,data.draft.id);
    if(d.lockId!=='998877665544332211')return fail(409,'This lock is unavailable.');
@@ -98,7 +101,7 @@ try{
  const fits=async name=>{
   await page.evaluate(()=>document.fonts.ready);
   await page.waitForTimeout(185);
-  const clipped=await room.evaluate(el=>[document.documentElement,el,...el.shadowRoot.querySelectorAll('.pr, .prGrid, .pr .box, .prSteps, .prOptions, .prMetrics, #tabs')].filter(n=>n.scrollWidth>n.clientWidth+2).map(n=>n.className||n.tagName));
+  const clipped=await room.evaluate(el=>[document.documentElement,el,...el.shadowRoot.querySelectorAll('.pr, .prGrid, .pr .box, .prWizard, .prReview, .prMetrics, #tabs')].filter(n=>n.scrollWidth>n.clientWidth+2).map(n=>n.className||n.tagName));
   assert.deepEqual(clipped,[],name);
   if(name&&process.env.AXO_CAPTURE_DIR)await page.screenshot({path:path.join(process.env.AXO_CAPTURE_DIR,'project-raids-'+name+'.png'),fullPage:true});
  };
@@ -107,7 +110,17 @@ try{
  await room.locator('[data-a=tab][data-id=projects]').click();
  await expect('No projects listed');
  await button('setup').first().click();await expect('Verify your wallet');
- await button('sign').click();await button('link').click();
+ await button('sign').click();await expect('Verify your AXO lock');
+ await button('preflight').click();await expect('Link your Telegram');
+ await button('pick-lock').click();await expect('Verify your AXO lock');
+ assert.ok(!calls.includes('link')&&!calls.includes('register')&&!calls.includes('verify-lock'));
+ await fits('manager-lock');await resize(320);await fits('manager-lock-mobile');await resize(1160);
+ assert.equal(await room.locator('.prManual .prBlue').last().getAttribute('href'),'https://gempad.app/create/lock');
+ await room.locator('summary').filter({hasText:'I have a lock ID'}).click();
+ await fill('lockId','9');await submit('verify-lock');await expect('This lock is unavailable.');
+ assert.ok(!calls.includes('link')&&!calls.includes('register'));
+ await button('find-locks').click();await room.locator('[data-lock="998877665544332211"]').click();
+ await expect('Link your Telegram');await button('link').click();
  assert.match(await room.locator('.pr a').first().getAttribute('href'),/^https:\/\/t\.me\/AxoTestBot\?start=pr_/);
  await fill('code','001111');await submit('verify');await expect('Check your six-digit');
  await fill('code','002123');await submit('verify');await expect('Connect your community');
@@ -128,18 +141,16 @@ try{
  await fits('admin');
  await resize(320);await fits('narrow');
  await resize(390);await fits('phone');
- await submit('prepare');await expect('Verify your GemPad lock');
- assert.equal(await room.locator('[data-project-form="register"] .prBlue').last().getAttribute('href'),'https://gempad.app/create/lock');
+ await submit('prepare');await expect('Activate raids for');
  await button('edit').click();await expect('Who can post a raid?');
  assert.equal(await room.locator('input[name=name]').inputValue(),name);
  await button('resume').click();
- await fill('lockId','9');await submit('register');await expect('This lock is unavailable.');
- await button('find-locks').click();await room.locator('select[name=found]').selectOption('998877665544332211');
- assert.equal(await room.locator('input[name=lockId]').inputValue(),'998877665544332211');
- assert.equal(calls.filter(s=>s==='register').length,1);
+ await button('pick-lock').click();await expect('Verify your AXO lock');
+ await button('find-locks').click();await room.locator('[data-lock="998877665544332211"]').click();
+ await expect('Activate raids for');assert.equal(calls.filter(s=>s==='register').length,0);
  await fits('phone-lock');
  await resize(1160);await fits('lock');
- await submit('register');await expect('Manage project');
+ await submit('register');await expect('Manage project');assert.equal(calls.filter(s=>s==='register').length,1);
  await expect('every 15 min');
  await room.locator('.prEdit summary').click();await room.locator('[data-minutes="360"]').click();
  await fits('manager');

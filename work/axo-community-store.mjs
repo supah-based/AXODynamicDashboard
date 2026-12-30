@@ -148,6 +148,9 @@ const assets={
  '/project-raids-ui.js':'work/axo-project-raids-ui.js','/project-raids.css':'work/axo-project-raids.css',
  '/pet/league.js':'work/axo-pet-league.js','/pet/league.css':'work/axo-pet-league.css',
  '/pet/radar.js':'work/axo-alpha-radar.js','/pet/radar.css':'work/axo-alpha-radar.css',
+ '/raids/logo.webp':'outputs/assets/axo-square-logo-v2.webp','/raids/ghost.js':'work/axo-raid-ghost.js',
+ ...Object.fromEntries(['dispatch','scribe','rally','hunt','packt'].map(key=>['/raids/'+key+'.webp','outputs/assets/raids-'+key+'-v1.webp'])),
+ '/raids/streams-grotesk.woff2':'outputs/assets/streams-grotesk.woff2',
  '/raids/':'work/axo-raids.html','/raids/login.js':'work/axo-raids-login.js','/raids/main.css':'work/axo-raids.css',
  '/raid-room.js':'work/axo-raid-room.js','/raid-room.css':'work/axo-raid-room.css',
  '/arena/':'work/axo-pet.html','/pet/play.css':'work/axo-pet-play.css',
@@ -174,7 +177,7 @@ export async function communityAsset(root,req,res,u){
  }
  if(!Object.hasOwn(assets,u.pathname))return false;
  const file=assets[u.pathname],ext=path.extname(file);
- const headers={'content-type':{'.webmanifest':'application/manifest+json','.wav':'audio/wav','.glb':'model/gltf-binary','.mjs':'text/javascript','.js':'text/javascript','.html':'text/html; charset=utf-8','.css':'text/css','.jpg':'image/jpeg','.png':'image/png','.webp':'image/webp'}[ext],
+ const headers={'content-type':{'.woff2':'font/woff2','.webmanifest':'application/manifest+json','.wav':'audio/wav','.glb':'model/gltf-binary','.mjs':'text/javascript','.js':'text/javascript','.html':'text/html; charset=utf-8','.css':'text/css','.jpg':'image/jpeg','.png':'image/png','.webp':'image/webp'}[ext],
  'x-content-type-options':'nosniff','cache-control':file.startsWith('outputs/')?'public, max-age=86400':'no-store'};
  if(ext==='.html')headers['content-security-policy']="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'";
  const filename=path.join(root,file);

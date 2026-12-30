@@ -67,7 +67,7 @@ function resumeProject(){
  }catch{}
  return '';
 }
-export function mountStudio({host,wallet,connect,projects,packt,target='',choose=()=>{}}){
+export function mountStudio({host,wallet,connect,projects,packt,ghost,target='',choose=()=>{}}){
  const life=new AbortController(),find=q=>host.querySelector(q);
  const on=(el,event,handler)=>el.addEventListener(event,handler,{signal:life.signal});
  const result=new URLSearchParams(location.search).get('xResult');
@@ -102,7 +102,7 @@ export function mountStudio({host,wallet,connect,projects,packt,target='',choose
    selected=(data.projects.find(p=>p.managed)||data.projects.find(p=>p.studio)||data.projects[0])?.id||'';
   }
  }
- const art=(tag,title,copy,extra='')=>card(`<div><span class="tag">${tag}</span><h2>${title}</h2><p>${copy}</p>${extra}</div>`,'xsArt');
+ const art=(tag,title,copy,extra='')=>card(`${ghost('scribe')}<div><span class="tag">${tag}</span><h2>${title}</h2><p>${copy}</p>${extra}</div>`,'xsArt');
  function welcome(){
   const text=data.enabled?'Verify your wallet to submit a draft or connect an account.':'The operator needs to enable X publishing on this server.';
   return `<div class="xsGrid">${art('X Studio','Write for your project','Turn a new release, a community win or an original illustration into a post for the project’s X account.') }

@@ -3,18 +3,21 @@
 <head>
  <meta charset="utf-8">
  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
- <meta name="theme-color" content="#080f13">
+ <meta name="theme-color" content="#fff7fb">
  <title>AXO Raids · Community</title>
- <link rel="icon" href="/community/logo.png">
+ <link rel="icon" href="/raids/logo.webp">
+ <link rel="preload" href="/raids/streams-grotesk.woff2" as="font" type="font/woff2" crossorigin>
  <link rel="stylesheet" href="/raids/main.css">
  <link rel="preload" href="/raid-room.css" as="style">
  <script src="/raids/login.js" defer></script>
+ <script src="/raids/ghost.js" defer></script>
  <script src="/raid-room.js" defer></script>
 </head>
 <body>
  <header class="mast">
   <div class="top">
-   <a class="brand" href="/raids/" aria-label="AXO Raids home"><img src="/community/logo.png" width="44" height="44" alt=""><b>AXO <em>Raids</em></b></a>
+   <a class="brand" href="/raids/" aria-label="AXO Raids home"><svg class="word" aria-hidden="true" viewBox="0 0 352 79" fill="currentColor"><g transform="translate(15 2) skewX(-11)" fill-rule="evenodd"><path d="M0 75 29 0H73L102 75H72L67 61H33L28 75ZM41 41H60L51 14Z"/><path d="M89 0H124L142 21 160 0H194L159 37 194 75H158L141 54 123 75H89L124 37Z"/><path d="M214 0H272L287 15V60L272 75H214L199 60V15ZM231 21L226 26V49L231 54H255L260 49V26L255 21Z"/></g><path fill="#ec1668" d="M300 62H350L347 77H297Z"/></svg><b>RAIDS</b></a>
+   <a href="https://www.axo.vision/" class="siteHome">AXO OS ↗</a>
    <nav aria-label="AXO">
     <a id="backStreams" href="/?view=compact-intel" aria-label="Back to Streams" title="Streams"><svg viewBox="0 0 24 24"><path d="M3 17h3V6H3zM11 21h3V3h-3zM19 15h3V8h-3z"/></svg><span>Streams</span></a>
     <a href="/arena/" aria-label="Play AXO Arena" title="Arena"><svg viewBox="0 0 24 24"><path d="M7 6h10c2 0 3 2 4 6l1 5q0 4-4 2l-3-3H9l-3 3q-4 2-4-2l1-5q1-6 4-6ZM6 11h4m-2-2v4m7-2v.1m2-2v.1"/></svg><span>Arena</span></a>

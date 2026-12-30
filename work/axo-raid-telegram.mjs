@@ -2,17 +2,34 @@ import {createHmac,randomInt,timingSafeEqual} from 'node:crypto';
 import {isSecureAxoRequest,publicOrigin} from './axo-request-origin.mjs';
 import {check,id} from './axo-community-store.mjs';
 
+// A deployment can keep the market publisher on its existing bot. A malformed
+// dedicated credential must never redirect Raids through the publisher.
+function credentials(env){
+ const alias=String(env.RAID_TG_BOT||env.raid_tg_bot||'').trim();
+ const dedicated=String(env.AXO_RAID_TELEGRAM_BOT_TOKEN||'').trim()||(alias.includes(':')?alias:'');
+ if(!dedicated)return {token:env.AXO_TELEGRAM_BOT_TOKEN||''};
+ const match=/^([1-9]\d{0,15}):[\w-]{25,256}$/.exec(dedicated);
+ return match&&Number.isSafeInteger(Number(match[1]))?{token:dedicated,botId:match[1]}:{token:''};
+}
+
 export function raidBot({env=process.env,now=Date.now,fetchImpl=fetch}={}){
- const token=env.AXO_TELEGRAM_BOT_TOKEN||'',chat=String(env.AXO_RAID_CHAT_ID||'').trim();
+ const {token,botId}=credentials(env),chat=String(env.AXO_RAID_CHAT_ID||'').trim();
+ const username=String(env.AXO_RAID_BOT_USERNAME||'').trim().replace(/^@/,'').toLowerCase();
  const secret=env.AXO_RAID_WEBHOOK_SECRET||'';
- const configured=!!token&&/^[\w-]{32,256}$/.test(secret);
+ const configured=!!token&&/^[\w-]{32,256}$/.test(secret)&&(!username||/^[a-z]\w{2,31}$/.test(username));
  const enabled=configured&&env.AXO_RAIDS_ENABLED==='1'&&/^-\d{5,18}$/.test(chat);
  const projectEnabled=configured&&env.AXO_PROJECT_RAIDS_ENABLED==='1';
  const members=new Map(),links=new Map(),seen=new Map();
  const alias=n=>createHmac('sha256',token).update('room:'+chat+':'+n).digest('hex').slice(0,20);
- let ready;
+ let ready,identityUntil=0,checking;
  async function call(method,data={}){
   check(enabled||projectEnabled,'Community bot is offline.',503);
+  // Both the pilot and Projects use this transport. Cover direct commands and
+  // scheduled edits too, even if they precede the first pairing request.
+  if((botId||username)&&method!=='getMe'&&identityUntil<=now()){
+   checking??=call('getMe').finally(()=>{checking=null;});
+   await checking;
+  }
   let result;
   try{
    const r=await fetchImpl('https://api.telegram.org/bot'+token+'/'+method,{method:'POST',redirect:'error',
@@ -20,11 +37,18 @@ export function raidBot({env=process.env,now=Date.now,fetchImpl=fetch}={}){
    if(r.ok)result=await r.json();
   }catch{}
   check(result?.ok,'Telegram could not confirm this request. Check the bot and its group permissions.',503);
+  if(method==='getMe'&&(botId||username)){
+   const user=result.result;
+   identityUntil=0;
+   check(user?.is_bot===true&&Number.isSafeInteger(user.id)&&(!botId||String(user.id)===botId)&&
+    (!username||user.username?.toLowerCase()===username),'Telegram bot identity does not match the Raids configuration.',503);
+   identityUntil=now()+300000;
+  }
   return result.result;
  }
  async function setup(){
   if(ready&&ready.until>now())return ready;
-  const [user,group]=await Promise.all([call('getMe'),call('getChat',{chat_id:chat})]);
+  const user=await call('getMe'),group=await call('getChat',{chat_id:chat});
   check(user.is_bot&&/^[\w]{3,32}$/.test(user.username)&&String(group.id)===chat&&['supergroup','group','channel'].includes(group.type),'Check the configured AXO group.',503);
   const admin=await call('getChatMember',{chat_id:chat,user_id:user.id});
   check(admin.user?.id===user.id&&admin.status==='administrator'&&(group.type!=='channel'||admin.can_post_messages),'Make the bot an administrator with posting permission in the pilot group.',503);
@@ -40,7 +64,8 @@ export function raidBot({env=process.env,now=Date.now,fetchImpl=fetch}={}){
  }
  function authorize(req){
   const key=Buffer.from(req.headers['x-telegram-bot-api-secret-token']||''),expected=Buffer.from(secret);
-  check((enabled||projectEnabled)&&key.length===expected.length&&timingSafeEqual(key,expected),'Invalid relay.',403);
+  check((enabled||projectEnabled)&&key.length===expected.length&&timingSafeEqual(key,expected)&&
+   (!botId||req.headers['x-axo-raid-bot-id']===botId),'Invalid relay.',403);
  }
  function cookie(req,res,key,seconds){
   res.setHeader('Set-Cookie','axo-raid='+key+'; Path=/api/raids/; HttpOnly; SameSite=Lax; Max-Age='+seconds+(isSecureAxoRequest(req)?'; Secure':''));
@@ -134,11 +159,26 @@ export function raidBot({env=process.env,now=Date.now,fetchImpl=fetch}={}){
  return {enabled,projectEnabled,call,setup,authorize,link,verify,member,logout,card,receive,scope:alias('community')};
 }
 
+// Read-only operator check. Project-only installs have no pilot chat to query.
+export async function checkRaidConfiguration({env=process.env,fetchImpl=fetch,requireDedicated=false}={}){
+ const {botId}=credentials(env);
+ check(!requireDedicated||botId,'Dedicated Raids token missing or invalid. Shared-bot fallback was not tested.',503);
+ const bot=raidBot({env,fetchImpl});
+ check(bot.enabled||bot.projectEnabled,'Check Raids feature flags, the bot token, AXO_RAID_CHAT_ID, AXO_RAID_WEBHOOK_SECRET and optional AXO_RAID_BOT_USERNAME.',503);
+ check(env.AXO_RAIDS_ENABLED!=='1'||bot.enabled,'The AXO pilot requires a numeric AXO_RAID_CHAT_ID.',503);
+ const pilot=bot.enabled?await bot.setup():null;
+ const user=pilot||await bot.call('getMe');
+ check((pilot||user?.is_bot===true)&&/^[a-z]\w{2,31}$/i.test(user?.username),'Invalid Telegram bot identity.',503);
+ return {mode:botId?'dedicated':'shared',username:user.username,projects:bot.projectEnabled,
+  pilot:pilot?{title:String(pilot.title||'').replace(/[\p{Cc}\p{Cf}]/gu,'').slice(0,128),type:pilot.type}:null};
+}
+
 if(import.meta.main){
- const bot=raidBot();
  try{
-  check(bot.enabled,'Set AXO_RAIDS_ENABLED, AXO_RAID_CHAT_ID, AXO_RAID_WEBHOOK_SECRET and the existing bot token.',503);
-  const {username,type,title}=await bot.setup();
-  console.log('Read-only checks passed for @'+username+' in '+title+' ('+type+'). Check relay forwarding separately.');
+  const {mode,username,projects,pilot}=await checkRaidConfiguration({requireDedicated:process.argv.includes('--dedicated')});
+  console.log('Verified '+mode+' Telegram bot @'+username+'.');
+  console.log(pilot?'AXO pilot admin verified in '+pilot.title+' ('+pilot.type+').':'AXO pilot disabled.');
+  console.log(projects?'Project Raids configured. Verify each chat in the project wizard.':'Project Raids disabled.');
+  console.log('No messages sent. Verify receiver forwarding separately.');
  }catch(e){console.error(e.publicMessage||'Telegram check failed.');process.exitCode=1;}
 }

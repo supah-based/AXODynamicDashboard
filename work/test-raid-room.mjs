@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import {createRaidForwarder} from './axo-raid-forwarder.mjs';
+import {raidBot,checkRaidConfiguration} from './axo-raid-telegram.mjs';
 import {createRaidRoom} from './axo-raid-room.mjs';
 import {publicOrigin} from './axo-request-origin.mjs';
 
@@ -114,5 +115,60 @@ try{
  assert.equal(posts().length,before);assert.equal((await request(1,'state')).me,undefined);
  assert(!(await fs.readFile(options.file,'utf8')).includes(secret));
  assert(!calls.some(x=>['getUpdates','setWebhook'].includes(x.name)));
+
+ // The receiver tells us its own authenticated ID. Never reuse the market bot
+ // or accept a different receiver just because it has the relay secret.
+ const dedicated='99:'+'x'.repeat(35);
+ const selected={...env,AXO_RAID_TELEGRAM_BOT_TOKEN:dedicated,AXO_RAID_BOT_USERNAME:'@aXoTestBot',AXO_PROJECT_RAIDS_ENABLED:'1'};
+ const configured={...options,file:path.join(dir,'dedicated.json'),env:selected,
+  auth:{verifiedSession:()=>({id:'session',address:'0x'+'b'.repeat(40),expiresAt:time+60000})},
+  fetchImpl:(url,init)=>{
+   assert.ok(url.startsWith('https://api.telegram.org/bot'+dedicated+'/'));
+   return mock(url,init);
+  }};
+ const dedicatedBot=raidBot(configured);
+ assert.notEqual(dedicatedBot.scope,raidBot(options).scope);
+ calls.length=0;
+ await assert.rejects(checkRaidConfiguration({...options,requireDedicated:true}),{status:503});
+ await assert.rejects(checkRaidConfiguration({...configured,env:{...selected,AXO_RAID_CHAT_ID:''}}),{status:503});
+ assert.equal(calls.length,0);
+ const projectsOnly=await checkRaidConfiguration({...configured,env:{...selected,AXO_RAIDS_ENABLED:'0',AXO_RAID_CHAT_ID:''},requireDedicated:true});
+ assert.deepEqual(projectsOnly,{mode:'dedicated',username:'AxoTestBot',projects:true,pilot:null});
+ assert.deepEqual(calls.map(c=>c.name),['getMe']);
+ assert.deepEqual(await checkRaidConfiguration(options),{mode:'shared',username:'AxoTestBot',projects:false,pilot:{title:'Pilot',type:'supergroup'}});
+ assert.deepEqual(calls.map(c=>c.name),['getMe','getMe','getChat','getChatMember']);
+ for(const name of ['RAID_TG_BOT','raid_tg_bot']){
+  const alias=raidBot({...configured,env:{...env,[name]:dedicated}});
+  assert.equal(alias.scope,dedicatedBot.scope);
+  assert.equal((await alias.setup()).username,'AxoTestBot');
+ }
+ assert.equal(raidBot({...options,env:{...env,RAID_TG_BOT:'@raid_tg_bot'}}).scope,raidBot(options).scope);
+ for(const change of [{AXO_RAID_TELEGRAM_BOT_TOKEN:'@raid_tg_bot'},{AXO_RAID_TELEGRAM_BOT_TOKEN:'99:invalid'}]){
+  const offline=raidBot({...configured,env:{...selected,...change}});
+  assert(!offline.enabled&&!offline.projectEnabled);
+ }
+ app=createRaidRoom(configured);
+ const receiver=botId=>createRaidForwarder({env:selected,botId,fetchImpl:(_,init)=>fetch(base+'telegram',init)});
+ const command={update_id:update++,message:{chat:{id:chat},from:{id:3},date:Math.floor(time/1000),text:'/room'}};
+ calls.length=0;failSend=false;
+ await assert.rejects(receiver()(command),/403/);
+ await assert.rejects(receiver(98)(command),/403/);
+ assert.equal(await receiver(99)({callback_query:{data:'rr:join:'+'x'.repeat(24),message:{chat:{id:chat},from:{id:98}}}}),false);
+ assert.equal(calls.length,0);
+ assert.equal(await receiver(99)(command),true);
+ assert.equal(calls[0].name,'getMe');assert.equal(posts().length,1);
+ const manager={owner:'0x'+'b'.repeat(40)};
+ const projectLink=await request(0,'projects/link',manager);
+ assert.ok(projectLink.url.startsWith('https://t.me/AxoTestBot?start=pr_'));
+ assert(!JSON.stringify(projectLink).includes(dedicated));
+ assert.ok((await request(0,'link',{})).url.startsWith('https://t.me/AxoTestBot?start=rr_'));
+ for(const change of [{AXO_RAID_BOT_USERNAME:'WrongBot'},{AXO_RAID_TELEGRAM_BOT_TOKEN:'98:'+'x'.repeat(35)}]){
+  app=createRaidRoom({...configured,env:{...selected,...change},fetchImpl:mock});
+  calls.length=0;
+  await request(0,'projects/link',manager,503);
+  await request(0,'link',{},503);
+  await assert.rejects(receiver(change.AXO_RAID_TELEGRAM_BOT_TOKEN?98:99)(command),/503/);
+  assert(calls.every(c=>c.name==='getMe'));
+ }
  console.log('Raid Room • verified pairing, membership, origin, claims, recaps, bot edits, pause, expiry and restart passed.');
 }finally{server.close();await fs.rm(dir,{recursive:true,force:true});}

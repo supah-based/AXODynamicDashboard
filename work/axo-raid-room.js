@@ -12,8 +12,9 @@ class AxoRaidRoom extends HTMLElement {
   const root=this.shadowRoot||this.attachShadow({mode:'open'});
   root.innerHTML='<link rel="stylesheet" href="/raid-room.css"><div class="shell"><div class="between title"><div><h2><strong>AXO</strong> Raids</h2><p id="permission">Connecting to Streams…</p></div><div class="row tight" id="start"></div></div><nav id="tabs" aria-label="Room"></nav><main id="app"></main><div class="between foot" id="foot"></div></div><dialog id="modal"><form id="form"></form></dialog><div class="toast" id="toast" role="status"></div>';
 const $=id=>root.getElementById(id);
+const ghost=scene=>standalone?`<axo-raid-ghost scene="${scene}" aria-hidden="true"><img src="/raids/${scene}.webp" width="1536" height="1024" alt=""></axo-raid-ghost>`:'';
 const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
-const icons={services:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',events:'M3 5h18v16H3z M3 10h18 M7 3v4 M17 3v4 M7 15l3 3 6-5',packt:'M12 2l9 5-9 5-9-5z M3 12l9 5 9-5 M3 17l9 5 9-5',horn:'M3 9h4l13-5v16L7 15H3z M7 15l2 6h4l-2-5 M7 9v6',fox:'M3 3l6 5h6l6-5-1 10-8 8-8-8z M4 13l4-1 4 9 4-9 4 1 M9 15h.2M15 15h.2',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 7v5l3 2',tg:'M3 11 21 4l-4 16-6-5-3 3v-5l9-6-10 5z',recap:'M4 20V4m0 16h16M9 16v-4m5 4V6m5 10V9',plus:'M4 12h16M12 4v16',flag:'M5 21V4m0 1c5-5 8 4 15-1v10c-7 5-10-4-15 1',check:'M4 12l5 5L20 6',heart:'M12 21 4 13C-3 5 7 0 12 7c5-7 15-2 8 6Z',x:'M4 4h4l12 16h-4z M4 20l6-7m4-4 6-5',team:'M4 21v-2a6 6 0 0 1 12 0v2 M14 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M17 4q6 3 0 6m1 4q4 1 3 7',close:'M5 5l14 14M19 5 5 19',arrow:'M6 17 18 5m-11 0h11v11',add:'M12 5v14M5 12h14'};
+const icons={home:'M3 11 12 3l9 8v9H3z M9 20v-6h6v6',lock:'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3',tune:'M3 6h6m4 0h8M3 18h10m4 0h4M9 4h4v4H9z M13 16h4v4h-4z',services:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',events:'M3 5h18v16H3z M3 10h18 M7 3v4 M17 3v4 M7 15l3 3 6-5',packt:'M12 2l9 5-9 5-9-5z M3 12l9 5 9-5 M3 17l9 5 9-5',horn:'M3 9h4l13-5v16L7 15H3z M7 15l2 6h4l-2-5 M7 9v6',fox:'M3 3l6 5h6l6-5-1 10-8 8-8-8z M4 13l4-1 4 9 4-9 4 1 M9 15h.2M15 15h.2',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 7v5l3 2',tg:'M3 11 21 4l-4 16-6-5-3 3v-5l9-6-10 5z',recap:'M4 20V4m0 16h16M9 16v-4m5 4V6m5 10V9',plus:'M4 12h16M12 4v16',flag:'M5 21V4m0 1c5-5 8 4 15-1v10c-7 5-10-4-15 1',check:'M4 12l5 5L20 6',heart:'M12 21 4 13C-3 5 7 0 12 7c5-7 15-2 8 6Z',x:'M4 4h4l12 16h-4z M4 20l6-7m4-4 6-5',team:'M4 21v-2a6 6 0 0 1 12 0v2 M14 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M17 4q6 3 0 6m1 4q4 1 3 7',close:'M5 5l14 14M19 5 5 19',arrow:'M6 17 18 5m-11 0h11v11',add:'M12 5v14M5 12h14'};
 const icon=i=>'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+icons[i]+'"/></svg>';
 const btn=(a,t,c='',i='',id='')=>'<button type="button" class="'+c+'" data-a="'+a+'" data-id="'+id+'">'+(i?icon(i):'')+t+'</button>';
 const block=(h,c='')=>'<section class="box '+c+'">'+h+'</section>';
@@ -46,6 +47,19 @@ function updateLocation(push=false){
  if(push&&standalone)history.pushState(null,'',u);
  else history.replaceState(history.state,'',u);
 }
+function navMarkup(menu){
+ const tab=([key,label,glyph])=>btn('tab',label,key===mode?'on':'',glyph,key);
+ if(!standalone)return menu.map(tab).join('');
+ const primary=['services','projects','raid','studio'];
+ const links=menu.filter(([k])=>!primary.includes(k));
+ const text={services:'Home',projects:'Projects',raid:'AXO room',studio:'X Studio'};
+ const quick=key=>tab([key,text[key],key==='services'?'home':key==='projects'?'team':key==='raid'?'horn':'x']);
+ const open=links.some(([k])=>k===mode);
+ return quick('services')+quick('projects')+
+  `<button type="button" class="more${open?' on':''}" popovertarget="extraTools" aria-label="More community tools">${icon('services')}Tools</button>`+
+  quick('raid')+quick('studio')+
+  `<div popover="auto" id="extraTools"><b>Community tools</b>${links.map(tab).join('')}</div>`;
+}
 function visit(next,id){
  // Keep the destination when switching directly between the two project tools.
  // An explicit empty ID from "Browse projects" clears an unavailable invite.
@@ -55,7 +69,10 @@ function visit(next,id){
  const add=next==='new';
  if(add)next='projects';
  if(!sections.some(([k])=>k===next)&&next!=='end')return;
- if(next===mode&&!add)return;
+ if(next===mode&&!add){
+  if(mode==='projects'&&projectTarget==='new')projectMount?.querySelector('[data-project-action=browse]')?.click();
+  return;
+ }
  ++generation;releaseProjects();target=null;intent=null;
  if(add)projectTarget='new';
  else if(next==='projects')projectTarget=projectId;
@@ -76,7 +93,7 @@ function mountService(){
  import(source).then(module=>{
   if(detached||projectMount!==host)return;
   const setup=module.mountProjectRaids||module.mountStudio||module.mountPackt||module.mountServices;
-  host.dispose=setup({host,esc,icon,wallet,connect,mode,visit,studio:id=>visit('studio',id),packt:()=>visit('packt'),projects:id=>visit('projects',id),
+  host.dispose=setup({host,esc,icon,wallet,connect,mode,visit,ghost,studio:id=>visit('studio',id),packt:()=>visit('packt'),projects:id=>visit('projects',id),
    target:mode==='studio'?studioTarget:projectTarget,choose:id=>{if(projectMount===host){if(mode==='studio')studioTarget=id;else projectTarget=id;updateLocation();}}});
  }).catch(()=>{
   if(projectMount===host)host.innerHTML=block('<p>Couldn’t load this service.</p>'+btn('retry-service','Try again','pad'));
@@ -95,7 +112,7 @@ const label=r=>r.type==='raid'?'Raid':'Fox Hunt';
 function joinBtn(r,c='primary'){if(r.joined.includes(me))return btn('team','On the team',c,'check');return btn('join',r.type==='raid'?'Join raid':'Join hunt',c,'team')}
 function hero(r){
  const hunt=r.type==='hunt';
- return '<section class="hero '+(hunt?'hunt':'')+'"><div class="between"><span class="live">'+(hunt?'FOX HUNT':'LIVE RAID')+'</span><span class="clock">'+icon('clock')+'<span data-time>'+clock(r)+'</span></span></div><div><h1>'+esc(r.title)+'</h1><p>'+esc(r.brief)+'</p><div class="row controls">'+joinBtn(r)+(hunt?btn('thread','Add a thread','glass','plus'):leadLink(r))+(r.host===me||state.mod?btn('close','End early','glass'):'')+'</div></div></section>';
+ return '<section class="hero '+(hunt?'hunt':'')+'">'+(hunt?'':ghost('rally'))+'<div class="between"><span class="live">'+(hunt?'FOX HUNT':'LIVE RAID')+'</span><span class="clock">'+icon('clock')+'<span data-time>'+clock(r)+'</span></span></div><div><h1>'+esc(r.title)+'</h1><p>'+esc(r.brief)+'</p><div class="row controls">'+joinBtn(r)+(hunt?btn('thread','Add a thread','glass','plus'):leadLink(r))+(r.host===me||state.mod?btn('close','End early','glass'):'')+'</div></div></section>';
 }
 
 function telegram(r){
@@ -132,26 +149,26 @@ const grid=(left,right)=>'<div class="grid"><div class="stack">'+left+'</div><di
 function draw(){
  const closed=mode==='end',hunt=mode==='hunt',enabled=state.enabled;
  $('permission').textContent=me?state.title+' · '+name(me)+(state.mod?' · Admin':''):enabled?'AXO community · Members only':'AXO community · Pilot offline';
- $('start').innerHTML=me&&!state.paused?btn('new','Call a raid','primary','horn','raid')+btn('new','Start Fox Hunt','','fox','hunt'):btn('setup-project','Add a project','','plus');
+ $('start').innerHTML=me&&!state.paused?btn('new','Call a raid','primary','horn','raid')+btn('new','Start Fox Hunt','','fox','hunt'):'';
  const menu=standalone?['services','raid','hunt','end','projects','studio','events','polls','packt'].map(key=>
   key==='end'?[key,'Recaps','clock']:key==='services'?[key,'Overview','services']:key==='raid'?[key,'AXO room','horn']:sections.find(([k])=>k===key)):sections.concat(pilot(mode)?[['end','Recaps','clock']]:[]);
  if(standalone){
   const title=menu.find(([k])=>k===mode)?.[1]||'Services';
   $('tabs').setAttribute('aria-label','AXO Raids');
-  $('permission').previousElementSibling.textContent=mode==='services'?'Community hub':title;
+  $('permission').previousElementSibling.textContent=mode==='services'?'AXO Raids':title;
   document.title=title+' · AXO Raids';
   root.host.dataset.view=mode;
  }
- $('tabs').innerHTML=menu.map(([k,t,i])=>btn('tab',t,k===mode?'on':'',i,k)).join('');
- const selected=$('tabs').querySelector('.on');
+ $('tabs').innerHTML=navMarkup(menu);
+ const selected=$('tabs').querySelector('[data-a=tab].on');
  selected?.setAttribute('aria-current','page');
  if(standalone&&selected&&$('tabs').scrollWidth>$('tabs').clientWidth){
   $('tabs').scrollLeft=selected.offsetLeft-($('tabs').clientWidth-selected.offsetWidth)/2;
  }
  if(!pilot(mode)){
   $('permission').textContent=({services:'Community services',projects:'Telegram raids',studio:'Publishing · Review queue',packt:'Project groups',events:'Community calendar',polls:'Holder decisions'})[mode];
-  $('start').innerHTML=mode==='projects'?'':btn('setup-project','Add project','small','plus');$('foot').innerHTML='';
-  if(standalone&&mode==='services'){
+  $('start').innerHTML=mode==='projects'?'':btn('setup-project','Set up Raids','small','plus');$('foot').innerHTML='';
+  if(standalone&&['services','projects'].includes(mode)){
    $('permission').textContent='';
    $('start').innerHTML='';
   }
@@ -164,7 +181,7 @@ function draw(){
  const select=group.length<2?'':'<div class="row" style="margin-bottom:14px"><select id="round" aria-label="Select round">'+group.map(j=>'<option value="'+j.id+'" '+(r===j?'selected':'')+'>'+esc(j.title)+' · '+new Date(j.start).toLocaleDateString()+'</option>').join('')+'</select></div>';
  const about=closed?['Group recaps','Revisit completed work, see who helped and pick up the best ideas.']:hunt?['Find real questions','Bring back a public thread where you can help. One teammate drafts an answer while others add evidence.']:['Build something together','Gather the group for a timed creative sprint. Pick a role, contribute an idea and see what the team made.'];
  const cta=!enabled?'':!me?btn('link','Link Telegram','primary','tg'):state.paused||closed?'':btn('new',hunt?'Start Fox Hunt':'Call a raid','primary',hunt?'fox':'horn',mode);
- const intro='<section class="hero '+(hunt?'hunt':'')+'"><div><span class="tag">'+(closed?'Recaps':hunt?'Fox Hunt':'Raid Room')+'</span></div><div><h1>'+about[0]+'</h1><p>'+about[1]+'</p><div class="row controls">'+cta+'</div></div></section>';
+ const intro='<section class="hero '+(hunt?'hunt':'')+'">'+(hunt?'':ghost('rally'))+'<div><span class="tag">'+(closed?'Recaps':hunt?'Fox Hunt':'Raid Room')+'</span></div><div><h1>'+about[0]+'</h1><p>'+about[1]+'</p><div class="row controls">'+cta+'</div></div></section>';
  const how=block('<h2>'+(!enabled?'Waiting for the AXO bot':state.paused?'On pause':me?closed?'No recaps yet':'No live round':'Join the room')+'</h2><p class="pad muted">'+(!enabled?'This community pilot opens when Telegram is connected on the server.':state.paused?'An admin paused new rounds. You can still read past recaps.':me?'Open a new round or come back when a teammate starts one.':'Link your AXO group membership with a private code from Telegram.')+'</p><hr class="sep"><h3>Who can join?</h3><p class="gap muted">Every group member can take part. To host, sign in with a wallet holding at least 1M AXO.</p><p class="pad tiny muted">Public replies are optional. Keep drafts original and disclose project ties.</p>');
  $('app').innerHTML=select+(!r?grid(intro,how):closed?recap(r):grid(hero(r)+roster(r),telegram(r)+team(r)));
  if($('round'))$('round').onchange=e=>{current[mode]=e.target.value;draw()};
@@ -241,7 +258,7 @@ async function handle(a,id){
  if(a==='refresh')return refresh();
  if(a==='setup-project')return visit('new');
  if(a==='retry-service'){releaseProjects();draw();return;}
- if(a==='tab'||a==='open-room')return visit(id);
+ if(a==='tab'||a==='open-room'){$('extraTools')?.hidePopover?.();return visit(id);}
  if(a==='link')return link();
  if(a==='logout'){await request('logout',{});++generation;apply({enabled:true});return;}
  if(a==='wallet'){

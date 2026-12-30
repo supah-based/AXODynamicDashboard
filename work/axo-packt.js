@@ -28,9 +28,9 @@ export function mountPackt({host,wallet,connect,studio}){
   const g=current(),inside=Boolean(g&&board);
   if(inside)return `<div class="pkHead"><div>${btn('back','← All groups','','quiet')}<h2>${escape(g.name)}</h2><p>${escape(g.about)}</p></div>
   <div class="row">${btn('invite','Copy invite',g.id,'small')}${btn('open','Refresh',seat,'small')}</div></div>`;
-  return `<div class="pkHero"><div><div class="pkKicker">AXO • Project network</div>
+  return `<div class="pkHero"><div><div class="pkKicker">Optional · Project network</div>
   <h2>PACK<span>T</span></h2>
-  <p>Bring your projects together. Plan launches, find creative partners and host events.</p>
+  <p>Plan launches and events with other projects. You can run Telegram raids without joining PACKT.</p>
   <div class="row">${btn('new','＋ Start a group','','primary')}${btn('studio','X Studio ↗')}</div></div>
   <small class="pkFlag">${data.enabled?(signed()?'Wallet verified':'Browse groups'):'Setup preview'}</small></div>`;
  }
@@ -59,8 +59,8 @@ export function mountPackt({host,wallet,connect,studio}){
  }
  function directory(){
   const groups=data.groups.slice().sort((a,b)=>Number(b.id===invitation)-Number(a.id===invitation)||own(b).length-own(a).length);
-  return hero()+`<div class="pkTiers"><div><small>Start a group</small><b>${number(data.tier.host)} AXO</b></div>
-   <div><small>Join per project</small><b>${number(data.tier.member)} AXO</b></div>
+  return hero()+`<div class="pkTiers"><div><small>Host a PACKT group</small><b>${number(data.tier.host)} AXO</b></div>
+   <div><small>Join a PACKT group</small><b>${number(data.tier.member)} AXO</b></div>
    <div><small>Access via GemPad</small><b>Robinhood Chain</b></div></div>
    <div class="between"><h3>Groups ${groups.length?'· '+groups.length:''}</h3>${btn('back','↻ Refresh','','small quiet')}</div>
    ${invitation&&!groups.some(g=>g.id===invitation)?'<p>That invitation is unavailable. The host may need to renew its lock.</p>':''}

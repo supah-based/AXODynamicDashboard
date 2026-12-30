@@ -22,6 +22,7 @@ let duringCheck=null,restricted=null;
 const sent=[],dm=[],calls=[],verified=[],config={enabled:true,contract:wallet(17),token:wallet(4),amount:'5000000',days:0,chainId:4663,url:'https://gempad.app/create/lock'};
 let expires=time+3*86400000;
 const lock={config,async find({owner}){
+ if(owner===wallet(2))return [];
  assert.equal(owner,wallet(1));
  return [{lockId:'10',amount:config.amount,unlockAt:expires,lockedAt:time-120000},{lockId:'9',unlockAt:time-1}];
 },async verify({owner,lockId}){
@@ -106,6 +107,7 @@ async function link(who){
 }
 const draft={chatId:'@AxoCrew',chain:'base',token:wallet(7),threshold:'1',name:'Fish Tank'};
 try{
+ await verifyLockPreview();
  assert.equal((await request(0)).enabled,true);
  assert.equal((await request(0)).signed,false);
  assert.equal(botReads,0);
@@ -135,12 +137,15 @@ try{
  assert.equal((await request(2)).draft,null);
  assert.equal((await request(1)).draft.id,id);
  assert.deepEqual((await request(1,'/locks',{})).locks.map(p=>p.lockId),['10']);
- await request(2,'/locks',{},409);
+ assert.deepEqual((await request(2,'/locks',{})).locks,[]);
+ // A valid preview cannot replace the lock ownership check at activation.
+ locked=false;await request(1,'/register',{id,lockId:'10'},403);locked=true;
  await request(1,'/register',{id,lockId:'11'},403);
  await request(2,'/register',{id,lockId:'10'},409);
  assert.ok((await request(1,'/register',{id,lockId:'10'})).project.managed);
  assert.equal((await request(1)).draft,null);
  assert.equal((await request(1)).projects[0].lock.lockId,'10');
+ await request(1,'/verify-lock',{lockId:'10'},409);
  await request(1,'/prepare',draft,409);
  const duplicate=(await request(1,'/prepare',{...draft,chatId:String(other)})).draft;
  assert.deepEqual((await request(1,'/locks',{})).locks,[]);
@@ -231,6 +236,8 @@ try{
  assert.deepEqual((await request(2,'/eligibility',{id:fresh.id})).posts.map(p=>p.link),[fresh.link]);
  room=createRaidRoom({...options,env:{}});
  assert.equal((await request(1)).enabled,false);
+ await request(1,'/locks',{},503);
+ await request(1,'/verify-lock',{lockId:'10'},503);
  assert.equal((await request(1)).projects[0].lock.lockId,'12');
  assert.equal(sent.length,4);
  const state=await fs.readFile(file+'.projects.json','utf8');
@@ -240,6 +247,41 @@ try{
  console.log('Project Raids passed • signed manager, Telegram admin and membership, lock replay, exact balance gates, moderation, single dispatch, privacy, expiry and restart.');
 }finally{
  server.close();await fs.rm(dir,{recursive:true,force:true});
+}
+
+async function verifyLockPreview(){
+ const payload={lockId:'10'};
+ for(const route of ['/locks','/verify-lock']){
+  await request(0,route,payload,401);
+  await request(1,route,{...payload,owner:wallet(2)},401);
+  await request(1,route,payload,403,{origin:'https://example.com'});
+  await request(1,route,undefined,405);
+ }
+ assert.equal(verified.length,0);
+ assert.deepEqual(await request(2,'/locks',{}),{locks:[]});
+ await request(2,'/verify-lock',payload,403);
+ assert.deepEqual(verified.at(-1),{owner:wallet(2),lockId:'10'});
+ await request(1,'/verify-lock',{lockId:'010'},400);
+ await request(1,'/verify-lock',{lockId:10},400);
+ const until=expires;
+ expires=time;
+ await request(1,'/verify-lock',payload,403);
+ expires=until;
+ duringCheck=()=>{currentSalt='expired';};
+ await request(1,'/verify-lock',payload,401);
+ currentSalt='';
+ assert.deepEqual(await request(1,'/verify-lock',payload),{lock:{...payload,amount:config.amount,lockedAt:expires-5*86400000,unlockAt:expires}});
+ await request(1,'/verify-lock',payload,429);
+ for(let n=0;n<5;n++)assert.deepEqual(await request(1,'/locks',{}),{locks:[{...payload,amount:config.amount,lockedAt:time-120000,unlockAt:expires}]});
+ await request(1,'/locks',{},429);
+ time+=61000;
+ await request(1,'/verify-lock',payload);
+ const state=await request(1);
+ assert.equal(state.linked,false);assert.equal(state.draft,null);assert.deepEqual(state.projects,[]);
+ await request(1,'/register',payload,401);
+ await assert.rejects(fs.stat(file+'.projects.json'),{code:'ENOENT'});
+ assert.equal(botReads+dm.length+sent.length+calls.length,0);
+ console.log('Lock preview passed • signed wallet, private summary, unused lock, session expiry, throttles and no Telegram or registration writes.');
 }
 
 async function verifyServices(id){

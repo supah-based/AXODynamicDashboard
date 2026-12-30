@@ -45,23 +45,37 @@ try{
  page.on('pageerror',e=>errors.push(String(e)));
  await page.route('**/*',route=>route.request().url().startsWith(home)?route.continue():route.abort());
  const room=page.locator('axo-raid-room');
- const tab=k=>room.locator('[data-a=tab][data-id='+k+']').click();
+ const art=async scene=>{
+  const image=room.locator('axo-raid-ghost[scene="'+scene+'"] img').first();
+  await image.waitFor();
+  assert.equal(await image.evaluate(async img=>{await img.decode();return img.naturalWidth}),1536);
+ };
+ const tab=async k=>{
+  if(['hunt','polls','events','end','packt'].includes(k))await room.locator('.more').click();
+  await room.locator('[data-a=tab][data-id='+k+']').click();
+ };
  const click=k=>room.locator('[data-do='+k+']').first().click();
  const fill=(n,v)=>room.locator('[name='+n+']').fill(v);
  const shows=s=>room.getByText(s,{exact:false}).first().waitFor();
  async function fit(width,name){
   await page.setViewportSize({width,height:width>600?940:844});
   await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(300);
-  const clipped=await room.evaluate(el=>[document.documentElement,el,...el.shadowRoot.querySelectorAll('.shell,#tabs,.ars,.arsItems,.arsTile,.arsGuide,.arsPaths,article,.arsChoose,.arsForm')].filter(n=>n.scrollWidth>n.clientWidth+2).map(n=>n.className||n.tagName));
+  const clipped=await room.evaluate(el=>[document.documentElement,el,...el.shadowRoot.querySelectorAll('.shell,#tabs,.ars,.arsItems,.arsHome,.arsGuide,.arsSetup,.arsJoin,article,.arsChoose,.arsForm')].filter(n=>n.scrollWidth>n.clientWidth+2).map(n=>n.className||n.tagName));
   assert.deepEqual(clipped,[],width+'px '+clipped);
   if(name&&process.env.AXO_CAPTURE_DIR)await page.screenshot({path:path.join(process.env.AXO_CAPTURE_DIR,'raids-'+name+'.png'),fullPage:true});
  }
- await page.goto(home+'/raids');await shows('Community hub');await shows('Project setup');
+ await page.goto(home+'/raids');await shows('Manage your raids');await shows('Project setup');
  assert.equal(page.url(),home+'/raids/');
  await page.locator('#raidWallet:has-text("Disconnect")').waitFor();
  assert.equal(await page.locator('.app, .axo-trading-desk, iframe').count(),0);
+ await art('dispatch');
  await tab('raid');await shows('Waiting for the AXO bot');
- await page.goBack();await shows('Community hub');
+ await art('rally');
+ await room.locator('axo-raid-ghost canvas').waitFor();
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await room.locator('axo-raid-ghost canvas').waitFor({state:'detached'});
+ assert.equal(await room.locator('axo-raid-ghost img').evaluate(img=>img.style.maskImage),'');
+ await page.goBack();await shows('Manage your raids');
  await page.goForward();await shows('Waiting for the AXO bot');
  await page.goBack();await shows('Project setup');
  await fit(1120,'services');await fit(810);await fit(390,'mobile');await fit(320);
@@ -76,7 +90,7 @@ try{
  await tab('projects');await shows('Manage project');
  assert.equal(await room.locator('[name=community]').inputValue(),'wave');
  await tab('services');await shows('Project setup');
- await room.locator('[data-go=events]').first().click();
+ await tab('events');
  await shows('No upcoming events');await click('create');
  await fill('title','Meet the artists');await fill('details','Bring your pet design to the project’s Telegram group.');
  await fit(320);await room.locator('.arsForm button[type=submit]').click();
@@ -91,13 +105,29 @@ try{
  await click('close');await click('confirm');await shows('Final results');
  await room.locator('select').selectOption('wave');await shows('No polls yet');
  await tab('services');await shows('Project setup');
- await room.locator('[data-go=studio]').first().click();await room.locator('.xsBody').waitFor();
+ await tab('studio');await room.locator('.xsBody').waitFor();
  await tab('packt');await page.waitForTimeout(250);assert.equal(await room.getByText('Couldn’t load this service.').count(),0);
  await tab('hunt');await shows('Find real questions');
  await tab('services');await shows('Project setup');
- await page.goto(home+'/?view=compact-intel&stream=home&room=raid&raidTab=polls&communityId=wave&unexpected=drop');
+ // On a direct link the directory can return the signed cookie's account
+ // before the wallet has been restored in the browser. Force this ordering.
+ const restored=Promise.withResolvers(),listed=[];
+ await page.route('**/api/auth/status',async route=>{
+  await restored.promise;
+  await route.continue();
+ },{times:1});
+ const track=req=>{if(req.url()===home+'/api/raids/projects/community/list')listed.push(req.postDataJSON().id);};
+ page.on('request',track);
+ await page.goto(home+'/?view=compact-intel&stream=home&room=raid&raidTab=polls&communityId=wave&unexpected=drop',{waitUntil:'domcontentloaded'});
  assert.equal(page.url(),home+'/raids/?raidTab=polls&communityId=wave');
+ try{await shows('Verify your wallet');}finally{restored.resolve();}
  await shows('No polls yet');
+ assert.equal(await room.locator('.arsChoose select').inputValue(),'wave');
+ await page.goto(home+'/raids/?raidTab=events&communityId=expired');
+ await shows('Project unavailable');
+ // A missing invitation must never switch to the first managed project.
+ assert.deepEqual(listed,['wave']);
+ page.off('request',track);
  await page.goto(home+'/raid-room/?quest=hunt');await shows('Find real questions');
 
  // The dedicated page must work without the Streams document. Use a
@@ -120,13 +150,20 @@ try{
   }};
   window.switchAccount=()=>listeners.accountsChanged(['0x'+'2'.repeat(40)]);
  },owner);
- await page.goto(home+'/raids/');await shows('Community hub');
+ await page.goto(home+'/raids/');await shows('Set up my project');
+ await art('dispatch');
+ assert.equal(await room.locator('axo-raid-ghost canvas').count(),0);
+ await fit(1440,'start');await fit(390,'launch');await fit(320);
+ await room.locator('[data-go=new]').click();await shows('Verify your wallet');
+ await page.goBack();await shows('Set up my project');
  const sign=page.locator('#raidWallet');
  await sign.click();
  await page.locator('#raidWallet:has-text("Disconnect")').waitFor();
  assert(await page.evaluate(()=>window.axoHolderMatches()));
+ await shows('Manage your raids');
  await page.evaluate(()=>window.switchAccount());
  await page.waitForFunction(()=>!window.axoHolderMatches()&&document.querySelector('#raidStatus').textContent.includes('Wallet changed'));
+ await shows('Set up my project');
  assert.deepEqual(actions,['status','challenge','verify','logout']);
  assert.deepEqual(errors,[]);
  console.log('AXO Raids Chrome passed • service hub, holder mode, Events, RSVP, private polls, community switch, Studio, PACKT, Fox Hunt and 320–1120 px.');
