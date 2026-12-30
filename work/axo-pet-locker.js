@@ -76,7 +76,7 @@ export function fitting({p,esc,name,styleButtons,rank}){
  <input type="range" min="1" max="10" value="${rank}" id="level" aria-label="Growth preview level"></div>
  </section></article>
  <article class="card"><span class="kicker">Fitting room</span><h2>Wardrobe</h2><span class="loadoutCount">${count} / 8 equipped</span>
- <p>Headgear and weapons follow your moves in HD. Tap again to unequip.</p>
+ <p>Headgear and weapons move with Painted sprites. Tap again to unequip.</p>
  <div class="closet">${slots.map(([slot,...choices],i)=>`<div role="group" aria-label="${slot}" class="${choices.length>2?'pairRow':''}"><label>${String(i+1).padStart(2,'0')} · ${slot==='tool'?'Weapon':slot==='head'?'Headgear':slot}</label>${choices.map((choice,j)=>{
   const piece=attachment({[slot]:j+1},slot),box=piece?.box||kit[slot+(j+1)];
   return `<button style="--enamel:${box[4]}" data-slot="${slot}" data-choice="${j+1}" aria-pressed="${p.gear?.[slot]===j+1}"><span>${sprite(piece?.sheet||'gear',box)}</span>${choice}</button>`;

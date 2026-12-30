@@ -47,8 +47,17 @@ const fire=async(form,answer)=>{
 };
 try{
  await page.route('**/api/pet/state',r=>r.fulfill({json:{now:Date.now(),owner:null,pet:null,calls:[],candidates:[]}}));
+ const models=[];
+ page.on('request',req=>{if(/\.glb(?:$|\?)|\/(model|GLTFLoader|SkeletonUtils)\.js/.test(req.url()))models.push(req.url());});
+ await page.addInitScript(()=>{if(!localStorage.getItem('axo-pet-render'))localStorage.setItem('axo-pet-render','model');});
  await page.goto(home+'/pet/');
  await item('#habitat canvas').waitFor();
+ await click('styles');
+ assert.equal(await page.evaluate(()=>localStorage.getItem('axo-pet-render')),'hd');
+ assert.equal(await item('[data-render=hd]').getAttribute('aria-pressed'),'true');
+ assert.equal(await page.locator('[data-render=model]').count(),0);
+ await page.keyboard.press('Escape');
+ assert.deepEqual(models,[]);
  await fits();await click('snack');
  const food=await point('[data-snack="0"]'),center=await point('#nest');
  const drag=async target=>{
@@ -95,6 +104,14 @@ try{
   await page.setViewportSize({width,height});await fits();
   for(const k of ['snack','care','train','rest']){await click(k);await fits();await click('back');}
  }
+ // Leave room for the name and the rename button alongside the painted pet.
+ await page.setViewportSize({width:1018,height:882});
+ for(let i=0;i<8;i++){
+  await item('[data-form="'+i+'"]').click();
+  const heading=item('.denName h1');
+  assert(await heading.evaluate(h=>h.offsetHeight<1.5*parseFloat(getComputedStyle(h).lineHeight)&&h.scrollWidth<=h.clientWidth+1),await heading.textContent());
+ }
+ assert.deepEqual(models,[]);
  // A connected player starts with an existing companion. Local activity and
  // a deliberate original care save must go through separate requests.
  const owner='0x'+'b'.repeat(40),pet=createPet(),native={
@@ -140,6 +157,7 @@ try{
  await click('hatchery');await capture('LinkedPhone');
  assert(await item('[data-ritual=train]').isDisabled());
  await item('[data-hatch=arcade]').click();
+ await page.locator('.denName h1').filter({hasText:/^AXO$/}).waitFor();
  assert.equal(await item('.denName h1').textContent(),'AXO');
  await item('[data-form="2"]').click();await page.getByText('Cat',{exact:true}).waitFor();
  assert.match(await item('.denProgress').textContent(),/5 \/ 40/);

@@ -334,7 +334,8 @@ export function puppet(parent,kind,gear={},level=1,low=false){
  if(pal)bones.Skull.position.y-=.107;
  bones.Spine.scale.x=[1,.98,1.045,.95,.93,1.048][kind];
  const pair=name=>[bones[name+'L'],bones[name+'R']];
- return {model,kind,form,pal,shadow,glance,acting,streamer:bones.Streamer,grip:bones.Grip,tool:gear.tool,hips:bones.Pelvis,body:bones.Spine,head:bones.Skull,
+ return {foot(...args){foot(this,...args);},standby(...args){standby(this,...args);},
+  model,kind,form,pal,shadow,glance,acting,streamer:bones.Streamer,grip:bones.Grip,tool:gear.tool,hips:bones.Pelvis,body:bones.Spine,head:bones.Skull,
   eyes:pair('Eyes'),fins:pair('Frill'),hands:pair('Arm'),elbows:pair('Elbow'),paws:pair('Paw'),
   legs:pair('Hip'),knees:pair('Knee'),feet:pair('Ankle'),pendant:bones.Pendant,
   tail:bones.Tail,tip:bones.TailEnd,buddy:bones.Buddy};
@@ -434,19 +435,4 @@ export function holdTool(f,attack=0){
   .multiply(f.paws[0].quaternion).invert();
  f.grip.rotateZ(.21);
  f.grip.rotateX(-1.32+attack*1.06);
-}
-
-// Specular studio strips and cool skylight for the enamel, brass and wet skin.
-export function studio(renderer,scene){
- const tex=texture(512,(c,n)=>{
-  const grad=c.createLinearGradient(0,0,0,n);
-  grad.addColorStop(0,'#7bd9fc');grad.addColorStop(.43,'#486ca0');grad.addColorStop(.55,'#151932');grad.addColorStop(1,'#ffb989');
-  c.fillStyle=grad;c.fillRect(0,0,n,n);
-  for(let i=0;i<5;i++){
-   c.fillStyle=['#fffcec','#a7fbff','#ffffff','#ffd2ac','#d9fffa'][i];c.fillRect(32+95*i,68+21*i,i%2?25:51,i%2?180:76);
-  }
- });
- tex.mapping=T.EquirectangularReflectionMapping;
- renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.945;
- scene.environment=tex;scene.environmentIntensity=.43;
 }

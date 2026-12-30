@@ -2,6 +2,23 @@
 // Repeated architecture shares one draw per primitive, including trim and lights.
 import * as T from './three.module.js';
 
+// Environment lighting belongs to the stage, independent of fighter artwork.
+export function studio(renderer,scene){
+ const n=512,canvas=document.createElement('canvas');
+ canvas.width=canvas.height=n;
+ const c=canvas.getContext('2d');
+ const grad=c.createLinearGradient(0,0,0,n);
+ grad.addColorStop(0,'#7bd9fc');grad.addColorStop(.43,'#486ca0');grad.addColorStop(.55,'#151932');grad.addColorStop(1,'#ffb989');
+ c.fillStyle=grad;c.fillRect(0,0,n,n);
+ for(let i=0;i<5;i++){
+  c.fillStyle=['#fffcec','#a7fbff','#ffffff','#ffd2ac','#d9fffa'][i];c.fillRect(32+95*i,68+21*i,i%2?25:51,i%2?180:76);
+ }
+ const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
+ tex.mapping=T.EquirectangularReflectionMapping;
+ renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.945;
+ scene.environment=tex;scene.environmentIntensity=.43;
+}
+
 const tau=2*Math.PI,pi=Math.PI,{sin,cos}=Math;
 const iron=0x293449,gold=0xd98b38,bronze=0xad5424,amber=0xffaf47,ivory=0xffefd0;
 const cyan=0x68f9ff,red=0xda354a,cloud=0x9fe5fa,teal=0x177276;

@@ -1,7 +1,6 @@
 // Pose curves are sampled from the settled match clock. A missed render
 // frame cannot change a hit, a cooldown, or the progression of a round.
 import {acting,companion,expression,followThrough} from './axo-pet-acting.mjs';
-import {foot,standby} from './model.js';
 import {liveGesture,exposureForForm} from './animation.js';
 import {formMove,dailyKit} from './axo-pet-combat.mjs';
 import {timing} from './battle.js';
@@ -232,7 +231,7 @@ export function greet(f,t,spin,still,progress,cue=''){
    f.model.position.set(0,1.12-.13*response.sink,0);
    f.model.rotation.set(-.085+.24*response.nod,Math.tanh(spin)*.617+.19*response.turn,0);
   }else{
-   standby(f,t,spin,false,0,response);
+   f.standby(t,spin,false,0,response);
    f.model.position.set(0,0,0);
    f.model.rotation.z=0;
    f.glance.x+=12*response.focus;
@@ -287,7 +286,7 @@ export function greet(f,t,spin,still,progress,cue=''){
   f.model.position.set(sway+(penguin?.32*apex:runner?.17*apex:0),1.12+.024*idle+lift-.061*(wind+land)-bow*.48,0);
   f.model.rotation.set(-.085+bow,Math.tanh(spin)*.617+(still?0:.081*Math.sin(t*.6))+.235*nod,.022*idle+lean+nod*(axo?.165:capy?.11:.055));
  }else{
-  standby(f,t,spin,still,0);
+  f.standby(t,spin,still,0);
   f.model.rotation.z=0;
   f.model.position.y=lift;f.model.position.x=sway;
   f.head.rotation.y+=nod*(axo?.44:bandit?.7:.21);
@@ -381,7 +380,7 @@ export function poseDuel(f,b,t,still){
   const front=i!==j,side=j?1:-1;
   const reach=front?p.reach:p.offhand;
   const distance=f.pal ? .24:.334;
-  foot(f,j,side*(f.pal ? .118:.163),front?distance:-distance,side*(front ? .107:.515));
+  f.foot(j,side*(f.pal ? .118:.163),front?distance:-distance,side*(front ? .107:.515));
   if(hop>.005||p.kick>.01){
    const tuck=clamp(hop*2.4);
    f.legs[j].rotation.x+=(front?-p.kick:.56*tuck);
@@ -437,7 +436,7 @@ export function introduction(f,k,spin,r){
   f.model.position.set(0,1.12,0);
   f.model.rotation.set(-.085,Math.tanh(spin)*.617+.19*r.turn,0);
  }else{
-  standby(f,k,spin,false,0);
+  f.standby(k,spin,false,0);
   f.model.position.set(0,0,0);
  }
  accent(f,r,1,1.24);
@@ -519,7 +518,7 @@ export function poseLive(f,x,k,m,still){
   const gait=step*side,fold=Math.max(0,swing*side);
   const tuck=air*(j?.69:.36);
   const kick=j?p.kick:0;
-  foot(f,j,side*(f.pal?.102:.158),-.265*gait+side*.111*(1-run),side*.255);
+  f.foot(j,side*(f.pal?.102:.158),-.265*gait+side*.111*(1-run),side*.255);
   f.legs[j].rotation.x-=.4*fold+tuck+kick+.13*skid;
   f.knees[j].rotation.x+=.805*fold+.66*tuck-.48*kick;
   f.feet[j].rotation.x+=-.44*fold+.54*kick+.061*stepUp;

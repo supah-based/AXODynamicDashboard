@@ -17,11 +17,8 @@ export const coats=['axo','runner','cat','pup','frog','penguin','capy','bandit']
 export const sheetPath=(gear,portrait=false)=>'/pet/arena-'+coats[formOf(gear)]+(portrait?'-idle':'')+'.webp';
 export const portraitPath=(species,gear,look='hd')=>{
  const i=Number.isInteger(species)&&pets[species]?species:0;
- if(look==='hd')return sheetPath(gear,true);
  if(look==='ink')return '/pet/ink/'+coats[formOf(gear)]+'-'+i+'.webp';
- const form=formOf(gear);
- if(form>=5)return sheetPath(gear,true);
- return '/pet/'+coats[form]+(form<2?'-'+i:'')+'.webp';
+ return sheetPath(gear,true);
 };
 export const styles=[
  {name:'Tide dancer',motion:'Water wheel',ultimate:'Tidal spiral',mark:'≋'},

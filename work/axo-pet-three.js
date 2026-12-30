@@ -1,9 +1,8 @@
 import * as T from './three.module.js';
 import {techniques,modes} from './reef.js';
 import {pets,formOf,timing} from './battle.js';
-import {puppet,studio,disposeRig,loadRunner,motion,holdTool} from './model.js';
 import {temple} from './temple.js';
-import {backdrop,backdropPath} from './world.js';
+import {backdrop,backdropPath,studio} from './world.js';
 import {playTurn,attachFX,clearFX} from './fx.js';
 
 import {denSound} from './sound.js';
@@ -25,14 +24,13 @@ import {keepsake} from './keepsakes.js';
 
 export const district=mode=>['vault','rugfall','whale'].includes(mode)?mode:modes[mode].venue;
 export const stageArt=mode=>backdropPath(district(mode));
-function rigs(models,live){
- if(look==='ink')return [];
- return models.map(m=>look==='hd'?sheet(m.gear):loadRunner(live,formOf(m.gear)));
+function fighterSheets(models){
+ return look==='ink'?[]:models.map(m=>sheet(m.gear));
 }
 // Request the backdrop and the entire line-up in parallel. In case of a slow
 // CDN the built-in ink fighters can start without relying on another download.
 export function warmStage(mode,players,progress){
- const items=[...new Set([backdrop(district(mode)),...rigs(players,true)])];
+ const items=[...new Set([backdrop(district(mode)),...fighterSheets(players)])];
  let count=0;
  return Promise.all(items.map(a=>a.loading.then(()=>progress?.(++count,items.length))));
 }
@@ -44,8 +42,12 @@ export function toggleCamera(){
  try{localStorage.setItem('axo-pet-camera',wideView?'wide':'follow');}catch{}
 }
 let look='hd';
-const looks=['hd','ink','model'];
-try{const prior=localStorage.getItem('axo-pet-render');if(looks.includes(prior))look=prior;}catch{}
+const looks=['hd','ink'];
+try{
+ const prior=localStorage.getItem('axo-pet-render');
+ if(looks.includes(prior))look=prior;
+ else if(prior!==null)localStorage.setItem('axo-pet-render',look);
+}catch{}
 export const getLook=()=>look;
 export function selectLook(value){
  if(!looks.includes(value))return;
@@ -158,9 +160,11 @@ function boot(){
   camera.lookAt(0,free?0:duel?1.52:1.614,0);
   zoom=free?1:duel?Math.min(1.213,camera.aspect*.682):Math.min(1.054,camera.aspect*.94);
   // Reserve space for the tosses and leaps without moving the lens on
-  // every beat. Keep the den and daily duel compositions unchanged.
+  // every beat. Leave headroom for hats without lifting the feet off the pedestal.
   if(host.id==='champ'){
    camera.position.y+=.286;zoom*=.855;
+  }else if(host.id==='habitat'&&figures[0]?.parts?.some(part=>part.slot==='head')){
+   camera.position.y+=.16;zoom*=.895;
   }
   camera.zoom=zoom;camera.updateProjectionMatrix();
  }
@@ -274,10 +278,8 @@ function boot(){
    impacts(targets,camera,t,reduced.matches,wideView);
   }
   const progress=reduced.matches?2:since/690;
-  const attack=progress>=0&&progress<1?Math.sin(progress*Math.PI):0;
   figures.forEach((f,i)=>{
    const k=t+i*3;
-   if(!f.decal)motion(f,k,reduced.matches);
    if(mode==='solo'){
     const a=host.petAction;
     const span=a?.cue==='trick'?1440:690;
@@ -300,12 +302,10 @@ function boot(){
     if(cut){pose.x=x.x;pose.h=x.h;pose.z=x.z;}
     m.visible=x.lives>0;
     m.position.set(pose.x,pose.h,pose.z);
-    if(!f.decal)m.rotation.y=pose.yaw;
     const active=m.visible&&!reduced.matches&&!targets.over;
     const feature=pose.feature;
     poseLive(f,x,k,pose,reduced.matches);
-    if(f.decal)m.rotation.set(-pitch,yaw,m.rotation.z,'YXZ');
-    else m.rotation.y+=yaw;
+    m.rotation.set(-pitch,yaw,m.rotation.z,'YXZ');
     f.keepsake(f.role,m,camera,pose.face);
     if(targets.over&&f.painted&&wins(targets,i)&&!reduced.matches){
      const podium=host.closest('.matchHud')?.querySelector('[data-podium="'+i+'"]');
@@ -383,7 +383,6 @@ function boot(){
     flash.color.set('#ffdd91');flash.position.set(blow.x,blow.y+1.23,blow.z+.28);
    }
   }
-  figures.forEach(f=>{if(!f.decal)holdTool(f,duel?f.strike:attack);});
   stage.frame(renderer,camera,mode,targets?.radius||6,t,quality===2,live?targets.stretch:1,live?(targets.vault||targets.rugs||targets.hunt?targets.mode:modes[targets.mode]?.venue):null,!!(live&&targets.sky),live?targets:null);
   if(cut&&targets.finish.hit)film(figures[cut.a].form,shot,cut,targets.finish.hit.dx);
   else film(body,shot);
@@ -434,14 +433,14 @@ function boot(){
   if(hash!==roster){
    quality=mobile.matches||kind==='reef'?1:2;slow=samples=0;
    arrival=kind==='duel'&&!game?.log?.length?performance.now():-Infinity;
-   roster=hash;disposeRig(field);disposeDecals(field);clearFX(field);
+   roster=hash;disposeDecals(field);clearFX(field);
    field.clear();figures=[];marks=[];pulses=[];
    markers=kind==='reef'?eventMarkers(field):null;
    impacts=kind==='reef'?impactPool(field,player):null;
    objects=kind==='reef'?installations(field,game):null;
    landscape=kind==='reef'?skyline(field,game):null;
    models.forEach(({species,gear,level},i)=>{
-    const f=style==='hd'?paintedFighter(field,species,gear,level,mode==='reef'):style==='ink'?createDecal(field,species,gear||{},mode==='reef',level):puppet(field,species,gear,level,mode==='reef');
+    const f=style==='ink'?createDecal(field,species,gear||{},mode==='reef',level):paintedFighter(field,species,gear,level,mode==='reef');
     f.tint=pets[species].color;
     if(kind!=='duel')f.keepsake=keepsake(field,f.form);
     attachFX(field,f,f.tint,mode==='duel',i,mode==='reef'?player===i:undefined);figures.push(f);
@@ -478,7 +477,7 @@ export function display(el,kind,models,game,player){
  if(look==='ink'&&pending.has(el)){
   pending.delete(el);delete el.dataset.loading;
  }
- const assets=el.dataset.ink?[]:rigs(models,kind==='reef');
+ const assets=el.dataset.ink?[]:fighterSheets(models);
  if(kind==='reef'&&assets.some(a=>a.error||(!a.rig&&el.dataset.timeout))){
   el.dataset.ink='true';return display(el,kind,models,game,player);
  }

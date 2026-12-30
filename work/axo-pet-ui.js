@@ -133,7 +133,7 @@ const look=()=>({species:p.species,gear:p.gear,level:tab==='den'?hatchery.active
 const btn=(action,txt,cls='minor')=>'<button class="'+cls+'" data-action="'+action+'">'+txt+'</button>';
 function renderSetting(){
  return '<div class="renderSetting" role="group" aria-label="Fighter artwork">'+
-  pick('render','HD','hd',getLook())+pick('render','Ink','ink',getLook())+pick('render','3D','model',getLook())+'</div>';
+  pick('render','Painted','hd',getLook())+pick('render','Ink','ink',getLook())+'</div>';
 }
 function lineup(){
  const form=formOf(p.gear);

@@ -4,7 +4,7 @@
 
 Open **Arena** from the Streams header. In **Gear**, choose a fighter skin, headgear and a weapon. **Try moves** plays a short sequence from the actual HD sheets. **Original** hides the outfit for comparison. Tap an equipped item again to remove it. Size previews are temporary.
 
-The 20 illustrated items include four headpieces and four weapons. These eight pieces appear in HD combat and victory portraits. The other slots customize the fitting room. Legacy Ink and Model modes keep their existing art. All fittings are cosmetic. Damage, range, matchmaking, rewards and wallet assets stay the same.
+The 20 illustrated items include four headpieces and four weapons. These eight pieces appear in Painted combat and victory portraits. The other slots customize the fitting room. My Pet and Arena now use drawn sprites throughout. Earlier 3D fighter preferences migrate to Painted. The Ink option stays available, including as the live fallback when a sprite sheet cannot load. Stage geometry and camera effects remain in 3D. All fittings are cosmetic. Damage, range, matchmaking, rewards and wallet assets stay the same.
 
 ## Growth and power runs
 

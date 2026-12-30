@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
+import {powers} from './axo-pet-field.mjs';
 const home=process.env.AXO_TEST_URL||'http://127.0.0.1:43187';
 const browser=await chromium.launch({channel:process.env.AXO_CHROME_CHANNEL||'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
 const errors=[];
@@ -29,14 +30,16 @@ const click=async(k,v)=>{
 };
 const nav=t=>click('nav',t);
 const models=[];
-page.on('request',req=>{if(/\.glb(?:$|\?)/.test(req.url()))models.push(req.url());});
+page.on('request',req=>{if(/\.glb(?:$|\?)|\/(model|GLTFLoader|SkeletonUtils)\.js/.test(req.url()))models.push(req.url());});
 const fit=async()=>{
  const problems=await page.evaluate(()=>[...document.querySelectorAll('.lineup button,.schools button,#special,.casting,.liveTop,#roster,#controls,.tide,.games,.games button,.playbar,.stageToggle,.fieldGuide,.fieldOptions,.orbit,.visitWorld,.fightKit,.moves,.moves button,.buttons,.audioToggle')].filter(n=>n.scrollWidth>n.clientWidth+2||n.getBoundingClientRect().right>innerWidth+2).map(n=>n.outerHTML.slice(0,130)));
  assert.deepEqual(problems,[]);
 };
 try{
  await page.route('**/api/pet/state',r=>r.fulfill({json:{now:Date.now(),owner:null,pet:null,calls:[],candidates:[]}}));
+ await page.addInitScript(()=>{if(!localStorage.getItem('axo-pet-render'))localStorage.setItem('axo-pet-render','model');});
  await page.goto(home+'/pet/#fighter');
+ assert.equal(await page.evaluate(()=>localStorage.getItem('axo-pet-render')),'hd');
  await page.locator('#duel canvas').waitFor();
  assert.equal(await button('render','hd').getAttribute('aria-pressed'),'true');
  assert.equal(await page.locator('[data-form]').count(),8);
@@ -87,7 +90,7 @@ try{
  }
  await click('action','toPlay');await page.locator('#champ canvas').waitFor();
  assert.equal(await page.locator('[data-mode]').count(),11);
- assert.equal(await page.locator('.fieldGuide>div').count(),7);
+ assert.equal(await page.locator('.fieldGuide>div').count(),Object.keys(powers).length);
  for(const [mode,venue,width] of [['classic','reef',320],['duel','launch',1280],['diamond','tank',390]]){
   await page.setViewportSize({width,height:830});
   await click('mode',mode);
@@ -165,10 +168,9 @@ try{
   await page.locator('#champ canvas').waitFor();
  }
  assert.deepEqual(models,[],'HD mode should skip all 3D fighter downloads');
- await click('action','changePet');await click('render','model');
- await page.waitForFunction(()=>!document.querySelector('#duel')?.dataset.loading);
- assert(models.length>0);
- for(const render of ['model','ink']){
+ await click('action','changePet');
+ assert.equal(await button('render','model').count(),0);
+ for(const render of ['hd','ink']){
   await click('render',render);await page.locator('#duel canvas').waitFor();
   await click('action','toPlay');await click('mode','duel');await click('action','practice');await page.locator('#map canvas').waitFor();
   await page.waitForFunction(()=>document.querySelector('#clock')?.textContent.endsWith('s'));
@@ -194,6 +196,7 @@ try{
  await click('move','pulse');assert.equal((await recent()).strike,8);
  await click('move','pulse');assert.equal((await recent()).strike,9);
  assert.equal(await page.locator('.finalWord').count(),0);
+ assert.deepEqual(models,[],'No fighter models or loaders in either sprite style');
  assert.deepEqual(errors,[]);
- console.log('Chrome passed • 144 poses, pet specials, sound, mute persistence, three arena tours, all sixteen signature moves, eight responsive challenges, camera switch, ranged and slam controls, ultimates and all three renderers.');
+ console.log('Chrome passed • 144 poses, pet specials, sound, mute persistence, three arena tours, all sixteen signature moves, eight responsive challenges, camera switch, ranged and slam controls, ultimates and both sprite styles.');
 }finally{await browser.close();}

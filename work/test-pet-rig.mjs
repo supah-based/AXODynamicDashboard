@@ -15,6 +15,9 @@ try{
  await page.addInitScript(()=>localStorage.setItem('axo-pet-render','model'));
  await page.goto(origin+'/pet/#fighter');
  await page.locator('#duel canvas').waitFor();
+ assert.equal(await page.evaluate(()=>localStorage.getItem('axo-pet-render')),'hd');
+ assert.equal(await page.locator('[data-render=model]').count(),0);
+ // Legacy rig checks use direct imports only. Players never load this module.
  const sizes=await page.evaluate(async()=>{
   const T=await import('./three.module.js');
   const {loadRunner,puppet,foot,motion,disposeRig,holdTool}=await import('./model.js');
@@ -68,11 +71,8 @@ try{
   return result;
  });
  for(let i=0;i<sizes.length;i+=2)assert(sizes[i]>sizes[i+1],'Lightweight rig should have fewer vertices');
- // The normal asset can fail while the lightweight version remains usable.
- await page.route('**/pet/pals.glb*',r=>r.abort());
- await page.reload();
- await page.locator('#duel canvas').waitFor();
- await page.route('**/pet/pals-lite.glb*',r=>r.abort());
+ // If a painted sheet fails, duel stills and the live Ink fallback stay available.
+ await page.route(/\/pet\/arena-\w+\.webp$/,r=>r.abort());
  await page.reload();
  await page.locator('#duel[data-fallback] img').first().waitFor();
  await page.waitForFunction(()=>[...document.querySelectorAll('#duel img')].every(i=>i.naturalWidth>0));
