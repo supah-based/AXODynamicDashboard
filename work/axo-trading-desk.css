@@ -14,12 +14,18 @@ html[data-theme] .app>header .header-actions #axoPlay:is(:hover,:focus-visible){
 }
 html[data-theme] .app>header .header-actions #axoPlay:focus-visible{outline:2px solid var(--ax-text);outline-offset:2px}
 html[data-theme=light] .app>header .header-actions #axoPlay{border-color:#168575}
-@media(min-width:801px) and (max-width:1310px){
+/* Reserve space for both shortcuts even when credits and the feed status load. */
+@media(min-width:801px) and (max-width:1439px){
  html[data-theme] .app>header{display:grid;grid-template-columns:auto auto minmax(0,1fr);align-items:center;gap:4px 11px}
  html[data-theme] .app>header .header-actions{gap:5px;flex-wrap:nowrap;justify-self:end}
  html[data-theme] .app>header .axo-token-strip{display:contents}
  html[data-theme] .app>header .axo-token-observation{grid-row:2;grid-column:1/-1;justify-self:center;gap:3vw;padding:2px 6px}
  html[data-theme] .app>header .axo-token-observation :is(.axo-header-reward,.axo-header-holders){font-size:10px}
+}
+@media(min-width:1440px){
+ html[data-theme] .app>header .header-actions{flex-wrap:nowrap}
+ html[data-theme] .app>header .header-actions #connection{max-width:135px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ html[data-theme] .app>header .header-actions #walletButton{flex:none;white-space:nowrap}
 }
 @media(min-width:801px) and (max-width:832px){
  html[data-theme] .app>header .header-actions{gap:4px}

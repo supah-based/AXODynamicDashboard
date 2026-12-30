@@ -56,14 +56,27 @@ const formatImage=async file=>{
  }finally{bitmap.close();}
 };
 
-export function mountStudio({host,wallet,connect,projects,packt}){
+// Preserve just the public project ID through the same-tab OAuth redirect.
+// The server still verifies the wallet, manager, project and X account.
+const returnTo='axo-studio-return';
+function resumeProject(){
+ try{
+  const saved=JSON.parse(sessionStorage.getItem(returnTo));
+  sessionStorage.removeItem(returnTo);
+  if(saved?.expires>Date.now()&&typeof saved.id==='string'&&/^[\w-]{1,64}$/.test(saved.id))return saved.id;
+ }catch{}
+ return '';
+}
+export function mountStudio({host,wallet,connect,projects,packt,target='',choose=()=>{}}){
  const life=new AbortController(),find=q=>host.querySelector(q);
  const on=(el,event,handler)=>el.addEventListener(event,handler,{signal:life.signal});
  const result=new URLSearchParams(location.search).get('xResult');
  host.className='xs';
  host.innerHTML='<link rel="stylesheet" href="/x-studio.css"><div class="xsNotice" role="status"></div><div class="xsProblem" role="alert"></div><div class="xsBody"></div>';
  const body=find('.xsBody'),info=find('.xsNotice'),err=find('.xsProblem');
- let data,desk,owner=wallet(),rev=0,busy=false,selected='',mode=result?'accounts':'work',attention='',preview=null;
+ const returned=result?resumeProject():'';
+ let data,desk,owner=wallet(),rev=0,busy=false,selected=target||returned,mode=result&&(!selected||result!=='connected')?'accounts':'work',attention='',preview=null;
+ if(returned&&!target)choose(returned);
  let local={text:'',image:null,alt:''};
  const signed=()=>Boolean(owner&&wallet()===owner&&data?.owner===owner&&data.signed);
  const own=()=>signed()?data.accounts:[];
@@ -85,13 +98,13 @@ export function mountStudio({host,wallet,connect,projects,packt}){
   if(!Array.isArray(state.projects)||!Array.isArray(state.accounts)||!Array.isArray(state.apps))throw Error('X Studio is unavailable.');
   data=state;
   if(!signed())data={...state,apps:[],accounts:[],projects:[]};
-  if(!project()){
+  if(!selected){
    selected=(data.projects.find(p=>p.managed)||data.projects.find(p=>p.studio)||data.projects[0])?.id||'';
   }
  }
  const art=(tag,title,copy,extra='')=>card(`<div><span class="tag">${tag}</span><h2>${title}</h2><p>${copy}</p>${extra}</div>`,'xsArt');
  function welcome(){
-  const text=data.enabled?'Verify your wallet to submit a draft or connect an account.':'Your operator can enable publishing with your project’s own X API app.';
+  const text=data.enabled?'Verify your wallet to submit a draft or connect an account.':'The operator needs to enable X publishing on this server.';
   return `<div class="xsGrid">${art('X Studio','Write for your project','Turn a new release, a community win or an original illustration into a post for the project’s X account.') }
    ${card(heading(data.enabled?'Join the studio':'Publishing is offline',text)+
    '<ol class="xsSteps"><li>Link your Telegram membership in Projects.</li><li>Meet the project’s contributor threshold.</li><li>Send a draft for the manager to approve.</li></ol>'+
@@ -100,31 +113,35 @@ export function mountStudio({host,wallet,connect,projects,packt}){
  const bar=()=>`<div class="xsBar"><div class="xsViews" role="group" aria-label="Studio view">
   <button type="button" data-studio="work" aria-pressed="${mode!=='accounts'}">${icon('pencil')} Post desk</button>
   <button type="button" data-studio="accounts" aria-pressed="${mode==='accounts'}">${icon('x')} Accounts${signed()&&own().length?' · '+own().length:''}</button></div>
-  ${signed()?`<span class="xsBadge">${icon('check')} ${esc(owner.slice(0,6))}…${esc(owner.slice(-4))}</span>`:''}</div>`;
+  ${signed()&&project()?button('projects',project().managed?'Telegram settings':'Project room','back','xsBack'):''}</div>`;
  function addApp(){
   const url=esc(data.callbackUrl);
   const shared=data.shared===true;
+  const p=project(),publishing=attention==='add-publisher'&&p?.managed;
   const guide=shared?art('Recommended','Connect with AXO','Use the AXO app to authorize your account directly on X. You keep control of your login and API keys.'):card(`<span class="tag">X Developer Console</span><h2>App setup</h2>
    <ol class="xsSteps"><li>Choose a confidential Web App and enable OAuth 2.0.</li><li>Set Read and Write for publishing or Read only for PACKT.</li><li>Paste this exact callback URL into the app settings.</li></ol>
    <label>Callback URL<input name="callback" value="${url}" readonly></label>${actions(button('copy','Copy callback URL'))}
    <p class="muted">Use only an app approved for this controlled deployment. Never share credentials from another organization.</p>`);
-  return `<div class="xsGrid">${guide}${card(`<h2>${shared?'Add an X account':'Add an X app'}</h2>
+  return `<div class="xsGrid">${card(`<h2>${publishing?'Connect X for '+esc(p.name):shared?'Add an X account':'Add an X app'}</h2>
    <form data-studio-form="add" autocomplete="off">
-    <label>Project label<input name="label" required maxlength="60" placeholder="Apeforge" autocomplete="off"></label>
+    <label>Project label<input name="label" required maxlength="60" placeholder="Apeforge" value="${publishing?esc(p.name):''}" autocomplete="off"></label>
     ${shared?'<label>Project X account<input name="userId" required maxlength="19" placeholder="@Apeforge" autocapitalize="none" autocomplete="off" spellcheck="false"></label><small>Use your @handle or numeric ID. Sign in with that same account on X.</small>':'<label>Numeric X user ID<input name="userId" required inputmode="numeric" pattern="[1-9][0-9]{0,18}" maxlength="19" placeholder="Numeric account ID" autocomplete="off"></label>'}
     ${shared?'':`<label>Client ID<input name="clientId" required minlength="8" maxlength="512" autocomplete="off" spellcheck="false" autocapitalize="none"></label>
     <label>Client secret<input name="clientSecret" required minlength="8" type="password" maxlength="4096" autocomplete="off" spellcheck="false"></label>`}
-    <label class="xsCheck"><input name="readOnly" type="checkbox" checked> PACKT only · read access</label>
-    <small>Clear this box to request posting access. ${shared?'':'Your private credentials go to this deployment’s server. '}Authorize the account on X after saving.</small>
-    ${actions('<button class="primary" type="submit">Save '+(shared?'account':'X app')+'</button>'+button('accounts','Cancel'))}
-   </form>`)}</div>`;
+    <fieldset class="xsPermissions"><legend>Account access</legend>
+     <label><input name="scope" value="publish" type="radio" ${publishing?'checked':''}><span>X Studio · Publish<small>Approve each holder draft before it goes live.</small></span></label>
+     <label><input name="scope" value="read" type="radio" ${publishing?'':'checked'}><span>PACKT only · Read<small>Verify your account without publishing.</small></span></label>
+    </fieldset>
+    ${shared?'':'<small>Your private credentials go to this deployment’s server.</small>'}
+    ${actions('<button class="primary" type="submit">'+(publishing?'Save &amp; connect on X':shared?'Save account':'Save X app')+'</button>'+button(publishing?'work':'accounts','Cancel'))}
+   </form>`)}${guide}</div>`;
  }
  const canOwn=()=>data.selfServe===true&&location.protocol==='https:'&&data.callbackUrl===location.origin+api+'/callback';
  const canAdd=()=>data.enabled&&location.protocol==='https:'&&(data.shared===true||canOwn());
  function accounts(){
   const intro=art('Project owners','Bring your X account','Authorize each account on X. Its credentials stay private. Use your connected accounts in PACKT or assign one to a project.',actions(button('packt','Open PACKT','arrow')));
   if(!signed())return `<div class="xsGrid">${intro}${card(heading('Verify your wallet','Use your signed wallet to connect project accounts or review their permissions.')+actions(primary('verify','Verify wallet','shield')))}</div>`;
-  if(attention==='add'&&canAdd())return addApp();
+  if((attention==='add'||attention==='add-publisher')&&canAdd())return addApp();
   const rows=data.apps.map(app=>{
    const linked=own().find(a=>a.key===app.key),confirm=linked&&'unlink:'+app.key===attention;
    const remove=app.selfServe&&!linked;
@@ -136,21 +153,28 @@ export function mountStudio({host,wallet,connect,projects,packt}){
      actions(primary('authorize','Connect on X','x',app.key)+(remove?button('remove-review','Remove','','quiet',app.key):''));
    return `<div class="xsConnection"><div><b>${esc(app.label)}</b><small>${linked?'@'+esc(linked.username):'Awaiting authorization'} · ${(linked?.readOnly??app.readOnly)?'PACKT only':'Publishing'}</small></div>${control}</div>`;
   }).join('');
+  const p=project();
+  const next=p?.managed&&data.linked&&data.raids&&data.enabled?
+   card(heading(p.name,'Connect a publishing account, then set the holder threshold for this project. You approve each draft.')+
+    actions((own().some(a=>!a.readOnly)?primary('settings','Publishing settings','arrow'):'')+button('packt','Open PACKT','','quiet'))):intro;
   return `<div class="xsGrid">${card(heading('Project accounts','Each connection belongs to this verified wallet.')+
    (data.enabled&&rows?rows:`<p class="hint">${data.enabled?'Add your first project account.':'X authorization is offline.'}</p>`)+
-   (canAdd()?actions(primary('add',data.shared?'Add X account':'Add X app','x')):'<details><summary>How do I add an X app?</summary><p>Ask your AXO operator to enable the hosted app or configure an authorized private deployment. Never share credentials from another organization.</p></details>'))}${intro}</div>`;
+   (canAdd()?actions(primary('add',data.shared?'Add X account':'Add X app','x')):'<details><summary>How do I add an X app?</summary><p>Ask your AXO operator to enable the hosted app or configure an authorized private deployment. Never share credentials from another organization.</p></details>'))}${next}</div>`;
  }
  function setup(p){
   const publishers=own().filter(a=>!a.readOnly);
   const selected=publishers.some(a=>a.key===p.studio?.key);
-  const fields=!publishers.length?'<p class="hint">Use an account with posting permission.</p>'+actions(primary('accounts','Connect an account','x')):
-   `<form data-studio-form="configure"><label>Publish as<select name="key" required>${publishers.map(a=>`<option value="${esc(a.key)}" ${a.key===p.studio?.key?'selected':''}>@${esc(a.username)}</option>`).join('')}</select></label>
+  const pending=data.apps.some(a=>!a.readOnly&&!own().some(v=>v.key===a.key));
+  const add=canAdd()?primary('add-publisher',data.shared?'Connect X account':'Add X app','x'):'';
+  const fields=!publishers.length?`<ol class="xsSteps"><li>Authorize the project’s X account.</li><li>Set a holder threshold above ${unit(p.threshold)} ${esc(p.symbol)}.</li><li>Review submissions in your queue.</li></ol>`+
+   actions(pending||!add?primary('accounts',pending?'Finish connecting':'Manage accounts','x'):add):
+   `<form data-studio-form="configure"><label>Publish as<select name="key" required>${!selected&&(publishers.length>1||p.studio)?'<option value="">Choose an account</option>':''}${publishers.map(a=>`<option value="${esc(a.key)}" ${a.key===p.studio?.key?'selected':''}>@${esc(a.username)}</option>`).join('')}</select></label>
     <label>Contributor threshold · ${esc(p.symbol)}<input name="threshold" required type="text" inputmode="decimal" autocomplete="off" maxlength="80" placeholder="More than ${unit(p.threshold)}" value="${esc(p.studio?.threshold)}">
     <small>Enter a value above the Telegram threshold of ${unit(p.threshold)} ${esc(p.symbol)}. Holders must exceed both.</small></label>${p.studio?'<p class="amber">Changing the account or threshold expires pending drafts.</p>':''}
     ${p.studio&&!selected?'<p class="amber">Select a connected account before saving.</p>':''}
-    ${actions('<button type="submit" class="primary">Save settings</button>'+(p.studio?button('disable-review','Turn off','','quiet'):''))}</form>`;
+    ${actions('<button type="submit" class="primary">Save settings</button>'+(pending||!add?button('accounts','Manage accounts','x','quiet'):button('add-publisher','Connect another','x','quiet'))+(p.studio?button('disable-review','Turn off','','quiet'):''))}</form>`;
   if(attention==='disable')return card(heading('Turn off submissions?',`Stop submissions for @${p.studio.username} and expire pending drafts.`)+actions(button('settings','Cancel')+button('disable','Turn off now','','xsDanger')));
-  return card(heading('Publishing settings','Every draft needs a manager’s final approval.')+fields+(p.studio?actions(button('work','Back to desk','back','quiet')):''));
+  return card(heading('Publishing settings · '+p.name,'You approve each post on the project’s X account. Holders can contribute text and an image.')+fields+(p.studio?actions(button('work','Back to desk','back','quiet')):''));
  }
  function requirements(p){
   return card(`<div class="xsSpread"><span class="label mint">Contributor access</span>${p.paused?'<span class="tag demo">Paused</span>':''}</div>
@@ -199,8 +223,9 @@ export function mountStudio({host,wallet,connect,projects,packt}){
   if(!signed())return welcome();
   const aside=art('X Studio','Community stories','Holders write the posts. Project managers review every word and image before publishing.');
   const p=project();
-  if(!data.enabled||!data.raids)return `<div class="xsGrid">${aside}${card(heading('Posting is offline','An operator needs to enable Project Raids and X publishing.')+actions(button('accounts','Manage X accounts','x')))}</div>`;
-  if(!data.linked||!p)return `<div class="xsGrid">${aside}${card(heading(data.linked?'Set up a project':'Link Telegram',data.linked?'Register a community or select an active project in Projects.':'Use the private verification code in Projects. Return here when Telegram is linked.')+actions(primary('projects','Open Projects','arrow')))}</div>`;
+  if(selected&&!p)return `<div class="xsGrid">${card(heading('Project unavailable','This link may have expired. Choose an active project to continue.')+actions(primary('projects','Browse projects','arrow')))}${aside}</div>`;
+  if(!data.enabled||!data.raids)return `<div class="xsGrid">${card(heading('Posting is offline','An operator needs to enable Project Raids and X publishing.')+actions(button('accounts','Manage X accounts','x')))}${aside}</div>`;
+  if(!data.linked||!p)return `<div class="xsGrid">${card(heading(data.linked?'Set up a project':'Link Telegram',data.linked?'Register a community or select an active project in Projects.':'Use the private verification code in Projects. Return here when Telegram is linked.')+actions(primary('projects','Open Projects','arrow')))}${aside}</div>`;
   const choose=`<label class="xsPicker">Community<select name="project" ${preview||mode==='compose'?'disabled':''}>${data.projects.map(a=>`<option value="${esc(a.id)}" ${a.id===p.id?'selected':''}>${esc(a.name)} · ${esc(a.symbol)}${a.managed?' · Manager':''}</option>`).join('')}</select></label>`;
   if(!p.studio||mode==='settings')return choose+`<div class="xsGrid">${p.managed?setup(p):card(heading('Submissions are closed','Choose a different project or wait for the manager to enable publishing.'))}${aside}</div>`;
   const content=preview?review(p):mode==='compose'?compose(p):desk?queue(p):
@@ -217,10 +242,24 @@ export function mountStudio({host,wallet,connect,projects,packt}){
   if(typeof r.image==='string'&&!/^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/]+=*$/.test(r.image))throw Error('The image could not be verified.');
   preview=r;mode='review';
  }
+ async function authorize(key){
+  const {url}=await request('/connect',{key});
+  const destination=new URL(url);
+  if(!['https://x.com','https://twitter.com'].includes(destination.origin)||destination.pathname!=='/i/oauth2/authorize'||destination.username||destination.password)throw Error('X authorization is unavailable.');
+  try{
+   sessionStorage.removeItem(returnTo);
+   if(project()?.managed&&!data.apps.find(a=>a.key===key)?.readOnly)
+    sessionStorage.setItem(returnTo,JSON.stringify({id:selected,expires:Date.now()+300000}));
+  }catch{}
+  location.assign(destination.href);
+ }
  async function run(action,key,n){
   const p=project(),id=p?.id;
   if(action==='verify'){await connect();if(n===rev)restart();return;}
-  if(action==='projects')return projects();
+  if(action==='projects'){
+   if((mode==='compose'||preview&&!preview.id)&&(local.image||local.text.trim())&&!confirm('Discard this unsent draft?'))return 'keep';
+   return projects(id||(!signed()?selected:''));
+  }
   if(action==='packt')return packt();
   if(action==='refresh'||action==='ready'){
    await load();
@@ -233,13 +272,10 @@ export function mountStudio({host,wallet,connect,projects,packt}){
    if(action!=='work')clear();
    preview=null;local={text:'',image:null,alt:''};return;
   }
-  if(action==='authorize'){
-   const {url}=await request('/connect',{key});
-   const target=new URL(url);
-   if(!['https://x.com','https://twitter.com'].includes(target.origin)||target.pathname!=='/i/oauth2/authorize'||target.username||target.password)throw Error('X authorization is unavailable.');
-   location.assign(target.href);return;
+  if(action==='authorize')return authorize(key);
+  if((action==='add'||action==='add-publisher'&&p?.managed)&&canAdd()){
+   mode='accounts';attention=action;return;
   }
-  if(action==='add'&&canAdd()){attention='add';return;}
   if(action==='copy'){
    const field=find('[name=callback]');
    try{await navigator.clipboard.writeText(field.value);info.textContent='Callback URL copied.';}
@@ -248,16 +284,23 @@ export function mountStudio({host,wallet,connect,projects,packt}){
   }
   if(action==='add-app'&&canAdd()){
    const fields=find('form[data-studio-form=add]').elements;
-   const params={label:fields.label.value.trim(),userId:fields.userId.value.trim(),readOnly:fields.readOnly.checked};
+   const params={label:fields.label.value.trim(),userId:fields.userId.value.trim(),readOnly:fields.scope.value!=='publish'};
+   const open=attention==='add-publisher'&&p?.managed;
    const shared=data.shared===true;
    if(shared&&!params.userId.startsWith('@')&&!/^\d+$/.test(params.userId))params.userId='@'+params.userId;
    if(!shared){
     if(!canOwn())throw Error('Use an approved private deployment to configure your X app.');
     params.clientId=fields.clientId.value.trim();params.clientSecret=fields.clientSecret.value.trim();fields.clientSecret.value='';
    }
-   try{await request('/add-app',params);}
+   let added;
+   try{added=await request('/add-app',params);}
    catch{throw Error(shared?'Couldn’t add the account. Check the handle or ID and try again.':'Couldn’t save this X app. Check your account ID and OAuth settings, then re-enter the secret.');}
-   clear();data=null;await load();info.textContent=(shared?'Account saved.':'X app saved.')+' Choose Connect on X to authorize the account.';return;
+   clear();data=null;await load();
+   if(open){
+    paint();
+    return authorize(added.key);
+   }
+   info.textContent=(shared?'Account saved.':'X app saved.')+' Choose Connect on X to authorize the account.';return;
   }
   if(action==='remove-review'){attention='remove:'+key;return;}
   if(action==='remove-app'&&attention==='remove:'+key){
@@ -269,7 +312,7 @@ export function mountStudio({host,wallet,connect,projects,packt}){
    if(!account||attention!=='unlink:'+key)return;
    await request('/disconnect',{key,userId:account.userId});clear();data=null;await load();info.textContent='X account disconnected from AXO.';return;
   }
-  if(action==='select'){clear();selected=key;mode='work';return;}
+  if(action==='select'){clear();selected=key;choose(key);mode='work';return;}
   if(action==='disable-review'){attention='disable';return;}
   if(action==='disable'||action==='configure'){
    if(action==='disable'&&attention!=='disable')return;

@@ -1,6 +1,6 @@
 # Project Raids · Telegram setup
 
-Project Raids is an opt-in discussion feature inside the existing Raid Room. A verified project manager connects a channel or group, selects one project token and sets the posting threshold. A signed member can share a public X post with that community after fresh eligibility checks. The manager's AXO remains in the external GemPad lock. Streams has no spending, approval or withdrawal call.
+The [AXO Raids application](https://streams.axo.vision/raids/?projectRaid=new) is a dedicated setup flow for external project teams. A verified project manager connects a channel or group, selects one project token and sets the posting threshold. A signed member can share a public X post with that community after fresh eligibility checks. The manager's AXO remains in the external GemPad lock. Streams has no spending, approval or withdrawal call.
 
 ## Host configuration
 
@@ -12,10 +12,13 @@ Project Raids is an opt-in discussion feature inside the existing Raid Room. A v
 
 ## Manager flow
 
-- Open `/?view=compact-intel&stream=home&room=raid&projectRaid=new` and verify the wallet that owns the standard Robinhood AXO lock. Link the Telegram admin account using the private code within five minutes. Codes are scoped to this wallet session.
+- Go to **Raids → Apply for AXO Raids** and verify the wallet that owns the standard Robinhood AXO lock. Link the Telegram admin account using the private code within five minutes. Codes are scoped to this wallet session.
 - Add the existing bot to the group, supergroup or channel with administrator status. Both the bot and the registering admin need publishing rights in channels. Telegram documents the admin requirement for reliable [membership checks](https://core.telegram.org/bots/api#getchatmember) and [channel posting permissions](https://core.telegram.org/bots/api#chatmemberadministrator).
-- Enter the project name, Telegram numeric chat ID or primary public @username, EVM chain, project token contract and positive threshold. Supported project token chains are Robinhood, Base, BNB Chain, Arc and Ethereum. Only the manager's AXO lock is fixed to Robinhood. The signed project draft lasts one day. It verifies control of the Telegram destination, not ownership of a brand.
-- Select an eligible GemPad lock from the optional owner lookup or enter the numeric ID. Registration verifies the lock again, permits one live project per destination and permanently consumes the association for this lock ID. An existing manager can recheck an extension of the original lock if no replacement registration has taken this destination. A new registration needs a different lock ID. Registration publicly lists the project name, network, token, symbol and threshold. The manager can copy the room link or pause submissions. Pausing never releases the external lock or deletes messages.
+- Select **Add to group** or **Add to channel**. Enter a numeric chat ID, primary public @username or a Telegram message link. The browser extracts the destination locally from [message links](https://core.telegram.org/api/links#message-links) using [Telegram’s ID conversion](https://core.telegram.org/api/bots/ids). Invite links are unsupported. **Check Telegram** verifies the exact destination and both admin roles without sending a post. The configured AXO chat is reserved. Other active projects cannot share a destination.
+- Confirm the community name, enter your project name, EVM chain, project token contract, positive threshold and member cooldown. Supported project token chains are Robinhood, Base, BNB Chain, Arc and Ethereum. Only the manager's AXO lock is fixed to Robinhood. The signed project draft lasts one day. It verifies control of the Telegram destination, not ownership of a brand.
+- Select an eligible GemPad lock from the optional owner lookup or enter the numeric ID. Registration verifies the lock again, permits one live project per destination and permanently consumes the association for this lock ID. An existing manager can recheck an extension of the original lock if no replacement registration has taken this destination. A new registration needs a different lock ID. Registration publicly lists the project name, network, token, symbol and threshold. After activation, **Manage project** shows the destination name, numeric ID and expiry. The chat and project token are fixed for the registration. The original signed wallet and Telegram administrator can copy the room link, edit the threshold and cooldown, or pause submissions. Changing the rules applies to existing members immediately, including recent post history. Pausing never releases the external lock or deletes messages.
+
+- Select **Connect X account** for [X Studio](PROJECT_X.md). The selected project follows you to the X account connection and back. Set a higher contributor threshold than the Telegram threshold. Each member can submit a text draft with an optional image for manager approval. No X credentials are given to members.
 
 ## Member flow
 
@@ -23,7 +26,7 @@ Open the project link, verify the wallet that holds the project's token and link
 
 Paste an X status link, review the destination and confirm explicitly. The bot shares one optional discussion card with the canonical status and project links. There are no automatic X actions, engagement quotas or XP rewards for likes or reposts. Follow [X's authenticity rules](https://help.x.com/en/rules-and-policies/authenticity). Neither the existence nor the content of an external status is verified. Telegram admins retain moderation control.
 
-A destination allows eight posts in 24 hours, ten minutes apart. A wallet or linked Telegram account can submit once per hour in that project. Duplicate status IDs are blocked for seven days within the room. A durable reservation precedes sending. If delivery is unconfirmed, check the chat before any manual follow-up. Streams never automatically resends.
+A destination allows eight posts in 24 hours, ten minutes apart. The project sets a member cooldown of 1–10,080 whole minutes, measured from the last submission by either the wallet or the linked Telegram identity. The default is 60 minutes for new and existing projects. The ten-minute channel spacing always applies. The eligibility check displays the next available posting time when limited. Duplicate status IDs are blocked for seven days within the room. A durable reservation precedes sending. If delivery is unconfirmed, check the chat before any manual follow-up. Streams never automatically resends.
 
 ## Verification and rollback
 

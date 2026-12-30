@@ -52,7 +52,7 @@ try{
  async function fit(width,name){
   await page.setViewportSize({width,height:width>600?940:844});
   await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(300);
-  const clipped=await room.evaluate(el=>[document.documentElement,el,...el.shadowRoot.querySelectorAll('.shell,#tabs,.ars,.arsItems,.arsTile,.arsChecklist,article,.arsChoose,.arsForm')].filter(n=>n.scrollWidth>n.clientWidth+2).map(n=>n.className||n.tagName));
+  const clipped=await room.evaluate(el=>[document.documentElement,el,...el.shadowRoot.querySelectorAll('.shell,#tabs,.ars,.arsItems,.arsTile,.arsGuide,.arsPaths,article,.arsChoose,.arsForm')].filter(n=>n.scrollWidth>n.clientWidth+2).map(n=>n.className||n.tagName));
   assert.deepEqual(clipped,[],width+'px '+clipped);
   if(name&&process.env.AXO_CAPTURE_DIR)await page.screenshot({path:path.join(process.env.AXO_CAPTURE_DIR,'raids-'+name+'.png'),fullPage:true});
  }
@@ -65,7 +65,17 @@ try{
  await page.goForward();await shows('Waiting for the AXO bot');
  await page.goBack();await shows('Project setup');
  await fit(1120,'services');await fit(810);await fit(390,'mobile');await fit(320);
- await click('holder');await shows('Get involved');
+ await room.locator('[data-go=projects]').first().click();await shows('Manage project');
+ await room.locator('[data-project-action=studio]').click();await room.locator('.xsBody').waitFor();
+ assert.equal(new URL(page.url()).searchParams.get('communityId'),'garden');
+ await tab('projects');await shows('Manage project');
+ await room.locator('[name=community]').selectOption('wave');
+ await page.waitForURL(/projectRaid=wave/);
+ await tab('studio');await room.locator('.xsBody').waitFor();
+ assert.equal(new URL(page.url()).searchParams.get('communityId'),'wave');
+ await tab('projects');await shows('Manage project');
+ assert.equal(await room.locator('[name=community]').inputValue(),'wave');
+ await tab('services');await shows('Project setup');
  await room.locator('[data-go=events]').first().click();
  await shows('No upcoming events');await click('create');
  await fill('title','Meet the artists');await fill('details','Bring your pet design to the project’s Telegram group.');

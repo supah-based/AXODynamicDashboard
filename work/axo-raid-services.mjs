@@ -47,7 +47,7 @@ export function createProjectActivities({db,enabled,now,control,qualified,limit}
   if(!adminOnly)check(proof.holder.eligible,'You need more than '+p.threshold+' '+p.symbol+' to participate.',403);
   function current(data){
    live();const q=data.projects.find(q=>q.id===p.id);
-   check(q&&!q.paused&&q.lock.unlockAt>now()&&now()-(proof.proof||proof).checkedAt<60000,'Recheck community access.',409);
+   check(q&&q.threshold===p.threshold&&!q.paused&&q.lock.unlockAt>now()&&now()-(proof.proof||proof).checkedAt<60000,'Recheck community access.',409);
    return q;
   }
   if(route==='/list'){

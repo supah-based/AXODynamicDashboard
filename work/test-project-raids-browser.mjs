@@ -25,7 +25,7 @@ const routes={
 };
 const browser=await chromium.launch({channel:process.env.AXO_CHROME_CHANNEL||'chrome',headless:true});
 const errors=[],calls=[];
-let eligibility=false,uncertain=false,stale=false;
+let nextPostAt=null,eligibility=false,uncertain=false,stale=false;
 try{
  const page=await browser.newPage({viewport:{width:1160,height:880},serviceWorkers:'block'});
  page.setDefaultTimeout(4500);
@@ -53,9 +53,17 @@ try{
   if(action==='verify'){
    if(d.code!=='002123')return fail(401,'Check your six-digit Telegram code.');
    data.linked=true;
+  }else if(action==='destination'){
+   assert.ok(['@other','@covegroup','-1002456818133','-100111222'].includes(d.chatId));
+   if(d.chatId!=='@covegroup'&&d.chatId!=='-100111222')return fail(403,'Check the destination.');
+   return route.fulfill({json:{chatId:'-100111222',chatTitle:'Cove community'}});
+  }else if(action==='settings'){
+   assert.deepEqual(d,{owner:wallet,id:data.projects[0].id,threshold:'1234.56789',cooldownMinutes:'360'});
+   data.projects[0].cooldownMinutes=360;
+   return route.fulfill({json:{project:data.projects[0]}});
   }else if(action==='prepare'){
-   assert.deepEqual(d,{name,chain:'base',chatId:'@covegroup',threshold:'1234.56789',token,owner:wallet});
-   data.draft={...d,id:'t'.repeat(24),lock,symbol:'COVE',chatTitle:'Cove community',managed:true};
+   assert.deepEqual(d,{name,chain:'base',chatId:'-100111222',cooldownMinutes:'15',threshold:'1234.56789',token,owner:wallet});
+   data.draft={...d,cooldownMinutes:15,id:'t'.repeat(24),lock,symbol:'COVE',chatTitle:'Cove community',managed:true};
    return route.fulfill({json:{draft:data.draft}});
   }else if(action==='locks'){
    return route.fulfill({json:{locks:[{lockId:'998877665544332211',amount:'5200000',unlockAt:Date.now()+86400000}]}});
@@ -73,7 +81,7 @@ try{
    data.projects[0].paused=d.paused;
   }else if(action==='eligibility'){
    assert.equal(d.id,data.projects[0].id);
-   return route.fulfill({json:{member:true,locked:true,chatTitle:'Cove community',balance:eligibility?'1234.567890001':'1234.56789',eligible:eligibility}});
+   return route.fulfill({json:{nextPostAt,member:true,locked:true,chatTitle:'Cove community',balance:eligibility?'1234.567890001':'1234.56789',eligible:eligibility}});
   }else if(action==='post'){
    assert.deepEqual(d,{id:data.projects[0].id,owner:wallet,link:'https://x.com/coveteam/status/111888'});
    if(stale)return route.fulfill({status:503,json:{delivery:'not_sent',error:'The token balance is stale. Please check again.'}});
@@ -103,12 +111,28 @@ try{
  assert.match(await room.locator('.pr a').first().getAttribute('href'),/^https:\/\/t\.me\/AxoTestBot\?start=pr_/);
  await fill('code','001111');await submit('verify');await expect('Check your six-digit');
  await fill('code','002123');await submit('verify');await expect('Connect your community');
- await fill('name',name);await fill('chatId','@covegroup');await fill('threshold','1234.56789');await fill('token',token);
+ await fits('channel');
+ assert.match(await room.locator('.pr a').last().getAttribute('href'),/startchannel&admin=post_messages$/);
+ await fill('chatId','https://t.me/+PrivateInvite');await submit('destination');await expect('Invite links cannot identify a chat');
+ assert.ok(!calls.includes('destination'));await fill('chatId','https://t.me/c/2456818133/101');await submit('destination');await expect('Check the destination.');
+ await fill('chatId','@other');await submit('destination');await expect('Check the destination.');
+ await fill('chatId','https://t.me/covegroup/23?single');await submit('destination');await expect('Who can post a raid?');
+ await room.locator('select[name=chain]').selectOption('base');
+ await room.locator('[data-minutes="15"]').click();
+ await fill('name',name);await fill('threshold','1234.56789');await fill('token',token);
+ await button('change-chat').click();
+ assert.equal(await room.locator('[name=chatId]').inputValue(),'-100111222');
+ await submit('destination');
+ assert.equal(await room.locator('[name=token]').inputValue(),token);
+ assert.equal(await room.locator('[name=cooldownMinutes]').inputValue(),'15');
  await fits('admin');
  await resize(320);await fits('narrow');
  await resize(390);await fits('phone');
  await submit('prepare');await expect('Verify your GemPad lock');
  assert.equal(await room.locator('[data-project-form="register"] .prBlue').last().getAttribute('href'),'https://gempad.app/create/lock');
+ await button('edit').click();await expect('Who can post a raid?');
+ assert.equal(await room.locator('input[name=name]').inputValue(),name);
+ await button('resume').click();
  await fill('lockId','9');await submit('register');await expect('This lock is unavailable.');
  await button('find-locks').click();await room.locator('select[name=found]').selectOption('998877665544332211');
  assert.equal(await room.locator('input[name=lockId]').inputValue(),'998877665544332211');
@@ -116,12 +140,18 @@ try{
  await fits('phone-lock');
  await resize(1160);await fits('lock');
  await submit('register');await expect('Manage project');
+ await expect('every 15 min');
+ await room.locator('.prEdit summary').click();await room.locator('[data-minutes="360"]').click();
+ await fits('manager');
+ await submit('settings');await expect('Posting rules updated');await expect('every 6 hours');
  data.projects[0].lock.unlockAt=Date.now()-1;
  await button('refresh').click();await expect('Lock expired');await button('renew').click();
  await button('pause').click();await expect('Raids paused');await button('pause').click();
  await button('check').click();await expect('Balance below the requirement');
  assert.equal(await room.locator('input[name=link]').count(),0);
- eligibility=true;await button('check').click();
+ eligibility=true;nextPostAt=Date.now()+60000;await button('check').click();await expect('Next raid available');
+ assert.equal(await room.locator('input[name=link]').count(),0);
+ nextPostAt=null;await button('check').click();
  await fill('link','https://x.com.example/coveteam/status/111888');await submit('review');await expect('Use a public X post link');
  await fill('link','https://x.com/coveteam/status/111888?s=1');await submit('review');
  await button('cancel').click();

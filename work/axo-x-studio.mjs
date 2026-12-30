@@ -172,6 +172,7 @@ export function createXStudio({db,x,now,enabled,control,qualified,reader,limit})
    check(!verified.readOnly&&a.userId===verified.userId,changed,409);
    await db.update(data=>{
     const q=edit(data);
+    check(q.threshold===p.threshold,changed,409);
     check(!busy.has(a.userId)&&!busy.has(config?.userId),'Review the current post first.',409);
     check(!data.projects.some(k=>k.id!==q.id&&k.studio?.userId===a.userId&&k.lock.unlockAt>now()),'That X account is already assigned to a community.',409);
     if(q.studio?.userId===a.userId&&q.studio.key===a.key&&q.studio.username===verified.username&&q.studio.threshold===threshold)return false;

@@ -27,7 +27,7 @@ const lock={config,async find({owner}){
 },async verify({owner,lockId}){
  verified.push({owner,lockId});
  check(locked&&owner===wallet(1)&&['10','12'].includes(lockId),'Invalid GemPad owner',403);
- if(duringCheck){const f=duringCheck;duringCheck=null;f();}
+ if(duringCheck){const f=duringCheck;duringCheck=null;await f();}
  return {lockId,amount:config.amount,unlockAt:expires,lockedAt:expires-5*86400000,checkedAt:now()};
 }};
 async function mock(url,init){
@@ -236,6 +236,7 @@ try{
  const state=await fs.readFile(file+'.projects.json','utf8');
  for(const hidden of [env.AXO_RAID_WEBHOOK_SECRET,cookies[1],cookies[2],wallet(2)])assert.ok(!state.includes(hidden));
  await verifyServices(replacement.id);
+ await verifyControls();
  console.log('Project Raids passed • signed manager, Telegram admin and membership, lock replay, exact balance gates, moderation, single dispatch, privacy, expiry and restart.');
 }finally{
  server.close();await fs.rm(dir,{recursive:true,force:true});
@@ -273,6 +274,9 @@ async function verifyServices(id){
  await request(2,'/x/configure',body,403);
  await request(1,'/x/configure',{...body,threshold:'1'},400);
  await request(1,'/x/configure',body);
+ await request(1,'/settings',{id,threshold:'3',cooldownMinutes:30},409);
+ await request(1,'/settings',{id,threshold:'3.000000000000000001',cooldownMinutes:30},409);
+ assert.equal((await request(0)).projects[0].threshold,'1');
  assert.equal((await request(2,'/x')).projects[0].studio.key,undefined);
  held=unit*3n;
  assert.equal((await request(2,'/x/desk',{id})).eligible,false);
@@ -332,4 +336,108 @@ async function verifyServices(id){
  assert.equal((await request(1,'/community/list',{id})).items[0].count,0);
  assert.equal(sent.length,4);
  console.log('Community services passed • X approval, exact payload, author recheck, uncertain delivery, polls and event permissions.');
+}
+
+async function verifyControls(){
+ const setup={...options,file:path.join(dir,'settings.json'),env:{...env,AXO_RAIDS_ENABLED:'1',AXO_RAID_CHAT_ID:String(chat)}};
+ room=createRaidRoom(setup);
+ const dest={chatId:'@AxoCrew'},secondDest={chatId:String(other)};
+ await request(0,'/destination',secondDest,401);
+ await request(1,'/destination',secondDest,401);
+ await link(1);await link(2);
+ await request(1,'/destination',dest,409);
+ await request(1,'/prepare',{...draft,chatId:String(chat)},409);
+ assert.deepEqual(await request(1,'/destination',secondDest),{...secondDest,chatTitle:'Private crew'});
+ await request(2,'/destination',secondDest,403);
+ setup.env={...setup.env,AXO_RAID_CHAT_ID:'-10011111111'};
+ room=createRaidRoom(setup);await link(1);await link(2);
+ botAllowed=false;await request(1,'/destination',dest,403);botAllowed=true;
+ managerAllowed=false;await request(1,'/destination',dest,403);managerAllowed=true;
+ assert.deepEqual(await request(1,'/destination',dest),{chatId:String(chat),chatTitle:'Private crew'});
+ assert.equal((await request(1)).draft,null);
+ for(const cooldownMinutes of [0,null,'1e2',-1,1.5,true,'10081',[],{}]){
+  await request(1,'/prepare',{...draft,cooldownMinutes},400);
+ }
+ const primary=(await request(1,'/prepare',{...draft,cooldownMinutes:'75'})).draft;
+ assert.equal(primary.cooldownMinutes,75);assert.equal(primary.chatId,String(chat));
+ const {id}=primary;
+ managerAllowed=false;await request(1,'/register',{id,lockId:'10'},403);managerAllowed=true;
+ const first=(await request(1,'/register',{id,lockId:'10'})).project;
+ assert.equal(first.cooldownMinutes,75);
+ await request(1,'/destination',dest,409);
+ const otherDraft=(await request(1,'/prepare',{...draft,...secondDest})).draft;
+ assert.equal(otherDraft.cooldownMinutes,60);
+ const second=(await request(1,'/register',{id:otherDraft.id,lockId:'12'})).project;
+ const baseline=sent.length;
+ assert.equal((await request(0)).projects.find(p=>p.id===id).chatId,undefined);
+ assert.equal((await request(0)).projects.find(p=>p.id===id).cooldownMinutes,75);
+ const change={id,threshold:'2',cooldownMinutes:30};
+ time+=61000;
+ await request(2,'/settings',change,403);
+ await request(1,'/settings',{...change,...secondDest},409);
+ await request(1,'/settings',{...change,token:wallet(9)},409);
+ await request(1,'/settings',{...change,threshold:'20'},422);
+ await request(1,'/settings',{...change,cooldownMinutes:''},400);
+ locked=false;await request(1,'/settings',change,403);locked=true;
+ managerAllowed=false;await request(1,'/settings',change,403);managerAllowed=true;
+ assert.equal(sent.length,baseline);
+ const post={id,chatId:String(other),link:'https://x.com/fox/status/9977'};
+ held=unit+1n;
+ assert.equal((await request(2,'/eligibility',{id})).nextPostAt,null);
+ await request(2,'/post',post);
+ const started=time;
+ const checkWindow=async target=>(await request(2,'/eligibility',{id:target})).nextPostAt;
+ assert.equal(await checkWindow(id),started+75*60000);
+ assert.equal(await checkWindow(second.id),null);
+ await request(2,'/post',{...post,id:second.id,chatId:String(chat)});
+ assert.deepEqual(sent.slice(baseline).map(p=>p.chat_id),[String(chat),String(other)]);
+ const edited=(await request(1,'/settings',change)).project;
+ assert.equal(edited.threshold,'2');assert.equal(edited.cooldownMinutes,30);
+ assert.equal(await checkWindow(id),started+30*60000);
+ assert.equal(await checkWindow(second.id),started+60*60000);
+ held=2n*unit;
+ const next={id,link:'https://x.com/fox/status/9988'};
+ await request(2,'/post',next,403);
+ held++;
+ time=started+30*60000-1;
+ await request(2,'/post',next,429);
+ time++;
+ await request(2,'/post',next);
+ await request(1,'/settings',{...change,cooldownMinutes:1});
+ assert.equal(await checkWindow(id),time+10*60000);
+ room=createRaidRoom(setup);await link(1);await link(2);
+ assert.equal((await request(1)).projects.find(q=>q.id===id).cooldownMinutes,1);
+ time+=10*60000;
+ const third={id,link:'https://x.com/fox/status/9999'};
+ duringCheck=()=>request(1,'/settings',{...change,threshold:'3',cooldownMinutes:10080});
+ await request(2,'/post',third,409);
+ assert.equal(await checkWindow(id),started+(30+10080)*60000);
+ assert.equal(sent.length,baseline+3);
+ // A manager editing member rules during X authorization must not create
+ // a lower X threshold than the newly saved Telegram posting threshold.
+ await request(1,'/settings',change);
+ const account={key:'fish',userId:'555',username:'FishTeam'};
+ const projectX={enabled:true,accounts:async()=>[account],verify:async()=>{
+  await request(1,'/settings',{...change,threshold:'4'});return account;
+ }};
+ room=createRaidRoom({...setup,projectX});await link(1);
+ await request(1,'/x/configure',{id,key:'fish',threshold:'3'},409);
+ assert.equal((await request(0,'/x')).projects.find(q=>q.id===id).studio,null);
+ // A pre-upgrade registration with no cooldown field keeps the one-hour rule.
+ const registry=setup.file+'.projects.json';
+ const legacy=JSON.parse(await fs.readFile(registry,'utf8'));
+ delete legacy.projects.find(q=>q.id===second.id).cooldownMinutes;
+ await fs.writeFile(registry,JSON.stringify(legacy));
+ room=createRaidRoom(setup);await link(1);await link(2);
+ assert.equal(await checkWindow(second.id),started+60*60000);
+ await request(1,'/settings',{...change,cooldownMinutes:1});
+ for(let i=0;i<6;i++){
+  await request(2,'/post',{id,link:'https://x.com/fox/status/500'+i});
+  time+=10*60000;
+ }
+ assert.equal(await checkWindow(id),started+86400000);
+ assert.equal(await checkWindow(second.id),null);
+ await request(2,'/post',third,429);
+ assert.equal(sent.length,baseline+9);
+ console.log('Project controls passed • destination preflight, pilot isolation, project routing, threshold races, cooldown boundaries, persistence and manager access.');
 }

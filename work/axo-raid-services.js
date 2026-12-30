@@ -15,7 +15,7 @@ export function mountServices({host,esc,icon,wallet,connect,mode,visit}){
  const lifetime=new AbortController(),signal=lifetime.signal;
  const home=mode==='services',poll=mode==='polls',kind=poll?'poll':'event';
  const find=q=>host.querySelector(q);
- let info={},studio={},failed=false,admin=true,selected=new URL(location.href).searchParams.get('communityId')||'',items=[],manager=false;
+ let info={},failed=false,selected=new URL(location.href).searchParams.get('communityId')||'',items=[],manager=false;
  let creating=false,confirm='',rev=0,working=false;
  host.className='ars';
  host.innerHTML='<link rel="stylesheet" href="/raid-services.css"><div class="arsNotice" role="status"></div><div class="arsView">Checking your project access…</div>';
@@ -27,45 +27,38 @@ export function mountServices({host,esc,icon,wallet,connect,mode,visit}){
  const entries=()=>info.projects||[];
  const project=()=>entries().find(p=>p.id===selected);
  function drawHome(){
-  const mine=gate()&&entries().filter(p=>p.managed&&p.lock?.unlockAt>Date.now()).length;
-  const amount=pretty(info.lock?.amount),signed=gate(),linked=signed&&info.linked;
-  const accounts=signed&&studio.accounts?.length;
-  const management=[
-   ['projects','tg','Telegram raids','Share X posts with verified holders in your Telegram group.','Project setup','relay'],
-   ['studio','x','X Studio','Review original posts and images from your top holders.','Approval required','beacon'],
-   ['packt','packt','AXO PACKT','Plan launches, share updates and co-host events with partner projects.','5M host · 1M join','sail'],
-   ['events','events','Community events','Schedule a Space, game night or AMA and collect RSVPs.','Included with Raids','meteor'],
-   ['polls','recap','Holder polls','Ask your community to choose the next feature or event.','Included with Raids','lighthouse'],
-   ['hunt','fox','Fox Hunt','Find a real question and help your team research the answer.','AXO community','compass']
+  const mine=gate()&&entries().some(p=>p.managed),resume=gate()&&info.draft;
+  const amount=esc(pretty(info.lock?.amount));
+  const tools=[
+   ['studio','x','X Studio','Submit a post or review drafts for the project’s X account.','beacon'],
+   ['events','events','Events','Plan an AMA, game night or meetup.','meteor'],
+   ['polls','recap','Polls','Ask holders to vote on a decision.','lighthouse'],
+   ['packt','packt','PACKT','Team up with other projects.','sail']
   ];
-  const steps=admin?[
-   [signed,'Verify your wallet',signed?esc(info.owner.slice(0,6)+'…'+info.owner.slice(-4)):'Use your GemPad lock owner'],
-   [linked,'Link Telegram','Verify your admin account'],
-   [mine,'Register a project','Set the project token & threshold'],
-   [mine,'Verify a GemPad lock',amount+' AXO on Robinhood']
-  ]:[
-   [signed,'Verify your wallet','Connect the address holding your tokens'],
-   [linked,'Link Telegram','Confirm your membership with the bot'],
-   [false,'Choose your community','Check its token threshold'],
-   [false,'Take part','Share a post, vote or join an event']
-  ];
-  const next=steps.findIndex(([ok])=>!ok);
   view.innerHTML=`<div class="arsHero">
    <div class="arsIntro">
-    <div class="arsRole" role="group" aria-label="Your role"><button type="button" data-do="manager" aria-pressed="${admin}">Project team</button><button type="button" data-do="holder" aria-pressed="${!admin}">Holder</button></div>
-    <div class="arsHeroText"><h1>${admin?mine?'Manage your<br>community.':'Bring your<br>holders together.':'Get involved<br>with your project.'}</h1>
-    <p>${admin?'Set who can share, publish and participate. You stay in control of your project accounts.':'Find your group, check your balance and join community activities with your wallet.'}</p>
-    <div class="row">${admin&&!mine?jump('new','Set up Telegram','tg'):jump('projects',admin?'Manage projects':'Find my project','team')}${admin?jump('packt','Start a PACKT','packt',false):jump('events','View events','events',false)}</div></div>
+    <span class="tag">${icon('tg')} Telegram · Project teams</span>
+    <div class="arsHeroText"><h1>${mine?'Manage your raids':'Bring raids to<br>your Telegram'}</h1>
+     <p>Let holders share X posts in your own group or channel. You choose the token balance and how often each member can post.</p>
+     <div class="row">${mine?jump('projects','Manage projects','tg'):''}${jump('new',resume?'Resume application':mine?'Add another project':'Apply for AXO Raids',mine?'plus':'arrow',!mine)}</div>
+     <small>${amount} AXO lock per project · GemPad on Robinhood</small>
+    </div>
    </div>
-   <div class="arsChecklist">
-    <div class="between"><strong>${admin?'Project setup':'Join a project'}</strong><small>${info.enabled?(admin&&mine?'Registered':steps.filter(([ok])=>ok).length+' / 4'):'Setup preview'}</small></div>
-    <ol>${steps.map(([ok,title,detail],i)=>`<li class="${ok?'ok':next===i?'next':''}"><span>${ok?icon('check'):i+1}</span><div><b>${title}</b><small>${detail}</small></div></li>`).join('')}</ol>
-    <div class="arsBottom">${failed?action('reload','Retry connection','clock','small'):!info.enabled?'Telegram setup is offline. No lock is needed to explore.':!signed?action('sign','Verify wallet','check','small'):jump(admin&&!mine?'new':'projects',admin&&!mine?'Continue setup':'Open projects','arrow',false)}</div>
-   </div></div>
-   <div class="between arsCatalog"><h2>Services</h2><small>${accounts?accounts+' X account'+(accounts===1?'':'s')+' connected':admin?'Choose a tool to get started':'Your project sets access'}</small></div>
-   <div class="arsTiles">${management.map(([k,g,title,copy,fee,asset])=>`<button type="button" data-go="${k}" class="arsTile"><span class="arsTileHead" style="--art:url('/community/${asset}.jpg')">${icon(g)}<b>${title}</b>${icon('arrow')}</span><span class="arsTileDesc">${copy}</span><span class="arsMeta">${fee}</span></button>`).join('')}</div>
-   <div class="arsHelp"><div><strong>AXO community room</strong><small>Join creative rounds or review previous contributions.</small></div><div class="row">${jump('raid','Live raids','horn',false)}${jump('end','Recaps','recap',false)}</div></div>
-   <details class="arsInfo"><summary>How do the AXO locks work?</summary><p>Project teams verify a standard ${amount} AXO lock on Robinhood for Telegram, X Studio, events and polls. Access lasts until unlock. PACKT uses a separate group check of 5 million AXO to host or 1 million per joining account. Verify your setup before creating any lock. AXO Raids never takes custody of your tokens.</p><p>Holders meet the project’s token threshold. X Studio requires a higher threshold and the manager’s approval for every post. Project API fees may apply.</p></details>`;
+   <div class="arsPaths">
+    <section>${icon('team')}<div><h2>Project holder</h2><p>Choose your project and check if you can share a link. No AXO lock needed.</p>${jump('projects','Find my project','tg',false)}</div></section>
+    <section>${icon('horn')}<div><h2>AXO community</h2><p>Join a timed raid or research a question in Fox Hunt.</p><div class="row">${jump('raid','AXO room','horn',false)}${jump('hunt','Fox Hunt','fox',false)}</div></div></section>
+   </div>
+  </div>
+  <div class="between arsCatalog"><h2>Project setup</h2>${failed?action('reload','Retry connection','clock','small'):!info.enabled?'<small>Setup preview · Registration offline</small>':''}</div>
+  <ol class="arsGuide">
+   <li><b>Verify access</b><span>Sign in with the lock owner’s wallet and link your Telegram admin account.</span></li>
+   <li><b>Add the bot</b><span>Choose your channel. We’ll confirm its name and your admin permissions.</span></li>
+   <li><b>Set the rules</b><span>Choose your token, holder threshold and cooldown. Verify the lock to launch.</span></li>
+   <li><b>Connect X <small>Optional</small></b><span>Give top holders a separate threshold to draft posts for your approval.</span></li>
+  </ol>
+  <div class="between arsCatalog"><h2>Community tools</h2></div>
+  <div class="arsTiles">${tools.map(([k,g,title,copy,asset])=>`<button type="button" data-go="${k}" class="arsTile"><span class="arsTileHead" style="--art:url('/community/${asset}.jpg')">${icon(g)}<b>${title}</b>${icon('arrow')}</span><span class="arsTileDesc">${copy}</span></button>`).join('')}</div>
+  <details class="arsInfo"><summary>How do the AXO locks work?</summary><p>Each project needs one active standard lock of at least ${amount} AXO on Robinhood. The signed wallet must own it. Check your Telegram setup before creating a lock. You manage your tokens and unlock date on GemPad. Access ends when the lock expires.</p><p>PACKT uses separate locks of 5 million AXO to host or 1 million per joining account.</p></details>`;
  }
  async function request(url,d){
   const res=await fetch('/api/raids/projects'+url,{signal:AbortSignal.any([signal,AbortSignal.timeout(24000)]),cache:'no-store',
@@ -131,14 +124,14 @@ export function mountServices({host,esc,icon,wallet,connect,mode,visit}){
   if(card){card.classList.add('arsFocus');card.scrollIntoView({block:'nearest'});}
  }
  async function load(ok){
-  const [r,a]=await Promise.allSettled([request(''),home?request('/x'):null]);
+  const [r]=await Promise.allSettled([request('')]);
   if(!ok())return;
-  failed=r.status!=='fulfilled';info=r.value||{};studio=a.value||{};
+  failed=r.status!=='fulfilled';info=r.value||{};
   if(!project())selected=entries().find(p=>p.managed)?.id||entries()[0]?.id||'';
   await refresh(ok,new URL(location.href).searchParams.get('activity'));
  }
  function switchIdentity(){
-  ++rev;working=false;creating=false;items=[];selected='';manager=false;confirm='';studio={};info={};
+  ++rev;working=false;creating=false;items=[];selected='';manager=false;confirm='';info={};
   view.textContent='Refreshing access…';void run(load);
  }
  for(const evt of ['axo:wallet-state','axo:holder-access'])window.addEventListener(evt,()=>{if((info.owner||null)!==wallet())switchIdentity();},{signal});
@@ -168,7 +161,6 @@ export function mountServices({host,esc,icon,wallet,connect,mode,visit}){
   void run(async ok=>{
    if(key==='reload'){creating=false;return load(ok);}
    if(key==='sign'){await connect();if(ok())await load(ok);return;}
-   if(key==='manager'||key==='holder'){admin=key==='manager';paint();return;}
    if(key==='create'||key==='cancel'){creating=key==='create';confirm='';paint();if(creating)find('[name=title]')?.focus();return;}
    const item=items.find(a=>a.id===button.closest('[data-item]')?.dataset.item);
    if(!item)return;

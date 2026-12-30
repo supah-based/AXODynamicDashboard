@@ -1,6 +1,7 @@
 // Separate from the AXO pilot room. One signed manager and one external
 // GemPad lock per Telegram destination. Only the separate manager-reviewed Studio can publish to X.
 import {createHash,randomInt} from 'node:crypto';
+import {parseUnits} from 'ethers';
 import {body,check,id,line,send,store} from './axo-community-store.mjs';
 import {isSecureAxoRequest,publicOrigin} from './axo-request-origin.mjs';
 import {createProjectX} from './axo-project-x.mjs';
@@ -24,14 +25,31 @@ function xPost(raw){
 function listPosts(p){
  return p.posts.slice(0,8).map(({link,at,status})=>({link,at,status}));
 }
+function cooldown(value=60){
+ if(typeof value==='string'&&/^[1-9]\d{0,4}$/.test(value))value=Number(value);
+ check(Number.isInteger(value)&&value>=1&&value<=10080,'Set the member cooldown to 1–10,080 whole minutes.');
+ return value;
+}
+function postingIdentity(p,s,m){
+ return {member:digest(p.chatId+':member:'+m.uid),wallet:digest(p.chatId+':wallet:'+s.owner)};
+}
 // Destination limits survive a new manager or a replacement lock. Keep each
 // registration's visible activity private to that project.
-function limits(projects,p,post,now){
+function postingWindow(projects,p,post,now){
  const recent=projects.filter(q=>q.chatId===p.chatId).flatMap(q=>q.posts.filter(r=>now-r.at<7*day));
- check(!recent.some(r=>r.postId===post.postId),'This X post is already in this community’s history.',409);
- check(!recent.some(r=>now-r.at<10*minute),'Allow ten minutes between community posts.',429);
- check(!recent.some(r=>now-r.at<60*minute&&(post.member===r.member||post.wallet===r.wallet)),'One post per member per hour.',429);
- check(recent.filter(r=>now-r.at<day).length<8,'This community has reached eight posts in 24 hours.',429);
+ if(post.postId)check(!recent.some(r=>r.postId===post.postId),'This X post is already in this community’s history.',409);
+ const minutes=cooldown(p.cooldownMinutes);
+ let nextPostAt=null,reason;
+ function wait(until,message){
+  if(until>now&&until>nextPostAt){nextPostAt=until;reason=message;}
+ }
+ for(const r of recent){
+  wait(r.at+10*minute,'Allow ten minutes between community posts.');
+  if(post.member===r.member||post.wallet===r.wallet)wait(r.at+minutes*minute,'Your member cooldown is still active.');
+ }
+ const eighth=recent.map(r=>r.at).sort((a,b)=>b-a)[7];
+ if(eighth!=null)wait(eighth+day,'This community has reached eight posts in 24 hours.');
+ return {nextPostAt,reason};
 }
 function saveCookie(req,res,k,seconds){
  res.setHeader('Set-Cookie',cookieName+'='+k+'; Path=/api/raids/projects; HttpOnly; SameSite=Lax; Max-Age='+seconds+(isSecureAxoRequest(req)?'; Secure':''));
@@ -49,6 +67,7 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
  const studio=createXStudio({...features,x,file});
  const activities=createProjectActivities(features);
  const sessions=new Map(),pending=new Map();
+ const pilotChat=String(env.AXO_RAID_CHAT_ID||'').trim();
  let me;
  async function botIdentity(){
   if(!me||me.until<=now()){
@@ -125,6 +144,7 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
   check(chatPattern.test(chatId)&&Number.isSafeInteger(group.id)&&['group','supergroup','channel'].includes(group.type)&&
    (chatPattern.test(raw)?chatId===raw:'@'+String(group.username).toLowerCase()===raw.toLowerCase()),
    'Check the destination and add the bot as an administrator.',403);
+  check(chatId!==pilotChat,'AXO’s community is reserved. Add the bot to your own Telegram group or channel.',409);
   const get=user_id=>bot.call('getChatMember',{chat_id:chatId,user_id});
   const [rights,person]=await Promise.all([get(self.id),get(uid)]);
   const channel=group.type==='channel';
@@ -137,11 +157,15 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
    'A Telegram administrator with posting permission is required.',403);
   return {chatId,chatTitle:String(group.title||'Telegram community').slice(0,128),channel,get};
  }
+ function available(data,chatId){
+  check(!data.projects.some(p=>p.chatId===chatId&&p.lock.unlockAt>now()),'This community already has an active project.',409);
+ }
  function publicProject(p,owner){
   const {id,name,chain,token,symbol,threshold,paused}=p;
   const managed=owner===p.owner;
-  return {id,name,chain,token,symbol,threshold,paused:!!paused,managed,posts:managed?listPosts(p):[],
-   ...(managed?{owner,chatTitle:p.chatTitle,lock:p.lock}:{})};
+  const publisher=x.enabled&&p.studio?{username:p.studio.username,threshold:p.studio.threshold}:null;
+  return {id,name,chain,token,symbol,threshold,publisher,cooldownMinutes:cooldown(p.cooldownMinutes),paused:!!paused,managed,posts:managed?listPosts(p):[],
+   ...(managed?{owner,chatId:p.chatId,chatTitle:p.chatTitle,lock:p.lock}:{})};
  }
  const draftView=d=>d&&d.until>now()?{...publicProject(d,d.owner),until:d.until,lock:lock.config}:null;
  async function state(req,res,s,m){
@@ -159,13 +183,14 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
   const name=line(d.name,48,2);
   check(/^[\p{L}\d $&/_()'+-]+$/u.test(name),'Use a project name without links, tags or emoji.');
   const normalized=normalizeProjectToken(d);
+  const cooldownMinutes=cooldown(d.cooldownMinutes);
   const {chatId,chatTitle}=await community(d.chatId,m.uid);
   const {symbol,decimals}=await reader(normalized,s.owner);
-  const draft={...normalized,id:id(),name,owner:s.owner,symbol,decimals,chatId,chatTitle,admin:m.uid,until:now()+day,posts:[]};
+  const draft={...normalized,id:id(),name,owner:s.owner,symbol,decimals,chatId,chatTitle,cooldownMinutes,admin:m.uid,until:now()+day,posts:[]};
   await db.update(data=>{
    live(req,s,m);
    for(const [key,p] of Object.entries(data.drafts))if(p.until<=now())delete data.drafts[key];
-   check(!data.projects.some(p=>p.chatId===chatId&&p.lock.unlockAt>now()),'This community already has an active project.',409);
+   available(data,chatId);
    data.drafts[s.owner]=draft;
   });
   return send(res,{draft:draftView(draft)});
@@ -190,7 +215,7 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
    live(req,s,m);
    check(data.drafts[s.owner]?.id===draft.id&&draft.until>now()&&proof.unlockAt>now(),'Draft or lock expired. Check your project again.',409);
    check(!data.projects.some(p=>p.lock.lockId===proof.lockId),'This GemPad lock already backs a community.',409);
-   check(!data.projects.some(p=>p.chatId===draft.chatId&&p.lock.unlockAt>now()),'This community already has an active project.',409);
+   available(data,draft.chatId);
    data.projects.unshift(project);
    delete data.drafts[s.owner];
   });
@@ -206,6 +231,26 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
   check(proof.lockId===p.lock.lockId,'Check the community lock again.',403);
   live(req,s,m);
   return proof;
+ }
+ async function settings(req,res,s,m,p,d){
+  const proof=await control(req,s,m,p,true);
+  check(!['chatId','token','chain'].some(field=>field in d&&d[field]!==p[field]),'The registered chat and token are fixed for this lock.',409);
+  const {threshold}=normalizeProjectToken({...p,threshold:d.threshold});
+  check(d.cooldownMinutes!==undefined,'Enter a member cooldown in minutes.');
+  const cooldownMinutes=cooldown(d.cooldownMinutes);
+  const token=await reader({...p,threshold},s.owner);
+  const project=await db.update(data=>{
+   live(req,s,m);
+   const current=data.projects.find(q=>q.id===p.id),t=now();
+   check(current&&current.threshold===p.threshold&&current.cooldownMinutes===p.cooldownMinutes&&
+    current.lock.unlockAt>t&&proof.unlockAt>t&&t-proof.checkedAt<60000&&t-token.blockAt<=90000,
+    'Refresh your project settings before saving again.',409);
+   check(!current.studio||parseUnits(threshold,18)<parseUnits(current.studio.threshold,18),
+    'Keep the Telegram threshold below the X Studio threshold. Raise the X threshold first if needed.',409);
+   current.threshold=threshold;current.cooldownMinutes=cooldownMinutes;
+   return publicProject(current,s.owner);
+  });
+  return send(res,{project});
  }
  async function qualified(req,s,m,p,author={owner:s.owner,uid:m.uid}){
   check(!p.paused,'The project manager paused new posts.',409);
@@ -228,15 +273,16 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
    live(req,s,m);
    const current=data.projects.find(q=>q.id===p.id);
    post.at=now();
-   check(current&&!current.paused&&current.lock.unlockAt>post.at&&proof.unlockAt>post.at&&
+   check(current&&current.chatId===p.chatId&&current.threshold===p.threshold&&!current.paused&&current.lock.unlockAt>post.at&&proof.unlockAt>post.at&&
     post.at-holder.blockAt<=90000&&post.at-proof.checkedAt<60000,'Refresh project eligibility before posting.',409);
-   limits(data.projects,current,post,post.at);
+   const {nextPostAt,reason}=postingWindow(data.projects,current,post,post.at);
+   check(nextPostAt===null,reason,429);
    current.posts=[post,...current.posts.filter(entry=>post.at-entry.at<7*day)];
   });
   live(req,s,m);
  }
  async function publish(req,res,s,m,p,link){
-  const post={...xPost(link),at:now(),member:digest(p.chatId+':member:'+m.uid),wallet:digest(p.chatId+':wallet:'+s.owner),status:'unconfirmed'};
+  const post={...xPost(link),at:now(),...postingIdentity(p,s,m),status:'unconfirmed'};
   try{
    await reserve(req,s,m,p,post);
   }catch(e){
@@ -277,6 +323,12 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
   if(route==='/link')return start(req,res,s);
   if(route==='/verify')return verify(req,res,s,d.code);
   check(m,'Link Telegram for this wallet first.',401);
+  if(route==='/destination'){
+   const {chatId,chatTitle}=await community(d.chatId,m.uid);
+   available(await db.read(),chatId);
+   live(req,s,m);
+   return send(res,{chatId,chatTitle});
+  }
   if(route==='/prepare')return prepare(req,res,s,m,d);
   if(route==='/locks'){
    const data=await db.read(),draft=data.drafts[s.owner];
@@ -292,6 +344,7 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
   if(route==='/register')return register(req,res,s,m,d);
   const p=(await db.read()).projects.find(r=>r.id===d.id);
   check(p,'Choose a registered community.',404);
+  if(route==='/settings')return settings(req,res,s,m,p,d);
   if(route==='/renew'){
    check(p.owner===s.owner&&p.admin===m.uid,'Only the registered manager can refresh the original lock.',403);
    const {chatTitle}=await community(p.chatId,m.uid);
@@ -314,7 +367,11 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
   }
   if(route==='/eligibility'){
    const {holder,chatTitle}=await qualified(req,s,m,p);
-   return send(res,{...holder,chatTitle,threshold:p.threshold,locked:true,member:true,posts:listPosts(p)});
+   const data=await db.read(),current=data.projects.find(q=>q.id===p.id);
+   check(current&&!current.paused&&current.threshold===p.threshold&&current.lock.unlockAt>now(),'Check your project eligibility again.',409);
+   const {nextPostAt}=postingWindow(data.projects,current,postingIdentity(current,s,m),now());
+   return send(res,{...holder,chatTitle,threshold:p.threshold,cooldownMinutes:cooldown(current.cooldownMinutes),nextPostAt,
+    locked:true,member:true,posts:listPosts(current)});
   }
   check(route==='/post','Unknown project action.',404);
   return publish(req,res,s,m,p,d.link);

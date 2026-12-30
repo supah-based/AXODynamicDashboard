@@ -25,8 +25,16 @@ try{
  for(const icon of app.icons)assert((await p.request.get(home+icon.src)).ok());
  await p.locator('#champ canvas').waitFor();
  assert.equal(await p.locator('[data-mode]').count(),11);
- await tap('[data-cycle="1"]');await p.locator('.traitChip').getByText('Front Run').waitFor();
- await tap('[data-cycle="-1"]');await p.locator('.traitChip').getByText('Buy the Dip').waitFor();
+ // Guests can cycle through fighters. A passive belongs to a hatch, never the displayed form.
+ const fighter=p.locator('.fighterKey small'),first=await fighter.innerText();
+ assert.match(first,/fighter/i);
+ await tap('[data-cycle="1"]');
+ await p.waitForFunction(label=>document.querySelector('.fighterKey small')?.innerText!==label,first);
+ assert.notEqual(await fighter.innerText(),first);
+ await p.locator('.traitChip').getByText('Hatch traits').waitFor();
+ await tap('[data-cycle="-1"]');
+ await p.waitForFunction(label=>document.querySelector('.fighterKey small')?.innerText===label,first);
+ await p.locator('.traitChip').getByText('Hatch traits').waitFor();
  const fit=async()=>{
   const sizes=await p.evaluate(()=>[innerWidth,document.documentElement.scrollWidth,innerHeight,document.documentElement.scrollHeight]);
   assert.equal(sizes[0],sizes[1],String(sizes));assert.equal(sizes[2],sizes[3],String(sizes));

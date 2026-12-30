@@ -33,7 +33,7 @@ const lobby=async()=>{
 try{
  await page.goto(home+'/?view=compact-intel&stream=home',{waitUntil:'domcontentloaded'});
  await loc('#axoPlay').waitFor();
- for(const width of [320,360,375,390,430,475,506,576,768,801,920,1120,1280,1366]){
+ for(const width of [320,360,375,390,430,475,506,576,768,801,920,1120,1280,1320,1366,1380,1439,1440,1600]){
   await page.setViewportSize({width,height:768});
   await fit('#axoPlay');await fit('#axoRaids');await fit('#walletButton');
   assert(await loc('#axoPlay span').isVisible(),'Keep the label on mobile');

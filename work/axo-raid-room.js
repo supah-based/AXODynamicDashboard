@@ -25,6 +25,7 @@ const initial=params.get('raidTab');
 let me,mode=sections.some(([key])=>key===initial)||initial==='end'?initial:'services',rooms=[],current={},timer,offset=0,state={},previous='',loading=false,working=false,detached=false;
 let target=params.get('round'),intent=params.get('create'),projectMount;
 let projectTarget=params.get('projectRaid')||'';
+let studioTarget=mode==='studio'?params.get('communityId')||'':'';
 if(projectTarget)mode='projects';
 if(target||intent)mode=intent==='hunt'?'hunt':'raid';
 if(params.get('quest')==='hunt')mode='hunt';
@@ -40,18 +41,25 @@ function updateLocation(push=false){
  if(!['events','polls'].includes(mode)){u.searchParams.delete('communityId');u.searchParams.delete('activity');}
  if(!standalone)u.searchParams.set('room','raid');
  u.searchParams.set('raidTab',mode);
+ if(mode==='studio'&&studioTarget)u.searchParams.set('communityId',studioTarget);
  if(mode==='projects'&&projectTarget)u.searchParams.set('projectRaid',projectTarget);
  if(push&&standalone)history.pushState(null,'',u);
  else history.replaceState(history.state,'',u);
 }
-function visit(next){
+function visit(next,id){
+ // Keep the destination when switching directly between the two project tools.
+ // An explicit empty ID from "Browse projects" clears an unavailable invite.
+ const last=mode==='projects'?projectTarget:mode==='studio'?studioTarget:'';
+ const choice=id??last;
+ const projectId=typeof choice==='string'&&choice!=='new'?choice:'';
  const add=next==='new';
  if(add)next='projects';
  if(!sections.some(([k])=>k===next)&&next!=='end')return;
  if(next===mode&&!add)return;
  ++generation;releaseProjects();target=null;intent=null;
  if(add)projectTarget='new';
- else if(next==='projects')projectTarget='';
+ else if(next==='projects')projectTarget=projectId;
+ if(next==='studio')studioTarget=projectId;
  mode=next;previous='';updateLocation(true);draw();
  if(pilot(mode))void refresh();
  if(standalone)window.scrollTo(0,0);
@@ -68,8 +76,8 @@ function mountService(){
  import(source).then(module=>{
   if(detached||projectMount!==host)return;
   const setup=module.mountProjectRaids||module.mountStudio||module.mountPackt||module.mountServices;
-  host.dispose=setup({host,esc,icon,wallet,connect,mode,visit,studio:()=>visit('studio'),packt:()=>visit('packt'),projects:()=>visit('projects'),
-   target:projectTarget,choose:id=>{if(projectMount===host){projectTarget=id;updateLocation();}}});
+  host.dispose=setup({host,esc,icon,wallet,connect,mode,visit,studio:id=>visit('studio',id),packt:()=>visit('packt'),projects:id=>visit('projects',id),
+   target:mode==='studio'?studioTarget:projectTarget,choose:id=>{if(projectMount===host){if(mode==='studio')studioTarget=id;else projectTarget=id;updateLocation();}}});
  }).catch(()=>{
   if(projectMount===host)host.innerHTML=block('<p>Couldn’t load this service.</p>'+btn('retry-service','Try again','pad'));
  });
@@ -125,8 +133,8 @@ function draw(){
  const closed=mode==='end',hunt=mode==='hunt',enabled=state.enabled;
  $('permission').textContent=me?state.title+' · '+name(me)+(state.mod?' · Admin':''):enabled?'AXO community · Members only':'AXO community · Pilot offline';
  $('start').innerHTML=me&&!state.paused?btn('new','Call a raid','primary','horn','raid')+btn('new','Start Fox Hunt','','fox','hunt'):btn('setup-project','Add a project','','plus');
- const menu=standalone?['services','raid','hunt','end','events','polls','projects','studio','packt'].map(key=>
-  key==='end'?[key,'Recaps','clock']:key==='services'?[key,'Overview','services']:sections.find(([k])=>k===key)):sections.concat(pilot(mode)?[['end','Recaps','clock']]:[]);
+ const menu=standalone?['services','raid','hunt','end','projects','studio','events','polls','packt'].map(key=>
+  key==='end'?[key,'Recaps','clock']:key==='services'?[key,'Overview','services']:key==='raid'?[key,'AXO room','horn']:sections.find(([k])=>k===key)):sections.concat(pilot(mode)?[['end','Recaps','clock']]:[]);
  if(standalone){
   const title=menu.find(([k])=>k===mode)?.[1]||'Services';
   $('tabs').setAttribute('aria-label','AXO Raids');
@@ -141,11 +149,11 @@ function draw(){
   $('tabs').scrollLeft=selected.offsetLeft-($('tabs').clientWidth-selected.offsetWidth)/2;
  }
  if(!pilot(mode)){
-  $('permission').textContent=({services:'Community services',projects:'Telegram · Setup & eligibility',studio:'Publishing · Review queue',packt:'Project groups',events:'Community calendar',polls:'Holder decisions'})[mode];
+  $('permission').textContent=({services:'Community services',projects:'Telegram raids',studio:'Publishing · Review queue',packt:'Project groups',events:'Community calendar',polls:'Holder decisions'})[mode];
   $('start').innerHTML=mode==='projects'?'':btn('setup-project','Add project','small','plus');$('foot').innerHTML='';
   if(standalone&&mode==='services'){
    $('permission').textContent='';
-   $('start').innerHTML=btn('open-room','Open raids','small','horn','raid')+btn('setup-project','Add project','small','plus');
+   $('start').innerHTML='';
   }
   mountService();return;
  }

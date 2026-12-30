@@ -10,22 +10,25 @@
 .xs :is(.quiet,.small){min-height:35px}
 .xs :is(input,textarea,select){width:100%;margin-top:7px;display:block;font-weight:450;background:#071218}
 .xs form label,.xs label{display:block;color:#e3edf3;font-size:13px;font-weight:650;margin-top:16px}
-.xs .xsCheck{display:flex;align-items:center;gap:8px;padding:6px 0}
-.xs .xsCheck input{width:18px;height:18px;min-height:0;margin:0;accent-color:var(--lime)}
+.xsPermissions{margin:18px 0 0;padding:0;border:0;min-width:0}
+.xsPermissions legend{font-size:13px;font-weight:650;padding:0}
+.xs .xsPermissions label{cursor:pointer;display:flex;align-items:center;gap:10px;padding:11px 12px;border:1px solid var(--border);border-radius:11px;background:#0a141a;margin:7px 0 0}
+.xs .xsPermissions label:has(input:checked){border-color:#9ae14a96;background:#192a1d;color:var(--lime)}
+.xs .xsPermissions input{width:17px;height:17px;min-height:0;flex-shrink:0;margin:0;accent-color:var(--lime)}
+.xs .xsPermissions label small{margin-top:2px;line-height:1.35}
 .xs textarea{resize:vertical;min-height:62px}
 .xs code,.xs [name=callback]{display:block;font:12px/1.6 ui-monospace,monospace;color:#addaff;user-select:all;word-break:break-all;margin-top:8px}
 .xsGrid .box p{margin-top:8px;font-size:13px;line-height:1.55}
 .xs .tag+h2{margin-top:13px}
 .xs .box small{display:block;margin-top:5px;font-weight:450}
 .xs h2{font-size:clamp(22px,2.6cqw,28px)}
-.xsBar,.xsViews,.xsSpread,.xsBadge,.xsProfile,.xsConnection,.xsEntry,.xsMeta{display:flex;align-items:center;gap:10px}
+.xsBar,.xsViews,.xsSpread,.xsProfile,.xsConnection,.xsEntry,.xsMeta{display:flex;align-items:center;gap:10px}
 .xsBar,.xsSpread,.xsConnection,.xsEntry{justify-content:space-between;flex-wrap:wrap}
 .xsBar{margin-bottom:16px}
 .xsViews{padding:4px;gap:2px;background:#080e11;border:1px solid var(--border);border-radius:13px}
 .xsViews button{background:transparent;color:var(--mute);border:0}
 .xsViews [aria-pressed=true]{background:#1b2e25;color:var(--lime);box-shadow:inset 0 0 0 1px #b3fa5c35}
-.xsBadge{font:500 12px/1.45 ui-monospace,monospace;color:var(--mute);gap:5px}
-.xsBadge svg{color:var(--mint)}
+.xs .xsBack{background:transparent;color:var(--mint);border-color:#28514b}
 .xs .xsPicker{display:flex;align-items:center;gap:12px;margin:0 0 14px}
 .xsPicker select{flex:1;min-width:0;max-width:480px;margin:0}
 .xs .xsArt{display:flex;isolation:isolate;align-items:flex-end;position:relative;min-height:280px;background:#0b141a;align-self:stretch}
@@ -74,7 +77,7 @@
  .xsBar{gap:7px;margin-bottom:14px}
  .xsViews{width:100%}
  .xsViews button{flex:1;padding:8px 4px;min-height:39px}
- .xsBadge{font-size:11px}
+ .xs .xsBack{font-size:12px;min-height:38px;padding:7px 10px}
  .xs .xsArt p{max-width:100%;font-size:13px}
  .xs .xsPicker{display:block}
  .xs .xsPicker select{margin-top:6px}
