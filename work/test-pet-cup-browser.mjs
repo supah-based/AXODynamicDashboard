@@ -51,18 +51,24 @@ try{
  await p.locator('#ante').selectOption('1000');assert.match(await p.locator('#estimate').textContent(),/4,000.*No transfers/);
  await tap('.playPractice');await p.locator('#map canvas').waitFor();
  const rounds=await p.evaluate(()=>{
-  const history=[],active=[];
+  const history=[],active=[];let skipped=false;
   for(let n=0;n<15000;n++){
    const label=document.querySelector('#bracket b').textContent;
    if(/^(Playing|Watching)/.test(label)&&!history.includes(label)){
     history.push(label);active.push(!document.querySelector('#controls').hidden);
+    if(history.length===2){
+     const skip=document.querySelector('.skipBout');
+     if(!skip)throw Error('Missing local spectator shortcut');
+     skip.click();skipped=true;
+    }
    }
-   if(/wins|You win!|No champion/.test(label))return {history,active,final:label};
+   if(/wins|You win!|No champion/.test(label))return {history,active,skipped,final:label};
    window.bout();
   }
   return {history,active};
  });
  assert.equal(rounds.history.length,3,JSON.stringify(rounds));assert.match(rounds.final,/wins|You win!/);
+ assert.equal(rounds.skipped,true);
  assert.equal(rounds.active[0],true);assert.equal(rounds.active[1],false);
  assert.deepEqual(errors,[]);
  console.log('Chrome passed • touch controls, home-screen assets, guest profile, fullscreen, three worlds and a complete tournament.',rounds);

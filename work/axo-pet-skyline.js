@@ -4,7 +4,7 @@ import * as T from './three.module.js';
 import {batch} from './props.js';
 import {glow,enamel,badge,crest} from './temple.js';
 import {skyWidth,goalX,goalY,goalRadius} from './axo-pet-sky.mjs';
-import {segments,warning,hole,waveRadius} from './axo-pet-heists.mjs';
+import {segments,warning,hole,waveRadius,teamColors} from './axo-pet-heists.mjs';
 import {kits} from './axo-pet-combat.mjs';
 const pi=Math.PI,tau=2*pi;
 const box=new T.BoxGeometry(),disc=new T.CylinderGeometry(1,1,1,24);
@@ -419,6 +419,29 @@ function wallet(parent){
   bag.scale.setScalar(urgent?1.18:.91);
  };
 }
+// Draw a short, tapered path behind a pass or return. Reverse the same
+// discrete gravity step as the simulation instead of extrapolating ahead
+// of the object. This survives skipped socket frames and camera changes.
+function arcTail(root,gravity){
+ const trail=new T.InstancedMesh(gem,bright(0xffffff),7);
+ const m=new T.Matrix4(),scale=new T.Vector3();
+ trail.instanceMatrix.setUsage(T.DynamicDrawUsage);
+ trail.frustumCulled=false;root.add(trail);
+ return (obj,age,tint)=>{
+  trail.visible=age>0;
+  if(!trail.visible)return;
+  trail.material=bright(tint);
+  trail.count=Math.min(7,Math.floor(age/.78));
+  for(let i=0;i<trail.count;i++){
+   const back=(i+1)*.78,weight=1-i/8;
+   const x=obj.x-obj.vx*back,y=obj.h-obj.vy*back-gravity*back*(back+1)/2;
+   m.makeRotationZ(Math.atan2(obj.vy+gravity*back,obj.vx));
+   m.scale(scale.set(.29*weight,.117*weight,.09*weight));m.setPosition(x,y,.4);
+   trail.setMatrixAt(i,m);
+  }
+  trail.instanceMatrix.needsUpdate=true;
+ };
+}
 function goals(parent){
  const ball=group(parent);
  const skin=new T.MeshPhongMaterial({color:0xffcb25,emissive:0x9d5106,shininess:48});
@@ -427,6 +450,7 @@ function goals(parent){
  part(ball,hoop,bright(0xfff8a6),0,0,0,.495);
  for(const side of [-1,1])part(ball,hoop,bright(0x592c11),0,0,0,.49).rotation.y=side*.82;
  const tail=glow(ball,0xffba24,2.59,0,0,0,.61);
+ const trail=arcTail(parent,.018),flash=part(parent,hoop,bright(0xa6fffd));
  const burst=group(parent),shards=Array.from({length:28},(_,i)=>part(burst,i%3?spark:box,bright([0xf8ff81,0x68ffda,0xffac2a][i%3])));
  const nets=[-1,1].map(side=>{
   const socket=group(parent);socket.position.set(side*goalX,goalY,0);
@@ -453,6 +477,17 @@ function goals(parent){
   }
   ball.position.set(b.x,b.h,.68);ball.rotation.z=t*4.5;
   ball.scale.setScalar(b.wait?Math.max(.06,1-b.wait/24):1);
+  const saved=g.frame-b.save?.at,perfect=b.save?.perfect;
+  const tint=perfect?0x87faff:0xffcb25;
+  skin.color.setHex(tint);skin.emissive.setHex(perfect?0x1374ae:0x9d5106);
+  tail.material.color.setHex(tint);
+  trail(b,!still&&perfect&&saved<=20?saved:0,tint);
+  flash.visible=!still&&saved>=0&&saved<9;
+  if(flash.visible){
+   flash.position.set(b.save.x,b.save.h,-1.34);
+   flash.material=bright(tint);flash.rotation.y=1.13;
+   flash.scale.setScalar(.48+saved*(perfect?.159:.101));
+  }
   tail.material.opacity=g.frame-b.hit<7?1:.54;
   nets.forEach((f,i)=>f.material.opacity=g.frame-b.goal<26&&b.side===(i?1:-1)?.95:.24);
  };
@@ -533,7 +568,9 @@ function safeHouse(root){
  part(safe,gem,mint,0,0,.32,.38,.5,.38);
  glow(safe,0x6fffba,4.17,0,.13,.06,.52);
  const stone=part(loot,gem,new T.MeshStandardMaterial({color:0x9dffda,emissive:0x1af697,emissiveIntensity:.42,roughness:.19,flatShading:true}),0,0,0,.43,.58,.43);
- part(loot,hoop,bright(0xf5ffe2),0,0,.03,.62);
+ const band=part(loot,hoop,bright(0xf5ffe2),0,0,.03,.62);
+ const trail=arcTail(root,.028);
+ const pulse=part(root,hoop,mint);
  glow(loot,0x23ffa1,2.38,0,0,-.1,.79);
  stone.material.userData.element=true;
  const payout=Array.from({length:14},()=>part(root,disc,gold));
@@ -542,8 +579,19 @@ function safeHouse(root){
   safe.position.set(d.x,d.h+1.01,-1.28);
   ring.rotation.z=still?0:t*.42;
   loot.visible=!v.wait;loot.position.set(v.x,v.h+(still?0:.06*Math.sin(t*5)),.41);
-  stone.rotation.y=t*3.1;
+  stone.rotation.y=still?.5:t*3.1;
   loot.scale.setScalar(v.carrier==null?1:.75);
+  const receiver=v.relay&&g.players[v.relay.to],charged=receiver?.springJump;
+  const side=g.players[v.flight?v.last:v.carrier]?.side;
+  band.material=charged?gold:bright(teamColors[side]||0xf5ffe2);
+  trail(v,v.flight&&!still?g.frame-v.pass+1:0,teamColors[side]||0xffffff);
+  const elapsed=g.frame-v.relay?.at;
+  pulse.visible=!!(receiver&&elapsed<12&&!still);
+  if(pulse.visible){
+   pulse.material=gold;pulse.rotation.x=pi*.424;
+   pulse.position.set(receiver.x,receiver.h+.14+elapsed*.073,.16);
+   pulse.scale.setScalar(.58+elapsed*.084);
+  }
   const old=s.pads[v.target===3?4:3];
   payout.forEach((m,i)=>{
    m.visible=!still&&age>=0&&age<1;

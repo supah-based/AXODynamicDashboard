@@ -66,3 +66,14 @@
  #reef .moveLab[data-input=touch] .labCoach{bottom:calc(var(--foot) + 2 * var(--dia) + 4px)}
  #reef .moveLab.matchHud[data-input=touch]{--lower:136px}
 }
+
+/* Short desktop windows have a single row of keycaps below the coach. */
+@media(orientation:landscape) and (max-width:680px) and (max-height:550px){
+ #reef .moveLab.matchHud:not([data-input=touch]){--coach:51px;--lower:106px;--upper:76px}
+ #reef .moveLab.matchHud:not([data-input=touch]) #controls .skillDeck{display:flex}
+ #reef .moveLab.matchHud:not([data-input=touch]) #controls .skillDeck button{width:9.55vw;height:41px;padding-inline:3px}
+ #reef .moveLab.matchHud:not([data-input=touch]) .moveKey{padding-inline:6px}
+}
+@media(orientation:portrait) and (max-width:680px){
+ #reef .moveLab.matchHud:not([data-input=touch]){--coach:112px}
+}

@@ -18,6 +18,20 @@ const star=(()=>{
  }
  return new T.ShapeGeometry(s);
 })();
+// A cut diamond is reserved for a timed finisher. The opposing chevrons
+// signal a parry even when the attacker and defender have the same tint.
+function insignia(side){
+ const facets=[];
+ const points=side?[[.92,1.08],[.26,0],[.92,-1.08],[.57,-1.08],[.05,0],[.57,1.08]]:
+  [[.06,1.08],[.78,0],[.06,-1.08],[.06,-.8],[.49,0],[.06,.8]];
+ for(const sign of [-1,1]){
+  const shape=new T.Shape();
+  points.forEach(([x,y],j)=>j?shape.lineTo(sign*x,y):shape.moveTo(sign*x,y));
+  facets.push(shape);
+ }
+ return new T.ShapeGeometry(facets);
+}
+const gem=insignia(false),deflect=insignia(true);
 function paint(color){
  const m=new T.MeshBasicMaterial({color,toneMapped:false,transparent:true,depthWrite:false,side:T.DoubleSide});
  m.userData.element=true;
@@ -31,6 +45,62 @@ function mesh(g,geometry,mat){
 // curve in view space from two world anchors so a side view, platform
 // jump and overhead strike don't need different hand-tuned orientations.
 const clamp=x=>Math.min(1,Math.max(0,x));
+// One thin, upright edge keeps the range visible from a platform camera.
+// The inner ticks count down to release. The edge never grows beyond the
+// actual move radius and cover can still stop the blow.
+const reachBand=(()=>{
+ const g=new T.BufferGeometry(),verts=[],uv=[],faces=[];
+ for(let i=0;i<=96;i++){
+  const a=i/96*tau,x=Math.sin(a),z=-Math.cos(a);
+  const u=1-Math.abs(1-i/48);
+  verts.push(x*.79,0,z*.79,x,0,z,x,.039,z);
+  uv.push(u,0,u,1,u,1.26);
+  if(i)for(let k=i*3-3;k<=i*3-2;k++)faces.push(k,k+1,k+3,k+3,k+1,k+4);
+ }
+ g.setIndex(faces);g.setAttribute('position',new T.Float32BufferAttribute(verts,3));
+ g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+ return g;
+})();
+export function reachIndicator(parent){
+ const ink=new T.ShaderMaterial({
+  transparent:true,depthWrite:false,side:T.DoubleSide,toneMapped:false,
+  uniforms:{tint:{value:new T.Color()},charge:{value:0},special:{value:0}},
+  vertexShader:`
+   varying vec2 mark;
+   void main(){
+    mark=uv;
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+   }`,
+  fragmentShader:`
+   varying vec2 mark;
+   uniform vec3 tint;
+   uniform float charge,special;
+   void main(){
+    float fill=1.-smoothstep(charge,charge+.016,mark.x);
+    float point=1.-smoothstep(.0,.071,abs(mark.x-charge));
+    float trim=smoothstep(.70,.75,mark.y);
+    float bezel=smoothstep(.20,.25,mark.y)*(1.-smoothstep(.52,.64,mark.y));
+    float edge=abs(fract(mark.x*mix(10.,16.,special))-.5);
+    float bar=bezel*(1.-smoothstep(.33,.40,edge));
+    float opacity=max(trim*(.43+.4*fill),bar*(.25+.68*fill));
+    vec3 col=mix(tint,tint+.73*vec3(1.),max(point,fill*.34*bar));
+    gl_FragColor=vec4(col,opacity);
+    #include <colorspace_fragment>
+   }`
+ });
+ ink.userData.element=true;ink.forceSinglePass=true;
+ const band=mesh(parent,reachBand,ink);
+ band.visible=false;
+ return (pose,range,foe,ultimate,still)=>{
+  band.visible=!!pose;
+  if(!pose)return;
+  band.position.set(pose.x,pose.h+.11,pose.z);
+  band.scale.setScalar(range);
+  ink.uniforms.tint.value.setHex(foe?0xff653b:0x64ffbb);
+  ink.uniforms.special.value=ultimate?1:0;
+  ink.uniforms.charge.value=still?1.12:clamp(pose.feature?.q||0);
+ };
+}
 function brush(parent){
  const n=21,passes=4,count=passes*(n+1)*2;
  const geo=new T.BufferGeometry(),indices=[];
@@ -130,22 +200,28 @@ function flare(parent){
  const root=new T.Group();root.visible=false;parent.add(root);
  const hot=paint('#fffac3'),edge=paint('#ff813b'),outer=mesh(root,star,edge),inner=mesh(root,star,hot);
  const trail=mesh(root,loop,edge),stroke=brush(root);
- const direction=new T.Vector3(),eye=new T.Vector3();
+ const seal=mesh(root,gem,edge);
+ seal.renderOrder=6;seal.position.z=.42;
+ const direction=new T.Vector3(),eye=new T.Vector3(),inv=new T.Quaternion();
  const shard=new T.InstancedMesh(diamond,hot,12),dummy=new T.Object3D();
  shard.frustumCulled=false;root.add(shard);
  const c=document.createElement('canvas');c.width=256;c.height=100;
  const ink=c.getContext('2d'),tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;
  const label=new T.Sprite(new T.SpriteMaterial({map:tex,transparent:true,depthWrite:false,depthTest:false}));
  label.userData.hitLabel=true;label.renderOrder=33;root.add(label);
- let start=0,heavy,block,out,painted,replay,offset,miss;
+ let start=0,heavy,block,out,painted,replay,offset,miss,parry,gold,shatter,seat;
  function fire(e,time,color,cut,kit,source){
-  miss=e.kind==='miss';
+  miss=e.kind==='miss';seat=e.j;
+  gold=e.kind==='hit'&&!!e.precision;
+  parry=e.kind==='parry';shatter=e.kind==='break';
+  seal.visible=false;
   label.visible=!miss&&!cut;
   shard.visible=!miss;
   start=time;out=e.kind==='out';block=['block','dodge','parry','break','tech'].includes(e.kind);
   heavy=out||!block&&e.move>=3&&e.move!==7&&e.move!==8;
-  const accent=e.kind==='break'?'#ff5362':e.kind==='parry'||e.move===10?'#ffda51':block?'#74ecff':out?'#ff5257':color;
+  const accent=gold?'#ffd145':shatter?'#ff5362':parry?'#7ffffd':e.move===10?'#ffda51':block?'#74ecff':out?'#ff5257':color;
   edge.color.set(accent);
+  hot.color.set(parry?'#ddffff':block?'#bceaff':gold?'#fffbd9':'#fffac3');
   root.visible=true;
   replay=!!cut;
   painted=e.kind==='hit'&&Number.isFinite(e.ax);
@@ -158,18 +234,22 @@ function flare(parent){
    stroke.load({...e,ax:e.x,ay:e.y,az:e.z},color,move.pose,false);
    outer.visible=inner.visible=trail.visible=false;return;
   }
-  const ahead=painted?Math.min(.62,Math.hypot(e.ax-e.x,e.az-e.z)*.31):.18;
+  const ahead=painted?Math.min(.62,Math.hypot(e.ax-e.x,e.az-e.z)*.31):parry?.58:.18;
   root.position.set(e.x-ahead*e.dx,e.y+(out?.46:.84),e.z-ahead*e.dz);
-  if(painted)stroke.load(e,color,formMove(kit,e.move)?.pose,heavy);
+  const pose=painted?formMove(kit,e.move)?.pose:null;
+  if(painted)stroke.load(e,accent,pose,heavy);
   stroke.ink.visible=false;
-  direction.set(e.dx,0,e.dz);
+  const rise=e.move===9?-.83:pose==='rise'||e.move===12?.79:pose==='slam'?-.34:.18;
+  direction.set(e.dx,rise,e.dz);
+  if(pose==='pull'||parry)direction.negate();
+  if(gold||parry)seal.geometry=parry?deflect:gem;
   offset=e.move===6||e.move===2?.52:e.move===4||e.move===1?-.36:0;
   ink.clearRect(0,0,256,100);
   ink.font='italic 1000 63px Arial, sans-serif';ink.textAlign='center';ink.textBaseline='middle';
   ink.lineJoin='round';ink.lineWidth=13;ink.strokeStyle='#071426';
-  const text=out?'OUT!':e.kind==='tech'?'SAVE!':block?e.kind.toUpperCase():e.move===10?'COUNTER':'+'+e.damage+'%';
+  const text=out?'OUT!':e.kind==='tech'?'SAVE!':block?e.kind.toUpperCase():e.move===10?'COUNTER':(gold?'◆ ':'')+'+'+e.damage+'%';
   ink.strokeText(text,128,56,228);ink.fillStyle=accent;ink.fillText(text,128,56,228);
-  ink.fillStyle=heavy?'#fff5b0':'white';ink.fillText(text,128,51,228);
+  ink.fillStyle=gold?'#ffe253':heavy?'#fff5b0':'white';ink.fillText(text,128,51,228);
   tex.needsUpdate=true;
  }
  function draw(t,camera,players){
@@ -180,32 +260,43 @@ function flare(parent){
    root.quaternion.copy(camera.quaternion);
    stroke.draw(camera,age/.192,players,false,true);return;
   }
-  const duration=replay?(out?.52:.83):out?.67:heavy?.5:.355;
+  const duration=replay?(out?.52:.83):out?.67:gold?.56:heavy||parry||shatter?.48:.355;
   const release=duration*(replay?.64:.38);
   const wake=painted&&(heavy||replay)&&age>release;
-  const span=replay?1.49:.53;
+  const span=replay?1.49:gold?.63:.53;
   if(age<0||age>=(wake?span:duration)){root.visible=false;return;}
   const u=clamp(age/duration);
-  const a=1-(1-u)**3,r=out?1.7:heavy?1.04:.67;
+  const a=1-(1-u)**3,r=out?1.7:gold?1.17:heavy||parry||shatter?1.04:.67;
   root.quaternion.copy(camera.quaternion);
-  eye.set(1,0,0).applyQuaternion(camera.quaternion);
-  const vx=direction.dot(eye);
+  eye.copy(direction).applyQuaternion(inv.copy(camera.quaternion).invert());
+  const vx=eye.x,angle=Math.atan2(eye.y,vx);
   if(painted)stroke.draw(camera,wake?clamp((age-release)/(span-release)):age/(heavy?release:duration*.64),players,wake);
   const flash=Math.max(0,1-u*3.78);
-  outer.visible=inner.visible=!block&&flash>0;
-  outer.rotation.z=inner.rotation.z=.38+u*.88;
+  outer.visible=inner.visible=(!block||parry||shatter)&&flash>0;
+  outer.rotation.z=inner.rotation.z=angle+u*.48;
   const core=r*(out?1:.64)*flash;
-  outer.scale.setScalar(core);inner.scale.setScalar(core*.78);inner.position.z=.036;
-  trail.visible=(block||heavy)&&u<.67;
+  outer.scale.set(core*1.35,core*.86,core);inner.scale.copy(outer.scale).multiplyScalar(.78);inner.position.z=.036;
+  seal.visible=(parry||gold)&&u<.76;
+  if(seal.visible){
+   const size=(.32+a*1.17)*r;
+   seal.scale.set(size*(parry?.78:1),size,1);seal.rotation.z=parry?angle:0;
+  }
+  trail.visible=(block||heavy)&&!shatter&&!parry&&u<.67;
   trail.scale.setScalar((.27+1.37*a)*r);
   trail.rotation.y=block?.88:.26+a*.79;trail.rotation.z=.51*vx;
   hot.opacity=(1-u)**1.48;edge.opacity=(1-u)**2;
+  // Light hits shed short flecks. A stronger strike drives a bright fan
+  // down the projected launch axis even when it travels into the screen.
+  shard.count=heavy||shatter||parry?12:6;
   for(let i=0;i<shard.count;i++){
-   const h=i*2.39,b=(1.68+.62*Math.sin(i*1.36))*a*r;
-   const x=b*Math.cos(h)+a*vx*.76,y=b*Math.sin(h)+a*.47;
-   dummy.position.set(x,y-1.11*u*u,.24+Math.sin(i*9.4)*a*.79);
-   dummy.rotation.set(0,0,Math.atan2(y-2.22*u*u,x));
-   dummy.scale.set((1-u)*r*(.18+.41*Math.sin(3.14*a)),.029*(1-u),.031);
+   const fan=!out&&(heavy||parry)&&i<8;
+   const h=fan?angle+(i-3.5)*.255:i*2.39;
+   const b=(fan?1.96+.69*Math.cos(i*3):1.41+.52*Math.sin(i*1.36))*a*r;
+   const x=b*Math.cos(h),y=b*Math.sin(h)+a*(fan?.08:.36);
+   const fall=shatter?2.54:fan?.46:1.11;
+   dummy.position.set(x,y-fall*u*u,.24+Math.sin(i*9.4)*a*.79);
+   dummy.rotation.set(0,0,Math.atan2(y-2*fall*u*u,x)+(shatter?i*u:0));
+   dummy.scale.set((1-u)*r*(.16+(fan?.54:.27)*Math.sin(3.14*a)),(shatter?.122:.036)*(1-u),.031);
    dummy.updateMatrix();shard.setMatrixAt(i,dummy.matrix);
   }
   shard.instanceMatrix.needsUpdate=true;
@@ -213,11 +304,12 @@ function flare(parent){
   label.position.set(.5*vx+.23*u+offset,1.34+a*.79,.1);
   label.scale.set(sz,sz*.39,1);label.material.opacity=Math.min(1,(1-u)*3.3);
  }
- return {fire,draw,hide(){root.visible=false;}};
+ return {fire,draw,hide(){root.visible=false;},clearLabel(i){if(seat===i)label.visible=false;}};
 }
 export function impactPool(parent,player){
  const slots=Array.from({length:6},()=>flare(parent));
- let cursor=0,last=0,kick=-1,side=1,force=0,replay=false,exit=false;
+ let cursor=0,last=0,kick=-1,side=1,up=0,force=0,replay=false,exit=false;
+ const axis=new T.Vector3(),view=new T.Quaternion();
  return function draw(game,camera,t,still,wide=false){
   const cut=game.cut,transition=replay!==!!cut;
   if(transition||still||game.frame<0||game.serial<last){
@@ -237,20 +329,27 @@ export function impactPool(parent,player){
    const source=game.players[e.i],local=e.i===player||e.j===player;
    const kit=kits[formOf(source.gear)];
    if(e.kind==='miss'&&(cut||!source.lives||!formMove(kit,e.move)?.range||e.move===11||e.move===4))continue;
+   if(e.kind!=='miss')for(const slot of slots)slot.clearLabel(e.j);
    slots[cursor++%slots.length].fire(e,cut?contactMs/1000:t,e.move===5?pets[source.species].color:kit.color,cut,kit,source);
    if(e.kind==='miss')continue;
    if(local&&e.kind!=='block'&&e.kind!=='dodge'){
-    const f=e.kind==='out'?1:e.move>=3&&e.move!==7&&e.move!==8?.78:.27;
-    if(t-kick>.085||f>=force){force=f;kick=t;side=e.dx||1;}
+    const f=e.kind==='out'||e.precision?1:e.kind==='parry'?.6:e.kind==='break'||e.move>=3&&e.move!==7&&e.move!==8?.78:.24;
+    if(t-kick>.085||f>=force){
+     force=f;kick=t;
+     axis.set(e.dx,e.move===12?.7:e.move===9?-.74:0,e.dz).applyQuaternion(view.copy(camera.quaternion).invert());
+     const sign=e.kind==='parry'?-1:1;
+     side=sign*axis.x;up=sign*axis.y;
+    }
    }
   }
   last=game.serial;
   const age=t-kick;
   if(!wide&&kick>=0&&age>=0&&age<.204){
    const damp=force*(1-age/.204)**2;
-   camera.translateX(-.118*side*damp*Math.cos(age*67));
-   camera.translateY(.057*damp*Math.sin(age*79));
-   camera.translateZ((cut?.19:.51)*damp*Math.cos(age*23));
+   const recoil=-.121*damp*Math.cos(age*39);
+   camera.translateX(side*recoil);
+   camera.translateY(up*recoil);
+   camera.translateZ((cut?.16:.37)*damp*Math.cos(age*21));
   }
   for(const slot of slots)slot.draw(t,camera,game.players);
  };

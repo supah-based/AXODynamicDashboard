@@ -1,7 +1,7 @@
 // A disposable two-fighter room. Only confirmed contacts from advance()
 // count towards a drill. Demos play ordinary input packets at the same tick rate.
 import {advance,fighter,reef,ticks} from './reef.js';
-import {formOf,formMove,kitFor} from './axo-pet-combat.mjs';
+import {formOf,formMove,kitFor,precisionWindow} from './axo-pet-combat.mjs';
 import {display,warmStage,stageArt} from './scene.js';
 import {mountDeck,icon} from './pad.js';
 import {beginAudio,matchSound,silence,soundButton} from './sound.js';
@@ -13,7 +13,9 @@ function lessons(kit){
   {name:'Ground combo',moves:[1,2,3],buttons:['pulse','pulse','pulse'],hint:'Hold Attack through all three hits.',demo:hold},
   {name:'Skill link',moves:[1,4],buttons:['pulse','pet'],hint:'Tap Skill just after the first hit.',demo:n=>({pulse:n===0,pet:n===3})},
   {name:'Air pursuit',moves:[12,7,8,9],buttons:['smash','jump','pulse','pulse'],hint:'Lift, then jump right and hold Attack.',demo:n=>({smash:n===0,jump:n===2,x:n>0&&n<=9?1:0,pulse:n>=2&&n<=25})},
-  {name:'Ultimate',moves:[1,2,5],buttons:['pulse','pulse','special'],hint:'Hold Attack. Tap Ult as the second hit lands.',demo:n=>({...hold(n),special:n===kit.gap+2})}
+  {name:'Ultimate',moves:[1,2,5],buttons:['pulse','pulse','special'],hint:'Hold Attack. Tap Ult as the second hit lands.',demo:n=>({...hold(n),special:n===kit.gap+2})},
+  {name:'Precision',moves:[1,2,3],buttons:['pulse','pulse','pulse'],hint:'Hold Attack for two hits. Release, then tap on gold.',precision:true,
+   demo:n=>({pulse:n>=0&&n<=kit.gap||n===2*kit.gap-1})}
  ];
 }
 
@@ -28,7 +30,7 @@ export function moveLab(p){
  const opponent={form:(form+3)%8};
  function setup(){
   const a=fighter(species,{...gear}),b=fighter((species+1)%6,{...opponent});
-  game=reef([a,b],'duel',false);game.frame=0;
+  game=reef([a,b],'duel',false);game.frame=0;game.lab=true;
   a.x=-.96;b.x=.96;a.z=b.z=0;a.inv=b.inv=0;
  }
  setup();
@@ -62,7 +64,7 @@ export function moveLab(p){
    <button id="resumeFight" autofocus>Resume ▸</button></header>
    <p>Free practice · No XP. Progress lasts until you leave the lab.</p>
    <section class="moves">
-    <div><b>1 – 4</b> Pick a drill. <b>V</b> Watch it. <b>T</b> Reset position.</div>
+    <div><b>1 – 5</b> Pick a drill. <b>V</b> Watch it. <b>T</b> Reset position.</div>
     <div><b>Move</b> WASD or left stick. Jump with J / A. Lift with C / LT.</div>
     <div><b>Space / X</b> Hold to chain. After a hit, press E / Y for ${kit.super.name} or F / RT for ${kit.ultimate.name}.</div>
     <div><b>Touch</b> Drag the stick to move. Tap or hold the highlighted controls.</div>
@@ -99,6 +101,7 @@ export function moveLab(p){
   const prompt=index===1&&bars===1?'Tap Skill now':index===2&&bars===1?'Jump right + hold Attack':index===3&&bars===2?'Tap Ult now':lesson.hint;
   set($('labHint'),autoplay?'Watch the highlighted controls':feedback||prompt);
   set($('labWatch'),autoplay?'Take over':'▶ Watch');
+  shell.classList.remove('goldCue');
   shell.classList.toggle('labDone',done&&!autoplay);
   for(const [i,t] of tabs.entries()){
    t.setAttribute('aria-pressed',String(i===index));
@@ -127,10 +130,13 @@ export function moveLab(p){
    if(!autoplay&&!deadline&&(packet.pulse||packet.pet||packet.special||packet.smash||packet.toss))deadline=game.frame+55;
    for(const e of game.impacts){
     if(e.at!==game.frame||e.i!==0||e.kind!=='hit'&&e.kind!=='miss')continue;
-    if(e.kind==='hit'&&e.move===lesson.moves[bars]){
+    if(lesson.precision&&e.move===3&&e.kind==='hit'&&!e.precision){
+     feedback='Ordinary finish · Release and tap on gold';
+     finishAt=game.frame+35;
+    }else if(e.kind==='hit'&&e.move===lesson.moves[bars]){
      bars++;deadline=game.frame+32;
      if(bars===end){
-      if(!autoplay){cleared.add(index);feedback=cleared.size===drills.length?'All four cleared!':'Drill cleared · Try the next move';}
+      if(!autoplay){cleared.add(index);feedback=cleared.size===drills.length?'All five cleared!':lesson.precision?'Precision hit +4 · Cleared!':'Drill cleared · Try the next move';}
       finishAt=game.frame+(autoplay?34:55);
      }
     }else{
@@ -143,6 +149,11 @@ export function moveLab(p){
     feedback='Try the next input sooner';finishAt=game.frame+24;update();
    }
    if(a.lives<2||game.players[1].lives<2){feedback='Ring out · Resetting';finishAt=game.frame+20;update();}
+  }
+  if(lesson.precision&&bars===2&&!finishAt){
+   const ready=precisionWindow(a),queued=a.precisionTap===1;
+   shell.classList.toggle('goldCue',ready||queued);
+   set($('labHint'),queued?'Timed!':a.precisionTap===-1?'Early tap · Wait for gold':a.attackHeld?'Release Attack':ready?'Tap Attack now!':'Wait for gold…');
   }
   if(game.over||finishAt&&game.frame>=finishAt)reset();
  }
@@ -180,7 +191,7 @@ export function moveLab(p){
   if(!ready||menu.open||e.repeat||e.altKey||e.ctrlKey||e.metaKey||!host.isConnected)return;
   if(e.code==='KeyV')reset(!autoplay);
   if(e.code==='KeyT')reset();
-  if(/^[1-4]$/.test(e.key))select(Number(e.key)-1);
+  if(/^[1-5]$/.test(e.key))select(Number(e.key)-1);
  });
  function start(){
   if(!running||!host.isConnected||ready)return;

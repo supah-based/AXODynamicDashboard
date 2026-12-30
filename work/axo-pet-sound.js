@@ -160,7 +160,7 @@ function play(key,when,volume,rate,pan,skip=0){
 }
 function schedule(key,when,volume,rate,pan,skip){
  const clip=take(key);
- if(!clip||context.state!=='running'||muted||document.hidden||sources.size>=28)return;
+ if(!clip||context.state!=='running'||muted||document.hidden||!mix.effects||sources.size>=28)return;
  const [offset,length]=typeof key==='number'?[2.4*key+skip,2.4-skip]:cuts[key];
  const s=context.createBufferSource(),gain=context.createGain();
  s.buffer=clip;s.playbackRate.value=rate;gain.gain.value=volume;
@@ -169,17 +169,22 @@ function schedule(key,when,volume,rate,pan,skip){
   gain.gain.setValueAtTime(0,context.currentTime+when);
   gain.gain.linearRampToValueAtTime(volume,context.currentTime+when+.006);
  }
- s.connect(gain);
- if(context.createStereoPanner){
-  const pos=context.createStereoPanner();pos.pan.value=Math.max(-.72,Math.min(.72,pan));gain.connect(pos).connect(master);
- }else gain.connect(master);
- sources.add(s);s.onended=()=>sources.delete(s);
+ panEffect(s,gain,pan);
  s.start(context.currentTime+when,offset,length);
+}
+function panEffect(source,gain,pan){
+ const pos=context.createStereoPanner?.();
+ source.connect(gain);
+ if(pos){
+  pos.pan.value=Math.max(-.72,Math.min(.72,pan));gain.connect(pos).connect(master);
+ }else gain.connect(master);
+ sources.add(source);
+ source.onended=()=>{sources.delete(source);source.disconnect();gain.disconnect();pos?.disconnect();};
 }
 // A short pitch drop under the recorded transient gives each link a
 // different weight. The extra low end shares the SFX limiter and mute path.
-function thump(delay,gain,depth){
- if(!context||context.state!=='running'||muted||document.hidden||sources.size>=28)return;
+function thump(delay,gain,depth,pan=0){
+ if(!context||context.state!=='running'||muted||document.hidden||!mix.effects||sources.size>=28)return;
  const time=context.currentTime+delay,span=.091+depth*.133;
  const punch=context.createOscillator(),amp=context.createGain();
  const hz=punch.frequency,env=amp.gain;
@@ -190,18 +195,17 @@ function thump(delay,gain,depth){
  env.linearRampToValueAtTime(gain,time+.004);
  env.exponentialRampToValueAtTime(gain*.38,time+span*.43);
  env.exponentialRampToValueAtTime(.0001,time+span);
- punch.connect(amp).connect(master);sources.add(punch);
- punch.onended=()=>{sources.delete(punch);punch.disconnect();amp.disconnect();};
+ panEffect(punch,amp,pan*.59);
  punch.start(time);punch.stop(time+span+.01);
 }
-export function accent(kind,move,form,style,pan=0,volume=1,delay=0){
+export function accent(kind,move,form,style,pan=0,volume=1,delay=0,precision=false){
  const add=(key,gain,rate=1,after=0)=>play(key,delay+after,volume*gain,rate,pan);
  if(kind==='dodge'){add('air',.62,.86);add('zip',.25,1.56);return;}
  if(kind==='tech'){add('tap',.62,.75);add('water',.52,1.56,.04);return;}
- if(kind==='parry'){add('coin',.8,.89);add('coin',.57,1.44,.07);return;}
+ if(kind==='parry'){add('cut',.4,1.85);add('coin',.72,1.31);add('zip',.25,1.69,.035);return;}
  if(kind==='break'){add('cut',.66,.61);add('hit',.85,.78,.04);return;}
  if(kind==='miss'){add('air',.28,1.37);return;}
- if(kind==='block'){add('coin',.56,1.26);add('tap',.33,.79);return;}
+ if(kind==='block'){add('coin',.32,.81);add('tap',.53,.73);return;}
  if(kind==='out'){add('spring',.37,1.15);add('boom',.7,.74,.19);return;}
  if(move>=7&&move<=9)add('air',.47,move===9?.85:1.26);
  if(move===10)add('coin',.59,1.64);
@@ -210,14 +214,21 @@ export function accent(kind,move,form,style,pan=0,volume=1,delay=0){
  if(move===13){add('boom',.71,.89);add('cut',.4,.74,.052);}
  const light=move===1||move===2||move===7||move===8;
  const second=move===2||move===8;
- if(kind==='hit')thump(delay+.004,volume*(light?second?.37:.265:.54),light?second?.48:.12:1);
+ if(kind==='hit')thump(delay+.004,volume*(light?second?.37:.265:.54),light?second?.48:.12:precision?1.26:1,pan);
  add('tap',light?.74:.49,[1,1.29,.94,.71,.82,.68,1.12][move]||1);
  add('hit',light?.48:.86,light?second?1.07:1.34:.86,.007);
  if(!light){
   add(move===5?['water','boom','cut','zip','coin','air'][style]:voices[form],.53,move===4?1.15:.96);
   if(move===3||move===5||move===9||move===10){
-   add('boom',.36,1.32,.031);
-   add('air',.46,.69,.059);
+   if(precision){
+    // A crisp metallic fracture on a confirmed timing bonus. Keep the
+    // same voice budget as a normal finisher in a crowded fight.
+    add('cut',.67,1.28,.013);
+    add('coin',.64,1.53,.051);
+   }else{
+    add('boom',.36,1.32,.031);
+    add('air',.46,.69,.059);
+   }
   }
  }
 }
@@ -366,6 +377,7 @@ function fieldAudio(g,you){
  for(const d of g.field?.drops||[])if(crossed(d.ready))play('coin',0,.32,1.77,d.x/11);
  for(const s of g.shots||[])if(crossed(s.born))play(voices[s.form],0,s.i===you?.5:.23,1.5,s.x/13);
  const pet=g.players[you];
+ if(crossed(pet?.steerAt))play('air',0,.39,1.68,pet.x/10);
  if(crossed(pet?.traitAt)){
   const form=formOf(pet.gear);
   play(['water','zip','air','hit','spring','cut','water','coin'][form],0,.38,[1.6,1.8,1.15,1.75,1.3,1.5,.85,1.12][form],0);
@@ -377,7 +389,7 @@ const charging=new Map();
 // Use only the leading sound while a cast can still be interrupted.
 // Misses, blocks and cancellations never play the impact layer.
 function windup(p,local){
- if(!context||context.state!=='running'||!arsenal||muted||document.hidden||sources.size>=28)return;
+ if(!context||context.state!=='running'||!arsenal||muted||document.hidden||!mix.effects||sources.size>=28)return;
  const form=beds[formOf(p.gear)];
  const part=Math.min(.38,p.charge/ticks);
  if(part<.065)return;
@@ -389,7 +401,7 @@ function windup(p,local){
  gain.gain.linearRampToValueAtTime(local?.69:.36,time+.009);
  gain.gain.setValueAtTime(local?.69:.36,time+part-.025);
  gain.gain.linearRampToValueAtTime(0,time+part);
- source.connect(gain).connect(master);sources.add(source);source.onended=()=>sources.delete(source);
+ panEffect(source,gain,p.x/11);
  source.start(time,2.4*form+start,part*rate);
  return source;
 }
@@ -422,14 +434,19 @@ export function matchSound(game,you){
   const key=e.kind==='hit'?e.at+'-'+e.i+'-'+e.move:e.id;
   if(!played.has(key)||e.j===you)played.set(key,e);
  }
- for(const e of played.values()){
+ // Budget simultaneous transients for the player before distant exchanges.
+ if(!played.size){last=game.serial;return;}
+ const nearby=e=>e.i===you||e.j===you;
+ const cues=[...played.values()];
+ if(cues.length>1)cues.sort((a,b)=>Number(nearby(b))-Number(nearby(a)));
+ for(const e of cues){
   const p=game.players[e.i];
-  const local=e.i===you||e.j===you;
-  if(e.kind==='miss'&&!local)continue;
+  const local=nearby(e);
+  if(!local&&(e.kind==='miss'||sources.size>=16))continue;
   if(e.kind==='hit'&&(e.move===5||e.move===4)){
    spotlight(formOf(p.gear),0,e.move===5,e.x/11,local?.85:.41);
   }
-  accent(e.kind,e.move,formOf(p.gear),p.species,e.x/11,local?1:.49);
+  accent(e.kind,e.move,formOf(p.gear),p.species,e.x/11,local?1:.49,0,e.precision);
  }
  last=game.serial;
 }

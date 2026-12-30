@@ -88,6 +88,15 @@ export function canLink(p){
  return p.chain>0&&p.chain<3&&p.follow>0;
 }
 export const linkGap=p=>p.hooked?9:p.airChain?7:kitFor(p).gap;
+// Relative to the pet's normal cadence. The first fresh tap after link
+// two chooses the finisher; neither holding nor mashing can reroll it.
+export function precisionWindow(p){
+ if(p.chain!==2||p.follow<2||!p.pulse||p.freeze||p.stun||p.precisionTap||p.airChain&&!airborne(p))return false;
+ // Match the HUD at the end of one frame to the tap read on the next.
+ const nextAge=21-p.pulse+1;
+ const until=linkGap(p)-nextAge;
+ return until<=4&&until>=-1;
+}
 export function readyToStrike(p){
  if(!p.pulse)return true;
  const elapsed=21-p.pulse;

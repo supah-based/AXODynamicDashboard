@@ -3,16 +3,16 @@
 import {throwGem,hostile} from './axo-pet-heists.mjs';
 import {blocked,crack,hasShield,launchPower,ringLanding} from './axo-pet-field.mjs';
 import {skyLanding} from './axo-pet-sky.mjs';
-import {kits,formOf,kitFor,formMove,canLink,linkGap,readyToStrike,defense,stunt,airborne,stageOf} from './axo-pet-combat.mjs';
+import {kits,formOf,kitFor,formMove,canLink,linkGap,precisionWindow,readyToStrike,defense,stunt,airborne,stageOf} from './axo-pet-combat.mjs';
 
 export function resetFight(p){
  Object.assign(p,{chain:0,pursuit:0,follow:0,opponent:-1,tossCool:0,smashCool:0,diving:false,petCool:0,cast:0,echo:0,freeze:0,
   airChain:false,blocking:false,guardHP:defense.max,guardRest:0,perfect:0,evade:0,
   calm:0,springJump:false,traitAt:-120,guardHeld:false,attackHeld:false,brace:0,techAt:-120,stuntTap:0,
   counter:0,countering:-1,swing:0,struckAt:-1,queued:0,buffer:0,hooked:false,guard:0,aimX:p.x>0?-1:1,aimZ:0,
-  dashHeld:false,dodgeTap:null,fallUntil:-1});
+  dashHeld:false,dodgeTap:null,fallUntil:-1,precisionTap:0,precisionAt:-120,steerLeft:0,steerAt:-120});
 }
-function clearChain(p){p.pursuit=0;p.chain=0;p.follow=0;p.opponent=-1;p.hooked=false;p.airChain=false;}
+function clearChain(p){p.pursuit=0;p.chain=0;p.follow=0;p.opponent=-1;p.hooked=false;p.airChain=false;p.precisionTap=0;}
 function aim(g,p,x,z){
  const nearby=g.players.filter(q=>hostile(p,q)&&q.lives).sort((a,b)=>
   Math.hypot(a.x-p.x,a.z-p.z)-Math.hypot(b.x-p.x,b.z-p.z));
@@ -38,13 +38,14 @@ function defend(p){
 // 6 the second cut. 7–9 juggle, then spike. 10 is a targeted counter.
 // Each link leaves a gap in which to jump, dodge, guard or interrupt.
 export function actions(g,p,i,u,x,z,strikes,skill,recovery){
+ const tapped=u.pulse&&!p.attackHeld;
+ const timed=tapped&&precisionWindow(p);
  for(const key of ['dash','pulse','stun','inv','cool','burst','petCool','queued','pursuit','counter','perfect','guardRest','evade','tossCool','smashCool','drop'])if(p[key])p[key]--;
  const kit=kitFor(p),form=formOf(p.gear);
  if(!p.pulse)p.hooked=false;
  if(p.follow&&!--p.follow)clearChain(p);
  if(p.airChain&&!airborne(p))clearChain(p);
  const jump=p.jumpBuffer>0;
- const tapped=u.pulse&&!p.attackHeld;
  p.attackHeld=!!u.pulse;
  const down=g.sky&&u.z>.5&&!p.downHeld;
  p.downHeld=!!(g.sky&&u.z>.5);
@@ -57,7 +58,8 @@ export function actions(g,p,i,u,x,z,strikes,skill,recovery){
  if(!u.block&&!p.blocking&&!p.guardRest)p.guardHP=Math.min(defense.max,p.guardHP+2);
  function strike(move){
   p.pursuit=0;p.pulse=21;p.struckAt=g.frame;p.swing=move;p.stuntTap=p.queued=p.buffer=p.counter=0;
-  strikes.push({i,move,skill:move===5?skill:formMove(kit,move)});
+  strikes.push({i,move,skill:move===5?skill:formMove(kit,move),timed:p.precisionTap===1});
+  p.precisionTap=0;
  }
  if(p.diving){
   if(!airborne(p)){p.diving=false;strike(13);}
@@ -166,6 +168,7 @@ export function actions(g,p,i,u,x,z,strikes,skill,recovery){
  else if(u.pet&&!p.petCool)p.buffer=-keep;
  // One ordinary tap often spans two snapshots. Only a new press
  // receives the full link window. Sustained attack still chains normally.
+ if(tapped&&p.chain===2&&!p.precisionTap)p.precisionTap=timed?1:-1;
  if(u.pulse)p.queued=Math.max(p.queued,chasing?Math.max(5,10-age):tapped?keep:5);
  const available=readyToStrike(p);
  if(p.buffer>0&&available){
@@ -196,7 +199,7 @@ export function actions(g,p,i,u,x,z,strikes,skill,recovery){
  }
  p.vx+=driveX;p.vz+=driveZ;
 }
-export function event(g,kind,i,j,move,damage=0){
+export function event(g,kind,i,j,move,damage=0,precision=false){
  const p=g.players[i],q=g.players[j];
  const dx=q.x-p.x,dz=q.z-p.z,d=Math.hypot(dx,dz)||1;
  if(kind==='hit'){p.hits++;p.dealt+=damage;}
@@ -204,6 +207,7 @@ export function event(g,kind,i,j,move,damage=0){
  if(kind==='tech')p.saves++;
  const e={id:++g.serial,at:g.frame,kind,i,j,move,damage,x:q.x,y:q.h,z:q.z,
   dx:dx/d,dz:dz/d};
+ if(precision)e.precision=true;
  // Contact anchors precede the launch step and survive snapshot interpolation.
  if(kind==='hit'&&move!==11){e.ax=p.x;e.ay=p.h;e.az=p.z;}
  g.impacts.push(e);
@@ -282,7 +286,7 @@ export function resolveMelee(g,strikes){
   }
  }
  crack(g,strikes);
- for(const {i,j,move,skill,dx,dz,d,boost} of attacks){
+ for(const {i,j,move,skill,dx,dz,d,boost,timed} of attacks){
   const p=ps[i],q=ps[j],stage=stageOf(move),light=stage===1||stage===2;
   const air=move>=7&&move<=9;
   if(q.evade){
@@ -323,9 +327,14 @@ export function resolveMelee(g,strikes){
   // to follow. The tongue stops pulling once opponents are toe-to-toe.
   const pull=skill.pose==='pull',echo=move===4&&!!kitFor(p).echo;
   if(pull)p.hooked=true;
+  // Grade only a connecting third link. Blocks, trades that interrupt a
+  // setup, and openers redirected onto another target earn no bonus.
+  const precision=timed&&stage===3;
+  const damage=skill.hit+(precision?4:0);
+  if(precision)p.precisionAt=g.frame;
   const scale=(g.hunt&&q.side===1?.59:g.vault?.81:g.mode==='diamond'?.78:g.mode==='bags'?.9:1)*(q.buff==='whale'?.5:1);
   let force=light?skill.power+Math.min(.048,q.damage*.00065):
-   echo?skill.power:Math.min(1.05,skill.power+.005*q.damage);
+   echo?skill.power:Math.min(1.05,(skill.power+.005*q.damage)*(precision?1.12:1));
   if(boost>1&&light)force=Math.max(.31,force);
   const shove=pull?-Math.min((Math.max(0,d-1.6))/7,.35):force*boost*scale;
   q.vx=q.vx*.19+dx*shove;q.vz=q.vz*.19+dz*shove;
@@ -351,13 +360,15 @@ export function resolveMelee(g,strikes){
   q.diving=false;q.echo=0;q.brace=q.stuntTap=q.queued=q.buffer=q.counter=0;
   q.dodgeTap=null;q.fallUntil=-1;
   q.stun=Math.max(q.stun,skill.stun??(light||echo?4:pull?6:8));
-  q.last=i;q.hitAt=g.frame;q.damage+=skill.hit;q.inv=light||echo?6:9;
+  q.last=i;q.hitAt=g.frame;q.damage+=damage;q.inv=light||echo?6:9;
+  // Jabs, grabs and the manual lift retain their established follow-ups.
+  q.steerLeft=!light&&!echo&&!pull&&move!==12&&shove>=.27?4:0;
   // Give the victim one physics step to show the impact silhouette, then
   // pause only these two fighters. Hazards and other players keep moving.
   const freeze=light||echo?0:stage===3||move===5||move===10?2:1;
   if(move!==11)p.freeze=Math.max(p.freeze,freeze);q.freeze=Math.max(q.freeze,freeze);
   interrupted.add(j);
-  event(g,'hit',i,j,move,skill.hit);
+  event(g,'hit',i,j,move,damage,precision);
  }
  // Trades interrupt both chains independent of seat order.
  for(const j of interrupted)clearChain(ps[j]);

@@ -151,6 +151,7 @@ try{
   await player.locator('#bracket .playing').waitFor();
   assert.match(await player.locator('#bracket').textContent(),seat<2?/Playing · Semi 1/:/Watching · Semi 1/);
   assert.equal(await player.locator('#controls').isVisible(),seat<2);
+  assert.equal(await player.locator('.skipBout').count(),0,'Only offline bouts can be accelerated');
   assert.match(await player.locator('.poolPreview').textContent(),/4,000.*No transfers/);
  }
  assert.deepEqual(errors,[]);

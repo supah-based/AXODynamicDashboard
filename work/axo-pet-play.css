@@ -84,3 +84,118 @@ body[data-screen=live] #reef .tour .small{margin:0 auto;text-align:center;text-s
  @keyframes enterGames{from{opacity:0;translate:0 10px}}
  .arenaHome .fighterBadge:focus-within{box-shadow:0 0 24px #aaff5030}
 }
+
+/* Stage mastery. Keep the fighter selection visible around the mode panel. */
+#stageGoals{display:flex;align-items:center;gap:3px;border-radius:6px;min-height:28px;padding:4px 8px;background:#1a222eed;color:#fff4d8;border:1px solid #ffc45f65;font:800 12px/1 Space;letter-spacing:.04em;text-transform:uppercase}
+#stageGoals:hover{background:#46341d}
+#stageGoals>span{margin-right:4px}
+.medal{display:grid;place-items:center;color:#e3c991b0}
+.medal svg{width:13px;height:13px;fill:#0a1326}
+.medal.lit{color:#ffd871;filter:drop-shadow(0 1px 5px #ffae404f)}
+.medal.lit svg{fill:currentColor}
+#gameShell #goalsPanel{isolation:isolate;width:min(94vw,480px);max-width:94vw;max-height:94dvh;overflow:auto;overscroll-behavior:contain;color:#eff8ff;padding:0;border:1px solid #658091;border-radius:18px 5px 18px 5px;background:#081324;box-shadow:0 24px 80px #040812b3}
+#goalsPanel::backdrop{background:#010610b8;backdrop-filter:blur(6px)}
+#goalsPanel header{position:relative;display:flex;align-items:flex-start;justify-content:space-between;margin:0;padding:24px 24px 20px;min-height:116px;background:linear-gradient(90deg,#081324ee 4%,#08132433),linear-gradient(transparent,#081324),var(--art) 50% 40%/cover}
+#goalsPanel header small{font:850 11px/1 Space;letter-spacing:.12em;color:var(--tone)}
+#goalsPanel header button{width:34px;height:34px;border-radius:7px;background:#091322e0;border:1px solid #fcffff66;padding:0;flex:none}
+#goalsPanel #goalTitle{color:white;font:900 italic clamp(26px,8vw,40px)/1 Geist;letter-spacing:-.04em;text-transform:uppercase;margin:8px 0 0}
+#goalsPanel .goalsInner{padding:0 24px 21px}
+#goalsPanel .medalSummary,#goalsPanel li{display:flex;align-items:center;gap:13px}
+#goalsPanel .medalSummary{justify-content:space-between;margin-bottom:12px}
+#goalsPanel .medalSummary strong{font:800 17px/1.1 Geist}
+#goalsPanel .medalSummary small{color:#ffe28c;font:800 12px/1.2 Space}
+#goalsPanel ol{padding:0;margin:0 0 18px;border-block:1px solid #8cc4de30}
+#goalsPanel li{text-align:left;padding-block:12px}
+#goalsPanel li+li{border-top:1px solid #8cc4de20}
+#goalsPanel li .medal{padding:7px;border-radius:8px;background:#ffffff0b}
+#goalsPanel li svg{width:20px;height:20px}
+#goalsPanel li b{font:770 15px/1.15 Geist}
+#goalsPanel li small{display:block;color:#b9ccdb;font:500 13px/1.35 Geist;margin-top:3px}
+#goalsPanel li span{color:#ffd871;font-size:11px;margin-left:auto}
+.rivalPicker{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+#goalsPanel .rivalPicker button{display:flex;gap:7px;justify-content:center;align-items:center;padding:12px 4px;background:#152639;border:1px solid #294256;border-radius:7px;font:780 14px/1 Geist}
+#goalsPanel .rivalPicker button[aria-pressed=true]{color:#ceff71;background:#24372f;border-color:#c4ff63}
+.rivalPicker i{display:flex;align-items:end;gap:2px;transform:skew(-10deg)}
+.rivalPicker u{width:3px;height:7px;background:currentColor}
+.rivalPicker u:nth-child(2){height:10px}.rivalPicker u:nth-child(3){height:13px}
+#goalsPanel #rivalInfo{margin:8px 0 16px;font:530 13px/1.4 Geist;color:#ccdeea}
+#goalsPanel .startGoals{width:100%;padding:14px 5px;background:var(--lime);color:#0a1116;font:900 italic 18px/1 Geist;letter-spacing:-.02em;text-transform:uppercase;border-radius:6px 12px 6px 12px}
+#goalsPanel .goalsInner>small{display:block;margin-top:12px;color:#a7bac9;font:500 12px/1.4 Geist}
+#reef .matchHud .chainMeter.precise{border-color:#ffdd73;box-shadow:0 0 17px #e6a14e61}
+#reef .matchHud .chainMeter.precise b{color:#ffe593}
+#reef .matchHud .chainMeter.precise i{background:#ffdb58}
+#reef .matchHud #strike.precise{background:#ffdd72;color:#17111c;border-color:#fff8bb;box-shadow:0 0 21px #ffab4a80}
+#fightGuide .attemptGoals,.starResult div{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#fightGuide .attemptGoals{margin-bottom:15px;font-size:12px}
+#fightGuide .attemptGoals b{width:100%;color:#e6eeff}
+.starResult{padding:4px 0 8px}
+.starResult strong{font:800 13px/1.2 Space;color:#ffdf88;letter-spacing:.06em;text-transform:uppercase}
+.starResult div{justify-content:center;margin:8px 0}
+.starResult small{font:500 13px/1.3 Geist;color:#d9e3ef}
+#fightGuide .attemptGoals span,.starResult span{color:#c6d6e5;background:#162939;border-radius:5px;font:690 11px/1.2 Geist;padding:6px}
+#fightGuide .attemptGoals .lit,.starResult span.lit{background:#422f1e;color:#ffe08c}
+.starResult span.kept{color:#a7dcc7}
+@media(max-width:800px){
+ #stageGoals{min-height:25px;padding:3px 6px;font-size:10px}
+ #stageGoals svg{width:11px;height:11px}
+}
+@media(max-width:435px),(max-width:740px) and (orientation:landscape){
+ #stageGoals span{display:none}
+ #stageGoals{min-height:23px}
+ #goalsPanel .goalsInner{padding-inline:15px}
+ #goalsPanel header{min-height:auto;padding:16px}
+}
+@media(max-height:460px){
+ #stageGoals{min-height:22px}
+ #goalsPanel header{min-height:auto;padding-block:12px}
+ #goalsPanel li{padding-block:7px}
+}
+#reef .moveLab.goldCue #labHint{color:#ffdc6b}
+#reef .moveLab.goldCue #strike{background:#ffdf72;color:#0b141c;box-shadow:0 0 16px #fbc75890}
+#reef .moveLab .labModes button{padding-inline:clamp(7px,.82vw,15px)}
+#reef .matchHud.finished:has(.starResult) #verdict{max-height:78dvh;top:54%;width:min(460px,94vw);padding-block:14px}
+#reef .matchHud.finished:has(.starResult) .matchStats{margin:8px auto;padding:7px 0}
+#reef .matchHud.finished:has(.starResult) #verdict p{margin-block:5px}
+@media(min-width:1001px) and (max-width:1210px){
+ #reef .moveLab .labModes button{font-size:11px;padding-inline:5px}
+}
+@media(max-width:680px){
+ #reef .moveLab .labModes button{white-space:normal;line-height:1.04;font-size:clamp(9px,2.4vw,12px);padding:3px 1px}
+ #reef .moveLab .labModes{width:98vw;max-width:98vw;gap:3px}
+ #reef .moveLab .labModes button b{display:none}
+}
+@media(max-width:740px) and (orientation:landscape) and (max-height:550px){
+ #reef .moveLab .labModes{width:calc(100vw - 325px);max-width:52vw}
+ #reef .moveLab .labModes button{white-space:normal;font-size:9px;padding:2px 1px;min-width:0}
+}
+@media(max-height:700px){
+ #gameShell #goalsPanel header{padding:10px 15px;min-height:0}
+ #gameShell #goalsPanel #goalTitle{font-size:24px;margin-top:3px}
+ #goalsPanel .goalsInner{padding:0 12px 10px}
+ #goalsPanel .medalSummary{margin-bottom:6px}
+ #goalsPanel .medalSummary strong{font-size:15px}
+ #goalsPanel .medalSummary small{font-size:10px}
+ #goalsPanel li{gap:9px;padding-block:7px}
+ #goalsPanel li b{font-size:13px}
+ #goalsPanel li small,#goalsPanel #rivalInfo{font-size:12px;line-height:1.25}
+ #goalsPanel ol{margin-bottom:10px}
+ #goalsPanel #rivalInfo{margin:5px 0 8px}
+ #goalsPanel .startGoals{font-size:16px;padding:11px 6px}
+ #goalsPanel .goalsInner>small{font-size:11px;line-height:1.24;margin-top:7px}
+}
+@media(max-height:480px) and (min-width:510px){
+ #gameShell #goalsPanel{width:min(94vw,790px)}
+ #goalsPanel .goalsInner{display:grid;grid-template-columns:1.12fr 1fr;gap:5px 14px;align-items:center}
+ #goalsPanel .medalSummary,#goalsPanel ol{grid-column:1;margin:0}
+ #goalsPanel ol{grid-row:2/6}
+ #goalsPanel .rivalPicker{grid-column:2;grid-row:1/3;gap:4px}
+ #goalsPanel #rivalInfo,#goalsPanel .startGoals,#goalsPanel .goalsInner>small{grid-column:2;margin:0}
+ #goalsPanel .rivalPicker button{padding:9px 1px;font-size:12px}
+ #goalsPanel .rivalPicker i{display:none}
+ #goalsPanel li{padding-block:4px}
+ #goalsPanel li small{font-size:11px;margin-top:1px}
+ #goalsPanel li .medal{padding:3px}
+}
+
+#browse .games button .clearedStars{position:absolute;top:10px;right:9px;color:#ffdd79;background:#152034eb;padding:3px 6px;border-radius:4px;letter-spacing:1px;font:800 13px/1 Geist}
+#reef .matchHud #verdict .skipBout{pointer-events:auto;font:800 12px/1 Geist;border-radius:6px;color:#102117;background:#c1fc61;padding:10px 12px;margin:3px 0 3px 6px;white-space:nowrap}

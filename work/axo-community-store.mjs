@@ -93,6 +93,7 @@ const assets={
  '/pet/axo-pet-reef.mjs':'work/axo-pet-reef.mjs',
  '/pet/axo-pet-traits.mjs':'work/axo-pet-traits.mjs',
  '/pet/axo-pet-club.mjs':'work/axo-pet-club.mjs',
+ '/pet/axo-pet-practice.mjs':'work/axo-pet-practice.mjs',
  '/pet/axo-pet-heists.mjs':'work/axo-pet-heists.mjs',
  ...Object.fromEntries(['vault','rugfall','whale'].map(key=>['/pet/venue-'+key+'.webp','outputs/axo-pet/venue-'+key+'.webp'])),
  '/pet/axo-pet-sky.mjs':'work/axo-pet-sky.mjs','/pet/skyline.js':'work/axo-pet-skyline.js',

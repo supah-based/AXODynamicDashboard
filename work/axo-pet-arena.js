@@ -1,4 +1,6 @@
-import {kitFor,formMove,canLink,readyToStrike,defense,airborne,stunt} from './axo-pet-combat.mjs';
+import {newAttempt,record,rivals,challengeBot} from './axo-pet-practice.mjs';
+import {games} from './lounge.js';
+import {kitFor,formMove,canLink,precisionWindow,readyToStrike,defense,airborne,stunt} from './axo-pet-combat.mjs';
 import {friends} from './axo-pet-friends.mjs';
 import {traits} from './axo-pet-traits.mjs';
 import {formats,settings,stepRoom,startBout,eventState} from './axo-pet-club.mjs';
@@ -17,14 +19,31 @@ let ws,interval,snapshot,stamp='',local=false,preview,invite='';
 let reel=0,watched=false,rotation=0;
 const rotationOrder=[5,3,7,0,6,4,1,2];
 const still=matchMedia('(prefers-reduced-motion: reduce)');
-let deck,loadLimit,pace=1,partners='match';
+let deck,loadLimit,pace=1,partners='match',level='match',attempt,skipBout=false;
+function starResult(a){
+ const heading=!a.eligible?'Training · Stars paused':a.current&&!a.saved?'Stars this round · Storage unavailable':a.saved&&(a.current&~a.previous)?'New stars earned':'Stage goals';
+ const achieved=a.current|(a.saved?a.previous:0);
+ const next=a.goals.find((_,i)=>!(achieved&(1<<i)));
+ return '<section class="starResult"><strong>'+heading+'</strong><div>'+
+  a.goals.map(([title],i)=>'<span class="'+(a.current&(1<<i)?'lit':a.previous&(1<<i)?'kept':'')+'">'+
+   (a.current&(1<<i)?'★ ':a.previous&(1<<i)?'✓ ':'☆ ')+title+'</span>').join('')+
+  '</div><small>'+(!a.eligible?'Use Match bots at full speed to earn stars.':next?next[1]:'All three goals cleared!')+'</small></section>';
+}
+function drillStatus(){
+ if(!attempt)return;
+ const row=$('attemptGoals');
+ row.innerHTML='<b>'+(!attempt.eligible?'Training · Stars paused':'Stage goals · '+rivals[level][0])+'</b>'+
+   attempt.goals.map(([title,,stat,target],i)=>'<span class="'+(attempt.current&(1<<i)?'lit':'')+'">'+
+   (attempt.current&(1<<i)?'★ ':attempt.previous&(1<<i)?'✓ ':'☆ ')+title+
+   (target>1?'　'+Math.min(target,attempt.values[stat]||0)+' / '+target:'')+'</span>').join('');
+}
 function cleanupPad(){
  deck?.dispose();deck=undefined;
 }
 function train(g,i){
  if(partners==='still')return {};
  const u=cpu(g,i);
- if(partners==='match')return u;
+ if(partners==='match')return challengeBot(g,i,u,level);
  // Preserve jumps, recovery, pickups and routing. A sparring partner
  // telegraphs a short attack window and leaves space to practise a reply.
  const attack=(g.frame+31*i)%76<24;
@@ -51,8 +70,11 @@ function bindMenu(kit,game){
    for(const b of menu.querySelectorAll('[data-pace]'))b.setAttribute('aria-pressed',String(+b.dataset.pace===pace));
    for(const b of menu.querySelectorAll('[data-bot]'))b.setAttribute('aria-pressed',String(b.dataset.bot===partners));
    const tag=$('trainingTag');
-   tag.textContent=[pace===1?'':'½ speed',partners==='match'?'':partners==='still'?'Static':'Spar'].filter(Boolean).join(' · ');
+   if(attempt&&(pace!==1||partners!=='match'))attempt.eligible=false;
+   drillStatus();
+   tag.textContent=[pace===1?'':'½ speed',partners==='match'?(level==='match'?'':rivals[level][0]):partners==='still'?'Static':'Spar'].filter(Boolean).join(' · ');
   };
+  menu.addEventListener('toggle',()=>{if(menu.open)drillStatus();});
   sync();menu.addEventListener('click',e=>{
    const b=e.target.closest('button');
    if(b?.dataset.pace)pace=Number(b.dataset.pace);
@@ -91,12 +113,14 @@ function matchView(game,kit,me,challenge,place){
   <p>${challenge.goal} ${stageHint(challenge,!!game.field)}</p>
   ${local?`<section class="training">
    <div><b>Speed</b><button data-pace="0.5">½×</button><button data-pace="1">1×</button></div>
-   <div><b>Bots</b><button data-bot="still">Static</button><button data-bot="spar">Spar</button><button data-bot="match">Match</button></div></section>`:'<p>Close this guide to regain control. Other players keep fighting.</p>'}
+   <div><b>Bots</b><button data-bot="still">Static</button><button data-bot="spar">Spar</button><button data-bot="match">Match</button></div></section>${attempt?'<div id="attemptGoals" class="attemptGoals"></div>':''}`:'<p>Close this guide to regain control. Other players keep fighting.</p>'}
   <section class="moves">
   <div><b>Move</b> WASD / Left stick · J / A to jump twice. ${game.sky?'Down drops through platforms. Tap jump just before landing to bounce.':''}</div>
   ${game.sky?'<div><b>Air dodge</b> Hold up or down with Dodge to change altitude. Up uses an air jump. Queue a dodge as stun ends.</div>':''}
   <div><b>Guard</b> Q / LB to block. Tap before a hit to parry, then attack. Shift / B to dodge.</div>
   <div><b>Space / X · Hold</b> ${kit.combo.map(a=>a.name).join(' → ')}. Tap a skill after hit one or two to branch.</div>
+  <div><b>Precision</b> Release Attack after the second hit. Tap once when the meter turns gold for extra damage and launch.</div>
+  <div><b>Launch recovery</b> Steer against a heavy hit to slow down. On open stages steer sideways to bend the flight path.</div>
   <div><b>C / LT · Lift</b> On hit, jump forward + attack. Lift in midair to dive. <b>R / RB · ${kit.toss.name}</b> ${kit.toss.tip}</div>
   <div><b>E / Y · ${kit.super.name}</b> ${kit.super.text}</div>
   <div><b>F / RT · ${kit.ultimate.name}</b> ${styles[me.species].ultimate} · ${techniques[me.species].text}</div>
@@ -205,7 +229,7 @@ function countdown(game){
  }
 }
 export function stopArena(leave=true){
- endCut();watched=false;silence();clearInterval(interval);clearTimeout(loadLimit);cleanupPad();stamp='';snapshot=null;local=false;
+ endCut();watched=false;silence();clearInterval(interval);clearTimeout(loadLimit);cleanupPad();stamp='';snapshot=null;local=false;attempt=null;skipBout=false;
  if(ws){const s=ws;ws=null;if(s.readyState===1&&leave)s.send('{"action":"leave"}');s.close();}
 }
 export const playing=()=>!!ws||local;
@@ -241,6 +265,12 @@ function objective(g,you){
 
  if(g.vault){
   const v=g.vault,d=v.target===3?'← Left':'Right →',score=v.score.join(' : ');
+  if(v.wait&&g.frame-v.scored>=31)return 'Mint '+score+' Rose · Gem resetting';
+  if(v.wait&&v.assist===you)return 'Mint '+score+' Rose · Your assist!';
+  if(v.relay&&g.players[v.relay.to]?.springJump&&g.frame-v.relay.at<28){
+   if(v.relay.to===you)return 'Clean catch · Jump boost '+d;
+   if(v.relay.from===you)return 'Clean pass · '+name(v.relay.to)+' boosted';
+  }
   return 'Mint '+score+' Rose · '+(v.wait?teamNames[v.by]+' banked!':v.carrier===you?'Bank '+d+' or pass':v.carrier==null?'Grab the gem':name(v.carrier)+' ◆ '+d);
  }
  if(g.rugs){
@@ -259,6 +289,10 @@ function objective(g,you){
  }
  if(w&&g.frame-w.burnAt<19)return name(w.burned)+' · Wallet burned!';
  if(w&&w.owner!=null)return (w.owner===you?'Pass it!':name(w.owner)+' has wallet')+' · '+((w.at-g.frame)/ticks).toFixed(1)+'s';
+ if(ball?.save&&g.frame-ball.save.at<26){
+  const save=ball.save;
+  return (save.by===you?'You':name(save.by))+' · '+(save.perfect?'Perfect return!':'Saved!')+(ball.returns>1?' ×'+ball.returns:'');
+ }
  if(ball)return ball.wait?'GOAL · '+name(ball.scorer):ball.owner==null?'Hit the ball · Either gate':'Last touch · '+name(ball.owner);
  return '';
 }
@@ -369,7 +403,7 @@ function render(data){
  const series=data.series,watching=you<0;
  const round=series?series.pair.join('-')+'~'+series.round:'normal';
  if(root.dataset.round!==round){
-  root.replaceChildren();root.dataset.round=round;watched=false;endCut();stamp='';cleanupPad();
+  root.replaceChildren();root.dataset.round=round;watched=false;skipBout=false;endCut();stamp='';cleanupPad();
  }
  const kit=kitFor(game.players[watching?0:you]);
  if(!$('map')){
@@ -395,7 +429,9 @@ function render(data){
  }
  const all=game.players,me=all[watching?0:you];
  const shell=$('map').closest('.matchHud');
- shell.classList.toggle('spectator',watching);
+ const eliminated=!me.lives&&!game.hunt&&!game.vault;
+ const canSkip=local&&(watching||eliminated);
+ shell.classList.toggle('spectator',watching||eliminated);
  if(!game.over){watched=false;if(reel)endCut();}
  if(reel)return;
  if(game.over&&game.finish&&!watched&&!still.matches&&$('map').querySelector('canvas')){
@@ -404,6 +440,11 @@ function render(data){
  shell.classList.toggle('finished',!!game.over);
  countdown(game);radar(game,you);matchSound(game,you);
  const meter=$('chainMeter'),chaining=canLink(me);
+ const windowOpen=precisionWindow(me)&&!me.buffer;
+ const primed=me.precisionTap===1&&me.chain===2;
+ const perfect=game.frame>=0&&game.frame-me.precisionAt<21;
+ const precise=primed||windowOpen;
+ meter.classList.toggle('precise',precise||perfect);
  const finisher=(me.swing===3||me.swing===9)&&game.impacts.some(e=>e.i===you&&e.move===me.swing&&e.at===me.struckAt&&e.kind==='hit');
  const pursuit=me.pursuit&&!me.counter;
  const focus=me.charge||me.cast||me.pulse>10&&[4,5,6].includes(me.swing);
@@ -411,7 +452,13 @@ function render(data){
  meter.hidden=watching||game.over||!me.lives||!(chaining||finisher||me.counter||focus||pursuit);
  meter.classList.toggle('finish',!!finisher);
  meter.classList.toggle('branch',!!(pursuit||branch));
- if(!meter.hidden&&focus&&!me.counter&&!chaining){
+ if(!meter.hidden&&precise&&!me.counter){
+  const instruction=primed?'Precision ready':me.attackHeld?'Release + tap':'Tap Attack now';
+  meter.classList.remove('counter');
+  if(meter.firstChild.textContent!=='2×')meter.firstChild.textContent='2×';
+  if(meter.children[1].textContent!==instruction)meter.children[1].textContent=instruction;
+  meter.lastChild.style.transform='scaleX(1)';
+ }else if(!meter.hidden&&focus&&!me.counter&&!chaining){
   const ult=me.charge||!me.cast&&me.swing===5;
   const title=ult?'F':'E',label=ult?kit.ultimate.name:kit.super.name;
   meter.classList.remove('counter');
@@ -425,7 +472,7 @@ function render(data){
   const title=me.counter?'↩':pursuit?'LIFT':(air?'AIR ':'')+n+'×';
   const label=me.counter?'Attack now · '+kit.counter.name:pursuit?
    (airborne(me)?'Attack in midair':'Jump forward + attack'):
-   branch?'› '+branch.name:sequence[n-1].name+(finisher?'!':' › '+sequence[n].name);
+   finisher&&perfect?'Precision  +4':branch?'› '+branch.name:sequence[n-1].name+(finisher?'!':' › '+sequence[n].name);
   meter.classList.toggle('counter',!!me.counter);
   if(meter.firstChild.textContent!==title||meter.children[1].textContent!==label){
    meter.firstChild.textContent=title;meter.children[1].textContent=label;
@@ -457,8 +504,9 @@ function render(data){
  const bonus=me.lives&&!game.over&&powers[me.notice||me.buff];
  const perk=$('perk');
  const trait=!watching&&!game.over&&game.frame>=0&&game.frame-me.traitAt<45&&traits[formOf(me.gear)][0];
- const message=trait?'✦ '+trait:bonus?bonus.icon+' '+bonus.title+(me.notice?' · '+bonus.info:' · '+Math.ceil(me.left/ticks)+'s'):'';
- if(perk.textContent!==message){perk.textContent=message;perk.style.color=trait?'#d7ff64':bonus?.color||'';}
+ const earned=attempt?.eligible&&game.frame>=0&&game.frame-attempt.flash<34;
+ const message=earned?'★ '+attempt.title:trait?'✦ '+trait:bonus?bonus.icon+' '+bonus.title+(me.notice?' · '+bonus.info:' · '+Math.ceil(me.left/ticks)+'s'):'';
+ if(perk.textContent!==message){perk.textContent=message;perk.style.color=earned?'#ffde82':trait?'#d7ff64':bonus?.color||'';}
  fighterHUD(game,you);
  const clock=game.frame<0?'Ready · '+Math.ceil(-game.frame/ticks):game.over?'Finished':game.hunt?Math.ceil((whaleLimit-game.hunt.elapsed)/ticks)+'s':Math.ceil(90-game.frame/ticks)+'s';
  if($('clock').textContent!==clock)$('clock').textContent=clock;
@@ -474,13 +522,29 @@ function render(data){
    return;
   }
   const votes=data.votes||[];
+  const stars=attempt?starResult(attempt):'';
+  const next=attempt?'<button class="minor" data-action="nextStage">Next · '+modes[games[(games.indexOf(mode)+1)%games.length]].name+' ›</button>':'';
   const replay=local?'<button class="go" data-action="practice">Play again</button>':
     '<button class="go" id="rematch" '+(votes[you]?'disabled':'')+'>'+(votes[you]?'Waiting for rivals':'Vote for rematch')+' · '+votes.filter(Boolean).length+'/'+all.length+'</button>';
-  $('verdict').innerHTML=podium(game)+'<h2>'+(game.winner===null?'Draw':game.vault?teamNames[game.vault.winner]+' wins!':wins(game,you)?'You won!':kitFor(all[game.winner]).name+' wins')+'</h2>'+(game.vault?'<strong class="teamResult">Mint '+game.vault.score.join(' – ')+' Rose</strong>':'')+'<p>You · '+all[you].ko+(all[you].ko===1?' knockout':' knockouts')+(game.hunt?' · '+(game.hunt.survival[you]/ticks).toFixed(1)+'s as whale · '+game.hunt.dealt[you]+' damage dealt':game.vault?' · '+me.bags+' deposits':game.mode==='bags'?' · '+me.bags+' coins':game.mode==='ball'?' · '+me.bags+' goals':diamond||game.sky?.beacon?' · '+(me.held/ticks).toFixed(1)+'s held':'')+(xp?' · +10 play XP':local?' · Practice match':'')+'</p>'+recap+replay+scoutDrill+'<button class="minor" data-nav="battle">Back to arena →</button>';
+  $('verdict').innerHTML=podium(game)+'<h2>'+(game.winner===null?'Draw':game.vault?teamNames[game.vault.winner]+' wins!':wins(game,you)?'You won!':kitFor(all[game.winner]).name+' wins')+'</h2>'+(game.vault?'<strong class="teamResult">Mint '+game.vault.score.join(' – ')+' Rose</strong>':'')+'<p>You · '+all[you].ko+(all[you].ko===1?' knockout':' knockouts')+(game.hunt?' · '+(game.hunt.survival[you]/ticks).toFixed(1)+'s as whale · '+game.hunt.dealt[you]+' damage dealt':game.vault?' · '+me.bags+' deposits':game.mode==='bags'?' · '+me.bags+' coins':game.mode==='ball'?' · '+me.bags+' goals':diamond||game.sky?.beacon?' · '+(me.held/ticks).toFixed(1)+'s held':'')+(xp?' · +10 play XP':local?' · Practice match':'')+'</p>'+recap+stars+replay+next+scoutDrill+'<button class="minor" data-nav="battle">Back to arena →</button>';
   if($('rematch'))$('rematch').onclick=()=>{if(ws?.readyState===1)ws.send('{"action":"rematch"}');};
  }else{
-  $('controls').hidden=watching;$('reactions').hidden=watching;
-  if(watching){$('verdict').textContent='Spectating · '+kitFor(all[0]).name+' vs '+kitFor(all[1]).name;return;}
+  $('controls').hidden=watching||eliminated;$('reactions').hidden=watching;
+  if(watching||eliminated){
+   const view=$('verdict'),message=watching?'Spectating · '+kitFor(all[0]).name+' vs '+kitFor(all[1]).name:'You’re out · Spectating';
+   if(!canSkip)view.textContent=message;
+   else if(!view.querySelector('button')){
+    view.textContent=message+' ';
+    view.classList.remove('danger','tideAlert');
+    const skip=document.createElement('button');skip.className='skipBout';skip.textContent='Skip to result »';
+    skip.onclick=()=>{
+     if(game.over||!local)return;
+     skip.disabled=true;skip.textContent='Finishing…';skipBout=true;silence();
+    };
+    view.append(skip);
+   }
+   return;
+  }
   const ward=$('block'),escape=$('evade'),attack=$('strike');
   ward.style.setProperty('--guard',me.guardHP+'%');
   ward.setAttribute('aria-pressed',String(!!me.blocking));
@@ -492,7 +556,8 @@ function render(data){
   const dodge=me.evade?'Slip':me.dash?(me.dash/ticks).toFixed(1)+'s':game.vault?.carrier===you?'Pass':'Dodge';
   if(escape.lastChild.textContent!==dodge)escape.lastChild.textContent=dodge;
   escape.setAttribute('aria-label',(game.vault?.carrier===you?'Pass':'Dodge')+' · '+(me.dash?dodge:'Ready'));
-  const name=me.counter?'Counter':airborne(me)?'Air hit':'Attack';
+  const name=me.counter?'Counter':primed?'Ready':windowOpen?'Tap!':airborne(me)?'Air hit':'Attack';
+  attack.classList.toggle('precise',precise);
   if(attack.lastChild.textContent!==name)attack.lastChild.textContent=name;
   attack.classList.toggle('counter',!!me.counter);
   const sig=$('petStrike');
@@ -519,7 +584,7 @@ function render(data){
   const tide=game.field?.wave;
   const alert=tide?.age<0?'Purple tide from '+(tide.direction===1?'above':'below')+' in '+(-tide.age/ticks).toFixed(1)+'s':'Purple tide · Jump or take high ground';
   const challengeText=game.frame<0?challenge.goal:game.hunt?game.hunt.turn===you?'Stay in the ring':'Heavy hit interrupts the wave':game.vault?game.vault.carrier===you?'Jump to the safe or pass':teamNames[me.side]+' · First to 5':game.rugs?'Watch the red tiles':storm?warning:tide?alert:diamond?hold:game.mode==='bags'?'Collect '+bagGoal+' coins':game.mode==='rug'&&game.event?'Rug pull in '+((game.event.at-game.frame)/ticks).toFixed(1)+'s · Jump or dash':'';
-  const status=game.frame-me.techAt<17?'Breakfall · Saved':me.stun&&!me.guardHP?'Guard broken':me.counter?'Counter · Press Attack':me.blocking?'Blocking · '+me.guardHP+'%':me.guardHP<18?'Release block to recharge':me.evade?'Dodge':me.cast?kit.super.name+'…':me.charge||me.burst?kit.ultimate.name+'!':
+  const status=me.steerLeft?'Steer against launch':game.frame-me.steerAt<13?'Launch steered':perfect?'Precision hit +4':me.chain===2&&!me.precisionTap&&!me.buffer?'Release · tap on gold':game.frame-me.techAt<17?'Breakfall · Saved':me.stun&&!me.guardHP?'Guard broken':me.counter?'Counter · Press Attack':me.blocking?'Blocking · '+me.guardHP+'%':me.guardHP<18?'Release block to recharge':me.evade?'Dodge':me.cast?kit.super.name+'…':me.charge||me.burst?kit.ultimate.name+'!':
    me.hooked&&readyToStrike(me)?'Reeled in · Attack now!':me.pulse>10?formMove(kit,me.swing)?.name:me.inv?'Shield active':chaining?'Keep attacking':game.sky?airborne(me)?me.airUsed>=(me.buff==='moon'?2:1)?'↓ Fast-fall':'Air jump  /  ↓ Fast-fall':'Double jump · ↓ Drop':'Hold attack to combo';
   const message=!all[you].lives?'You’re out · Spectating':game.frame<0?challengeText:[challengeText,status].filter(Boolean).join(' · ');
   if($('verdict').textContent!==message)$('verdict').textContent=message;
@@ -558,11 +623,14 @@ export function tourArena(p,mode,arcade){
  display(map,'reef',game.players,game);
  map.scrollIntoView({block:'center',behavior:'instant'});
 }
-export function enter(p,code,practice=false,mode='classic',arcade=true,style='match',ante=0){
+export function enter(p,code,practice=false,mode='classic',arcade=true,style='match',ante=0,difficulty='match'){
  stopArena();preview=p;invite=code;local=practice;
  const root=$('reef');root.replaceChildren();delete root.dataset.timeout;
  if(practice){
   const spec=settings(mode,style,ante);
+  level=Object.hasOwn(rivals,difficulty)?difficulty:'match';
+  pace=1;partners='match';
+  if(style==='match')attempt=newAttempt(mode,level);
   const first=rotation++%rotationOrder.length;
   const bots=rotationOrder.slice(first).concat(rotationOrder.slice(0,first))
    .filter(f=>f!==formOf(p.gear)).slice(0,spec.max-1);
@@ -596,8 +664,18 @@ export function enter(p,code,practice=false,mode='classic',arcade=true,style='ma
     if($('map').dataset.paused)delete $('map').dataset.paused;
     fraction+=pace;if(fraction<1)return;
     fraction--;
-    const controls=seats.map((_,i)=>!i?deck?.read()||{}:r.pair.includes(i)&&!r.game.over?train(r.game,r.pair.indexOf(i)):{});
-    stepRoom(r,controls,Date.now());paint();
+    // Fast-forward a spectator's local bout using the same engine and bot
+    // inputs. Yield between slices and stop at this result, never the next round.
+    const steps=skipBout&&!r.game.over?60:1;
+    for(let n=0;n<steps;n++){
+     const controls=seats.map((_,i)=>!i?(skipBout?{}:deck?.read()||{}):r.pair.includes(i)&&!r.game.over?train(r.game,r.pair.indexOf(i)):{});
+     stepRoom(r,controls,Date.now());
+     if(attempt)record(attempt,r.game,pace===1&&partners==='match');
+     if(r.game.over)break;
+    }
+    if(skipBout&&!r.game.over)return;
+    if(skipBout){skipBout=false;watched=true;}
+    paint();
     if(r.finished)clearInterval(interval);
    },1000/ticks);
   }

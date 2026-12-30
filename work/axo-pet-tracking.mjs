@@ -30,12 +30,15 @@ export function routeTarget(g,seat){
 }
 export function framing(state,g,aspect,dt,fixed=false,focusSeat=-1){
  const sky=!!g.sky,wide=fixed||g.over||g.frame<0;
+ // The lab needs a close, side-on look at both fighters. A stationary
+ // reduced-motion view keeps its centre fixed on the reset positions.
+ if(g.lab&&fixed)return {x:0,y:1.28,z:0,pitch:.39,distance:Math.max(9.8,9.3/aspect)};
  const pts=[];
  const pilot=g.players[focusSeat];
  // A vertical phone cannot frame two distant ledges at a readable scale.
  // Keep a full first look, then track the player with a little travel lead.
  // The tactical map still covers the full arena. Eliminations return to wide.
- const followPet=!wide&&pilot?.lives&&aspect<1.12;
+ const followPet=!g.lab&&!wide&&pilot?.lives&&aspect<1.12;
  const add=(x,h,z,r=0)=>{pts.push([x-r,h-r,z],[x+r,h+r,z]);};
  const useStatic=fixed;
  for(const p of g.players)if(p.lives&&!useStatic&&(!followPet||p===pilot)){
@@ -86,7 +89,7 @@ export function framing(state,g,aspect,dt,fixed=false,focusSeat=-1){
  const y=sky?wide?3.5:Math.max(1.96,(bottom+top)*.5):wide?.78:Math.max(.7,(bottom+top)*.38);
  const z=wide?0:(back+front)*.39;
  const spread=(right-left)/Math.max(1.1,aspect);
- const pitch=sky?.158:wide?.73:clamp(.556+.019*spread+.014*(front-back),.6,.79);
+ const pitch=g.lab?.39:sky?.158:wide?.73:clamp(.556+.019*spread+.014*(front-back),.6,.79);
  const fresh=state.frame==null||state.frame>g.frame||state.fixed!==fixed;
  for(const [key,goal] of Object.entries({x,y,z,pitch})){
   state[key]=fresh||fixed?goal:follow(state[key],goal,ms,followPet?130:lag);
@@ -101,7 +104,7 @@ export function framing(state,g,aspect,dt,fixed=false,focusSeat=-1){
   }
   return d;
  };
- const minimum=followPet?Math.max(sky?17:15,(sky?10.3:9.6)/aspect):sky?Math.max(14.5,17/aspect):Math.max(14.1,14.4/aspect);
+ const minimum=g.lab?Math.max(8.7,7.8/aspect):followPet?Math.max(sky?17:15,(sky?10.3:9.6)/aspect):sky?Math.max(14.5,17/aspect):Math.max(14.1,14.4/aspect);
  const desired=Math.max(minimum,required(1.18));
  const zoom=fresh||fixed?desired:follow(state.distance,desired,ms,desired>state.distance?96:496);
  state.distance=Math.max(zoom,required(1.032));

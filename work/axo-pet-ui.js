@@ -11,6 +11,7 @@ import {createAccess} from './access.js';
 import {traits} from './axo-pet-traits.mjs';
 import {districts,games,showStage,eventControls,practice,updateFormat,readAnte,venue} from './lounge.js';
 import {settings} from './axo-pet-club.mjs';
+import {goals,progress,starCount,rivals,loadRival,setRival} from './axo-pet-practice.mjs';
 import {kitFor,dailyKit,dailyPulse,dailySpecial,formMove} from './axo-pet-combat.mjs';
 import {duelClock} from './axo-pet-finish.mjs';
 import {soundButton,turnSound,silence,denSound} from './sound.js';
@@ -202,7 +203,34 @@ function stagePicker(){
   '<div class="fieldGuide" '+(stageType==='plain'?'hidden':'')+'>'+Object.values(powers).map(power=>
    '<div style="--power:'+power.color+'"><i>'+power.icon+'</i><div><b>'+power.title+'</b><span>'+power.info+(power.seconds?' · '+power.seconds+'s':'')+'</span></div></div>').join('')+'</div>';
 }
+let difficulty=loadRival();
+const starIcon='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2l3.1 6.5 7.3 1-5.3 5.2 1.2 7.1L12 18.4 5.7 22l1.2-7.3-5.3-5.2 7.3-1Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>';
+function stars(mask){
+ return [1,2,4].map(bit=>'<em class="medal '+(mask&bit?'lit':'')+'">'+starIcon+'</em>').join('');
+}
+function showGoalsKey(){
+ const k=$('stageGoals');
+ const mask=progress().marks[challenge];
+ k.innerHTML='<span>Goals</span>'+stars(mask);
+ k.title=modes[challenge].name+' · '+starCount(mask)+' of 3 stars · '+rivals[difficulty][0]+' bots';
+ k.setAttribute('aria-label','Stage goals and bot difficulty · '+k.title);
+}
+function showGoals(){
+ const box=$('goalsPanel'),{marks,total}=progress(),mask=marks[challenge];
+ box.innerHTML=`<header><div><small>PRACTICE　/　STAGE ${String(games.indexOf(challenge)+1).padStart(2,'0')}</small>
+   <h2 id="goalTitle">${modes[challenge].name}</h2></div><button data-action="closeGoals" aria-label="Close goals">✕</button></header>
+   <div class="goalsInner">
+   <div class="medalSummary"><strong>Stage mastery</strong><small>All games　${total} / ${games.length*3} ★</small></div>
+   <ol>${goals(challenge).map(([name,hint],i)=>`<li><em class="medal ${mask&(1<<i)?'lit':''}">${starIcon}</em><div><b>${name}</b><small>${hint}</small></div>${mask&(1<<i)?'<span>Earned</span>':''}</li>`).join('')}</ol>
+   <div class="rivalPicker" role="group" aria-label="Practice opponents">${Object.entries(rivals).map(([k,[name]],i)=>`<button data-rival="${k}" aria-pressed="${difficulty===k}"><i aria-hidden="true">${'<u></u>'.repeat(i+1)}</i>${name}</button>`).join('')}</div>
+   <p id="rivalInfo" role="status">${rivals[difficulty][1]}</p>
+   <button class="startGoals" data-action="playGoals">Practice ${modes[challenge].name}　▶</button>
+   <small>Finish a single match at full speed to save stars on this device. No XP or entry fee.</small>
+   </div>`;
+ box.showModal();
+}
 function arcade(){
+ const {marks}=progress();
  const tag={vault:'Bank five gems as a team',rugfall:'Stay on solid ground',whale:'Take turns as the whale',climb:'Hold the moving gold',wallet:'Pass it before it burns',ball:'Score in either gate',duel:'Settle the FUD',classic:'Last pet standing',rug:'Dodge the dump',bags:'Stack 7 coins',diamond:'Own the floor'};
  const art={climb:'axo',wallet:'penguin',ball:'pup',duel:'axo',classic:'frog',rug:'capy',bags:'bandit',diamond:'runner'};
  return '<section class="arcade" aria-label="Community arcade"><div class="between"><h2>All games</h2><span class="kicker">Instant switch</span></div>'+
@@ -212,9 +240,9 @@ function arcade(){
    const image=special?'/pet/venue-'+k+'.webp':m.venue==='reef'?'/pet/tidefall.png':'/pet/venue-'+m.venue+'.webp';
    return '<button data-browse-stage="'+k+'" data-venue="'+m.venue+'" style="--stage-cover:url('+image+')" aria-pressed="'+(k===challenge)+'">'+
     (special?'':'<img loading="lazy" src="/pet/arena-'+art[k]+'-idle.webp" alt="">')+
-    '<small>'+seats+'</small><b>'+m.name+'</b><span>'+tag[k]+'</span></button>';
+    '<small>'+seats+'</small>'+(marks[k]?'<em class="clearedStars" aria-label="'+starCount(marks[k])+' goals earned">'+'★'.repeat(starCount(marks[k]))+'</em>':'')+'<b>'+m.name+'</b><span>'+tag[k]+'</span></button>';
   }).join('')+'</div><details class="quickFight"><summary>Arcade moves <span>Jump · Throw · Slam · Counter</span></summary>'+
-  '<div><p><b>J twice · Double jump</b> Save the second tap for recovery. In platform games, tap ↓ to drop one level or fall faster after the apex.</p>'+
+  '<div><p><b>Precision hit</b> Hold Attack for two hits. Release, then tap on the gold cue for extra launch. After a heavy blow, steer against the launch to slow down.</p><p><b>J twice · Double jump</b> Save the second tap for recovery. In platform games, tap ↓ to drop one level or fall faster after the apex.</p>'+
   '<p><b>R · '+kitFor(p).toss.name+'</b> '+kitFor(p).toss.tip+' A timed parry sends it back.</p>'+
   '<p><b>C · Pump it</b> Launch a rival. Use C in midair for Panic sell, a diving shockwave.</p>'+
   '<p><b>J + Attack</b> Jump close to a rival and hold Attack for '+kitFor(p).air.map(m=>m.name).join(' → ')+'.</p>'+
@@ -235,7 +263,7 @@ function chooseMode(key){
  $('fieldTip').textContent=fieldTip();
  $('mission').textContent=venueLabel()+' · '+modes[key].goal;
  for(const b of document.querySelectorAll('[data-mode],[data-browse-stage]'))b.setAttribute('aria-pressed',String((b.dataset.mode||b.dataset.browseStage)===key));
- showStage(key);
+ showStage(key);showGoalsKey();
 }
 function lobby(){
  const kit=kitFor(p),f=kit.name,passive=traits[formOf(p.gear)],rank=lvl();
@@ -249,12 +277,12 @@ function lobby(){
   '<button class="fighterKey" data-action="changePet"><img alt="" src="'+portraitPath(p.species,p.gear,getLook())+'"><span><small>'+f+' · Fighter</small><b>Loadout ›</b></span></button>'+
   '<button class="rushKey" data-nav="log" data-training="stage"><small>Streams · Drills</small><b>Scout Rush ›</b></button>'+
   '<button class="duelKey" data-action="changePet"><small>Moon Gate</small><b>'+(activeDuel()?'Resume duel':'Daily duel')+' ›</b></button></div>';
- const footer='<div class="hudBase"><div class="mapRail"><div class="gameRow"><b>Stage select</b><label>All 11 games &nbsp; ⌄ <select id="challenge" aria-label="Community game">'+
+ const footer='<div class="hudBase"><div class="mapRail"><div class="gameRow"><button id="stageGoals" data-action="goals" aria-haspopup="dialog"></button><label>All 11 games &nbsp; ⌄ <select id="challenge" aria-label="Community game">'+
   Object.entries(modes).map(([k,m])=>'<option value="'+k+'" '+(k===challenge?'selected':'')+'>'+m.name+'</option>').join('')+'</select></label><div class="stepStage"><button data-step-stage="-1" aria-label="Previous stage">‹</button><output id="stageIndex"></output><button data-step-stage="1" aria-label="Next stage">›</button></div></div>'+districts(challenge)+'</div>'+
   '<div class="playArea">'+eventControls({format,ante,signed:!!s.owner,invite:duelCode})+
   '<div class="goRow">'+btn('practice',practiceLabel(),'playPractice')+btn(s.owner?'host':'wallet',s.owner?'Host match':'Sign in to host','hostBtn')+'</div></div></div>';
  return '<div class="arenaHome">'+intro+hero+moves+footer+'</div>'+
-  '<dialog class="browse" id="browse"><div class="between"><b>Choose a game</b><button data-action="closeBrowse">Back to play ✕</button></div>'+arcade()+'</dialog>';
+  '<dialog id="goalsPanel" aria-labelledby="goalTitle"></dialog><dialog class="browse" id="browse"><div class="between"><b>Choose a game</b><button data-action="closeBrowse">Back to play ✕</button></div>'+arcade()+'</dialog>';
 }
 function gameURL(view){
  const mode=gamePage&&['fighter','battle'].includes(view)?'?mode='+challenge:'';
@@ -279,7 +307,7 @@ function mount(){
  else if(tab==='log'){if(rushDuel.active)rushDuel.mount();else rush.watch();}
  else if(tab==='battle'){
   if(!fightRoom){
-   updateFormat(challenge,format,s.owner);showStage(challenge);display($('champ'),'solo',[look()]);return;
+   updateFormat(challenge,format,s.owner);showStage(challenge);showGoalsKey();display($('champ'),'solo',[look()]);return;
   }
   const b=shownBattle();
   display($('duel'),'duel',[{species:b.species,gear:p.gear,level:b.stage},{species:b.foe,gear:rivalGear(),level:6}],b);
@@ -555,6 +583,23 @@ async function click(d){
   if(activeDuel()){notice('Finish your daily duel to switch pets.');return;}
   return click({form:(formOf(p.gear)+Number(d.cycle)+forms.length)%forms.length});
  }
+ if(d.action==='goals'){showGoals();return;}
+ if(d.action==='closeGoals'){$('goalsPanel').close();return;}
+ if(d.rival&&Object.hasOwn(rivals,d.rival)){
+  difficulty=d.rival;setRival(difficulty);showGoalsKey();
+  for(const b of $('goalsPanel').querySelectorAll('[data-rival]'))b.setAttribute('aria-pressed',String(b.dataset.rival===difficulty));
+  $('rivalInfo').textContent=rivals[difficulty][1];return;
+ }
+ if(d.action==='playGoals'){
+  $('goalsPanel').close();format='match';ante=0;
+  return click({action:'practice'});
+ }
+ if(d.action==='nextStage'&&tab==='live'){
+  challenge=games[(games.indexOf(challenge)+1)%games.length];format='match';ante=0;
+  try{sessionStorage.setItem('axo-pet-game',challenge);}catch{}
+  if(!duelCode)history.replaceState(null,'',gameURL('battle'));
+  return click({action:'practice'});
+ }
  if(d.action==='allGames'){
   $('browse').showModal();
   const active=$('browse').querySelector('[data-browse-stage][aria-pressed=true]');
@@ -654,7 +699,7 @@ async function click(d){
  if(['practice','host','invite'].includes(d.action)){
   if(d.action==='host'&&$('ante')&&readAnte()==null){$('customAnte').focus();notice('Enter a whole AXO amount for the preview.');return;}
   clearTimeout(timer);$('notice').textContent='';tab='live';draw();
-  enter(p,d.action==='invite'?duelCode:'',d.action==='practice',challenge,stageType!=='plain',format,d.action==='invite'?0:ante);
+  enter(p,d.action==='invite'?duelCode:'',d.action==='practice',challenge,stageType!=='plain',format,d.action==='invite'?0:ante,difficulty);
   $('reef').scrollIntoView({block:'start'});return;
  }
  if(d.slot){

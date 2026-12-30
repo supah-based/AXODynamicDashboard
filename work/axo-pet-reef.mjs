@@ -139,6 +139,23 @@ function resolveEvent(g){
   g.event=null;g.next=g.frame+72;
  }
 }
+// One choice during hit-stop or the first four moving ticks of a heavy
+// launch. Lean against the impulse to shorten it, or across it to bend
+// the arc. Never add speed, reverse direction, erase stun or change lift.
+function steerLaunch(p,x,z,frame){
+ if(!p.stun||p.last<0){p.steerLeft=0;return;}
+ if(!p.freeze)p.steerLeft--;
+ const speed=Math.hypot(p.vx,p.vz),stick=Math.hypot(x,z);
+ if(stick<.32||speed<.1)return;
+ const scale=speed*Math.max(1,stick);
+ const brake=Math.max(0,-(x*p.vx+z*p.vz)/scale);
+ const angle=(z*p.vx-x*p.vz)/scale*.27;
+ if(brake<.02&&Math.abs(angle)<.02)return;
+ const c=Math.cos(angle)*(1-.16*brake),s=Math.sin(angle)*(1-.16*brake);
+ const vx=p.vx;
+ p.vx=vx*c-p.vz*s;p.vz=vx*s+p.vz*c;
+ p.steerLeft=0;p.steerAt=frame;
+}
 export function advance(g,inputs){
  if(g.over||++g.frame<0)return;
  const ps=g.players;
@@ -150,6 +167,8 @@ export function advance(g,inputs){
  for(const [i,p] of ps.entries()){
   if(!p.lives)continue;
   const u=inputs[i]||{};
+  const x=clamp(u.x),z=g.sky?0:clamp(u.z);
+  if(p.steerLeft)steerLaunch(p,x,z,g.frame);
   // Breakfall is a fresh guard tap on descent after a launch. Banking
   // block before the hit or holding it throughout flight never qualifies.
   if(p.brace&&!p.freeze)p.brace--;
@@ -170,7 +189,7 @@ export function advance(g,inputs){
    if(p.pursuit&&p.jumpBuffer&&u.pulse)p.queued=10;
    paused.add(p);p.freeze--;continue;
   }
-  actions(g,p,i,u,clamp(u.x),g.sky?0:clamp(u.z),strikes,techniques[p.species],recovery);
+  actions(g,p,i,u,x,z,strikes,techniques[p.species],recovery);
  }
  resolveMelee(g,strikes);tickTraits(g);
  if(g.rugs)rugTick(g,skyWidth);
@@ -216,7 +235,7 @@ export function advance(g,inputs){
   // Resolve only after legal collision / elimination. Never rescue a ring
   // out, removed rug or an intentional dive. No damage or stock is restored.
   if(p.lives&&p.brace&&before>p.h&&(!p.h||p.deck>=0)&&!p.diving&&!p.evade&&!p.cast&&!p.charge&&p.guardHP>=22){
-   p.brace=0;p.stun=0;p.guardHP-=22;p.guardRest=14;p.inv=Math.max(p.inv,5);
+   p.brace=0;p.stun=0;p.steerLeft=0;p.guardHP-=22;p.guardRest=14;p.inv=Math.max(p.inv,5);
    p.techAt=g.frame;p.vx*=.18;p.vz*=.18;
    event(g,'tech',i,i,0);
   }

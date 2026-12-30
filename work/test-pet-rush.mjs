@@ -62,7 +62,7 @@ try{
  assert.equal(await page.locator('#challenge').inputValue(),games[0]);
  await click('[data-action=lab]');
  await page.locator('#labWatch:enabled').waitFor();
- assert.equal(await page.innerText('#labScore'),'0 / 4 cleared');
+ assert.equal(await page.innerText('#labScore'),'0 / 5 cleared');
  assert.notEqual(await page.innerText('#labCount'),'Demo','Reduced motion waits for an explicit demo');
  await click('[data-lab=pace]');
  assert.equal(await page.locator('[data-lab=pace]').getAttribute('aria-pressed'),'true');
@@ -70,13 +70,13 @@ try{
  await click('#labWatch');
  await page.waitForFunction(()=>document.querySelector('#labCount').textContent==='Demo');
  await page.keyboard.down('Space');
- await page.waitForFunction(()=>document.querySelector('#labScore').textContent==='1 / 4 cleared');
+ await page.waitForFunction(()=>document.querySelector('#labScore').textContent==='1 / 5 cleared');
  await page.keyboard.up('Space');
- for(let i=1;i<4;i++){
+ for(let i=1;i<5;i++){
   await click('[data-lesson="'+i+'"]');
   await click('#labWatch');
   await page.waitForFunction(()=>document.querySelector('#labCount').textContent==='Demo'&&document.querySelector('#labHit').textContent.includes('%'));
-  assert.equal(await page.innerText('#labScore'),'1 / 4 cleared','Watching a demo does not complete it');
+  assert.equal(await page.innerText('#labScore'),'1 / 5 cleared','Watching a demo does not complete it');
  }
  await click('[aria-label="Exit to arena"]');
  await page.selectOption('#challenge','whale');

@@ -5,11 +5,11 @@ import {formOf} from './axo-pet-combat.mjs';
 import {ticks,hasShield} from './axo-pet-field.mjs';
 
 export const skyModes={
- vault:{name:'Vault Run',title:'Exit Liquidity',venue:'launch',min:4,goal:'Bank 5 gems with your partner. Dash to pass. Heavy hits shake the gem loose.',tip:'Grab the diamond and land on the open safe. Shift throws toward your partner or the direction you aim. The safe switches sides after every deposit.'},
+ vault:{name:'Vault Run',title:'Exit Liquidity',venue:'launch',min:4,goal:'Bank 5 gems. Dash to pass. Catch before a bounce to boost your next jump.',tip:'Land on the open safe to bank. Dash toward your partner to pass. A clean catch boosts the next ground jump. Heavy hits knock the gem loose. The safe switches sides after every deposit.'},
  rugfall:{name:'Rugfall',title:'Totally Locked',venue:'reef',lives:3,goal:'Last pet standing. Jump and slam with C to tear up the floor. Flashing rugs fall in one second.',tip:'The devs pull a rug every few seconds. Jump to higher ground. A missing tile returns after five seconds.'},
  climb:{name:'Candle Climb',title:'Bull Market',venue:'reef',lives:5,goal:'Own the gold platform alone for 12 seconds total. Gold moves every 8 seconds. Watch for NEXT.'},
  wallet:{name:'Hot Wallet',title:'Cold Storage',venue:'tank',lives:3,goal:'Hit someone to pass the burning wallet. Holding it at zero costs a life. Last pet standing wins.'},
- ball:{name:'Launchball',title:'Gasworks',venue:'launch',lives:6,goal:'Strike the ball through either gate. Last touch scores. First to 3 goals or last standing wins.'}
+ ball:{name:'Launchball',title:'Gasworks',venue:'launch',lives:6,goal:'Hit either gate. Block at contact to fire a return. First to 3 or last standing wins.',tip:'Last touch scores in either gate. Attack drives low, Lift lobs, Slam spikes. Hold Block to save. Start blocking just before a fast shot arrives to launch a return toward the far gate.'}
 };
 // Grow the runways and landing surfaces together, preserving jump heights.
 const runway=1.12;
@@ -37,7 +37,7 @@ export function buildSky(g,dynamic){
  const pads=plans[g.mode].map(([x,h,w])=>({x,h,w}));
  g.sky={pads,dynamic,storm:null};
  if(g.mode==='climb')g.sky.beacon={pad:2,owner:null,next:8*ticks};
- if(g.mode==='ball')g.sky.ball={x:0,h:1.04,vx:0,vy:0,owner:null,wait:0,hit:-99};
+ if(g.mode==='ball')g.sky.ball={x:0,h:1.04,vx:0,vy:0,owner:null,wait:0,hit:-99,returns:0,save:null};
  if(g.mode==='wallet')g.sky.wallet={owner:null,at:0,passed:-99,round:0};
  // Preview the exact first positions during the countdown.
  if(dynamic)skyTick({...g,frame:0});
@@ -141,6 +141,43 @@ export function resetWallet(g,i){
  const w=g.sky?.wallet;
  if(w?.owner===i){w.previous=i;w.owner=null;}
 }
+// Discrete gravity is applied after moving each tick. Aimed shots are still
+// physical shots and can be struck back, parried or miss from extreme heights.
+function aimAtGate(b){
+ const frames=Math.max(2,(goalX-Math.sign(b.vx)*b.x)/Math.abs(b.vx));
+ return Math.min(.36,Math.max(-.24,(goalY-b.h)/frames+.009*(frames-1)));
+}
+function saveShot(g,b,x,y,limit){
+ const dx=b.x-x,dy=b.h-y,len2=dx*dx+dy*dy;
+ let first=Infinity,keeper=null;
+ // Resolve first contact between the swept ball and each active guard.
+ // Overlapping shields at the same instant give a neutral rebound.
+ for(const [i,p] of g.players.entries()){
+  if(!p.lives||!p.blocking||i===b.owner)continue;
+  const ax=p.x-x,ay=p.h+.86-y;
+  const dot=ax*dx+ay*dy,d2=ax*ax+ay*ay-1.24**2;
+  const disc=dot*dot-len2*d2;
+  if(disc<0||d2>0&&dot<=0)continue;
+  const k=Math.max(0,(dot-Math.sqrt(disc))/len2);
+  if(k>limit)continue;
+  if(k<first-1e-6){first=k;keeper=i;}
+  else if(Math.abs(k-first)<1e-6)keeper=null;
+ }
+ if(first===Infinity)return false;
+ b.x=x+first*dx;b.h=y+first*dy;
+ const p=g.players[keeper];
+ const perfect=!!p&&p.perfect>0&&b.owner!=null&&Math.abs(dx)>.14;
+ if(perfect){
+  p.perfect=0;
+  b.vx=-Math.sign(dx)*runway*.52;b.vy=aimAtGate(b);
+ }else{
+  b.vx*=-.86;b.vy=.228;
+ }
+ b.hit=g.frame;b.rebound=10;b.owner=keeper;
+ b.returns=keeper==null?0:b.returns+1;
+ b.save=keeper==null?null:{at:g.frame,by:keeper,perfect,x:b.x,h:b.h};
+ return true;
+}
 function ball(g,b){
  if(b.wait>0){b.wait--;return;}
  const p=g.players;
@@ -152,35 +189,29 @@ function ball(g,b){
  }).sort((a,b)=>a.d-b.d);
  if(strikes.length&&strikes[0].d!==strikes[1]?.d){
   const i=strikes[0].i,a=p[i],sign=Math.sign(b.x-a.x)||Math.sign(a.aimX)||1;
-  b.owner=i;b.hit=g.frame;
+  b.owner=i;b.hit=g.frame;b.save=null;b.returns=0;
   b.vx=sign*runway*(a.swing===5?.656:a.swing===4?.553:.443);
   // A jab is a low drive. Launchers lob, slams spike, E and F aim
   // a faster shot at the far post. A blocking pet can still save it.
-  const frames=Math.max(2,(goalX-sign*b.x)/Math.abs(b.vx));
-  b.vy=[4,5].includes(a.swing)?Math.min(.36,Math.max(-.24,(goalY-b.h)/frames+.009*(frames-1))):
+  b.vy=[4,5].includes(a.swing)?aimAtGate(b):
    [7,12].includes(a.swing)?.356:[9,13].includes(a.swing)?-.29:.148+.062*(a.h+.86-b.h);
   b.rebound=0;
  }
  const before=b.x,prevH=b.h;
  b.x+=b.vx;b.h+=b.vy;b.vy-=.018;
  if(b.h<.49){b.h=.49;b.vy=Math.abs(b.vy)*.69;b.vx*=.95;}
+ const dx=b.x-before;
+ const limit=dx?Math.min(1,Math.max(0,(Math.sign(dx)*goalX-before)/dx)):1;
  if(b.rebound)b.rebound--;
- else if(b.vx)for(const [i,f] of p.entries()){
-  if(!f.lives||!f.blocking||i===b.owner)continue;
-  // Sweep up to the goal line. A save on the crossing tick must not
-  // award the defender a goal while the ball is returning to play.
-  const dx=b.x-before,dy=b.h-prevH;
-  const limit=Math.min(1,Math.max(0,(Math.sign(dx)*goalX-before)/dx));
-  const k=Math.max(0,Math.min(limit,((f.x-before)*dx+(f.h+.86-prevH)*dy)/(dx*dx+dy*dy)));
-  if(Math.hypot(f.x-before-k*dx,f.h+.86-prevH-k*dy)>1.24)continue;
-  b.x=before+k*dx;b.h=prevH+k*dy;
-  b.vx*=-.86;b.vy=.228;b.owner=i;b.hit=g.frame;b.rebound=10;return;
- }
+ else if(dx&&saveShot(g,b,before,prevH,limit))return;
  if(Math.abs(b.x)<goalX)return;
- if(Math.abs(b.h-goalY)<goalRadius&&b.owner!=null){
+ // A shallow glance off the post and a crossing save are decided at the
+ // gate itself, even when the ball moves a large fraction of a tile.
+ const goalH=prevH+limit*(b.h-prevH);
+ if(Math.abs(goalH-goalY)<goalRadius&&b.owner!=null){
   p[b.owner].bags++;
-  Object.assign(b,{goal:g.frame,side:Math.sign(b.x),scorer:b.owner,wait:55,owner:null,x:0,h:1.1,vx:0,vy:0});
- }else{b.x=Math.sign(b.x)*goalX;b.vx*=-.79;}
+  Object.assign(b,{goal:g.frame,side:Math.sign(b.x),scorer:b.owner,wait:55,owner:null,x:0,h:1.1,vx:0,vy:0,rebound:0,save:null,returns:0});
+ }else{b.x=Math.sign(b.x)*goalX;b.vx*=-.79;b.save=null;b.returns=0;}
 }
 export function objectives(g,eliminate){
  const s=g.sky;
@@ -193,8 +224,15 @@ export function skyCPU(g,i,q){
  const threat=Math.abs(q.x-p.x)<2.33&&Math.abs(q.h-p.h)<1.17;
  const defend=c&&p.deck===c.pad&&p.vy===0;
  const avoiding=w&&w.owner!==i&&g.players[w.owner]?.lives;
- // Track a short lead on a moving ball rather than chasing its last position.
- let goal=b&&!b.wait?{x:b.x+Math.max(-1.6,Math.min(1.6,b.vx*4)),h:b.h-.66}:c?s.pads[c.pad]:q;
+ let goal=c?s.pads[c.pad]:q;
+ if(b&&!b.wait){
+  // Meet a rising return early enough to volley it. Stay on the floor
+  // for low drives, where a guard can still beat the incoming shot.
+  const eta=b.vx?(p.x-b.x)/b.vx:0;
+  const lead=eta>0&&b.owner!==i?Math.min(6,eta):3;
+  const h=b.h+b.vy*lead-.009*lead*(lead-1);
+  goal={x:b.x+Math.max(-2.8,Math.min(2.8,b.vx*lead)),h:h<2?0:h-.86};
+ }
  if(avoiding&&Math.abs(p.x)<skyWidth-2.95){
   const carrier=g.players[w.owner];
   goal={x:Math.sign(p.x-carrier.x||1)*(skyWidth-2.48),h:carrier.h<1.6?2:0};
@@ -208,9 +246,24 @@ export function skyCPU(g,i,q){
   if(loot)goal=loot;
  }
  const v=g.vault;
+ let pass=0;
  if(v){
   const carrier=g.players[v.carrier],pad=s.pads[v.target];
-  if(v.carrier===i)goal=pad;
+  if(v.carrier===i){
+   goal=pad;
+   const ally=g.players.find(a=>a!==p&&a.side===p.side&&a.lives&&!a.stun);
+   if(ally&&!p.dash&&Math.abs(ally.x-p.x)<11){
+    const gap=a=>Math.hypot(a.x-pad.x,a.h-pad.h);
+    // A bot plays forward into space. It won't fire a pass through an
+    // opponent on the same level or throw away an imminent deposit.
+    const pressure=threat&&(g.frame+i*14)%8===2;
+    const open=(g.frame+i*11)%12===3&&gap(ally)<5.2;
+    if((pressure||open)&&gap(ally)+1.85<gap(p)&&Math.abs(ally.x-p.x)>1.55&&
+       !g.players.some(a=>a.lives&&a.side!==p.side&&(a.x-p.x)*(a.x-ally.x)<0&&Math.abs(a.h-p.h)<1.17&&Math.abs(ally.h-p.h)<1.4)){
+     pass=Math.sign(ally.x-p.x);
+    }
+   }
+  }
   else if(carrier?.side===p.side){
    // Leave the safe's centre clear. A partner can receive the pass
    // from its inner edge or turn back to screen an approaching rival.
@@ -223,7 +276,21 @@ export function skyCPU(g,i,q){
    const gap=a=>Math.hypot(carrier.x-a.x,carrier.h-a.h);
    const cover=ally&&gap(ally)+.6<gap(p)&&Math.abs(carrier.x-pad.x)>2;
    goal=cover?{x:pad.x-Math.sign(pad.x)*1.2,h:pad.h}:carrier;
-  }else goal=v.wait?{x:(i%2?1:-1)*1.6,h:0}:{x:v.x,h:Math.max(0,v.h-.84)};
+  }else if(v.flight){
+   const receiver=g.players[v.last]?.side===p.side&&i!==v.last;
+   const lead=Math.max(0,Math.min(receiver?24:4,v.flight.time-(g.frame-v.pass+1)));
+   // Receivers hold the catch point. Opponents try to cut across the lane.
+   goal=i===v.last?pad:{x:v.x+lead*v.vx,h:Math.max(0,v.h+lead*v.vy-.014*lead*(lead-1)-.86)};
+  }else{
+   // Send the nearer teammate for a loose gem. The second player gets
+   // into a receiving lane instead of body-blocking their own collector.
+   const ally=g.players.find(a=>a!==p&&a.side===p.side&&a.lives&&!a.stun);
+   const gap=a=>Math.hypot(a.x-v.x,a.h+.86-v.h);
+   // If the partner is idling nearby, go for the pickup instead.
+   const outlet=ally&&gap(ally)+1.5<gap(p)&&gap(ally)<4.2&&
+    (v.wait||gap(ally)<1.17||ally.vx*(v.x-ally.x)+ally.vy*(v.h-ally.h-.86)>.01);
+   goal=outlet?{x:pad.x*.74,h:pad.h-1.6}:v.wait?{x:Math.sign(p.x||1)*1.6,h:0}:{x:v.x,h:Math.max(0,v.h-.84)};
+  }
  }
  let falling=false;
  if(g.rugs){
@@ -252,6 +319,7 @@ export function skyCPU(g,i,q){
   const air=p.airUsed<(p.buff==='moon'?2:1),dash=p.dash<=1&&p.stun<=2;
   return {x:-Math.sign(p.x),z:air&&dash?-1:0,dash,jump:air&&!dash&&!p.jumpHeld};
  }
+ if(pass&&!busy&&!near)return {x:pass,dash:true};
  // Don't hop off a held beacon just because a challenger appears below.
  const repel=defend&&Math.abs(p.x-q.x)<2.83&&Math.abs(q.h-p.h)<.94;
  const slide=formOf(p.gear)===5&&!avoiding&&!defend&&Math.abs(p.h-q.h)<.94
@@ -259,7 +327,7 @@ export function skyCPU(g,i,q){
  const shoot=ballNear&&!busy&&!p.cool&&Math.abs(b.vx)<.13&&Math.abs(b.x-p.x)<1.12;
  return {x:near?-Math.sign(p.x):Math.abs(dx)<.44?0:Math.sign(dx)*.94,z:drop?1:0,
   jump:!drop&&!p.jumpHeld&&(danger||falling&&p.vy<.12||g.rugs&&threat&&!p.h&&age%27===4||up&&p.vy<.113||near&&!p.h&&p.damage>72),
-  dash:v?.carrier===i ? threat&&age%11===2&&g.players.some(a=>a!==p&&a.side===p.side&&Math.abs(goal.x-a.x)+2<Math.abs(dx)):near&&p.vx*p.x>0&&!p.stun||avoiding&&threat&&age%27===4,
+  dash:v?.carrier!==i&&(near&&p.vx*p.x>0&&!p.stun||avoiding&&threat&&age%27===4),
   block:!busy&&threat&&q.charge>0&&q.charge<=4&&age%10<7,
   pulse:!!ballNear||threat&&age%17<12||!!p.counter,
   special:shoot||repel&&!busy||threat&&!busy&&age%37<4,pet:!busy&&(slide||threat&&age%29<4&&(!defend||p.x*dx<=0)),

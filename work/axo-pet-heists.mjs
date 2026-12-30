@@ -13,7 +13,7 @@ export const warning=(tile,frame)=>tile.fall>frame;
 export function startHeist(g){
  if(g.mode==='vault'){
   g.players.forEach((p,i)=>{p.side=i%2;});
-  g.vault={score:[0,0],target:3,carrier:null,x:0,h:1.04,vx:0,vy:0,wait:0,pickup:0,scored:-200,loose:-200};
+  g.vault={score:[0,0],target:3,carrier:null,x:0,h:1.04,vx:0,vy:0,wait:0,pickup:0,scored:-200,loose:-200,flight:null,relay:null,assist:null};
  }
  if(g.mode==='rugfall')g.rugs=Array.from({length:segments},()=>({fall:0,returnAt:0}));
  if(g.mode==='whale'){
@@ -27,15 +27,18 @@ export function throwGem(g,p,x){
  const ally=g.players.find(q=>q!==p&&q.side===p.side&&q.lives);
  const dir=Math.sign(x)||Math.sign(ally?ally.x-p.x:p.aimX)||1;
  const lead=ally&&dir*(ally.x-p.x)>0&&Math.abs(ally.x-p.x)<11;
- const time=lead?Math.max(9,Math.ceil(Math.abs(ally.x-p.x)/.47)):17;
- const vx=lead?(ally.x-p.x+ally.vx*3)/time:dir*.48;
- const vy=lead?Math.min(.5,(ally.h-p.h-.3)/time+.014*(time-1)):.263;
- Object.assign(v,{pass:g.frame,last:v.carrier,carrier:null,x:p.x,h:p.h+1.15,vx,vy,pickup:g.frame+3});
+ // Aim once. A running partner can meet the pass or dodge out of its path,
+ // and a rival can always intercept. Never steer through walls in flight.
+ const dx=lead?ally.x-p.x+Math.max(-.61,Math.min(.61,ally.vx*3)):0;
+ const time=lead?Math.max(9,Math.ceil(Math.abs(dx)/.47)):17;
+ const vx=lead?dx/time:dir*.48;
+ const vy=lead?Math.min(.5,(ally.h-p.h-.29)/time+.014*(time-1)):.263;
+ Object.assign(v,{flight:{time},relay:null,pass:g.frame,last:v.carrier,carrier:null,x:p.x,h:p.h+1.15,vx,vy,pickup:g.frame+3});
 }
 export function dropGem(g,i){
  const v=g.vault;if(!v||v.carrier!==i)return;
  const p=g.players[i];
- Object.assign(v,{last:i,carrier:null,x:p.x,h:p.h+1,vx:-p.vx*.29,vy:.24,pickup:g.frame+4,loose:g.frame});
+ Object.assign(v,{flight:null,relay:null,last:i,carrier:null,x:p.x,h:p.h+1,vx:-p.vx*.29,vy:.24,pickup:g.frame+4,loose:g.frame});
 }
 const heavy=e=>e.kind==='hit'&&(e.damage>=18||[3,5,9,13].includes(e.move));
 function vaultTick(g,width){
@@ -48,7 +51,8 @@ function vaultTick(g,width){
    v.x=p.x;v.h=p.h+2.36;
    if(p.deck===v.target&&Math.abs(pad.x-p.x)<pad.w+.09&&!p.stun){
     v.score[p.side]++;p.bags++;
-    Object.assign(v,{scored:g.frame,by:p.side,target:v.target===3?4:3,carrier:null,wait:31,x:0,h:.87,vx:0,vy:0,last:null});
+    const assist=v.relay?.to===v.carrier?v.relay.from:null;
+    Object.assign(v,{assist,relay:null,scored:g.frame,by:p.side,target:v.target===3?4:3,carrier:null,wait:31,x:0,h:.87,vx:0,vy:0,last:null});
    }
    return;
   }
@@ -56,15 +60,24 @@ function vaultTick(g,width){
  const before=v.h;
  v.x+=v.vx;v.h+=v.vy;v.vy-=.028;
  if(v.vy<=0)for(const d of g.sky.pads){
-  if(Math.abs(v.x-d.x)<d.w&&before>=d.h+.51&&v.h<d.h+.51){v.h=d.h+.51;v.vy=0;v.vx*=.85;}
+  if(Math.abs(v.x-d.x)<d.w&&before>=d.h+.51&&v.h<d.h+.51){v.h=d.h+.51;v.vy=0;v.vx*=.85;v.flight=null;}
  }
- if(v.h<.52){v.h=.52;v.vy=0;v.vx*=.8;}
- if(Math.abs(v.x)>width+.36){Object.assign(v,{x:0,h:.84,vx:0,vy:0,wait:15,last:null});return;}
+ if(v.h<.52){v.h=.52;v.vy=0;v.vx*=.8;v.flight=null;}
+ if(Math.abs(v.x)>width+.36){Object.assign(v,{flight:null,x:0,h:.84,vx:0,vy:0,wait:15,last:null});return;}
  if(g.frame<v.pickup)return;
  const options=g.players.map((a,i)=>({i,a,d:Math.hypot(a.x-v.x,a.h+.86-v.h)}))
   .filter(({i,a,d})=>a.lives&&!a.stun&&d<1.17&&(i!==v.last||g.frame>=v.pickup+8)).sort((a,b)=>a.d-b.d);
  // No seat priority on a genuinely simultaneous touch.
- if(options.length&&(!options[1]||options[1].d-options[0].d>.001))v.carrier=options[0].i;
+ if(!options.length||options[1]&&options[1].d-options[0].d<=.001)return;
+ const {i,a}=options[0],sender=g.players[v.last];
+ // A direct catch primes a single grounded jump. The same boolean already
+ // powers Spring Loaded, so relays cannot stack or refresh an air recovery.
+ if(v.flight&&sender?.lives&&sender!==a&&sender.side===a.side){
+  v.relay={at:g.frame,from:v.last,to:i};
+  a.springJump=true;
+ }
+ v.carrier=i;v.flight=null;
+ v.x=a.x;v.h=a.h+2.36;v.vx=v.vy=0;
 }
 function crack(g,index){
  const tile=g.rugs[index];

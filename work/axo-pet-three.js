@@ -11,13 +11,13 @@ import {sheet,paintedFighter,portraitFrame} from './sprites.js';
 import {createDecal,disposeDecals} from './decals.js';
 import {lens,replayAngle,liveLens,cameraAccent} from './ultimate.js';
 import {introduction,poseLive,greet,directCamera,featureCamera} from './choreography.js';
-import {impactPool} from './impacts.js';
+import {impactPool,reachIndicator} from './impacts.js';
 import {formMove,kitFor} from './axo-pet-combat.mjs';
 import {animation} from './animation.js';
 import {duelClock,contactMs} from './axo-pet-finish.mjs';
 import {eventMarkers} from './elements.js';
 import {framing,routeTarget} from './axo-pet-tracking.mjs';
-import {wins,teamColors} from './axo-pet-heists.mjs';
+import {wins,hostile,teamColors} from './axo-pet-heists.mjs';
 import {skyline} from './skyline.js';
 import {installations} from './props.js';
 import {routine} from './axo-pet-acting.mjs';
@@ -53,13 +53,10 @@ export function selectLook(value){
  try{localStorage.setItem('axo-pet-render',value);}catch{}
 }
 const rings=new Map(),paint=new Map();
-function ring(p,c,y,r,w,pulse=false){
- const key=w/r,id=c+(pulse?'-pulse':'');
+function ring(p,c,y,r,w){
+ const key=w/r,id=c;
  if(!rings.has(key))rings.set(key,new T.TorusGeometry(1,key,6,96));
- // Range indicators can cross an airborne rival's face on a lower deck.
- // Keep the radius true and let the silhouettes show through.
- if(!paint.has(id))paint.set(id,new T.MeshBasicMaterial({color:c,toneMapped:false,
-  transparent:pulse,opacity:pulse?.54:1,depthWrite:!pulse}));
+ if(!paint.has(id))paint.set(id,new T.MeshBasicMaterial({color:c,toneMapped:false}));
  const a=new T.Mesh(rings.get(key),paint.get(id));p.add(a);a.position.y=y;a.scale.setScalar(r);a.rotation.x=Math.PI/2;return a;
 }
 // Passive flourishes are separate from hit flashes and never move the hurtbox.
@@ -151,7 +148,7 @@ function boot(){
   camera.clearViewOffset();
   camera.aspect=width/height;
   playTop=0;playBottom=height;
-  if(free&&bounds&&bounds.clientHeight>=120){
+  if(free&&bounds&&bounds.clientHeight>=(targets?.lab?82:120)){
    const h=bounds.clientHeight;
    playTop=bounds.offsetTop;playBottom=playTop+h;
    camera.setViewOffset(width,h,0,-playTop,width,height);
@@ -341,9 +338,8 @@ function boot(){
     }else f.fx(m.position.x,m.position.y+.81,m.position.z+.37,active&&!cut?hitAge:0,.74);
     f.traitEffect(x,m,targets.frame,active&&!cut);
     f.wake(x,m,k,reduced.matches,pose,cut);
-    const ring=pulses[i];ring.visible=m.visible&&!cut&&!targets.over&&!!charged;
-    ring.position.set(m.position.x,pose.h+.21,m.position.z);
-    ring.scale.setScalar(range);
+    const viewer=targets.players[seat],activeCast=m.visible&&!cut&&!targets.over&&charged;
+    pulses[i](activeCast?pose:null,range,viewer&&hostile(viewer,x),x.charge,reduced.matches);
     let ground=x.deck>=0?pose.h+.04:0;
     if(targets.sky&&x.deck<0)for(const pad of targets.sky.pads){
      if(pose.h>=pad.h&&Math.abs(pad.x-pose.x)<pad.w)ground=Math.max(ground,pad.h);
@@ -446,7 +442,7 @@ function boot(){
      f.model.scale.setScalar(game.mode==='duel'?.638:.551);f.model.position.set(game.players[i].x,0,game.players[i].z);
      f.traitEffect=traitEffect(field,formOf(gear));
      marks.push(ring(field,game.vault?teamColors[game.players[i].side]:i===player?'#c2ff42':['#ffe59c','#ff7184','#66c8ff','#da8aff'][i],.1,.84,i===player ? .084:.034));
-     pulses.push(ring(field,pets[species].color,.14,1,.023,true));pulses[i].visible=false;
+     pulses.push(reachIndicator(field));
     }
    });
   }
