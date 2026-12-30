@@ -34,7 +34,17 @@
   const b=e.target.closest('[data-public-page]');if(!b||readBusy||!target())return;const p=target(),k=key(p),which=b.dataset.publicPage;if(source!==which)report=null;source=which;cancelPoll();const epoch=++readEpoch,controller=new AbortController();readController=controller;readBusy=true;const timeout=setTimeout(()=>controller.abort(),15000);render(false);
   try{const r=await fetch('/api/public-page-research',{method:'POST',signal:controller.signal,headers:{'content-type':'application/json','x-axo-request':'1'},body:JSON.stringify({...exact(p),url:pageUrl(p,which)})}),d=await r.json();if(!r.ok)throw Error(d.error||'Public page research unavailable');if(epoch===readEpoch&&activeKey===k&&source===which)report=d;}
   catch(error){if(epoch===readEpoch)toast(error.name==='AbortError'?'Page request timed out; check its status before retrying':error.message,'error');}
-  finally{clearTimeout(timeout);if(epoch===readEpoch){readBusy=false;readController=null;render(false);}}
+  finally{
+   clearTimeout(timeout);
+   if(epoch===readEpoch){
+    readBusy=false;readController=null;
+    if(target()&&key(target())===k&&source===which){
+     // An explicit read may finish while automatic stream updates are held.
+     window.axoLayoutHold?.allowAction?.(document.querySelector('[data-card="stream-data-project-brief"] [data-public-page]')||b);
+     render(true);
+    }
+   }
+  }
  });
  const go=axoGoStream;axoGoStream=function(...args){go(...args);if(axoStream.type!=='project'){cancelPoll();cancelRead();return;}if(target()&&key(target())!==activeKey){cancelPoll();cancelRead();activeKey=key(target());data=null;report=null;source='gmgn';}void poll();};
  const css=document.createElement('style');css.textContent='.axo-simple-brief{padding:2px 0 12px}.axo-simple-brief>p{font-size:11px;line-height:1.6}.axo-simple-brief dl{display:grid;grid-template-columns:1fr 1fr;gap:8px}.axo-simple-brief dl>div{padding:8px;background:var(--ax-inset);border-radius:6px;min-width:0}.axo-simple-brief dt{font-size:9px;color:var(--ax-muted)}.axo-simple-brief dd{margin:3px 0 0;font-size:12px;overflow-wrap:anywhere}.axo-evidence-status{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.axo-evidence-status span{font-size:10px;border:1px solid var(--ax-border);border-radius:5px;padding:4px 6px;background:var(--ax-inset)}.axo-brief-caution{color:var(--ax-amber)}.axo-comparable-flow{display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:10px;padding:10px 0}.axo-comparable-flow>b,.axo-comparable-flow>small{grid-column:1/-1}.axo-page-research{padding-top:12px;border-top:1px solid var(--ax-divider)}.axo-page-research p{font-size:11px;line-height:1.6}.axo-project-brief details{font-size:10px}.axo-project-brief a{overflow-wrap:anywhere}';document.head.append(css);setInterval(()=>void poll(),10000);void poll();

@@ -61,6 +61,9 @@ try{
  assert.equal(lane(lab).order,null,'cached timestamp cannot confirm');
  await scan(lab,13,89);
  assert.ok(lane(lab).order);
+ const frozen=lane(lab).order.setup.test;
+ assert.equal(frozen.at,lane(lab).order.signalAt);
+ assert.equal(frozen.vote,'skip','First bounce without a higher low is omitted only in the comparison');
  assert.equal(lane(lab).open,null);
  lab=await reopen(file);
  await scan(lab,13.5,89,()=>[observation(at(13),89)]);
@@ -68,6 +71,8 @@ try{
  await scan(lab,14,90);
  let pos=lane(lab).open;
  assert.equal(pos.price,90);
+ assert.deepEqual(pos.setup.test,frozen);
+ assert.equal(lab.view().study.experiments[0].results[0].open,1);
  assert.ok(pos.entryAt>pos.signalAt&&pos.signalAt>pos.firstAt);
  assert.ok(pos.quote.pnl<0&&pos.entryCosts.impact>0);
  assert.equal(lab.researchTargets()[0].sniperRefresh,true);
@@ -86,6 +91,13 @@ try{
  const closed=lane(lab).recent[0];
  assert.equal(closed.pnl,closed.finalNet-closed.debit);
  assert.equal(closed.exitPrice,79);
+ assert.deepEqual(closed.setup.test,frozen);
+ const tested=lab.view().study.experiments[0].results[0];
+ assert.deepEqual([tested.closed,tested.skipped,tested.filtered,tested.net],[1,1,0,closed.pnl]);
+ assert.ok(tested.stressDelta>0);
+ assert.equal(tested.status,'collecting');
+ assert.equal(lane(lab).stats.review,'insufficient');
+ assert.equal(lane(lab).stats.proven,false);
  assert.ok(closed.costs>pos.fee);
  assert.ok(closed.plan.baseline.closedAt&&closed.plan.trailing.closedAt);
  lab=await reopen(file);

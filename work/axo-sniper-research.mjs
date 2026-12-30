@@ -5,6 +5,7 @@ import Stream from './axo-stream-schema.cjs';
 import {quoteKind,quoteChains,fitsModel} from './axo-paper-pool.mjs';
 import {rules,regimes,evaluate,security} from './axo-sniper-patterns.mjs';
 import {basis,studyEntry,whole,followAlternative} from './axo-trader-exits.mjs';
+import {experiments,stopBuffer,verdict} from './axo-sniper-tuning.mjs';
 import {comparison} from './axo-sniper-performance.mjs';
 
 const minute=60000,day=1440*minute,windows=[5,15,30,60,360,1440];
@@ -148,19 +149,20 @@ function terms(l,r,setup,rule,regime,limits,cap=Infinity){
  const confidence=model?(model.holdersMeasured?.7:.5):1;
  const adjust=confidence/(1+vol/7)*(regime.label==='bearish'?.55:regime.label==='volatile'?.65:1);
  const riskBudget=Math.floor(l.cash*limits.risk*adjust);
+ const budgetStop=rule.stop+setup.stopBuffer.points;
  const depth=Math.min(p.liquidity,p.activeLiquidity??p.liquidity/2);
  const grossLimit=Math.min(depth*.1,p.volume5*.35,model?model.units*p.price*95:Infinity)*(1-(setup.buyTax??.5)/100);
- const nominal=Math.floor(Math.min(cap,l.cash*limits.allocation*adjust,grossLimit,riskBudget*100/rule.stop));
+ const nominal=Math.floor(Math.min(cap,l.cash*limits.allocation*adjust,grossLimit,riskBudget*100/budgetStop));
  if(nominal<1000)return null;
  // Size from a conservative stop + modeled round trip. Reprice the actual
  // size to include the non-linear impact and the minimum fee per leg.
  const first=studyEntry(nominal,p,setup,r);
  if(!first)return null;
- const n=Math.min(nominal,Math.floor(riskBudget*100/(rule.stop+first.friction)));
+ const n=Math.min(nominal,Math.floor(riskBudget*100/(budgetStop+first.friction)));
  if(n<1000)return null;
  const entry=n===nominal?first:studyEntry(n,p,setup,r);
  if(!entry||entry.debit>l.cash||entry.friction>=Math.min(rule.target*.5,rule.stop)||
-  Math.ceil(n*(rule.stop+entry.friction)/100)>riskBudget+1)return null;
+  Math.ceil(n*(budgetStop+entry.friction)/100)>riskBudget+1)return null;
  return entry;
 }
 function snapshot(row,rule,a,regime,observations,at){
@@ -238,7 +240,7 @@ const needsAlternative=(t,rule,at)=>!(t.plan.baseline?.closedAt&&t.plan.trailing
 // Only the lab's shared step() handles debits, fills, trims and final closes.
 export function scanStudy(s,sample,quotes,at,ctx){
  const {all,allowed,conflicts}=quotes,{limits,seed,halt,startDay,recover,advance}=ctx;
- s.asOf=at;s.startedAt??=at;
+ s.asOf=at;s.startedAt??=at;s.testStart??=at;
  for(const l of s.lanes){
   const rule=withRule(l.style);
   for(const t of l.results)if(needsAlternative(t,rule,at)){
@@ -327,6 +329,7 @@ export function scanStudy(s,sample,quotes,at,ctx){
    }
    if(halt){block('Emergency pause');delete s.watch[wk];continue;}
    const setup={...a,regime:regime.label,liquidity:p.liquidity,volume5:p.volume5,marketCap:finite(p.marketCap),
+    stopBuffer:stopBuffer(l,rule,at),buyers1:finite(row.activity?.buyers1),test:pending?.setup?.test||null,
     change1:p.change1,buyRatio:item.buyRatio,ageMinutes:item.ageMinutes};
    rec.setup=setup;
    const entry=terms(l,row,setup,rule,regime,limits,pending?.limit);
@@ -352,6 +355,8 @@ export function scanStudy(s,sample,quotes,at,ctx){
    }
    item.state='pending';item.reason='Confirmed · waiting for a later quote';
    rec.firstPrice=w.price;
+   // Freeze this before the delayed fill. It never vetoes the control.
+   setup.test=verdict(l.style,w,row,history,at);
    newOrders.push(rec);delete s.watch[wk];
   }
  }
@@ -509,8 +514,17 @@ export function targets(s,at){
 export function studyView(s,control,book,now,halt){
  const health={...s.health,pausedReason:halt?'Emergency pause':s.portfolio.reason||null};
  const stale=!fresh(health.successAt,now,3*minute)||!fresh(health.providerAt,now,3*minute);
- return {...book,version,health,regimes:s.regimes,portfolio:s.portfolio,
+ const scores=comparison(s,control,rules,book.seed);
+ // The legacy sizing statistic alone cannot validate a study account.
+ const lanes=book.lanes.map(l=>{
+  const review=scores.performance.find(p=>p.version===version&&p.chain===l.chain&&p.style===l.style)?.review;
+  const stats={...l.stats,review,proven:l.stats.proven===true&&review==='review'};
+  if(l.stats.proven&&!stats.proven)stats.sizingReason='Further paper evidence required';
+  return {...l,stats};
+ });
+ return {...book,lanes,version,health,regimes:s.regimes,portfolio:s.portfolio,
   status:book.status==='running'&&stale?'dated':book.status,opportunities:s.opportunities.map(item=>
    fresh(item.seenAt,now)?item:{...item,state:item.state==='pending'||item.state==='open'||item.state==='protected'?'unpriced':item.state,security:'stale',reason:'Dated · '+item.reason}),
-  shadow:s.episodes.slice(0,60),...comparison(s,control,rules,book.seed)};
+  experiments:experiments(s),stopBuffers:s.lanes.map(l=>({chain:l.chain,style:l.style,...stopBuffer(l,withRule(l.style),s.asOf)})),
+  shadow:s.episodes.slice(0,60),...scores};
 }

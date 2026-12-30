@@ -2,6 +2,8 @@
 
 Updated 2026-12-30
 
+[AXO 0.3.60 · Sniper paper strategy review](docs/OPENCLAW_RELEASE_0.3.60.md) adds four prospective 28-day comparisons, cost stress, adaptive stop sizing, a read-only AXO cost check and an operator audit. Keep the current paper ledger and all existing pauses. No accounts may send trades.
+
 [AXO 0.3.59 · Five-chain Sniper paper checks](docs/OPENCLAW_RELEASE_0.3.59.md) adds two-way pool pricing on Solana, Robinhood Chain and Arc. Modeled fills have separate evidence, size limits and performance breakdowns. No wallet transactions are made. Back up the shared paper ledger before upgrading.
 
 [AXO 0.3.58 · Sniper paper research and Wallet Inspector](docs/OPENCLAW_RELEASE_0.3.58.md) keeps the 15 control accounts and adds four strategies across five chains in one versioned paper ledger. Verify the existing VPS writer and back up the runtime first. Exact-pool simulation currently limits new research fills to eligible Base and BNB Chain pools. Other chains remain observable. Live execution stays disabled.

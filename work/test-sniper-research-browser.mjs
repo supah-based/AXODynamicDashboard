@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {chromium} from 'playwright';
+import {AXO} from './axo-identity.mjs';
 import {rules} from './axo-sniper-patterns.mjs';
 
 const home=process.env.AXO_TEST_URL||'http://127.0.0.1:43187';
@@ -35,6 +36,9 @@ try{
   marks:[5,15,30,60,360,1440].map((minutes,i)=>({minutes,status:i<2?'measured':i===2?'missing':'pending',change:i===0?-3:20,executable:false}))}];
  const stats={chain:'',style:rules[0].key,version:study.version,closed:28,wins:16,net:390,fees:150,meanWin:200,meanLoss:-180,profitFactor:1.12,expectancy:14,withoutBest:-180,
   mfe:4.1,mae:-3.2,capture:27,minutes:32,tokens:22,days:9,drawdownPct:19,missed:12,streak:1,holdoutNet:40,paired:2,vsFixed:25,vsTrail:-101};
+ Object.assign(stats,{stressed50:-232,stressed100:-720,stressCount:28,conservativeNet:-1232,stressRoiPct:-.51,roiPct:.33,openCount:0,reserveCount:1});
+ study.experiments=[{start:now-86400000,end:now+27*86400000,results:[{chain:'',style:'dip',label:'Higher low after the bounce',closed:3,open:2,unknown:1,skipped:1,net:-320,filtered:69,stressDelta:420,stressFiltered:21,status:'collecting'}]}];
+ study.stopBuffers=[{chain:'base',style:'dip',points:2.5,samples:6}];
  study.performance=[stats,{...stats,style:'scalp',version:'control-2',net:-76}];
  study.cohorts=[{...stats,dimension:'age',bucket:'Young pools'},{...stats,dimension:'pressure',bucket:'Strong pressure'}];
  const position={...opportunity,checked:true,entryAt:now-600000,signalAt:now-650000,until:now+1200000,basis:3200,debit:3200,fee:24,
@@ -84,8 +88,26 @@ try{
  await tab('strategies');assert.equal(await get('.tr-comparison>div').count(),20);
  await tab('performance');assert.equal(await get('.tr-candidate').count(),2);
  assert.match(await get('.tr-candidate').first().innerText(),/−\$1\.80/);
+ assert.match(await get('.tr-candidate').first().innerText(),/−\$2\.32/);
+ assert.match(await get('.tr-cohorts').first().innerText(),/Higher low[\s\S]*\$4\.20/);
+ let probes=0;
+ await page.route('**/api/simulation?*',async r=>{
+  const u=new URL(r.request().url()),id=Object.fromEntries(u.searchParams);
+  if(id.address!==AXO.address||id.pool!==AXO.pool||id.chain!==AXO.chain)return r.abort();
+  const t=Date.now();
+  probes++;
+  await r.fulfill({json:{...id,kind:'exact-pool-paper-v1',status:'quoted',paperOnly:true,block:521254,
+   receivedAt:t,expiresAt:t+90000,quoteToken:'0x'+'0'.repeat(40),quoteDecimals:18,
+   buyInRaw:'20000000000000000',buyOutRaw:'3333',sellInRaw:probes===1?'3333':'2222',sellOutRaw:'17400000000000000',lossPct:13}});
+ });
+ await get('[data-trader-benchmark]').click();
+ await get('[data-axo-benchmark]').getByText(/Blocked by the 4%/).waitFor();
+ assert.match(await get('[data-axo-benchmark]').innerText(),/14\.94%/);
+ await get('[data-trader-benchmark]').click();
+ await get('[data-axo-benchmark]').getByText(/Exact quote unavailable/).waitFor();
+ assert.equal(probes,2);
  await get('[data-trader-segment]').selectOption('pressure');
- assert.match(await get('.tr-cohorts').innerText(),/Strong pressure/);
+ assert.match(await get('.tr-cohorts').last().innerText(),/Strong pressure/);
  await fits('performance',320);
  await tab('shadow');
  assert.match(await get('.tr-intervals').innerText(),/Unproven.*Missing.*Pending/s);

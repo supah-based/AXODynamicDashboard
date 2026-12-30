@@ -59,13 +59,19 @@
   const reserve=sum(lanes,l=>l.reserve||0),n=reserveCount(lanes),recovered=sum(lanes,l=>l.recovered||0);
   const costs=sum(lanes,l=>l.costs+(l.open?.fee||0)+(l.open?.plan?.fees||0)+sum(l.reserved||[],r=>r.fees||0));
   const exits=realized+reserve;
+  const trims=sum(lanes,l=>(l.open?(l.open.plan?.received||0)+l.open.basis-l.open.debit:0)+
+   sum(l.reserved||[],r=>(r.received||0)+r.basis-r.debit));
+  const downside=realized+sum(open,l=>hasQuote(b,l)?l.open.quote.pnl:-l.open.basis);
   return '<dl class="tr-totals">'+stat('Paper equity',cash(missing?null:start+realized+floating),'Started at '+cash(start)+(n?' · Reserves at $0':''))+
    stat(n?'After write-downs':'Realized P&L',cash(realized),closed+' closed · '+cash(costs)+' costs',tone(realized))+
    stat('Open P&L',cash(floating),open.length+' open · '+(missing?missing+' unpriced':lanes.filter(l=>l.order).length+' queued'),tone(floating))+
    stat('Win rate',closed?rate(wins/closed):'—',closed?wins+' profitable / '+closed+' closed':'No exits yet')+'</dl>'+
-   (n||recovered?`<div class="tr-reserve-summary">
-    <span>Realized P&amp;L <b class="${tone(exits)}">${cash(exits)}</b> · Excludes open marks</span>
-    <span>${n} unsold at zero · ${cash(reserve)} basis</span>
+   (missing||n||trims||recovered?`<div class="tr-reserve-summary">
+    <span>Fully closed <b>${cash(exits-trims)}</b></span>
+    <span>Partial sales <b>${cash(trims)}</b></span>
+    ${missing||n?`<span>Unpriced at zero <b class="${tone(downside)}">${cash(downside)}</b> · Scenario includes other open marks</span>`:''}
+    ${n||recovered?`<span>Realized P&amp;L <b class="${tone(exits)}">${cash(exits)}</b> · Excludes open marks</span>
+    <span>${n} unsold at zero · ${cash(reserve)} basis</span>`:''}
     ${recovered?`<span>${recovered} recovered · ${cash(sum(lanes,l=>l.recoveryNet||0))} proceeds included</span>`:''}
    </div>`:'');
  }
@@ -317,6 +323,64 @@
     ${more(list,'episodes')}`;
  }
  const performanceMoney=(label,n)=>`<div><dt>${label}</dt><dd class="${tone(n)}">${cash(n)}</dd></div>`;
+ function trials(b){
+  const rounds=b.experiments||[];
+  if(!rounds.length)return '';
+  const trialStatus={collecting:'Collecting',unresolved:'Open risk',insufficient:'Too few samples',weak:'No robust lift',repeat:'Repeat test',truncated:'Incomplete history'};
+  return rounds.map((r,i)=>{
+   const tests=r.results.filter(t=>t.chain===chain&&(!strategy||strategy===t.style));
+   if(!tests.length)return '';
+   const body=`<div class="tr-label"><h3>Entry filter tests</h3><span>${when(r.start)} – ${when(r.end)}</span></div>
+    <div class="tr-cohorts">${tests.map(t=>`<div>
+     <strong>${esc(b.styles.find(l=>l.key===t.style)?.label||t.style)}</strong>
+     <small>${esc(t.label)} · ${esc(trialStatus[t.status]||'Pending')}</small>
+     <b class="${tone(t.stressDelta)}">${numeric(t.stressDelta)?cash(t.stressDelta)+' Δ':'—'}</b>
+     <small>${t.closed} closed · ${t.open} open · ${t.skipped} omitted · ${t.unknown} unknown</small>
+     <small>Net ${cash(t.net)} → ${cash(t.filtered)} filtered · Stressed ${cash(t.stressFiltered)}</small>
+    </div>`).join('')}</div>
+    <small>Δ shows the change in net P&amp;L with 0.5% extra cost per fill. Unknowns stay in both groups. Only matched paper fills are compared, with no replacement trades.</small>`;
+   return i?`<details class="tr-health"><summary>Previous 28 days</summary>${body}</details>`:body;
+  }).join('');
+ }
+ let benchmark=null;
+ function axoCosts(){
+  if(chain&&chain!=='robinhood'||typeof ecoAxoToken==='undefined'||typeof ecoAxoPool==='undefined')return '';
+  const q=benchmark,valid=q?.until>Date.now();
+  const link=encodeURIComponent(JSON.stringify(['robinhood',ecoAxoToken,ecoAxoPool]));
+  return `<section class="tr-health" data-axo-benchmark>
+   <div class="tr-label"><h3>AXO pool · Robinhood</h3><button class="btn" type="button" data-trader-benchmark ${q?.loading?'disabled':''}>${q?.loading?'Checking…':'Check round trip'}</button></div>
+   <div aria-live="polite">${valid?`<dl class="tr-facts">${field('ETH in',q.input)+field('ETH back',q.output)+field('Quote loss',q.loss.toFixed(2)+'%')+field('Break-even move','+'+q.hurdle.toFixed(2)+'%')}</dl>
+    <small>Block ${q.block} · ${when(q.at)} · ${q.loss>4?'Blocked by the 4% loss limit':'Other checks still required'}. Break-even assumes constant proportional drag before additional gas, slippage and token taxes.</small>`:
+    q?.error?'Exact quote unavailable. Try again later.':q?.until?'Quote expired. Refresh to compare costs.':''}</div>
+   <p>Read-only pool estimate. Wallet transfers are untested. Holder rewards are excluded from trading returns. <button class="btn" type="button" data-trader-project="${esc(link)}">View AXO ↗</button></p></section>`;
+ }
+ async function measureAxo(){
+  if(benchmark?.loading)return;
+  benchmark={loading:true};
+  const paint=()=>{
+   const el=document.querySelector('[data-axo-benchmark]');
+   if(!el)return;
+   window.axoLayoutHold?.allowAction?.(el.querySelector('[data-trader-benchmark]'));
+   refresh();
+  };
+  paint();
+  try{
+   const req=await fetch('/api/simulation?'+new URLSearchParams({chain:'robinhood',address:ecoAxoToken,pool:ecoAxoPool}),
+    {cache:'no-store',signal:AbortSignal.timeout(60000)});
+   const q=await req.json(),now=Date.now();
+   if(!req.ok||q.status!=='quoted'||q.paperOnly!==true||q.kind!=='exact-pool-paper-v1'||q.chain!=='robinhood'||
+     q.address!==ecoAxoToken||q.pool!==ecoAxoPool||!/^0x0{40}$/.test(q.quoteToken)||q.quoteDecimals!==18||
+     !Number.isSafeInteger(q.block)||q.block<1||!Desk.fresh(q.receivedAt,now,90000)||q.expiresAt!==q.receivedAt+90000||q.expiresAt<=now||
+     ![q.buyInRaw,q.buyOutRaw,q.sellInRaw,q.sellOutRaw].every(v=>typeof v==='string'&&/^[1-9]\d{0,77}$/.test(v))||
+     q.buyOutRaw!==q.sellInRaw)throw Error('Missing pool evidence');
+   const a=Number(q.buyInRaw)/1e18,b=Number(q.sellOutRaw)/1e18;
+   if(b>a||!numeric(q.lossPct)||Math.abs(q.lossPct-100*(1-b/a))>.001)throw Error('Inconsistent amount');
+   benchmark={at:q.receivedAt,until:q.expiresAt,block:q.block,input:a.toPrecision(5),output:b.toPrecision(5),loss:q.lossPct,hurdle:100*(a/b-1)};
+   const ref=benchmark;
+   setTimeout(()=>{if(benchmark===ref&&document.querySelector('[data-axo-benchmark]'))paint()},q.expiresAt-now+20);
+  }catch{benchmark={error:true};}
+  paint();
+ }
  function performanceReview(b){
   const labels=[...b.styles,...book().styles];
   const rows=(b.performance||[]).filter(r=>r.chain===chain&&(!strategy||r.style===strategy||r.version==='control-2'));
@@ -326,11 +390,14 @@
   const strength={model:'Includes paper pool models',insufficient:'Early sample',weak:'Weak results',review:'Ready for review'};
   const title=v=>String(v).replace(/[_-]/g,' ').replace(/^./,s=>s.toUpperCase());
   return `<div class="tr-label"><h3>After-cost performance</h3><span>${chain?esc(axoChainNames[chain]):'All chains'} · Same evaluation window</span></div>
-   <p>Closed positions only. Original strategies are shown alongside each selection as controls. Results can depend on a single win. Check the sample and later trades separately.</p>
+   <p>Net returns use fully closed trades. Compare return on deployed dollars across accounts with different sizing. Extra costs apply to every buy, partial sale and exit.</p>
+   ${trials(b)}
    <details class="tr-health"><summary>How to read the comparison</summary>
     <p>Later net uses the last 30% of the shared time window by signal time. This rolling diagnostic changes as new trades arrive. Drawdown measures the largest drop from peak equity using starting capital and closed trades. Missed fills are counted since the study began.</p>
     <p>Pool models on Solana, Robinhood and Arc measure quoted amounts without a wallet transfer. Their outcomes appear separately in the breakdown. They cannot qualify a combined result for review.</p>
-    <p>Review requires 20 earlier and 10 later closes, 7 active days, 10 tokens and net gains in both periods and without the best trade. Passing is a reason for further research.</p>
+    <p>Review needs 20 earlier and 10 later closes across 7 decision days and 10 tokens. Each period must stay profitable after 0.5% extra per fill and removing the strongest trade, token or day. Trades crossing the split count only in total P&amp;L. Open or reserved risk keeps review pending.</p>
+    <p>Entry tests freeze one rule per strategy before the fill. Each 28-day window compares the same trades with and without that filter. A repeat test requires positive stressed results and improvement in both halves. No test changes trading permissions.</p>
+    <p>Stop buffer uses the 80th percentile of price overruns from the last 20 untrimmed stop exits on that chain and strategy, starting at five. It can only reduce size. A larger gap remains possible.</p>
    </details>
    <div class="tr-candidates">${rows.map(r=>`<article class="tr-candidate">
     <div class="tr-label"><strong>${esc(labels.find(l=>l.key===r.style)?.label||r.style)}</strong><small>${esc(r.version)}</small></div>
@@ -338,12 +405,18 @@
     <dl class="tr-facts tr-pnl">${performanceMoney('Net P&L',r.closed?r.net:null)+performanceMoney('Without best',r.closed>1?r.withoutBest:null)+
      field('Win rate',r.closed?rate(r.wins/r.closed):'—')+field('Profit factor',numeric(r.profitFactor)?r.profitFactor.toFixed(2):'—')+
      performanceMoney('Per close',r.expectancy)+field('Capture',plainPct(r.capture))+field('Drawdown',plainPct(r.drawdownPct))+field('Total costs',cash(r.fees))}</dl>
-    <details><summary>Trade quality &amp; exits</summary><dl class="tr-facts">
+    <dl class="tr-facts tr-pnl">${field('Net / debit',pct(r.roiPct))+performanceMoney('+0.5% per fill',r.stressed50)+
+     performanceMoney('+1% per fill',r.stressed100)+performanceMoney('Stress + open risk',r.conservativeNet)}</dl>
+    <details><summary>Trade quality &amp; exits</summary>
+     <small>Stress + open risk subtracts unrecovered outlay on ${r.openCount??'—'} open and ${r.reserveCount??'—'} reserved positions from the +0.5% scenario. No credit for unsold tokens.</small>
+     ${r.version===b.version?(b.stopBuffers||[]).filter(t=>t.style===r.style&&(!chain||t.chain===chain)).map(t=>`<p>${esc(axoChainNames[t.chain])} · Stop buffer ${t.samples<5?t.samples+'/5 samples':t.points.toFixed(2)+' pp · '+t.samples+' stops'}</p>`).join(''):''}
+     <dl class="tr-facts">${field('Stress coverage',(r.stressCount??'—')+' / '+r.closed)+field('Stressed return',pct(r.stressRoiPct))+field('Later closes',r.holdoutCount??'—')+performanceMoney('Later +0.5%',r.holdoutStressed50)}</dl><dl class="tr-facts">
      ${field('Avg win',cash(r.meanWin))+field('Avg loss',cash(r.meanLoss))+field('Avg hold',duration(r.minutes))+field('Loss streak',r.streak??'—')+
       field('Avg peak',pct(r.mfe))+field('Avg low',pct(r.mae))+performanceMoney('Later net',r.holdoutNet)+field('Paired exits',r.paired??'—')}
-    </dl><p>Change versus full exit · Fixed ${r.paired?cash(r.vsFixed):'—'} · Trailing ${r.paired?cash(r.vsTrail):'—'}</p>
+    </dl><p>Change versus full exit · Fixed ${cash(r.vsFixed)} (${r.fixedPairs??r.paired??0}) · Trailing ${cash(r.vsTrail)} (${r.trailPairs??r.paired??0})</p>
     <small>Capture compares net return with the best sampled gain. Paired exits need a later quote for the alternate sale.</small></details>
    </article>`).join('')||'<p>Waiting for the first performance sample.</p>'}</div>
+   ${axoCosts()}
    ${dimensions.length?`<section><div class="tr-label"><h3>Breakdown</h3><select aria-label="Group results by" data-trader-segment>${dimensions.map(d=>option(d,title(d),selected)).join('')}</select></div>
     <p>All Sniper strategies and chains combined. The selection above applies only to the strategy comparison.</p>
     <div class="tr-cohorts">${group.map(g=>`<div><strong>${esc(g.bucket)}</strong><small>${g.closed} closed · ${g.wins} wins</small>
@@ -424,6 +497,7 @@
   const btn=e.target.closest('.tr-board button');
   if(!btn)return;
   if(btn.hasAttribute('data-trader-tab'))show(btn.dataset.traderTab);
+  else if(btn.hasAttribute('data-trader-benchmark'))void measureAxo();
   else if(btn.hasAttribute('data-trader-hop'))show(btn.dataset.traderHop);
   else if(btn.hasAttribute('data-trader-book'))show(btn.dataset.traderBook==='study'?'active':'control');
   else if(btn.hasAttribute('data-trader-reason')){watchState=btn.dataset.traderReason;refilter();}

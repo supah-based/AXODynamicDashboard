@@ -1,6 +1,6 @@
 {
   "name": "axo-local-research-dashboard",
-  "version": "0.3.59",
+  "version": "0.3.60",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.34.7",
@@ -12,6 +12,8 @@
     "test:scout-hub": "node work/test-scout-community.mjs && node work/test-today-data.mjs && node work/test-scout-hub-browser.mjs",
     "test:wallet-inspector": "node work/test-wallet-inspector-browser.mjs",
     "test:pool-models": "node work/test-evm-simulation.mjs && node work/test-solana-simulation.mjs && node work/test-paper-screen.mjs && node work/test-five-chain-simulations.mjs && node work/test-pool-model-browser.mjs",
+    "audit:sniper": "node work/audit-sniper-paper.mjs",
+    "test:sniper-tuning": "node work/test-sniper-robustness.mjs && node work/test-sniper-tuning.mjs && node work/test-audit-sniper-paper.mjs",
     "test:sniper-research": "node work/test-sniper-patterns.mjs && node work/test-sniper-exits.mjs && node work/test-sniper-research.mjs && node work/test-sniper-research-browser.mjs",
     "test:sniper-lab": "node work/test-tracked-pools.mjs && node work/test-trader-calibration.mjs && node work/test-axo-trader.mjs && node work/test-trader-runners.mjs && node work/test-trader-sniper-browser.mjs",
     "test:scout-league": "node work/test-pet-league.mjs && node work/test-pet-league-browser.mjs",
