@@ -39,6 +39,19 @@ try{
  await open('gear');
  assert.equal(await q('#habitat canvas,.renderSetting').count(),0);
  assert.equal(await q('.closet button .kitSprite').count(),20);
+ assert.equal(await q('.paperDoll .floatie').count(),0);
+ await q('[data-slot=head][data-choice="1"]').click();
+ assert.equal(await q('.paperDoll .head.floatie').count(),1);
+ for(const rank of [10,13,16,20]){
+  await q('[data-float-level="'+rank+'"]').click();
+  assert.equal(await q('.paperDoll .floatie').count(),1);
+  assert.equal(await q('#level').inputValue(),String(rank));
+  assert.equal(await q('.paperDoll .float').evaluate(el=>getComputedStyle(el).animationName),'none');
+  assert.match(await q('.kitStage .tag').innerText(),/preview/i);
+ }
+ await q('[data-float-level="0"]').click();
+ assert.equal(await q('.paperDoll .head.floatie').count(),1);
+ assert.equal(await q('#level').inputValue(),'1');
  for(const [slot] of slots)await q('[data-slot="'+slot+'"]').last().click();
  assert.equal(await q('.closet [aria-pressed=true]').count(),8);
  assert.equal(await q('.paperDoll i').count(),8);
@@ -55,9 +68,17 @@ try{
  await page.reload();await q('.paperDoll').waitFor();
  assert.equal(await q('.closet [aria-pressed=true]').count(),8);
  assert.equal(await q('[data-form="7"]').getAttribute('aria-pressed'),'true');
+ await q('[data-float-level="16"]').click();
+ assert.equal(await q('.paperDoll .head').count(),1);
+ assert.equal(await q('.paperDoll .float').count(),1);
  for(const width of [320,390,768,860,1280]){
   await page.setViewportSize({width,height:800});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'wardrobe '+width);
+  assert(await page.evaluate(()=>{
+   const rect=s=>document.querySelector(s).getBoundingClientRect();
+   const stage=rect('#habitat'),icon=rect('.paperDoll .floatie');
+   return icon.top>=stage.top&&icon.bottom<=rect('.paperDoll .fighterArt').top;
+  }),'floating badge has headroom at '+width);
  }
  await open('passport');
  assert.equal(await q('#habitat canvas').count(),0);
@@ -65,6 +86,7 @@ try{
  assert.equal(await q('[data-upgrade]').count(),10);
  for(let i=3;i>=0;i--){
   await q('[data-age="'+i+'"]').click();
+  assert.equal(await q('#habitat .floatie').count(),+(i===3));
   assert.equal(await q('[data-age][aria-current]').getAttribute('data-age'),'0','preview cannot advance XP');
   assert.match(await q('.ageMark').innerText(),i===0?/Lv 1/i:/preview/i);
  }
@@ -82,6 +104,7 @@ try{
  original.nft={status:'minted',blockNumber:101,contractAddress:'0x'+'1'.repeat(40),transactionHash:'0x'+'2'.repeat(64),tokenId:'9007199254740993123456789'};
  await open('passport');await q('.proof summary').click();assert((await q('.proof').textContent()).includes(original.nft.tokenId));
  assert.equal(await q('.rankSupply .available').count(),10);
+ assert.equal(await q('#habitat .floatie').count(),1);
  for(const width of [320,390,768,860,1280]){
   await page.setViewportSize({width,height:800});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'passport '+width);
@@ -92,6 +115,6 @@ try{
  assert.match(await q('#trainingTag').textContent(),/Full send/);
  assert.equal(await q('#roster .mine i').getAttribute('title'),'Gas rush');
  assert.equal(await page.evaluate(()=>localStorage.getItem('axo-arcade-stars-v1')),null);
- assert.equal(sheets.size,6);assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);
+ assert.equal(sheets.size,7);assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);
  console.log('PASS Painted wardrobe, all forms and gear, 5 layouts, signed passport, growth, power runs, wallet mismatch and guest isolation.');
 }finally{await browser.close();}

@@ -4,7 +4,7 @@
 // height in the 512px fighter cell. A weapon's pivot is the middle of its grip.
 export const fittings={
  head:[
-  {name:'Sky crown',sheet:'gear',box:[13,7,299,272,'#ffc347'],pivot:[150,236],height:106},
+  {name:'Sky crown',sheet:'gear',box:[13,7,299,272,'#ffc347'],pivot:[150,272],height:91,float:true},
   {name:'Signal band',sheet:'gear',box:[326,55,289,210,'#68f3ff'],pivot:[144,52],height:112},
   {name:'Gem cap',sheet:'extras',box:[82,54,502,418,'#bcff31'],pivot:[248,310],height:140},
   {name:'Raid wrap',sheet:'extras',box:[620,187,634,290,'#fc6449'],pivot:[196,89],height:107}
@@ -17,6 +17,24 @@ export const fittings={
  ]
 };
 export const attachment=(gear,slot)=>fittings[slot]?.[gear?.[slot]-1];
+// Automatic marks are presentation only. Their rank comes from the same
+// progression ledger as the passport. They never enter the saved gear slots.
+export const floaties=[
+ {name:'Star halo',rank:10,box:[13,202,603,300,'#ffd250'],height:66},
+ {name:'Winged heart',rank:13,box:[631,138,622,382,'#68eaff'],height:82},
+ {name:'Orbit moon',rank:16,box:[14,726,598,421,'#db94ff'],height:86},
+ {name:'Emerald diadem',rank:20,box:[629,750,625,367,'#bafa53'],height:88}
+].map(item=>({...item,sheet:'floats',float:true,pivot:[item.box[2]/2,item.box[3]]}));
+export const growthMark=rank=>floaties.findLast(item=>rank>=item.rank);
+export function wornParts(gear,level){
+ const head=attachment(gear,'head'),tool=attachment(gear,'tool');
+ const mark=!head?.float&&growthMark(level);
+ const parts=[];
+ if(head)parts.push(['head',head]);
+ if(tool)parts.push(['tool',tool]);
+ if(mark)parts.push(['float',mark]);
+ return parts;
+}
 // Untrimmed cells, ordered as six poses per sheet (arena, motion, action).
 // [head x, head y, paw x, paw y, head tilt, weapon tilt], clockwise degrees.
 // Positions are stepped on the very same exposure as the moving fighter.
@@ -62,8 +80,15 @@ export const sockets={
   [333,65,136,278,10,-49],[329,60,382,274,9,77],[387,129,143,258,8,-73],[232,27,213,251,-9,-41],[287,49,86,213,10,-52],[206,69,117,426,-25,-31]
  ]
 };
-export function placement(coat,index,slot){
+// Pixel heights from the forehead pivot to the ears, gills or hood.
+const earRoom={axo:42,runner:62,cat:60,pup:65,frog:25,penguin:39,capy:52,bandit:54};
+export function placement(coat,index,slot,item,frame=0,hat){
  const [x,y,px,py,tilt,swing]=sockets[coat][index];
+ if(item?.float){
+  const clearance=Math.max(earRoom[coat],hat&&!hat.float?hat.height*hat.pivot[1]/hat.box[3]+9:0);
+  const phase=frame*Math.PI/60;
+  return [x,y-clearance-29-8*Math.sin(phase),tilt*.18+Math.sin(phase*2)*2];
+ }
  return slot==='head'?[x,y,tilt]:[px,py,swing];
 }
 // Split handles across the fist to show the paw in front of the grip. Both

@@ -654,7 +654,7 @@ function render(data){
 export function tourArena(p,mode,arcade){
  stopArena();local=true;
  const challenge=modes[mode],place=challenge.title||venues[mode]||venues[challenge.venue];
- const game=reef([fighter(p.species,p.gear),fighter((p.species+1)%6,{form:formOf(p.gear)===3?2:3})],mode,arcade);
+ const game=reef([fighter(p.species,p.gear,p.level),fighter((p.species+1)%6,{form:formOf(p.gear)===3?2:3})],mode,arcade);
  game.tour={yaw:-.34,pitch:.462,paused:matchMedia('(prefers-reduced-motion: reduce)').matches};
  // In the tour, pose on the first tier so the low decks don't cut across faces.
  for(const [i,f] of game.players.entries()){
@@ -716,7 +716,7 @@ export function enter(p,code,practice=false,mode='classic',arcade=true,style='ma
   const first=rotation++%rotationOrder.length;
   const bots=rotationOrder.slice(first).concat(rotationOrder.slice(0,first))
    .filter(f=>f!==formOf(p.gear)).slice(0,spec.max-1);
-  const seats=[fighter(p.species,p.gear),...bots.map((form,i)=>fighter((p.species+i+1)%6,{form}))].map(fighter=>({fighter,socket:true}));
+  const seats=[fighter(p.species,p.gear,p.level),...bots.map((form,i)=>fighter((p.species+i+1)%6,{form}))].map(fighter=>({fighter,socket:true}));
   const r={...spec,mode,arcade,seats};
   const paint=()=>render({game:r.game,seat:0,you:r.pair.indexOf(0),series:eventState(r),style,ante,max:spec.max});
   startBout(r);

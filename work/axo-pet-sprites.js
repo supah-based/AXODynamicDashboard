@@ -2,7 +2,7 @@
 // changes between poses. Root motion, collisions, lighting and shadows stay
 // in the 3D scene, on the same clock as the skinned rig.
 import * as T from './three.module.js';
-import {feet,region,attachment,placement,slices,paintFitting} from './axo-pet-attachments.mjs';
+import {feet,region,wornParts,attachment,placement,slices,paintFitting} from './axo-pet-attachments.mjs';
 import {sheetPath,formOf,pets,coats} from './battle.js';
 import {floor} from './decals.js';
 import {exposure} from './animation.js';
@@ -93,11 +93,14 @@ function cutout(item,slot){
  cutouts.set(item,template);
  return template;
 }
-function mountGear(card,gear,coat){
- const parts=[];
- for(const slot of ['head','tool']){
-  const item=attachment(gear,slot);
-  if(!item)continue;
+// The cat also borrows the same illustrated crown for its royal bow.
+export function skyCrown(){
+ const {geometry,material}=cutout(attachment({head:1},'head'),'head');
+ return new T.Mesh(geometry,material);
+}
+function mountGear(card,gear,coat,level){
+ const parts=[],hat=attachment(gear,'head');
+ for(const [slot,item] of wornParts(gear,level)){
   const {geometry,material}=cutout(item,slot);
   // Cancel the crop scale before rotating. The parent's signed scale then
   // mirrors both the prop and the hand together, even on a mid-attack turn.
@@ -107,21 +110,47 @@ function mountGear(card,gear,coat){
   card.add(pivot);
   parts.push({pivot,prop,slot,item});
  }
- return {parts,pose(index,x0,y0,w,h){
-  for(const {pivot,prop,slot} of parts){
-   const [x,y,angle]=placement(coat,index,slot);
+ const floating=parts.some(part=>part.item.float);
+ let x0,y0,w,h;
+ return {parts,floating,pose(index,crop,frame){
+  if(crop){
+   x0=crop.x0;y0=crop.y0;w=crop.x1-x0;h=crop.y1-y0;
+  }
+  for(const {pivot,prop,slot,item} of parts){
+   if(!crop&&!item.float)continue;
+   const [x,y,angle]=placement(coat,index,slot,item,frame,hat);
    pivot.scale.set(1/w,1/h,1);
    pivot.position.set((x+index%3*512-x0)/w-.5,.5-(y+(index%6>=3?512:0)-y0)/h,slot==='head'?.016:.024);
    prop.rotation.z=-angle*Math.PI/180;
   }
  }};
 }
+// Ink's hand-drawn canvas has no atlas sockets. Carry the very same
+// overhead cutout in model space so the canvas edge cannot clip the art.
+export function inkFloat(f,gear,level){
+ const pair=wornParts(gear,level).find(([,item])=>item.float);
+ if(!pair)return;
+ const [slot,item]=pair;
+ const {geometry,material}=cutout(item,slot);
+ const prop=new T.Mesh(geometry,material);
+ prop.scale.setScalar(4.04/640);
+ f.model.add(prop);
+ f.floating=true;
+ const paint=f.paint;
+ f.paint=(frame,state,face)=>{
+  paint(frame,state,face);
+  const a=frame*Math.PI/22;
+  const lean=(state.strike||0)*.24-(state.wind||0)*.38;
+  prop.position.set(Math.sign(f.card.scale.x)*lean,2.52+.05*Math.sin(a)-.17*(state.wind||0),.02);
+  prop.rotation.z=.035*Math.sin(a*2);
+ };
+}
 export function paintedFighter(parent,kind,gear,level,small){
  const form=formOf(gear),model=new T.Group(),anchor=new T.Group();
  const atlas=sheet(gear),maps=[atlas.rig.clone()];
  const {material,power,energyRim}=materialFor(maps[0],kind);
  const card=new T.Mesh(plane,material);
- const regalia=mountGear(card,gear,coats[form]);
+ const regalia=mountGear(card,gear,coats[form],level);
  card.userData.decal=true;card.userData.poses=maps;
  const shadow=new T.Mesh(plane,new T.MeshBasicMaterial({map:floor(),transparent:true,opacity:.85,depthWrite:false}));
  shadow.userData.contact=true;shadow.rotation.x=-Math.PI*.5;
@@ -136,21 +165,21 @@ export function paintedFighter(parent,kind,gear,level,small){
    current=next;card.userData.exposure=next;
    const set=Math.floor(next/6),pose=next%6,map=maps[set];
    material.map=map;
-   const {x0,x1,y0,y1}=region(set,form,pose);
-   regalia.pose(next,x0,y0,x1-x0,y1-y0);
+   const crop=region(set,form,pose),{x0,x1,y0,y1}=crop;
+   regalia.pose(next,crop,frame);
    map.repeat.set((x1-x0)/1536,(y1-y0)/1024);
    map.offset.set(x0/1536,1-y1/1024);
    const bottom=feet[set][form][pose]+(pose>=3?512:0);
    card.position.y=(bottom-(y0+y1)/2)*size/512-(small?.91:1.021);
    card.position.x=0;card.scale.y=(y1-y0)*size/512;
    card.scale.x=(x1-x0)*size/512;
-  }
+  }else if(regalia.floating)regalia.pose(next,null,frame);
   if(mirror)face=mirror;
   card.scale.x=Math.abs(card.scale.x)*face;
   power.value.set(Math.max(state.strike||0,state.wind||0,state.block||0),
    .7+.27*Math.sin(frame*.194+kind),state.hurt||0);
  }
- return {kind,form,model,shadow,card,anchor,energyRim,paint,parts:regalia.parts,decal:true,painted:true,tint:pets[kind].color};
+ return {kind,form,model,shadow,card,anchor,energyRim,paint,parts:regalia.parts,floating:regalia.floating,decal:true,painted:true,tint:pets[kind].color};
 }
 
 // Reuse the current hand-painted animation in the results dialog. No second
@@ -176,15 +205,16 @@ export function portraitFrame(slot,f){
  const w=rect.x1-rect.x0,h=rect.y1-rect.y0;
  ctx.clearRect(0,0,288,288);
  ctx.save();
- const scale=f.parts.length?.412:.52;
+ const scale=f.floating?.39:f.parts.length?.412:.52;
  ctx.translate(144,279-lift);
  ctx.scale(scale,scale);
  ctx.translate(-w/2-rect.x0, -bottom);
  ctx.drawImage(image,rect.x0,rect.y0,w,h,rect.x0,rect.y0,w,h);
  ctx.translate(pose%3*512,pose>=3?512:0);
+ const hat=f.parts.find(part=>part.slot==='head')?.item;
  for(const {prop,slot,item} of f.parts){
   const sheet=prop.material.map.image;
-  if(sheet)paintFitting(ctx,sheet,item,slot,placement(coats[f.form],index,slot));
+  if(sheet)paintFitting(ctx,sheet,item,slot,placement(coats[f.form],index,slot,item,0,hat));
  }
  ctx.restore();
  slot.dataset.frame=key;

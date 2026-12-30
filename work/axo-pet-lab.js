@@ -29,7 +29,7 @@ export function moveLab(p){
  let frame,timeout,then=0,lag=0,deadline=0,feedback='',finishAt=0;
  const opponent={form:(form+3)%8};
  function setup(){
-  const a=fighter(species,{...gear}),b=fighter((species+1)%6,{...opponent});
+  const a=fighter(species,{...gear},p.level),b=fighter((species+1)%6,{...opponent});
   game=reef([a,b],'duel',false);game.frame=0;game.lab=true;
   a.x=-.96;b.x=.96;a.z=b.z=0;a.inv=b.inv=0;
  }

@@ -287,7 +287,7 @@ function illustrator(c){
     if(p.kind===5)path('M-17 -43Q-23 -2 26 -6Q9 23 -20 7Q-44 -9 -17 -43Z',gold,ink,5);
    });
   }
-  if(g.head===1)path('M-69 -94L-84 -159L-34 -126L0 -176L36 -128L73 -160L63 -98Z',gold,ink,7);
+  if(g.head===1&&!p.staged)path('M-46 -138L-60 -175L-29 -158L0 -191L30 -158L57 -175L45 -138Z',gold,ink,6);
   if(g.head===2)path('M-119 -66Q-26 -115 95 -77L103 -52Q-16 -84 -118 -43Z',p.color,ink,7);
   if(g.face)part(14,p.form===4?-29:6,-.035,()=>{
    path('M-132 -16L-30 -15L-15 -6L11 -6L22 -17L123 -19L111 19Q85 54 42 38L17 2L-15 3L-32 35Q-92 59 -119 23Z',
@@ -355,7 +355,6 @@ function illustrator(c){
    part(11+18*b,-150+15*w+12*d,-.038+.06*p.idle+.18*w-.11*s-.198*h+.19*d+.08*v,()=>{
     if(p.level>=6){
      path('M-174 -117L-163 -132L-155 -116L-141 -112L-156 -103L-163 -90L-169 -104L-181 -109Z',gold,ink,4);
-     if(p.level>=9)path('M100 -126L112 -170L122 -146L149 -153L140 -119Z',gold,ink,5);
     }
     if(p.form===2)cat(p);
     else if(p.form===3)shiba(p);
@@ -434,7 +433,7 @@ export function createDecal(parent,kind,gear,small,level=1){
   const next=mirror||face;
   if(frame!==lastFrame||face!==next){
    face=next;
-   inkFrame(out,raw,draw,form,kind,gear,{...state,backwards:face<0,level});texture.needsUpdate=true;
+   inkFrame(out,raw,draw,form,kind,gear,{...state,backwards:face<0,level,staged:true});texture.needsUpdate=true;
    lastFrame=frame;
   }
   card.scale.x=face*card.scale.y;

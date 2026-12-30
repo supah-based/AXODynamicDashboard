@@ -1,4 +1,4 @@
-import {attachment,feet,region,placement,paintFitting} from './axo-pet-attachments.mjs';
+import {attachment,feet,region,placement,paintFitting,wornParts,growthMark,floaties} from './axo-pet-attachments.mjs';
 import {day,slots,coats,forms,formOf,pets,lineageKeys,ageNames,arenaSteps,arenaProgress,supplyPath,petAge} from './battle.js';
 import {powers} from './reef.js';
 
@@ -24,16 +24,33 @@ function sprite(name,box,cls='',style=''){
  return `<i class="kitSprite ${cls}" aria-hidden="true" style="--sprite:url(/pet/kit-${name}.webp);--ratio:${w}/${h};background-size:${100*W/w}% ${100*H/h}%;background-position:${100*x/(W-w)}% ${100*y/(H-h)}%;${style}"></i>`;
 }
 const atlas=i=>i<4?'squad1':'squad2';
-const costume=(gear,scale)=>{
+// Only an explicit preview substitutes an earned emblem for a chosen crown.
+function outfit(gear={},rank,preview){
+ return preview&&rank>=10&&gear.head===1?{...gear,head:0}:gear;
+}
+function floatPreview(rank,preview,gear={}){
+ const selected=preview||rank;
+ return `<div class="floatShelf"><div class="between"><b>Grown floaties</b>
+ <button type="button" data-float-level="0" aria-pressed="${!preview}">My level · ${rank}</button></div>
+ <div role="group" aria-label="Preview grown floaties">${floaties.map(item=>`<button type="button" data-float-level="${item.rank}" style="--enamel:${item.box[4]}" aria-pressed="${item===growthMark(selected)&&(gear.head!==1||!!preview)}" aria-label="Preview ${item.name} at level ${item.rank}">
+ ${sprite('floats',item.box)}<span>${item.name}</span><small>${rank>=item.rank?'✓ ':''}Lv ${item.rank}</small></button>`).join('')}</div>
+ <p>${gear.head===1?'Sky crown replaces your growth floatie. Unequip it to show your level.':'Grown pets wear their latest floatie automatically. Tap to preview.'}</p></div>`;
+}
+const costume=(gear,rank)=>{
+ const scale=.9+Math.min(rank,10)*.01;
  const form=formOf(gear),box=fighters[form],[x,y,w,h,cx,eye,neck]=box;
  const mid=100*(cx-x)/w,ey=100*(eye-y)/h,collar=100*(neck-y)/h;
  const head=[15,15,17,17,11,9,13,16][form],wide=[48,46,51,46,60,48,44,48][form];
  // Hold the grip by the portrait's front paw. Pivot offsets are shared
  // with combat so a taller hat or longer weapon only needs one definition.
  const [px,py]=[[491,412],[1070,419],[495,1045],[1083,1044],[514,377],[1105,391],[515,1025],[1095,1021]][form];
- function fitted(slot){
-  const piece=attachment(gear,slot);
-  if(!piece)return '';
+ const parts=wornParts(gear,rank);
+ function fitted([slot,piece]){
+  if(piece.float){
+   const cap=gear.head===3;
+   const width=piece.sheet==='gear'?21:32;
+   return sprite(piece.sheet,piece.box,slot+' floatie','--enamel:'+piece.box[4]+';left:'+mid+'%;bottom:'+(cap?118:104)+'%;width:'+width+'%;');
+  }
   const [,,width,height]=piece.box,[ax,ay]=piece.pivot;
   const tool=slot==='tool',size=piece.height*(tool?1.49:wide/35);
   const a=100*ax/width,b=100*ay/height;
@@ -46,13 +63,12 @@ const costume=(gear,scale)=>{
   return kit[key]?sprite('gear',kit[key],slot,'left:'+left+'%;top:'+top+'%;width:'+width+'%;'+extra):'';
  }
  const scarf=gear?.body===1;
- return `<div class="paperDoll" style="--doll:${scale};aspect-ratio:${w}/${h}">
+ return `<div class="paperDoll${parts.some(([,item])=>item.float)?' floating':''}" style="--doll:${scale};aspect-ratio:${w}/${h}">
   ${item('back',mid,collar+7,112,'height:52%')}
   ${sprite(atlas(form),box,'fighterArt')}
   ${item('body',mid-(scarf?10:0),collar+(scarf?11:14),scarf?58:45,'height:'+(scarf?34:32)+'%')}
   ${item('face',mid,ey,wide,'height:'+Math.min(21,wide*.42)+'%')}
-  ${fitted('head')}
-  ${fitted('tool')}
+  ${parts.map(fitted).join('')}
   ${item('charm',mid-49,head+3,15)}
   ${item('companion',mid-47,collar+16,20)}
  </div>`;
@@ -60,23 +76,24 @@ const costume=(gear,scale)=>{
 function stage(backdrop,art,label){
  return `<div class="stage solo" id="habitat" role="img" style="--place:${['0%','50%','100%'][backdrop]||'0%'}" aria-label="${label}">${art}</div>`;
 }
-export function fitting({p,esc,name,styleButtons,rank}){
+export function fitting({p,esc,name,styleButtons,rank,preview=0}){
+ const shown=preview||rank;
  const form=formOf(p.gear),count=slots.filter(([slot])=>p.gear?.[slot]).length;
- return `<div class="layout petLocker fitting">
+ return `<div class="layout petLocker fitting" data-preview="${preview}">
  <article class="card den" style="--glow:${pets[p.species].color}"><div class="kitStage">
   <div class="between"><div><span class="kicker">${pets[p.species].name}　/　${forms[form]}</span><h2>${esc(name)}</h2></div>
-   <span class="tag">Fitting · ${ageNames[petAge(rank)]}</span></div>
-  ${stage(p.gear?.habitat,costume(p.gear,.9+rank*.01),esc(name)+' outfit preview')}
-  <div class="compareControls"><button type="button" aria-pressed="false" id="compareFit" ${count?'':'disabled'}>Original</button><button type="button" id="showGear" aria-pressed="false">Try moves</button><button type="button" data-nav="battle">Play　▶</button></div>
+   <span class="tag">${preview?'Preview':'Fitting'} · ${ageNames[petAge(shown)]}</span></div>
+  ${stage(p.gear?.habitat,costume(outfit(p.gear,shown,preview),shown),esc(name)+' outfit preview')}
+  <div class="compareControls"><button type="button" aria-pressed="false" id="compareFit" ${count||growthMark(shown)?'':'disabled'}>Original</button><button type="button" id="showGear" aria-pressed="false">Try moves</button><button type="button" data-nav="battle">Play　▶</button></div>
  </div><section class="kitControls">
  <div class="between"><b>Fighter skin</b><span>One pet · Shared XP</span></div>
  <div class="lineup" role="group" aria-label="Fighter">${forms.map((label,i)=>`<button data-form="${i}" aria-pressed="${form===i}">${sprite(atlas(i),fighters[i])}${label}</button>`).join('')}</div>
  <div class="between"><b>Battle style</b><span>${pets[p.species].affinity}</span></div>${styleButtons()}
- <div class="growth"><div class="between"><label for="level">Preview size</label><span>Lv ${rank} · Cosmetic only</span></div>
- <input type="range" min="1" max="10" value="${rank}" id="level" aria-label="Growth preview level"></div>
+ <div class="growth"><div class="between"><label for="level">Preview growth</label><span>Lv ${shown} · Cosmetic only</span></div>
+ <input type="range" min="1" max="20" value="${shown}" id="level" aria-label="Growth preview level"></div>
  </section></article>
  <article class="card"><span class="kicker">Fitting room</span><h2>Wardrobe</h2><span class="loadoutCount">${count} / 8 equipped</span>
- <p>Headgear and weapons move with Painted sprites. Tap again to unequip.</p>
+ ${floatPreview(rank,preview,p.gear)}
  <div class="closet">${slots.map(([slot,...choices],i)=>`<div role="group" aria-label="${slot}" class="${choices.length>2?'pairRow':''}"><label>${String(i+1).padStart(2,'0')} · ${slot==='tool'?'Weapon':slot==='head'?'Headgear':slot}</label>${choices.map((choice,j)=>{
   const piece=attachment({[slot]:j+1},slot),box=piece?.box||kit[slot+(j+1)];
   return `<button style="--enamel:${box[4]}" data-slot="${slot}" data-choice="${j+1}" aria-pressed="${p.gear?.[slot]===j+1}"><span>${sprite(piece?.sheet||'gear',box)}</span>${choice}</button>`;
@@ -94,6 +111,11 @@ function mintDetails(pet,esc){
  return `<details class="proof"><summary>Hatchery reports a soulbound NFT　⌄</summary>
   <p>Robinhood　·　Block ${proof.blockNumber.toLocaleString()}</p>
   <dl>${[['Token',proof.tokenId],['Contract',proof.contractAddress],['Transaction',proof.transactionHash]].map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>').join('')}</dl></details>`;
+}
+function growthArt(i,rank){
+ const mark=i===3&&growthMark(Math.max(rank,10));
+ return sprite('ages',ages[i],'growthArt','--size:'+([70,78,87,92][i])+'%')+
+  (mark?sprite(mark.sheet,mark.box,'floatie','--enamel:'+mark.box[4]):'');
 }
 export function passportScreen({p,owner,native,esc,link,stamp}){
  const pet=native?.pet,journey=arenaProgress(p,pet);
@@ -116,7 +138,7 @@ export function passportScreen({p,owner,native,esc,link,stamp}){
   <div class="kitStage" data-rank="${rank}">
    <div class="between"><div><span class="kicker">${esc(label)}</span><h2>${esc(title)}</h2></div>
     <div class="tag">${nft?'NFT　·　':''}${esc(identity)}</div></div>
-   ${stage(p.gear?.habitat||1,sprite('ages',ages[age],'growthArt','--size:'+([70,78,87,92][age])+'%'),ageNames[age]+' AXO')}
+   ${stage(p.gear?.habitat||1,growthArt(age,rank),ageNames[age]+' AXO')}
    <div class="ageMark" role="status"><small>${ageNames[age]}　/　Lv ${rank}</small><b>${titles[age]}</b></div>
   </div>
   <section class="kitControls">
@@ -165,7 +187,7 @@ function bookActions(layout,{pet,original,challenge}){
   if(b?.dataset.age!==undefined){
    const i=+b.dataset.age;
    for(const btn of layout.querySelectorAll('[data-age]'))btn.setAttribute('aria-pressed',String(+btn.dataset.age===i));
-   stage.querySelector('#habitat').innerHTML=sprite('ages',ages[i],'growthArt','--size:'+([70,78,87,92][i])+'%');
+   stage.querySelector('#habitat').innerHTML=growthArt(i,progress.rank);
    stage.querySelector('.ageMark small').textContent=ageNames[i]+'　/　'+(i===progress.age?'Lv '+progress.rank:'Preview');
    stage.querySelector('.ageMark b').textContent=titles[i];
   }
@@ -213,7 +235,7 @@ function keyboard(layout){
 }
 // The try-on uses the match sheets, foot baselines, sockets and item
 // pivots. It only loads combat images after the player asks to preview.
-function motionControl(layout,gear){
+function motionControl(layout,gear,rank){
  const button=layout.querySelector('#showGear'),stage=layout.querySelector('#habitat');
  const form=formOf(gear),coat=coats[form];
  let timer,canvas;
@@ -232,7 +254,7 @@ function motionControl(layout,gear){
   const layer=canvas;
   layer.width=900;layer.height=660;
   button.textContent='Loading…';button.setAttribute('aria-pressed','true');
-  const parts=['head','tool'].map(slot=>[slot,attachment(gear,slot)]).filter(([,item])=>item);
+  const parts=wornParts(gear,rank),hat=attachment(gear,'head');
   const clothes=[...new Set(parts.map(([,item])=>item.sheet))];
   try{
    const [idle,motion,action,...images]=await Promise.all([
@@ -249,10 +271,11 @@ function motionControl(layout,gear){
     const [frame,ms]=sequence[i],page=Math.floor(frame/6),pose=frame%6;
     const {x0,y0,x1,y1}=region(page,form,pose);
     ctx.clearRect(0,0,900,660);
-    ctx.save();ctx.translate(450,601);ctx.scale(.91,.91);ctx.translate(-256,-feet[page][form][pose]-(frame===9?44:frame===15?22:0));
+    const scale=parts.some(([,item])=>item.float)?.82:.91;
+    ctx.save();ctx.translate(450,601);ctx.scale(scale,scale);ctx.translate(-256,-feet[page][form][pose]-(frame===9?44:frame===15?22:0));
     ctx.drawImage([idle,motion,action][page],x0,y0,x1-x0,y1-y0,x0-pose%3*512,y0-(pose>=3?512:0),x1-x0,y1-y0);
     if(!layout.classList.contains('original')){
-     for(const [slot,item] of parts)paintFitting(ctx,images[clothes.indexOf(item.sheet)],item,slot,placement(coat,frame,slot));
+     for(const [slot,item] of parts)paintFitting(ctx,images[clothes.indexOf(item.sheet)],item,slot,placement(coat,frame,slot,item,still?0:i*13,hat));
     }
     ctx.restore();
     timer=setTimeout(()=>i+1<sequence.length?show(i+1):reset(),still?Math.max(ms,460):ms);
@@ -271,7 +294,8 @@ export function dressLocker(state={}){
   layout.querySelector('.card.den').append(scoutRecord(state));
   bookActions(layout,state);
  }else{
-  const compare=layout.querySelector('#compareFit'),stop=motionControl(layout,state.pet.gear);
+  const preview=Number(layout.dataset.preview),rank=+layout.querySelector('#level').value;
+  const compare=layout.querySelector('#compareFit'),stop=motionControl(layout,outfit(state.pet.gear,rank,preview),rank);
   compare.onclick=()=>{
    stop();const base=layout.classList.toggle('original');
    compare.setAttribute('aria-pressed',String(base));compare.textContent=base?'My outfit':'Original';

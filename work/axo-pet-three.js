@@ -6,7 +6,7 @@ import {backdrop,backdropPath,studio} from './world.js';
 import {playTurn,attachFX,clearFX} from './fx.js';
 
 import {denSound} from './sound.js';
-import {sheet,paintedFighter,portraitFrame} from './sprites.js';
+import {sheet,paintedFighter,portraitFrame,inkFloat} from './sprites.js';
 import {createDecal,disposeDecals} from './decals.js';
 import {lens,replayAngle,liveLens,cameraAccent} from './ultimate.js';
 import {introduction,poseLive,greet,directCamera,featureCamera} from './choreography.js';
@@ -163,9 +163,10 @@ function boot(){
   // Reserve space for the tosses and leaps without moving the lens on
   // every beat. Leave headroom for hats without lifting the feet off the pedestal.
   if(host.id==='champ'){
-   camera.position.y+=.286;zoom*=.855;
-  }else if(host.id==='habitat'&&figures[0]?.parts?.some(part=>part.slot==='head')){
-   camera.position.y+=.16;zoom*=.895;
+   camera.position.y+=.286;
+   zoom*=(figures[0]?.floating||figures[0]?.form===2) ? .751 : .855;
+  }else if(host.id==='habitat'&&(figures[0]?.floating||figures[0]?.parts?.some(part=>part.slot==='head'))){
+   camera.position.y+=figures[0].floating?.3:.16;zoom*=figures[0].floating?.797:.895;
   }
   camera.zoom=zoom;camera.updateProjectionMatrix();
  }
@@ -288,7 +289,7 @@ function boot(){
     const u=((time-selectedAt)%8800)/2450;
     const show=host.id==='champ'&&!reduced.matches&&!drag&&age>=1&&progress>=1&&u>=0&&u<1;
     const act=show?routine(f.form,u):null;
-    if(host.id==='champ')camera.position.y=2.646+.35*Math.max(0,act?.y||0);
+    if(host.id==='champ')camera.position.y=(f.floating||f.form===2?2.89:2.646)+.35*Math.max(0,act?.y||0);
     if(show)introduction(f,t,spin,act);
     else greet(f,t,spin,reduced.matches,age>=0&&age<1?age:progress,age<1?a?.cue:'');
     f.keepsake(act,f.model,camera,1,true);
@@ -396,7 +397,7 @@ function boot(){
     const me=figures[seat],pos=me.model.position;
     // The painted sheet has a transparent margin above the ears.
     const carrying=targets.vault?.carrier===seat||targets.sky?.wallet?.owner===seat;
-    const h=carrying?3.06:me.model.scale.x*(me.painted?(actor.gear?.head?3.13:2.54):3.48);
+    const h=carrying?3.06:me.model.scale.x*(me.floating?3.74:me.painted?(actor.gear?.head?3.13:2.54):3.48);
     camera.updateMatrixWorld();
     point.copy(pos);
     point.y+=h*Math.cos(pitch);point.z-=h*Math.sin(pitch);
@@ -443,8 +444,9 @@ function boot(){
    landscape=kind==='reef'?skyline(field,game):null;
    models.forEach(({species,gear,level},i)=>{
     const f=style==='ink'?createDecal(field,species,gear||{},mode==='reef',level):paintedFighter(field,species,gear,level,mode==='reef');
+    if(style==='ink')inkFloat(f,gear||{},level);
     f.tint=pets[species].color;
-    if(kind!=='duel')f.keepsake=keepsake(field,f.form);
+    if(kind!=='duel')f.keepsake=keepsake(field,f.form,f.floating);
     attachFX(field,f,f.tint,mode==='duel',i,mode==='reef'?player===i:undefined);figures.push(f);
     if(mode==='reef'){
      f.model.scale.setScalar(game.mode==='duel'?.638:.551);f.model.position.set(game.players[i].x,0,game.players[i].z);

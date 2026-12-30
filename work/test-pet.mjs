@@ -22,7 +22,11 @@ const file=path.join(dir,'state.json'),auth={verifiedSession(req){
 const config={auth,file,now:()=>time,snapshot:()=>sample,communityQuest:async(req,type)=>req.headers.cookie==='4'?null:(type==='raid'?'a':'b').repeat(64)};
 const app=createPetService(config);
 const server=http.createServer((req,res)=>app.handle(req,res,new URL(req.url,'http://localhost')));
-const stop=app.attach(server);
+const cached=new Map([[addr(1),1392],[addr(2),1199]]);
+const stop=app.attach(server,(req,owner)=>{
+ assert.equal(owner,addr(req.headers.cookie));
+ return cached.get(owner)??null;
+});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const base='127.0.0.1:'+server.address().port+'/api/pet/';
 async function api(who,d,status=200,extra={}){
@@ -41,6 +45,8 @@ function connect(n,code='',origin=publicOrigin(),mode='classic',plain=false){
 }
 try{
  assert.equal(modeOf('__proto__'),'classic');
+ for(const [input,expected] of [[undefined,1],[0,1],[10,10],[21,20],['20',1],[NaN,1],[1.5,1]])
+  assert.equal(fighter(0,{},input).level,expected);
  for(let i=0;i<6;i++){
   const h=reef([fighter(i),fighter(0)]);
   const [a,b]=h.players;
@@ -161,7 +167,9 @@ try{
  const clean=connect(5,'',publicOrigin(),'diamond',true);await wait(()=>clean.state);
  assert.equal(clean.state.arcade,false);clean.send({action:'leave'});await wait(()=>clean.closed);
  const bad=connect(0),alien=connect(4,'','https://example.org');await wait(()=>bad.refused&&alien.refused);
- const host=connect(1,'',publicOrigin(),'bags');await wait(()=>host.state);
+ time+=86400000;row.seenAt=time;
+ await api(3,{...d,seenAt:time,share:false});
+ const host=connect(1,'',publicOrigin(),'bags&level=20');await wait(()=>host.state);
  assert.equal(host.state.mode,'bags');
  const code=host.state.id;
  const dup=connect(1,code);await wait(()=>dup.closed);assert.equal(dup.closed,4003);
@@ -170,8 +178,13 @@ try{
  others[0].send({action:'start'});await pause(100);assert(!host.state.game);
  host.send({action:'start'});await wait(()=>others.every(p=>p.state.game));
  assert(!JSON.stringify(host.state).includes('0x'));assert.equal(host.state.game.players[0].gear.face,1);
+ const ranks=side=>side.state.game.players.map(f=>f.level);
+ assert.deepEqual(ranks(host),[11,9,2,1],'Only signed Hatchery and server-owned Arcade XP set rank.');
+ assert.doesNotMatch(JSON.stringify(host.state.game.players),/"(?:xp|owner|history|playXP|scouts|feeds|nickname)"/);
+ cached.clear();
  others[0].socket.terminate();await wait(()=>host.state.online.includes(false));
  others[0]=connect(2,code);await wait(()=>others[0].state?.game&&host.state.online.every(Boolean));
+ assert.deepEqual(ranks(others[0]),ranks(host));
  assert(others.every(p=>p.state.game.mode==='bags'));
  assert.equal(host.state.game.players[0].gear.form,4);
  const all=[host,...others];await wait(()=>host.state.game.frame>0);
@@ -182,10 +195,11 @@ try{
  await wait(()=>all.every(p=>p.cheers?.length));
  assert.deepEqual(others[0].cheers,[{action:'cheer',seat:0,index:0}]);
  // A press and release in the same room tick still cast the server-selected pet skill.
- host.send({action:'input',pet:true,move:5,cast:999,gear:{form:2}});
+ host.send({action:'input',pet:true,move:5,cast:999,gear:{form:2},level:20,xp:50000});
  host.send({action:'input',pet:false});
  await wait(()=>all.every(s=>s.state.game.players[0].petCool>0));
  assert(all.every(s=>s.state.game.players[0].gear.form===4&&s.state.game.players[0].cool===0));
+ for(const side of all)assert.deepEqual(ranks(side),[11,9,2,1]);
  // Advance the mock clock with the 10 Hz input stream so rate limits reset, too.
  const inputs=setInterval(()=>{
   time+=100;
@@ -201,6 +215,7 @@ try{
  for(const who of others)who.send({action:'rematch'});
  await wait(()=>all.every(s=>!s.state.game.over));assert(host.state.game.frame<0);
  assert(host.state.game.players.every(p=>p.damage===0&&p.lives===4&&p.active===0));
+ for(const side of all)assert.deepEqual(ranks(side),[11,9,2,1]);
  assert.equal(host.state.xp,0);assert.equal((await api(1)).pet.playXP,10);
  const quest={action:'quest',kind:'raid'};
  await api(0,quest,401);await api(4,quest,409);await api(1,{...quest,kind:'fake'},400);

@@ -16,7 +16,7 @@ import {kitFor,dailyKit,dailyPulse,dailySpecial,formMove} from './axo-pet-combat
 import {duelClock} from './axo-pet-finish.mjs';
 import {soundButton,turnSound,silence,denSound} from './sound.js';
 import {modes,techniques,venues,capacity,powers,terrain} from './reef.js';
-import {forms,formOf,portraitPath,styles,timing,step,pets,arenaProgress,level,previewXP,day,createPet,play,feed,intent,moves,begin} from './battle.js';
+import {forms,formOf,portraitPath,styles,timing,step,pets,arenaProgress,day,createPet,play,feed,intent,moves,begin} from './battle.js';
 import {display,bounce,getLook,selectLook} from './scene.js';
 import {enter,stopArena,playing,tourArena} from './arena.js';
 import {portrait,crystal} from './art.js';
@@ -105,10 +105,9 @@ function rivalGear(){
 const petName=()=>hatchery.active(p)?.name||p.nickname||kitFor(p).name;
 const activeDuel=()=>p.battle&&!p.battle.result;
 const shownBattle=()=>(activeDuel()||p.battle?.species===p.species&&p.battle.form===formOf(p.gear))?p.battle:begin(p,s.now);
-const lvl=()=>level(previewXP(p));
 const scout=createContractScout({read:()=>({owner:s?.owner,chain,selected:active(),entries:p?.scouts}),esc,chains,link,deep,draw,access,hatchery,refresh,notice,
  onConfirmed:r=>denSound(r.source==='hatchery'?'yum':'correct',formOf(p.gear))});
-const den=createDen({hatchery,scout,read:()=>({p,s,name:petName(),rank:lvl(),now:Date.now()+clockOffset}),esc,draw,update,pantry,quests,renderSetting,styleButtons,locked:()=>busy});
+const den=createDen({hatchery,scout,read:()=>({p,s,name:petName(),now:Date.now()+clockOffset}),esc,draw,update,pantry,quests,renderSetting,styleButtons,locked:()=>busy});
 let rushMode='',stopLab=null;
 function leaveLab(){stopLab?.();stopLab=null;}
 window.addEventListener('pagehide',leaveLab);
@@ -129,7 +128,8 @@ const rushDuel=createRushDuel({
  read:()=>s,esc,chains,deep,openLogin:()=>access.open(),draw,refresh,chain:()=>rush.filter,
  soloURL:rushURL,sound:cue=>denSound(cue,formOf(p.gear))
 });
-const look=()=>({species:p.species,gear:p.gear,level:tab==='den'?hatchery.active(p)?.level||lvl():lvl()});
+// Only real progress leaves the wardrobe. A slider preview never enters a match.
+const look=()=>({species:p.species,gear:p.gear,level:tab==='den'?arenaProgress(p,hatchery.active(p)).rank:journey().rank});
 const btn=(action,txt,cls='minor')=>'<button class="'+cls+'" data-action="'+action+'">'+txt+'</button>';
 function renderSetting(){
  return '<div class="renderSetting" role="group" aria-label="Fighter artwork">'+
@@ -165,7 +165,7 @@ function quests(){
 }
 const journey=()=>arenaProgress(p,hatchery.current()?.pet);
 function locker(){
- return tab==='gear'?fitting({p,esc,name:petName(),styleButtons,rank:tryLevel||Math.min(journey().rank,10)}):
+ return tab==='gear'?fitting({p,esc,name:petName(),styleButtons,rank:journey().rank,preview:tryLevel}):
   passportScreen({p,owner:s.owner,native:hatchery.current(),esc,link,stamp});
 }
 const practiceLabel=()=>practice(challenge,format);
@@ -240,7 +240,7 @@ function chooseMode(key){
  showStage(key);showGoalsKey();
 }
 function lobby(){
- const kit=kitFor(p),f=kit.name,passive=traits[formOf(p.gear)],rank=lvl();
+ const kit=kitFor(p),f=kit.name,passive=traits[formOf(p.gear)],rank=journey().rank;
  const prev='<button class="fighterArrows" aria-label="Previous fighter" data-cycle="-1">‹</button>',next='<button class="fighterArrows" aria-label="Next fighter" data-cycle="1">›</button>';
  const intro='<div class="selectIntro"><div class="region"><i></i><b id="venue">'+venueLabel()+'</b> <span id="sizeTag"></span></div>'+
   '<h1 id="playName">'+modes[challenge].name+'</h1><h3 id="tagline"></h3><p id="goal" role="status">'+modes[challenge].goal+'</p>'+
@@ -284,7 +284,7 @@ function mount(){
    updateFormat(challenge,format,s.owner);showStage(challenge);showGoalsKey();display($('champ'),'solo',[look()]);return;
   }
   const b=shownBattle();
-  display($('duel'),'duel',[{species:b.species,gear:p.gear,level:b.stage},{species:b.foe,gear:rivalGear(),level:6}],b);
+  display($('duel'),'duel',[{...look(),species:b.species},{species:b.foe,gear:rivalGear(),level:6}],b);
   if(!$('duel').firstChild)$('duel').innerHTML=portrait(b.species,p.gear,getLook())+portrait(b.foe,rivalGear(),getLook());
  }
 }
@@ -667,27 +667,33 @@ async function click(d){
  if(d.action==='lab'){
   const {moveLab}=await import('./lab.js');
   clearTimeout(timer);$('notice').textContent='';
-  tab='live';stopArena();draw();stopLab=moveLab(p);return;
+  tab='live';stopArena();draw();stopLab=moveLab(look());return;
  }
  if(d.action==='tour'){
-  clearTimeout(timer);$('notice').textContent='';tab='live';draw();tourArena(p,challenge,stageType!=='plain');return;
+  clearTimeout(timer);$('notice').textContent='';tab='live';draw();tourArena(look(),challenge,stageType!=='plain');return;
  }
  if(d.run&&tab==='passport'&&journey().unlocked.includes(d.run)){
   clearTimeout(timer);$('notice').textContent='';tab='live';draw();
-  enter(p,'',true,challenge,true,'match',0,difficulty,null,d.run);
+  enter(look(),'',true,challenge,true,'match',0,difficulty,null,d.run);
   return;
  }
  if(d.action==='trial'&&tab==='live'&&$('inspectDrops')&&Object.hasOwn(powers,d.supply)){
   clearTimeout(timer);$('notice').textContent='';
-  enter(p,'',true,challenge,true,'match',0,difficulty,d.supply);return;
+  enter(look(),'',true,challenge,true,'match',0,difficulty,d.supply);return;
  }
  if(['practice','host','invite'].includes(d.action)){
   if(d.action==='host'&&$('ante')&&readAnte()==null){$('customAnte').focus();notice('Enter a whole AXO amount for the preview.');return;}
   clearTimeout(timer);$('notice').textContent='';tab='live';draw();
-  enter(p,d.action==='invite'?duelCode:'',d.action==='practice',challenge,stageType!=='plain',format,d.action==='invite'?0:ante,difficulty);
+  enter(look(),d.action==='invite'?duelCode:'',d.action==='practice',challenge,stageType!=='plain',format,d.action==='invite'?0:ante,difficulty);
   $('reef').scrollIntoView({block:'start'});return;
  }
+ if(d.floatLevel!==undefined&&tab==='gear'){
+  tryLevel=Math.max(0,Math.min(20,Number(d.floatLevel)||0));draw();
+  $('content').querySelector('[data-float-level="'+tryLevel+'"]')?.focus({preventScroll:true});
+  return;
+ }
  if(d.slot){
+  if(d.slot==='head')tryLevel=0;
   const choice=p.gear?.[d.slot]===+d.choice?0:+d.choice;
   await update({action:'gear',slot:d.slot,choice});denSound(choice?'correct':'open',formOf(p.gear));return;
  }

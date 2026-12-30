@@ -1,5 +1,5 @@
 import {bond,friends,drill,moves,snacks,tricks,companionVoice} from './axo-pet-friends.mjs';
-import {forms,pets,styles,formOf,portraitPath,exercise,day,previewXP,levels} from './battle.js';
+import {forms,pets,styles,formOf,portraitPath,exercise,day,arenaProgress} from './battle.js';
 import {kitFor} from './axo-pet-combat.mjs';
 import {bounce} from './scene.js';
 import {denSound} from './sound.js';
@@ -19,9 +19,9 @@ const giveButton=(key,title,i,b,detail)=>`<button data-den="${key}" class="denCh
 export function createDen({hatchery,scout,read,esc,draw,update,pantry,quests,renderSetting,styleButtons,locked}){
  let mode='',pane='',pending='',line='',combo=[],popped=0,petKey='',taps=0,started='',reward='',lastFocus='';
  const state=()=>{
-  const {p,s,name,rank,now}=read(),form=formOf(p.gear),today=day(now);
+  const {p,s,name,now}=read(),form=formOf(p.gear),today=day(now);
   const original=hatchery.active(p),f=original?companionVoice(p.species,original.vitals):friends[form];
-  return {p,s,name,rank,now,today,form,f,b:bond(p,form,today)};
+  return {p,s,name,now,today,form,f,b:bond(p,form,today)};
  };
  function reset(){
   scout.reset();
@@ -107,14 +107,13 @@ export function createDen({hatchery,scout,read,esc,draw,update,pantry,quests,ren
     `<button title="${title} · ${friends[i].trait}" aria-label="Choose ${title}" data-form="${i}" aria-pressed="${i===form}"><img alt="" draggable="false" src="${portraitPath(p.species,{form:i})}"></button>`).join('')}</div>
     <div class="denOptions"><button class="denLooks" data-den="styles">✧ Styles</button><button class="denLooks" data-den="hatchery">${hatchery.current()?.pet?'♥ ':''}AXO.pet</button></div></aside>`;
  }
- function identity({name,p,form,f,b,rank}){
+ function identity({name,p,form,f,b}){
   const native=hatchery.active(p);
-  rank=native?.level||rank;
-  const xp=native?.xp??previewXP(p),start=levels[rank-1],next=levels[rank];
+  const {rank,score:xp,next,progress}=arenaProgress(p,native);
   return `<div class="denId"><div class="denBreed">${native?'AXO.pet':p.nickname?forms[form]:'My pet'} &nbsp; / &nbsp; ${pets[p.species].name}</div>
     <div class="denName"><h1 style="--size:${Math.min(1,5.25/Array.from(name).length)}">${esc(name)}</h1>${native?'<button data-den="hatchery" title="Verified Hatchery pet">✓</button>':'<button data-action="name" aria-label="Rename pet">✎</button>'}</div>
     <strong>${f.trait}</strong>
-    <div class="denProgress"><div><b>Lv ${rank}</b><span>${xp}${next?' / '+next:''} XP</span></div><div class="denTrack"><i style="width:${next?100*(xp-start)/(next-start):100}%"></i></div></div>
+    <div class="denProgress"><div><b>${rank>=10?'Arena ':''}Lv ${rank}</b><span>${xp}${next?' / '+next:''} XP</span></div><div class="denTrack"><i style="width:${progress}%"></i></div></div>
     ${native?`<button class="denVitals" data-den="hatchery">${hatchery.vitalBars(native)}<span>${native.streak==null?'My AXO':native.streak+' day streak'} ›</span></button>`:''}
     <button class="denBond" data-den="bonds">${art(14)}<b>${b.hearts}</b><span>${b.title}</span> ›</button></div>`;
  }

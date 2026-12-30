@@ -195,5 +195,5 @@ export function createPetService({file,auth,snapshot,communityPools,communityQue
   }catch(e){return fail(res,e);}
  }
  const pools=()=>petPools(snapshot(),now());
- return {handle,review,start,stop,scouts,rushAwards,attach:server=>attachPetArena(server,{db,identity,now,pools,rushAwards})};
+ return {handle,review,start,stop,scouts,rushAwards,attach:(server,cachedPetXP)=>attachPetArena(server,{db,identity,now,pools,rushAwards,cachedPetXP})};
 }

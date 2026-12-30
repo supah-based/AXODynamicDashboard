@@ -1,12 +1,16 @@
 import {scoutGate,readScoutReceipt,solanaScout} from './axo-pet-scout.mjs';
 import {rushCapability} from './axo-pet-rush-awards.mjs';
-import {lineageKeys,pets} from './axo-pet-battle.mjs';
+import {level,lineageKeys,pets} from './axo-pet-battle.mjs';
 import Crew from './axo-hatchery-networks.cjs';
 import {SiweMessage} from 'siwe';
 import {id,verifyMessage} from 'ethers';
 import {isAxoOrigin} from './axo-request-origin.mjs';
 
 const upstream='https://axo.pet', prefix='/api/hatchery-heat';
+const boardTTL=10000;
+// A cosmetic level should survive browsing the lobby and choosing a stage.
+// This longer window is only for the overhead art, never for XP or access.
+const cosmeticTTL=15*60*1000;
 const address=v=>typeof v==='string'&&/^0x[0-9a-f]{40}$/i.test(v)?v.toLowerCase():null;
 const fail=(code,message,status=400)=>Object.assign(Error(message),{code,status});
 const labels=['Ice cold','Frozen','Very cold','Cold','Cool','Neutral','Warm','Heating','Hot','Very hot','Red hot alpha'];
@@ -57,10 +61,13 @@ function passportIdentity(c,d,now){
   blockNumber:n.blockNumber,mintedAt};
  return identity;
 }
+function petXP(c,d){
+ const p=d?.pet,xp=nonnegative(p?.xp);
+ return c.connected&&d?.hatched===true&&xp!==null&&level(xp)===p.level?xp:null;
+}
 function companion(c,d,ready,now){
  const p=d?.pet,care=d?.player?.care,ritual=care?.dailyRitual;
- if(!c.connected||!d?.hatched||nonnegative(p?.xp)===null||
-    [0,40,100,180,280,400,550,730,940,1200].filter(x=>x<=p.xp).length!==p.level)return null;
+ if(petXP(c,d)===null)return null;
  const vitals=Object.fromEntries(meters.map(k=>{
   const n=p.vitals?.[k];return [k,Number.isFinite(n)&&n>=0&&n<=100?Math.round(n):null];
  }));
@@ -93,6 +100,18 @@ export function createHatcheryHeat({session,scouts,rushAwards,fetchImpl=fetch,no
   return c;
  }
  function live(req,c){if(client(req)!==c)throw fail('wallet_changed','Your wallet session changed. Reconnect Hatchery.',401);}
+ // A room may sample one earned value from its own signed session. Joining
+ // never creates a Hatchery client, refreshes the board or exposes its data.
+ function cachedPetXP(req,owner){
+  let s;
+  try{s=session(req);}catch{return null;}
+  const t=now(),c=clients.get(s?.id),d=c?.board;
+  if(!s?.id||!Number.isFinite(s.expiresAt)||s.expiresAt<=t||address(s.address)!==owner||
+     !c||c.owner!==owner||c.expiresAt<=t||c.busy||!d||!c.checkedAt||
+     t<c.checkedAt||t-c.checkedAt>=cosmeticTTL||!matchesOwner(d,owner))return null;
+  if(d.wallet===undefined&&![d,d.player,d.pet,d.pet?.nft].some(row=>address(row?.ownerAddress)===owner))return null;
+  return petXP(c,d);
+ }
  function disconnect(c){
   c.cookies.clear();c.connected=false;c.board=null;c.checkedAt=0;c.offer=c.challenge=null;
  }
@@ -152,7 +171,7 @@ export function createHatcheryHeat({session,scouts,rushAwards,fetchImpl=fetch,no
    if(req.method!==(route?'POST':'GET'))throw fail('method','Unsupported Hatchery operation.',405);
    if(route&&(!isAxoOrigin(req)||req.headers['x-axo-request']!=='1'||!(req.headers['content-type']||'').startsWith('application/json')))throw fail('origin','Use the dashboard to make a heat call.',403);
    const c=client(req);limit(c);
-   if(!route){if(!c.connected)return send(res,200,view(c)),true;if(!c.checkedAt||now()-c.checkedAt>=10000||u.searchParams.get('refresh')==='1')await board(req,c);live(req,c);send(res,200,view(c));return true;}
+   if(!route){if(!c.connected)return send(res,200,view(c)),true;if(!c.checkedAt||now()-c.checkedAt>=boardTTL||u.searchParams.get('refresh')==='1')await board(req,c);live(req,c);send(res,200,view(c));return true;}
    const input=await body(req);live(req,c);
    if(c.busy)throw fail('in_progress','A Hatchery request is already running. Please wait.',409);
    c.busy=true;
@@ -266,5 +285,5 @@ export function createHatcheryHeat({session,scouts,rushAwards,fetchImpl=fetch,no
    }finally{c.busy=false;}
   }catch(e){send(res,e.status||502,{version:1,code:e.code||'hatchery_unavailable',error:e.status?e.message:'Hatchery is unavailable. No receipt is confirmed.'});return true;}
  }
- return {handle};
+ return {handle,cachedPetXP};
 }

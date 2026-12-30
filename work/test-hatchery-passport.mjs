@@ -22,10 +22,11 @@ const pet={genesisId,lineageId,name:'Pip',lineage:{id:lineageId,label:'Sapphire 
  level:10,xp:1392,private:true,inventory:{secret:true},nft:minted};
 const board={hatched:true,projectQuests:[],player:{ownerAddress:owner,participation:{complete:true}},
  ledger:{currentEpochId:'AXO-2026-W53',currentEpochXp:0},pet};
-let source=board;
+let source=board,requests=0;
 const api=createHatcheryHeat({
- now:()=>clock,session:()=>({id:'local',address:owner,expiresAt:clock+3600000}),
+ now:()=>clock,session:req=>({id:'local',address:owner,expiresAt:clock+3600000,...req.session}),
  fetchImpl:async url=>{
+  requests++;
   if(url.endsWith('/wallet/challenge')){
    const message=new SiweMessage({
     domain:'axo.pet',address:owner,uri:'https://axo.pet',version:'1',chainId:4663,nonce:'abc12345',
@@ -56,7 +57,19 @@ async function login(){
  return call('/verify',{signature:await signer.signMessage(c.message)});
 }
 assert.equal((await call()).pet,null);
+const earned=(session={},address=owner.toLowerCase())=>api.cachedPetXP({session},address);
+assert.equal(earned(),null);
 const first=(await login()).pet;
+const beforeReads=requests;
+assert.equal(earned(),1392);
+assert.equal(earned({id:'second-browser'}),null);
+assert.equal(earned({address:wrong}),null);
+assert.equal(earned({expiresAt:clock}),null);
+assert.equal(earned({},wrong.toLowerCase()),null);
+clock+=10001;assert.equal(earned(),1392,'A normal lobby visit preserves the growth mark.');
+clock+=15*60000-10002;assert.equal(earned(),1392);
+clock++;assert.equal(earned(),null);
+assert.equal(requests,beforeReads,'Room entry may only read signed cached progress.');
 assert.equal(first.genesisId,genesisId);assert.equal(first.lineageId,lineageId);
 assert.equal(first.level,10);assert.equal(first.xp,1392);assert.equal(first.epochXp,0);
 assert.deepEqual(first.nft,{status:'minted',chainId:4663,contractAddress:minted.contractAddress,tokenId,
@@ -69,6 +82,9 @@ async function check(p,nft){
 }
 const old=await check({name:'Pip',xp:55,level:2,lineage:{label:'Sapphire Chain Courier'}},'unknown');
 assert.equal(old.genesisId,null);assert.equal(old.level,2);
+assert.equal(earned(),55);
+source={...source,player:{}};
+await call();assert.equal(earned(),null,'Unbound legacy XP must stay out of public rooms.');
 await check({...pet,nft:linked},'unminted');
 await check({...pet,nft:{...linked,tokenId}},'unknown');
 for(const change of [
@@ -81,6 +97,7 @@ assert.equal((await check({...pet,genesisId:'bad'},'unknown')).genesisId,null);
 assert.equal((await check({...pet,lineageId:'rose_bloom'},'unknown')).lineageId,null);
 source={...board,pet:{...pet,xp:100}};
 assert.equal((await call()).pet,null,'The original XP gate still applies.');
+assert.equal(earned(),null);
 for(const changed of [
  {wallet:{address:wrong}},{player:{...board.player,ownerAddress:wrong}},
  {pet:{...pet,ownerAddress:wrong}},{pet:{...pet,nft:{...minted,ownerAddress:wrong}}},
@@ -89,6 +106,7 @@ for(const changed of [
  source={...board,...changed};
  const conflict=await call('?refresh=1',undefined,401);
  assert.equal(conflict.code,'wallet_mismatch');
+ assert.equal(earned(),null);
  const cleared=await call('');
  assert(!cleared.connected&&!cleared.pet&&!cleared.passportReady);
  source=board;await login();

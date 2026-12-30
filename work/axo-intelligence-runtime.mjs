@@ -44,5 +44,5 @@ export function createIntelligenceRuntime({root,store,auth,scouts,rushAwards,get
  if(await sentinel?.handle(req,res,u))return true;
  if(u.pathname==='/api/intelligence-quality'&&req.method==='GET'){res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify({...await quality.snapshot(),database:store.status().state,evidenceQueue:evidence.status(),coordination:coordination?.status()||{configured:false,connected:false},capabilities:Registry.actions,streamSchema:Stream.version}));return true;}
  for(const api of [personal,evidence,inbox,community,communityLab,hatcheryHeat,accounting])if(await api.handle(req,res,u))return true;return false;}
- return {handle,personal,repository,evidence,inbox,community,communityLab,accounting,quality,stop(){evidence.stop();clearInterval(retention);}};
+ return {handle,personal,repository,evidence,inbox,community,communityLab,accounting,quality,cachedPetXP:hatcheryHeat.cachedPetXP,stop(){evidence.stop();clearInterval(retention);}};
 }

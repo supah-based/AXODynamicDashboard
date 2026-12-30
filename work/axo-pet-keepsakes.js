@@ -2,17 +2,18 @@
 // the winner loop. Nothing is spawned by these in the game simulation.
 import * as T from './three.module.js';
 import {batch} from './props.js';
+import {skyCrown} from './sprites.js';
 
 const tau=2*Math.PI;
 const gem=new T.OctahedronGeometry(),ball=new T.SphereGeometry(1,14,9);
-const block=new T.BoxGeometry(),cone=new T.ConeGeometry(1,1,7);
+const block=new T.BoxGeometry();
 const rim=new T.TorusGeometry(1,.095,6,26),coin=new T.CylinderGeometry(1,1,1,24);
 const glint=new T.TorusGeometry(1,.078,6,12,1.08);
 const lacquer=new T.MeshStandardMaterial({vertexColors:true,metalness:.27,roughness:.29});
 const clear=new T.MeshPhysicalMaterial({color:0x5bffe9,transparent:true,opacity:.27,roughness:.11,metalness:.35,depthWrite:false});
 const frosted=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false});
 const models=new Map();
-const gold=0xffac20,light=0xffec75,ivory=0xffefd7;
+const light=0xffec75,ivory=0xffefd7;
 function sculpture(form){
  if(models.has(form))return models.get(form);
  const body=batch(a=>{
@@ -32,16 +33,6 @@ function sculpture(form){
      a(block,0x5db741,s*.22,.46,0,.088,1.15,.095,0,0,s*.394);
     }
     a(ball,0x99ec40,.36,.89,0,.53,.182,.13,0,0,-.27);
-    break;
-   case 2:
-    a(coin,gold,0,-.18,0,.88,.36,.88);
-    a(rim,light,0,-.34,0,.87,.87,.84,0,Math.PI/2);
-    for(let i=0;i<7;i++){
-     const w=tau*i/7,x=.68*Math.sin(w),z=.68*Math.cos(w);
-     a(cone,i%2?light:gold,x,.32,z,.43,.98,.257,w);
-     a(ball,light,x,.78,z,.104,.104,.104);
-    }
-    a(gem,0x34fed8,0,.035,.92,.19,.321,.143);
     break;
    case 3:
     a(coin,0xffc775,0,0,0,.218,1.6,.226,0,0,Math.PI/2);
@@ -82,12 +73,14 @@ function sculpture(form){
 }
 
 const clamp=x=>Math.max(0,Math.min(1,x));
-const scale=[.211,.141,.184,.174,.259,.166,.178,.174];
+const scale=[.211,.141,.00315,.174,.259,.166,.178,.174];
 const spark=new T.OctahedronGeometry();
 const shine=new T.MeshBasicMaterial({color:0xfffbc3,toneMapped:false});
-export function keepsake(parent,form){
+export function keepsake(parent,form,floating=false){
  const root=new T.Group();
- const obj=new T.Mesh(sculpture(form),form===0||form===5?frosted:lacquer);
+ const obj=form===2?skyCrown():new T.Mesh(sculpture(form),form===0||form===5?frosted:lacquer);
+ // Keep the sparkle cue when the pet already has a crown or earned mark.
+ obj.visible=!(form===2&&floating);
  if(!form){
   const film=new T.Mesh(ball,clear);film.scale.setScalar(.68);obj.add(film);
  }
@@ -113,8 +106,8 @@ export function keepsake(parent,form){
     x=.564-.21*toss;y=.211+.576*arc;roll=.52*Math.sin(u*tau*2);
     impact=.56;size*=1-clamp((u-.52)/.088);break;
    case 2:
-    x=-.133+.072*Math.sin(u*tau);y=.713+.146*(1-size)+.05*Math.cos(u*tau);
-    turn=u*3;pitch=.21;roll=.19-.38*arc;impact=.32;break;
+    x=.033+.032*Math.sin(u*tau);y=(solo?1.005:.879)+.083*(1-size)+.034*Math.cos(u*tau);
+    roll=.094-.15*arc;impact=.32;break;
    case 3:
     x=.554-.242*toss;y=.241+.323*arc;roll=toss*tau-.2;
     impact=.439;size*=1-clamp((u-impact)/.062);break;
@@ -124,7 +117,7 @@ export function keepsake(parent,form){
     x=.608*Math.cos(u*tau*1.35);y=.283+.437*Math.sin(u*tau*1.35);
     z=.275*Math.cos(u*tau*1.35);roll=u*tau;impact=.74;break;
    case 6:
-    x=.089*Math.cos(u*tau);y=.849-.105*arc;turn=u*2;roll=-.12*Math.sin(u*tau);
+    x=(floating?.51:0)+.089*Math.cos(u*tau);y=.849-.105*arc;turn=u*2;roll=-.12*Math.sin(u*tau);
     impact=.48;break;
    case 7:
     x=.402+.157*Math.sin(toss*tau);y=.112+.724*arc;
