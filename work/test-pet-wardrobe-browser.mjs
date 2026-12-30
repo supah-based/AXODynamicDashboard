@@ -60,15 +60,14 @@ try{
  await q('#compareFit').click();assert.equal(await q('#habitat canvas').count(),0);
  assert.equal(await q('.paperDoll .face').isVisible(),false);
  await q('#compareFit').click();assert.equal(await q('.paperDoll .face').isVisible(),true);
- for(let i=8;i<forms.length;i++)assert(await q('[data-form="'+i+'"]').isDisabled());
- for(let i=0;i<8;i++){
+ for(let i=0;i<forms.length;i++){
   await q('[data-form="'+i+'"]').click();
   assert.equal(await q('.paperDoll .fighterArt').count(),1);
   assert.equal(await q('.closet [aria-pressed=true]').count(),8);
  }
  await page.reload();await q('.paperDoll').waitFor();
  assert.equal(await q('.closet [aria-pressed=true]').count(),8);
- assert.equal(await q('[data-form="7"]').getAttribute('aria-pressed'),'true');
+ assert.equal(await q('[data-form="9"]').getAttribute('aria-pressed'),'true');
  await q('[data-float-level="16"]').click();
  assert.equal(await q('.paperDoll .head').count(),1);
  assert.equal(await q('.paperDoll .float').count(),1);

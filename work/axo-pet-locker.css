@@ -318,6 +318,14 @@
  .petLocker button .kitSprite{transition:scale .18s ease-out}
  @keyframes kitHover{50%{translate:0 -7px}}
 }
+/* Opening the matchup guide must not stretch the portrait off screen. */
+@media(min-width:851px){
+ .petBook .card.den{align-self:start}
+ .petBook .card.den .kitStage{min-height:clamp(360px,calc(100dvh - 255px),668px)}
+}
+@media(min-width:851px) and (min-height:690px){
+ :root:not(.embedded) .petBook .card.den{position:sticky;top:76px}
+}
 .petBook .kitStage{--glow:var(--identity);min-height:clamp(338px,49dvh,630px)}
 .petBook #habitat .growthArt{height:auto;position:absolute;bottom:15%;width:min(calc(.68 * var(--size)),calc(.76 * var(--size) / 1% * 1cqh));filter:drop-shadow(0 10px 12px #10042282)}
 .petBook #habitat:after{width:24%;height:4%;bottom:15%;left:38%}
@@ -434,8 +442,32 @@
 .hatchEntry,.birthHeader,.birthActions,.rollArt{display:flex;align-items:center;gap:10px}
 .hatchEntry input{background:#07101e;color:white;min-width:0;flex:1;border:1px solid #41647a}
 .birthHeader img{width:clamp(70px,8vw,104px);object-fit:contain;filter:drop-shadow(0 4px 11px color-mix(in srgb,var(--gene) 25%,transparent))}
-.rollArt{gap:0;justify-content:space-between;margin-bottom:10px}
-.rollArt img{width:12.5%;max-width:62px;aspect-ratio:1;object-fit:contain}
+.rollArt{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:5px;margin-bottom:15px}
+.rollArt figure{min-width:0;margin:0;text-align:center;border-radius:8px 3px;padding:4px 0;background:linear-gradient(180deg,#0b172600,#5788ba27);border-bottom:1px solid #80b0d64d}
+.rollArt figcaption{font:740 10px/1.2 Geist;color:#d9e7f6}
+.rollArt img{width:100%;max-width:60px;aspect-ratio:1;object-fit:contain}
+.rollOdds{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;font:700 11px/1.4 Geist;color:#a6bad1;margin:11px 0 6px}
+.rollOdds b:before{content:'◆';margin-right:5px;font-size:9px}
+.rollSet{display:grid;gap:5px;margin-top:12px}
+.rollLine{display:grid;grid-template-columns:65px minmax(0,1fr) auto;align-items:center;gap:6px 10px;background:linear-gradient(102deg,color-mix(in srgb,var(--tier) 10%,#081624),#0b1928);padding:10px 12px;border-left:3px solid var(--tier);border-radius:3px 8px}
+.rollLine b{font:830 14px/1.15 Geist;color:#fff}
+.hatchRoll .rollLine small{font-size:10px;margin:0;color:#9eb4c9}
+.rollLine em{font:770 10px/1.15 Geist;color:var(--tier);padding:4px 7px;border-radius:5px;background:color-mix(in srgb,var(--tier) 10%,transparent)}
+.petLocker .rollLine p{margin:2px 0 0;font-size:12px}
+.buildGuide{margin-top:7px;color:#d7e8f6;font-size:12px}
+.buildGuide summary{cursor:pointer;color:#beff72;font:780 13px/1.2 Geist;padding:10px 0}
+.buildGuide[open] summary{margin-bottom:3px}
+@media(max-width:1200px){
+ .rollArt{grid-template-columns:repeat(5,minmax(0,1fr))}
+ .rollLine{grid-template-columns:1fr auto;gap:3px;padding:9px}
+ .rollLine>div{grid-column:1/-1;grid-row:2}
+ .rollLine em{grid-row:1;grid-column:2}
+}
+@media(max-width:560px){
+ .rollOdds{gap:5px 9px;font-size:10px}
+ .rollOdds span{width:100%}
+ .rollArt{gap:4px}
+}
 .geneSteps,.counters{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:9px 0}
 .geneSteps span{font:770 11px/1.2 Geist;text-align:center;border-top:3px solid #425267;color:#94abc3;padding-top:6px}
 .geneSteps .active{color:var(--gene);border-color:currentColor}

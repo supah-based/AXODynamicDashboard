@@ -6,7 +6,7 @@ const home=process.env.AXO_TEST_URL||'http://127.0.0.1:43187';
 const browser=await chromium.launch({channel:process.env.AXO_CHROME_CHANNEL||'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
 const page=await browser.newPage({viewport:{width:375,height:820},reducedMotion:'reduce'});
 const q=s=>page.locator(s),owner='0x'+'b'.repeat(40),pet=createPet(),errors=[];
-const original={genesisId:'AXO-0102030402',lineageId:'sapphire_tide',lineage:'Sapphire Chain Courier',
+const original={genesisId:'AXO-0000936669',lineageId:'sapphire_tide',lineage:'Sapphire Chain Courier',
  level:1,xp:0,epochXp:0,name:'Pip',nft:{status:'unminted'},actions:{},vitals:{}};
 const linked={wallet:owner,connected:true,hatched:false,checkedAt:Date.now()};
 const state=()=>({now:Date.now(),owner,pet,calls:[],candidates:[]});
@@ -34,14 +34,20 @@ try{
  const open=()=>page.goto(home+'/arena/#passport');
  await open();await q('#hatchName').fill('Pip');
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ assert.equal(await q('.rollArt img').count(),10);
+ assert.match(await q('.rollOdds').innerText(),/60%/);
  await q('#birthButton').click();
  await q('.revealed').waitFor();
  assert.match(await q('.birthHeader').innerText(),/Overcharge/);
- assert.equal(pet.gear.form,2);
+ assert.equal(pet.gear.form,9);
+ assert.deepEqual(await q('.rollSet em').allTextContents(),['Common','Uncommon','Rare']);
+ const saved=await q('.rollLine b').allTextContents();
+ await q('.buildGuide summary').click();assert.equal(await q('.counters').count(),2);
+ assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await q('.birthActions [data-nav=gear]').click();
  assert(await q('[data-form="8"]').isDisabled());
  await q('[data-float-level="20"]').click();
- assert(await q('[data-form="9"]').isDisabled());
+ assert(await q('[data-form="9"]').isEnabled());
  assert(await q('[data-form="0"]').isDisabled());
  await q('[data-slot=float][data-choice="1"]').click();
  await q('[data-slot=float][aria-pressed=true]').waitFor();
@@ -49,19 +55,18 @@ try{
  original.xp=280;original.level=5;
  await open();await page.reload();await q('.revealed').waitFor();
  await q('.birthActions [data-nav=gear]').click();
- await q('[data-form="8"]').click();
- await q('[data-form="8"][aria-pressed=true]').waitFor();
- assert.equal(pet.birth.form,2);assert.equal(pet.birth.trait,0);
- assert(await q('[data-form="9"]').isDisabled());
+ assert.equal(await q('[data-form]:enabled').count(),1);
+ assert.equal(pet.birth.form,9);assert.equal(pet.birth.trait,0);
  await page.setViewportSize({width:1280,height:800});
  original.xp=1200;original.level=10;
  await open();await page.reload();await q('.birthActions [data-nav=gear]').click();
- await q('[data-form="9"]').click();
- await q('[data-form="9"][aria-pressed=true]').waitFor();
- assert.equal(pet.gear.form,9);assert.equal(pet.birth.form,2);
+ assert.equal(await q('[data-form]:enabled').count(),1);
+ assert.equal(await q('[data-form="9"]').getAttribute('aria-pressed'),'true');
+ assert.equal(pet.gear.form,9);assert.equal(pet.birth.form,9);
  await open();await page.reload();await q('.revealed').waitFor();
  assert.match(await q('.birthHeader').innerText(),/Overcharge/);
+ assert.deepEqual(await q('.rollLine b').allTextContents(),saved);
  assert.equal(await q('#birthButton').count(),0);
  assert.equal(hatches,1);assert.deepEqual(errors,[]);
- console.log('PASS Named hatch through passport, refresh, birth trait, preview isolation and both level-gated forms.');
+ console.log('PASS Named hatch through passport, refresh, birth trait, preview isolation and three independent, permanent combat rolls.');
 }finally{await browser.close();}

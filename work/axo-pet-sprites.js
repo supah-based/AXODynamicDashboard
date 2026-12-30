@@ -155,6 +155,9 @@ export function paintedFighter(parent,kind,gear,level,small){
  const {material,power,energyRim}=materialFor(maps[0],kind);
  const card=new T.Mesh(plane,material);
  const regalia=mountGear(card,gear,coats[form],level);
+ // Reuse the illustrated grip even with no equipped weapon. It stays in
+ // card space so the painted hand follows mirroring and the entire rig.
+ const gripPoint=new T.Vector3();
  card.userData.decal=true;card.userData.poses=maps;
  const shadow=new T.Mesh(plane,new T.MeshBasicMaterial({map:floor(),transparent:true,opacity:.85,depthWrite:false}));
  shadow.userData.contact=true;shadow.rotation.x=-Math.PI*.5;
@@ -171,6 +174,8 @@ export function paintedFighter(parent,kind,gear,level,small){
    material.map=map;
    const crop=region(set,form,pose),{x0,x1,y0,y1}=crop;
    regalia.pose(next,crop,frame);
+   const [px,py]=placement(coats[form],next,'tool');
+   gripPoint.set((px+pose%3*512-x0)/(x1-x0)-.5,.5-(py+(pose>=3?512:0)-y0)/(y1-y0),.024);
    map.repeat.set((x1-x0)/1536,(y1-y0)/1024);
    map.offset.set(x0/1536,1-y1/1024);
    const bottom=feet[set][form][pose]+(pose>=3?512:0);
@@ -183,7 +188,7 @@ export function paintedFighter(parent,kind,gear,level,small){
   power.value.set(Math.max(state.strike||0,state.wind||0,state.block||0),
    .7+.27*Math.sin(frame*.194+kind),state.hurt||0);
  }
- return {kind,form,model,shadow,card,anchor,energyRim,paint,parts:regalia.parts,floating:regalia.floating,decal:true,painted:true,tint:pets[kind].color};
+ return {kind,form,model,shadow,card,anchor,energyRim,paint,gripPoint,parts:regalia.parts,floating:regalia.floating,decal:true,painted:true,tint:pets[kind].color};
 }
 
 // Reuse the current hand-painted animation in the results dialog. No second

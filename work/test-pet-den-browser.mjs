@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {drill,friends,moves,tricks} from './axo-pet-friends.mjs';
-import {previewXP,exercise,play,createPet,forms,formLevels,levels,bindHatch} from './axo-pet-battle.mjs';
+import {previewXP,exercise,play,createPet,forms,bindHatch} from './axo-pet-battle.mjs';
 
 const home=process.env.AXO_TEST_URL||'http://127.0.0.1:43187';
 const browser=await chromium.launch({channel:process.env.AXO_CHROME_CHANNEL||'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
@@ -81,12 +81,12 @@ try{
  await click('trick');assert.equal(await item('#words').innerText(),friends[0].stunt);
  await page.reload();await item('#habitat canvas').waitFor();
  await click('bonds');assert.equal(await page.locator('.friendLog button').count(),forms.length);
- assert.equal(await page.locator('.friendLog button:disabled').count(),2);
+ assert.equal(await page.locator('.friendLog button:disabled').count(),0);
  await page.keyboard.press('Escape');
  await click('snack');assert(await item('[data-loved]').isVisible());
  await item('[data-snack="6"]').press('Enter');await key('care').waitFor();assert.equal((await read()).friends[0].hearts,4);
  await page.setViewportSize({width:390,height:844});
- assert.equal(await page.locator('.denFaces button:disabled').count(),2);
+ assert.equal(await page.locator('.denFaces button:enabled').count(),forms.length);
  for(let form=1;form<8;form++){
   await item('[data-form="'+form+'"]').tap();
   assert.equal(await item('#words').innerText(),friends[form].hello);
@@ -102,12 +102,7 @@ try{
  await saved(3,7);await item('#wakePet').tap();
  await key('train').tap();await fire(7,exercise(Date.now()).answer);await saved(4,7);
  for(const form of [8,9]){
-  await page.evaluate(xp=>{
-   const k='axo-pet-preview-1',pet=JSON.parse(localStorage.getItem(k));
-   pet.playXP=xp;localStorage.setItem(k,JSON.stringify(pet));
-  },levels[formLevels[form]-1]);
-  await page.reload();await item('#habitat canvas').waitFor();
-  assert.equal(await page.locator('.denFaces button:disabled').count(),9-form);
+  assert.equal(previewXP(await read()),15);
   await item('[data-form="'+form+'"]').tap();
   assert.equal(await item('#words').innerText(),friends[form].hello);
   await key('snack').tap();await fits();
@@ -191,10 +186,30 @@ try{
  await page.route('**/api/hatchery-heat',r=>r.fulfill({json:{...passport(),wallet:'0x'+'2'.repeat(40)}}));
  await page.reload();await click('hatchery');assert.equal(await page.locator('.genTitle').count(),0);
  assert(!await page.locator('body').textContent().then(s=>s.includes('Pip')));
- // The same owned hatch can wear a bonus form and keep its identity and active needs.
- Object.assign(native,{lineageId:'emerald_sprout',genesisId:'AXO-0000000002'});
+ // New hatches own a single body. Its same care needs apply across every personality.
+ Object.assign(native,{lineageId:'emerald_sprout',genesisId:'AXO-0000000009'});
  bindHatch(pet,native,Date.now());
  await page.route('**/api/hatchery-heat',r=>r.fulfill({json:passport()}));
+ await page.reload();await item('#habitat canvas').waitFor();
+ await page.locator('#words').getByText(/Low energy/).waitFor();
+ assert.equal(await page.locator('.denRoster [data-form]').count(),0);
+ assert.match(await item('.denHatch').textContent(),/Ape/);
+ assert.equal(await item('.denId>strong').textContent(),friends[9].trait);
+ assert.equal(await item('.denName h1').textContent(),'Pip');
+ await fits();await capture('DenHatch');
+ await click('bonds');
+ assert.equal(await page.locator('.friendLog button').count(),1);
+ assert.equal(await page.locator('.friendLog [data-form]').count(),0);
+ await item('.friendLog [data-den=snack]').click();
+ await key('toss').waitFor();
+ await click('back');
+ await click('styles');
+ assert.doesNotMatch(await item('.denStyles').textContent(),/unlocks at level/i);
+ await page.keyboard.press('Escape');
+ // Keep previously available looks when a v1 owner returns.
+ Object.assign(native,{genesisId:'AXO-0000000002'});
+ Object.assign(pet.birth,{version:1,genesisId:native.genesisId,form:2});
+ pet.gear.form=2;
  await page.reload();await item('#habitat canvas').waitFor();
  await page.locator('#words').getByText(/Low energy/).waitFor();
  assert.deepEqual(await page.locator('.denFaces button:enabled').evaluateAll(nodes=>nodes.map(el=>el.dataset.form)),['2','8']);
@@ -207,5 +222,5 @@ try{
  assert.equal(await page.locator('.friendLog button:enabled').count(),2);
  await page.keyboard.press('Escape');
  assert.deepEqual(errors,[]);
- console.log('Pet home passed • drag, cancelled drop, scrub, touch, keyboards, drills, daily rewards, ten favorites, bonus unlocks, persistence, eight viewport sizes and reduced motion.');
+ console.log('Pet home passed • drag, cancelled drop, scrub, touch, keyboards, drills, daily rewards, ten favorites, single hatches, legacy looks, persistence, eight viewport sizes and reduced motion.');
 }finally{await browser.close();}

@@ -541,12 +541,93 @@ function canopy(g,big){
 }
 const specials=[geyser,booster,bearTrap,diamond,grab,g=>glacier(g,false),g=>citrus(g,false),g=>heist(g,false),g=>press(g,false),g=>canopy(g,false)];
 const builders=[whale,rocket,squeeze,moon,rug,g=>glacier(g,true),g=>citrus(g,true),g=>heist(g,true),g=>press(g,true),g=>canopy(g,true)];
+const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+// One camera-facing patch per rig. Project the fighter's +X aim into the
+// view plane so even an end-on shot retains a round, readable source.
+// The blades, plasma and short muzzle share one alpha budget. The long
+// beam belongs to the confirmed contact and never appears on a miss.
+function emitter(root,form,live,hue){
+ const uniforms={
+  hue:{value:new T.Color(hue)},blades:{value:[5,3,6,8,4,6,4,3,5,7][form]},
+  spin:{value:form%2?-1:1},charge:{value:0},focus:{value:0},shot:{value:0},
+  reach:{value:0},power:{value:0},quiet:{value:0}
+ };
+ const mat=owned(new T.ShaderMaterial({
+  // Keep the aim cue legible when a large prop crosses the launch point.
+  uniforms,transparent:true,depthTest:false,depthWrite:false,toneMapped:false,
+  vertexShader:`
+   varying vec2 p;
+   varying float aspect;
+   void main(){
+    vec4 center=modelViewMatrix*vec4(0.,0.,0.,1.);
+    vec3 axis=normalize(modelViewMatrix[0].xyz);
+    aspect=length(axis.xy);
+    vec2 aim=aspect>.0001?axis.xy/aspect:vec2(1.,0.);
+    p=mix(vec2(-1.,-1.),vec2(2.,1.),uv);
+    center.xy+=length(modelViewMatrix[1].xyz)*(aim*p.x+vec2(-aim.y,aim.x)*p.y);
+    gl_Position=projectionMatrix*center;
+   }
+  `,
+  fragmentShader:`
+   varying vec2 p;
+   varying float aspect;
+   uniform vec3 hue;
+   uniform float blades,spin,charge,focus,shot,reach,power,quiet;
+   void main(){
+    vec2 v=p/power;
+    float r=length(v);
+    float radius=.07+.194*charge-.038*focus+.065*shot;
+    float core=1.-smoothstep(.15,1.,r/radius);
+    float aura=1.-smoothstep(radius*.55,radius*2.5,r);
+    float rim=1.-smoothstep(.005,.04,abs(r-radius));
+    float iris=0.;
+    if(quiet<.5 && r<.98){
+     float angle=atan(v.y,v.x+.00001)*blades+spin*(5.*focus-3.8*r);
+     float band=mix(.73,.23,focus);
+     float arc=1.-smoothstep(.009,.051,abs(r-band));
+     float tooth=pow(max(0.,.5+.5*cos(angle)),16.);
+     float ray=tooth*(1.-smoothstep(.05,.29,abs(r-band+.02)));
+     iris=(arc*(.23+.48*smoothstep(-.4,.7,cos(angle)))+ray)*min(1.,charge*2.6)*(1.-smoothstep(.73,1.,focus));
+    }
+    float t=clamp(p.x/max(.001,reach*aspect),0.,1.);
+    float width=power*mix(.126,.025,t);
+    float trail=abs(p.y)/width;
+    float jet=shot*smoothstep(-.035,.035,p.x)*(1.-smoothstep(.55,1.,t));
+    float plasma=jet*(1.-smoothstep(.58,2.1,trail));
+    float line=jet*(1.-smoothstep(.08,.70,trail));
+    float hot=max(core*charge,line);
+    float opacity=max(max(iris,plasma),charge*(.31*aura+.51*rim+.82*core));
+    vec3 light=mix(hue,vec3(1.,.992,.862),hot*.94);
+    gl_FragColor=vec4(light,min(.91,opacity)*(1.-.39*quiet));
+    #include <colorspace_fragment>
+   }
+  `
+ }));
+ const patch=part(root,temps(new T.PlaneGeometry(1,1)),mat);
+ patch.frustumCulled=false;
+ return (q,big,distance,connected,quiet,handX,handY)=>{
+  const width=root.scale.x,height=root.scale.y;
+  patch.visible=width>.001&&q<1.28;
+  if(!patch.visible)return;
+  const lead=handX??Math.min(distance*.21,live?.44:.72);
+  patch.position.set(lead/width,((handY??(live?.88:1.14))-.017)/height,0);
+  uniforms.power.value=big?1:.75;
+  uniforms.quiet.value=quiet?1:0;
+  uniforms.charge.value=quiet?.76:rise(q,.035,.61)*(1-rise(q,1,1.26));
+  uniforms.focus.value=quiet?1:rise(q,.11,.986);
+  uniforms.reach.value=Math.min(big?1.86:1.23,Math.max(0,distance-lead)/height*.56);
+  // Daily duels already have a moving beam at this point. Only the
+  // room needs a brief flash between wind-up and the contact packet.
+  uniforms.shot.value=quiet||!live||q<1?0:(connected?.66:.95)*(1-rise(q,1,connected?1.145:1.26));
+ };
+}
 // Each cast reuses a single prop rig and a bounded particle buffer. The
 // last phase only punctuates successful contacts, including in replays.
 export function ultimate(parent,form,live){
  const root=group(parent),hero=group(root),hue=kits[form].color;
  const wide=group(hero),quick=group(hero);
  const perform=builders[form](wide),special=specials[form](quick,live);
+ const emit=emitter(root,form,live,hue);
  const flare=glow(root,hue,3.8,0,0,0,.65);
  const gleam=glow(root,'#fff5cf',1,0,0,0,.97);
  const air=additive(hue),shock=part(root,loop,air);
@@ -556,21 +637,26 @@ export function ultimate(parent,form,live){
   m.rotation.set(.1,i*5,a);m.scale.set(strength*.79*d,.033*strength,.052*strength);
  });
  root.visible=false;
- return function draw(q,big,x=0,y=0,z=0,dx=1,dz=0,distance=3.54,close=false,connected=true){
+ return function draw(q,big,x=0,y=0,z=0,dx=1,dz=0,distance=3.54,close=false,connected=true,handX,handY){
   root.visible=q>.02&&q<1.53;
   if(!root.visible)return;
   root.position.set(x,y+.017,z);root.rotation.y=Math.atan2(-dz,dx);
   const scale=live?(close?.75:.61):1;
   root.scale.set(clamp(distance/5.32)*1.5,scale,scale);
-  const u=connected?clamp((q-.957)/.515):0,w=sin(pi*u)**.69*(big?1:.59);
+  const quiet=!!reduced?.matches;
+  emit(q,big,distance,connected,quiet,handX,handY);
+  const u=connected?clamp((q-1)/.515):0,w=sin(pi*u)**.69*(big?1:.59);
   wide.visible=big;quick.visible=!big;
-  if(big)perform(q);else special(q);
-  if(!connected&&q>1)hero.scale.x=1-rise(q,1,1.25);
+  const pose=quiet?.83:q;
+  if(big)perform(pose);else special(pose);
+  if(!quiet&&!connected&&q>1)hero.scale.x=1-rise(q,1,1.25);
   else hero.scale.x=1;
-  const hit=peak(q,.89,1.019,1.261)*(connected?1:.24);
-  flare.position.set(3.41,1.14,.67);flare.material.opacity=hit*(big?.67:.36);
-  gleam.position.copy(flare.position);gleam.scale.set(9*hit,.39*hit,1);
-  air.opacity=.92*(1-u);
+  hero.scale.y=hero.scale.z=big?.88:.81;
+  const hit=connected&&!quiet?peak(q,.986,1.019,1.261):0;
+  flare.position.set(3.41,1.14,.67);flare.material.opacity=hit*(big?.25:.14);
+  gleam.position.copy(flare.position);gleam.scale.set(3.9*hit,.22*hit,1);
+  gleam.material.opacity=.35*hit;
+  air.opacity=quiet?0:.41*(1-u);
   shock.position.set(3.41,1.17,.23);shock.rotation.set(-.34,.51-u,-.35+u);
   shock.scale.setScalar((big?2.1:1.42)*(1-(1-u)**3));
   focus(u,w);
@@ -611,7 +697,7 @@ export function lens(scene){
  const plane=part(scene,new T.PlaneGeometry(2,2),mat);
  plane.frustumCulled=false;plane.renderOrder=999;plane.visible=false;
  return (form,q,cut,direction)=>{
-  plane.visible=!!cut||q>0&&q<1.53;
+  plane.visible=!reduced?.matches&&(!!cut||q>0&&q<1.53);
   if(!plane.visible)return;
   mat.uniforms.tint.value.set(kits[form].color);
   if(cut){
@@ -630,6 +716,7 @@ export function lens(scene){
 }
 
 export function replayAngle(form,t){
+ if(reduced?.matches)return [0,0];
  const lift=peak(t,0,.159,.64);
  switch(form){
   case 0:return [.33*sin(pi*t),.186*lift];
@@ -648,7 +735,7 @@ export function replayAngle(form,t){
 // Local F gets a short dolly on the room clock. Pitch is limited to five
 // degrees. Keep the whole rim in view and never turn the movement axes.
 export function liveLens(p,windup){
- if(!p?.lives||!(p.charge||p.burst)||p.stun)return 0;
+ if(reduced?.matches||!p?.lives||!(p.charge||p.burst)||p.stun)return 0;
  const t=p.charge?1-p.charge/windup:1+(16-p.burst)/16;
  return rise(t,0,.91)*(1-rise(t,1,1.96));
 }

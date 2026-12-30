@@ -23,10 +23,10 @@ const config={auth,file,now:()=>time,snapshot:()=>sample,communityQuest:async(re
 const app=createPetService(config);
 const server=http.createServer((req,res)=>app.handle(req,res,new URL(req.url,'http://localhost')));
 const cached=new Map([[addr(1),1392],[addr(2),1199]]);
-let originId='AXO-01234567AC';
+let originId='AXO-00008A40FC';
 const stop=app.attach(server,(req,owner,withIdentity)=>{
  assert.equal(owner,addr(req.headers.cookie));
- if(withIdentity)return cached.has(owner)?{genesisId:originId,lineageId:'sapphire_tide',xp:cached.get(owner)}:null;
+ if(withIdentity)return cached.has(owner)?{genesisId:owner===addr(2)?'AXO-0000000008':originId,lineageId:'sapphire_tide',xp:cached.get(owner)}:null;
  return cached.get(owner)??null;
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -141,7 +141,7 @@ try{
  assert.equal((await api(0)).calls[0].higher,1);assert.equal((await api(0)).calls[0].lower,0);
  assert(!(JSON.stringify((await api(0)).calls)).includes(addr(1)+'"'));assert.equal((await api(0)).pet,null);
  for(const choice of [5,6,7,4])await api(1,{action:'gear',slot:'form',choice});
- for(const choice of [8,-1,'3',null])await api(1,{action:'gear',slot:'form',choice},409);
+ for(const choice of [10,-1,'3',null])await api(1,{action:'gear',slot:'form',choice},409);
  const drillData={action:'bond',form:4,day:day(time),kind:'train',combo:drill(4),answer:exercise(time).answer};
  await api(1,{...drillData,form:1},409);
  await api(1,{...drillData,combo:['guard']},409);
@@ -178,6 +178,7 @@ try{
  while(!duel.result)duel=(await api(1,{action:'move',move:'pulse',turn:duel.turn,number:duel.number})).pet.battle;
  const hatched=(await api(1,{action:'bind'})).pet;
  assert.equal(hatched.gear.form,4);assert.equal(hatched.birth.trait,5);
+ assert.equal(hatched.birth.passive,5);assert.equal(hatched.birth.styleRoll,8);
  assert.deepEqual((await api(1,{action:'bind'})).pet.birth,hatched.birth);
  originId='AXO-11234567AC';await api(1,{action:'bind'},409);originId=hatched.birth.genesisId;
  await api(1,{action:'gear',slot:'form',choice:3},409);
@@ -198,7 +199,8 @@ try{
  assert.deepEqual(ranks(host),[11,9,2,1],'Only signed Hatchery and server-owned Arcade XP set rank.');
  assert.doesNotMatch(JSON.stringify(host.state.game.players),/"(?:xp|owner|history|playXP|scouts|feeds|nickname)"/);
  assert(!JSON.stringify(host.state).includes(originId));
- assert.equal(host.state.game.players[0].trait,5);assert.equal(host.state.game.players[0].gear.float,4);
+ assert.equal(host.state.game.players[0].trait,5);
+ assert.equal(host.state.game.players[0].passive,5);assert.equal(host.state.game.players[0].styleRoll,8);assert.equal(host.state.game.players[0].gear.float,4);
  assert.equal(host.state.game.players[1].gear.form,8);
  cached.clear();
  others[0].socket.terminate();await wait(()=>host.state.online.includes(false));
@@ -214,7 +216,7 @@ try{
  await wait(()=>all.every(p=>p.cheers?.length));
  assert.deepEqual(others[0].cheers,[{action:'cheer',seat:0,index:0}]);
  // A press and release in the same room tick still cast the server-selected pet skill.
- host.send({action:'input',pet:true,move:5,cast:999,gear:{form:2,float:1},trait:0,level:20,xp:50000});
+ host.send({action:'input',pet:true,move:5,cast:999,gear:{form:2,float:1},trait:0,passive:0,styleRoll:0,level:20,xp:50000});
  host.send({action:'input',pet:false});
  await wait(()=>all.every(s=>s.state.game.players[0].petCool>0));
  assert(all.every(s=>s.state.game.players[0].gear.form===4&&s.state.game.players[0].cool===0));
@@ -235,7 +237,8 @@ try{
  await wait(()=>all.every(s=>!s.state.game.over));assert(host.state.game.frame<0);
  assert(host.state.game.players.every(p=>p.damage===0&&p.lives===4&&p.active===0));
  for(const side of all)assert.deepEqual(ranks(side),[11,9,2,1]);
- assert.equal(host.state.game.players[0].trait,5);assert.equal(host.state.game.players[0].gear.float,4);
+ assert.equal(host.state.game.players[0].trait,5);
+ assert.equal(host.state.game.players[0].passive,5);assert.equal(host.state.game.players[0].styleRoll,8);assert.equal(host.state.game.players[0].gear.float,4);
  assert.equal(host.state.xp,0);assert.equal((await api(1)).pet.playXP,10);
  const quest={action:'quest',kind:'raid'};
  await api(0,quest,401);await api(4,quest,409);await api(1,{...quest,kind:'fake'},400);

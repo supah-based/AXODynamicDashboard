@@ -5,6 +5,7 @@ import * as T from './three.module.js';
 import {contactMs,outMs} from './axo-pet-finish.mjs';
 import {formOf,formMove,kits} from './axo-pet-combat.mjs';
 import {pets} from './battle.js';
+import {energyBeam} from './beams.js';
 const tau=2*Math.PI;
 const diamond=new T.OctahedronGeometry(1),globe=new T.SphereGeometry(1,10,8);
 const box=new T.BoxGeometry(1,1,1),coin=new T.CylinderGeometry(1,1,.29,14);
@@ -172,7 +173,7 @@ function brush(parent){
   const head=wake?Math.max(.15,1-.48/length):1.012+.186*(1-(1-u)**3);
   const tail=wake?Math.max(.02,head-4.1/length):.31+.832*u*u;
   ink.visible=true;
-  mat.opacity=wake?.58*(1-u):miss?.49*(1-u):.94*(1-u*u);
+  mat.opacity=wake?.58*(1-u):miss?.34*(1-u):.46*(1-u*u);
   let index=0;
   for(let layer=0;layer<passes;layer++){
    const bend=layer===2?1.32:layer===3?.67:1;
@@ -272,6 +273,10 @@ function shockFront(parent){
 }
 function flare(parent){
  const root=new T.Group();root.visible=false;parent.add(root);
+ // The stroke rotates with the camera. The two beam anchors stay in
+ // world space, including through the finishing orbit and hit pause.
+ const beam=energyBeam(parent),from=new T.Vector3(),to=new T.Vector3();
+ let form,move,guarded,beamSpan,evaded;
  const hot=paint('#fffac3'),edge=paint('#ff813b'),outer=mesh(root,star,edge),inner=mesh(root,star,hot);
  const trail=mesh(root,loop,edge),stroke=brush(root),front=shockFront(root);
  const field=front.material.uniforms;
@@ -288,6 +293,10 @@ function flare(parent){
  let start=0,heavy,block,out,painted,replay,offset,miss,parry,gold,shatter,seat,skill,link;
  function fire(e,time,color,cut,kit,source){
   miss=e.kind==='miss';seat=e.j;
+  beam(2);beamSpan=0;
+  form=formOf(source?.gear);move=e.move;
+  guarded=e.kind==='block'||e.kind==='break'||e.kind==='parry';
+  evaded=e.kind==='dodge';
   gold=e.kind==='hit'&&!!e.precision;
   parry=e.kind==='parry';shatter=e.kind==='break';
   seal.visible=false;
@@ -307,14 +316,42 @@ function flare(parent){
   if(miss){
    // Only the pet's air cut, without a hit marker, flash, or camera kick.
    // A short swing is legible even when no opponent enters its range.
-   const move=formMove(kit,e.move),reach=Math.min(2.23,.72*move.range);
+   const move=formMove(kit,e.move),reach=Math.min(2.23,.72*(move.range||3));
    const x=source.aimX||0,z=source.aimZ||0;
    root.position.set(e.x+x*reach,e.y+(move.pose==='rise'?1.42:move.pose==='slam'?.25:.92),e.z+z*reach);
+   from.set(e.x+.44*x,e.y+.88,e.z+.44*z);to.copy(root.position);
+   beamSpan=.175;
    stroke.load({...e,ax:e.x,ay:e.y,az:e.z},color,move.pose,false);
    outer.visible=inner.visible=trail.visible=false;return;
   }
-  const ahead=painted?Math.min(.62,Math.hypot(e.ax-e.x,e.az-e.z)*.31):parry?.58:.18;
+  const ahead=painted?Math.min(.62,Math.hypot(e.ax-e.x,e.az-e.z)*.31):guarded?.62:.18;
   root.position.set(e.x-ahead*e.dx,e.y+(out?.46:.84),e.z-ahead*e.dz);
+  if(painted||guarded||evaded||move===11&&e.kind==='hit'){
+   const boost=move===4||move===6,light=move===1||move===2||move===7||move===8;
+   beamSpan=(evaded?.146:move===5?.46:boost?.36:light?.17:.257)*(replay?1.86:1);
+   if(move===11){
+    // A thrown item may have bounced or changed hands. Never tether a
+    // projectile to the caster's current position or to a prior owner.
+    if(Number.isFinite(e.sx)&&Number.isFinite(e.shotDX)){
+     to.set(e.sx,e.sy,e.sz);
+     from.set(e.sx-1.11*e.shotDX,e.sy,e.sz-1.11*e.shotDZ);
+     if(guarded)to.set(e.x,e.y+.84,e.z);
+    }else beamSpan=0;
+   }else{
+    const x=e.ax??source.x,z=e.az??source.z;
+    const d=Math.hypot(e.x-x,e.z-z),step=Math.min(.44,d*.21);
+    const height=light&&formMove(kit,move)?.pose==='kick'?.58:.88;
+    from.set(x+step*e.dx,(e.ay??source.h)+height,z+step*e.dz);
+    to.set(e.x,e.y+.84,e.z);
+    // A dodge leaves a short wisp. It never flashes on the evader.
+    if(evaded)to.lerp(from,.48);
+   }
+   if(beamSpan&&!Number.isFinite(to.distanceToSquared(from)))beamSpan=0;
+   if(beamSpan){
+    if(guarded)root.position.copy(to).lerp(from,Math.min(.46,.62/(to.distanceTo(from)||1)));
+    else if(move===11&&!evaded)root.position.copy(to);
+   }
+  }
   const pose=painted?formMove(kit,e.move)?.pose:null;
   field.tint.value.copy(edge.color);
   field.mode.value=shatter?3:parry?2:skill||gold?1:0;
@@ -322,7 +359,7 @@ function flare(parent){
   if(painted)stroke.load(e,accent,pose,heavy);
   stroke.ink.visible=false;
   const rise=e.move===9?-.83:pose==='rise'||e.move===12?.79:pose==='slam'?-.34:.18;
-  direction.set(e.dx,rise,e.dz);
+  direction.set(e.shotDX??e.dx,rise,e.shotDZ??e.dz);
   if(pose==='pull'||parry)direction.negate();
   if(gold||parry)seal.geometry=parry?deflect:gem;
   offset=e.move===6||e.move===2?.52:e.move===4||e.move===1?-.36:0;
@@ -337,8 +374,9 @@ function flare(parent){
  function draw(t,camera,players){
   if(!root.visible)return;
   const age=t-start;
+  if(beamSpan)beam(age/beamSpan,form,move,from,to,guarded,miss||evaded);
   if(miss){
-   if(age<0||age>=.192){root.visible=false;return;}
+   if(age<0||age>=.192){root.visible=false;beam(2);return;}
    root.quaternion.copy(camera.quaternion);
    stroke.draw(camera,age/.192,players,false,true);return;
   }
@@ -346,7 +384,7 @@ function flare(parent){
   const release=duration*(replay?.64:.38);
   const wake=painted&&(heavy||replay)&&age>release;
   const span=replay?1.49:gold?.63:.53;
-  if(age<0||age>=(wake?span:duration)){root.visible=false;return;}
+  if(age<0||age>=(wake?span:duration)){root.visible=false;beam(2);return;}
   const u=clamp(age/duration);
   const a=1-(1-u)**3,r=out?1.46:gold?1.17:skill?1.13:heavy||parry||shatter?1.04:link?.78:.64;
   root.quaternion.copy(camera.quaternion);
@@ -393,7 +431,7 @@ function flare(parent){
   label.position.set(.5*vx+.23*u+offset,1.34+a*.79,.1);
   label.scale.set(sz,sz*.39,1);label.material.opacity=Math.min(1,(1-u)*3.3);
  }
- return {fire,draw,hide(){root.visible=false;},clearLabel(i){if(seat===i)label.visible=false;}};
+ return {fire,draw,hide(){root.visible=false;beam(2);},clearLabel(i){if(seat===i)label.visible=false;}};
 }
 export function impactPool(parent,player){
  const slots=Array.from({length:6},()=>flare(parent));
@@ -417,7 +455,7 @@ export function impactPool(parent,player){
    if(e.id<=last||game.frame-e.at>5)continue;
    const source=game.players[e.i],local=e.i===player||e.j===player;
    const kit=kits[formOf(source.gear)];
-   if(e.kind==='miss'&&(cut||!source.lives||!formMove(kit,e.move)?.range||e.move===11||e.move===4))continue;
+   if(e.kind==='miss'&&(cut||!source.lives||!formMove(kit,e.move)||e.move===11))continue;
    if(e.kind!=='miss')for(const slot of slots)slot.clearLabel(e.j);
    slots[cursor++%slots.length].fire(e,cut?contactMs/1000:t,e.move===5?pets[source.species].color:kit.color,cut,kit,source);
    if(e.kind==='miss')continue;
@@ -425,7 +463,7 @@ export function impactPool(parent,player){
     const f=e.kind==='out'||e.precision?1:e.kind==='parry'?.6:e.kind==='break'||e.move>=3&&e.move!==7&&e.move!==8?.78:.24;
     if(t-kick>.085||f>=force){
      force=f;kick=t;
-     axis.set(e.dx,e.move===12?.7:e.move===9?-.74:0,e.dz).applyQuaternion(view.copy(camera.quaternion).invert());
+     axis.set(e.shotDX??e.dx,e.move===12?.7:e.move===9?-.74:0,e.shotDZ??e.dz).applyQuaternion(view.copy(camera.quaternion).invert());
      const sign=e.kind==='parry'?-1:1;
      side=sign*axis.x;up=sign*axis.y;
     }

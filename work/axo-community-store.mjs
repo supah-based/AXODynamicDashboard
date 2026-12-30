@@ -110,8 +110,9 @@ const assets={
  '/pet/keepsakes.js':'work/axo-pet-keepsakes.js',
  '/pet/axo-pet-acting.mjs':'work/axo-pet-acting.mjs',
  '/pet/axo-pet-field.mjs':'work/axo-pet-field.mjs','/pet/props.js':'work/axo-pet-props.js',
+ '/pet/axo-pet-genetics.mjs':'work/axo-pet-genetics.mjs',
  '/pet/axo-pet-attachments.mjs':'work/axo-pet-attachments.mjs',
- '/pet/energy.js':'work/axo-pet-energy.js',
+ '/pet/beams.js':'work/axo-pet-beams.js','/pet/energy.js':'work/axo-pet-energy.js',
  '/pet/decals.js':'work/axo-pet-decals.js','/pet/sprites.js':'work/axo-pet-sprites.js',
  ...Object.fromEntries(coats.map(key=>['/pet/motion-'+key+'.webp','outputs/axo-pet/motion-'+key+'.webp'])),
  ...Object.fromEntries(coats.flatMap(key=>['','-idle'].map(suffix=>{

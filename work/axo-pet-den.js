@@ -1,12 +1,12 @@
 import {bond,friends,drill,moves,snacks,tricks,companionVoice} from './axo-pet-friends.mjs';
-import {forms,pets,styles,formOf,portraitPath,exercise,day,arenaProgress,canWear,formLevels} from './battle.js';
+import {forms,pets,styles,formOf,portraitPath,exercise,day,arenaProgress,canWear} from './battle.js';
 import {kitFor} from './axo-pet-combat.mjs';
 import {bounce} from './scene.js';
 import {denSound} from './sound.js';
 
 const $=id=>document.getElementById(id);
 const art=i=>`<i class="denArt" aria-hidden="true" style="background-position:${i%4*100/3}% ${Math.floor(i/4)*100/3}%"></i>`;
-// Bonus art keeps its own 2 × 2 sheet. Index 8 on the old treasure sheet is the Feed icon.
+// The two newest pets use a separate 2 × 2 sheet. Slot 8 on the first sheet is the Feed icon.
 const bonus=(form,row)=>`background-image:url(/pet/den-bonus.webp);background-size:200% 200%;background-position:${(form-8)*100}% ${row*100}%`;
 const treat=i=>i<8?art(i):`<i class="denArt" aria-hidden="true" style="${bonus(i,1)}"></i>`;
 const dream=i=>i<8?`background-position:${i%4*100/3}% ${i>=4?100:0}%`:bonus(i,0);
@@ -89,35 +89,35 @@ export function createDen({hatchery,scout,read,esc,draw,update,pantry,quests,ren
    prop.animate(frames,{duration:form===6?1580:1040,delay:form===8?0:j*165,fill:'both'}).onfinish=()=>prop.remove();
   });
  }
- function access(c,i){
-  if(canWear(c.p,i,c.progress.rank))return '';
-  return formLevels[i]>1?'Lv '+formLevels[i]:'Other hatch';
- }
  function panel(c){
   if(!pane)return '';
-  const {p,form}=c;
+  const {p,form,crew}=c;
   const look=`<div class="denStyles"><div class="between"><b>Artwork</b>${renderSetting()}</div>
     <h3>${styles[p.species].name} · ${styles[p.species].ultimate}</h3>${styleButtons()}
-    <p>${p.birth?'Your lineage and '+forms[p.birth.form]+' hatch stay with your passport.':'Switch lineage for a different elemental move.'} Chad unlocks at level ${formLevels[8]}, Ape at level ${formLevels[9]}. Both use your existing gear and XP.</p>
+    <p>${p.birth?'Your '+forms[p.birth.form]+' hatch keeps its lineage. Swap weapons and floaties in the wardrobe.':'Try all ten fighters in free practice. Switch lineage for a different elemental move.'}</p>
     <button class="go" data-nav="gear">Open wardrobe →</button></div>`;
   const record=`<section class="denRecord"><div><b>${esc(c.name)} · ${tricks[form]}</b><span>${c.b.hearts>=4?'Unlocked ✓':c.b.hearts+'/4 ♥'}</span></div>
     <p>${c.b.hearts>=4?'Tap the trick on the pedestal to perform it.':'Earn four hearts to unlock this trick.'} Each activity below gives one heart per pet daily.</p>
     <div class="denRecordActions">${games.slice(0,4).map(([k,title,i])=>`<button data-den="${k}">${art(i)}<strong>${title}</strong><small>${c.b.done.includes(k)?'Done ✓':'+1 ♥'}</small></button>`).join('')}</div>
     <p>Care, training and rest each give 5 shared XP once per UTC day. Try treats to discover favorites.</p></section>`;
-  const journal=record+`<div class="friendLog">${forms.map((title,i)=>{
-   const a=bond(p,i,c.today),lock=access(c,i);
-   return `<button data-form="${i}" aria-pressed="${form===i}" ${lock?'disabled':''}><img alt="" src="${portraitPath(p.species,{form:i})}"><span><strong>${esc(p.nicknames?.[i]||title)}</strong> · ${friends[i].trait}<small>${lock||`${a.title} · ${a.hearts} ♥ · ${a.done.length}/4 today`}</small></span>${a.favorite?treat(i):'<em>?</em>'}</button>`;
+  const journal=record+`<div class="friendLog">${crew.map(i=>{
+   const a=bond(p,i,c.today),solo=crew.length===1;
+   const action=solo?'data-den="snack"':`data-form="${i}" aria-pressed="${form===i}"`;
+   const detail=solo?(a.favorite?'Favorite · '+snacks[i]:'Find my favorite snack ›'):friends[i].trait;
+   return `<button ${action}><img alt="" src="${portraitPath(p.species,{form:i})}"><span><strong>${esc(solo?forms[i]:p.nicknames?.[i]||forms[i])}</strong> · ${detail}<small>${a.title} · ${a.hearts} ♥ · ${a.done.length}/4 today</small></span>${a.favorite?treat(i):'<em>?</em>'}</button>`;
   }).join('')}</div>`;
   const title={hatchery:'AXO.pet · Hatchery',scout:'Scout · Contract lab',quests:'Quest map',styles:'Style & lineage',bonds:'Friendship book'}[pane];
   return `<dialog aria-label="${title}" id="denPanel"><div class="denTop"><strong>${title}</strong><button data-den="back" aria-label="Close">✕</button></div>
     <div class="denScroll">${pane==='hatchery'?hatchery.panel():pane==='styles'?look:pane==='scout'?pantry():pane==='quests'?quests():journal}</div><div id="denError" role="status"></div></dialog>`;
  }
  function roster(c){
-  const {p,form}=c;
-  return `<aside class="denRoster"><div><strong>${p.birth?'Forms':'My crew'}</strong><button data-den="bonds" title="Friendship book">Bonds ›</button></div><div class="denFaces">${forms.map((title,i)=>{
-    const lock=access(c,i);
-    return `<button title="${title} · ${lock||friends[i].trait}" aria-label="${lock?title+' · '+lock:'Choose '+title}" data-form="${i}" aria-pressed="${i===form}" ${lock?'disabled':''}><img alt="" draggable="false" src="${portraitPath(p.species,{form:i})}">${lock&&formLevels[i]>1?'<small>'+lock+'</small>':''}</button>`;
-   }).join('')}</div>
+  const {p,form,crew}=c;
+  const faces=crew.length===1?
+   `<button class="denHatch" data-nav="gear"><img src="${portraitPath(p.species,{form})}" alt="" draggable="false"><span>${forms[form]}<small>Wardrobe ›</small></span></button>`:
+   `<div class="denFaces${p.birth?' denLegacy':''}">${crew.map(i=>
+    `<button title="${forms[i]} · ${friends[i].trait}" aria-label="Choose ${forms[i]}" data-form="${i}" aria-pressed="${i===form}"><img alt="" draggable="false" src="${portraitPath(p.species,{form:i})}"></button>`
+   ).join('')}</div>`;
+  return `<aside class="denRoster"><div><strong>${p.birth?'My hatch':'Practice'}</strong><button data-den="bonds" title="Friendship book">Bonds ›</button></div>${faces}
     <div class="denOptions"><button class="denLooks" data-den="styles">✧ Styles</button><button class="denLooks" data-den="hatchery">${hatchery.current()?.pet?'♥ ':''}AXO.pet</button></div></aside>`;
  }
  function identity({name,p,form,f,b,progress:journey}){
@@ -165,6 +165,8 @@ export function createDen({hatchery,scout,read,esc,draw,update,pantry,quests,ren
   const c=state(),id=[c.s.owner,c.form].join('|');
   if(id!==petKey){reset();petKey=id;}
   const {form,p,f,b}=c;
+  // The Den and friendship book share one set of playable forms, including older saves.
+  c.crew=forms.map((_,i)=>i).filter(i=>canWear(p,i,c.progress.rank));
   const cue=line||welcome(c),tab=mode||'home';
   return `<section class="cove" style="--friend:${kitFor(p).color}" data-game="${tab}">
    <div class="denSky"></div><div class="denWorld">

@@ -8,7 +8,8 @@ import http from 'node:http';
 import {publicOrigin} from './axo-request-origin.mjs';
 import {createPetService} from './axo-pet-service.mjs';
 import {communityView,communityAction,reviewCommunity} from './axo-scout-community.mjs';
-import {createPet} from './axo-pet-battle.mjs';
+import {createPet,bindHatch,lineageKeys,coats,portraitPath} from './axo-pet-battle.mjs';
+import {hero,profile as profileView} from './axo-scout-views.js';
 import {discovery,leagueTotals} from './axo-pet-league.mjs';
 
 const hour=3600000,day=24*hour,start=Date.UTC(2026,11,28,8);
@@ -195,6 +196,26 @@ try{
  assert.equal(disk.scoutCommunity.posts.length,0);
 }finally{
  app?.stop();server.close();await fs.rm(dir,{recursive:true,force:true});
+}
+
+// Fresh hatches retain their own portrait on both sides of profile privacy.
+for(const [form,coat] of coats.entries()){
+ const pet=createPet(),data={players:{[A]:pet}};
+ const genesisId='AXO-'+String(form).padStart(10,'0');
+ bindHatch(pet,{lineageId:lineageKeys[1],xp:0,genesisId},start);
+ communityAction(data,A,profile('Scout A'),null,start);
+ const own=communityView(data,A,new Map(),start);
+ const query={profile:own.mine.id};
+ const guest=communityView(data,null,new Map(),start,query);
+ const src=portraitPath(0,{form},'ink');
+ assert.equal(own.pet.level,1);
+ assert.equal(own.mine.form,form);
+ assert.equal(guest.profile.form,form);
+ assert.equal(guest.profile.avatar,src);
+ if(form>=8)assert.equal(src,'/pet/arena-'+coat+'-idle.webp');
+ assert.ok(hero('today',own,false).includes('src="'+src+'"'));
+ assert.ok(profileView(guest,query).includes('src="'+src+'"'));
+ assert.ok(!JSON.stringify(guest).includes(genesisId));
 }
 
 // Weeks without activity do not erase cumulative reputation.

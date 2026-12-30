@@ -3,7 +3,8 @@ import {ticks,ringRadius,buildField,resetExtras,fieldTick,contacts,collect,sweep
 import {resetFight,actions,resolveMelee,event} from './axo-pet-melee.mjs';
 import {kitFor,airborne,formOf} from './axo-pet-combat.mjs';
 import {buildSky,skyModes,skyWidth,skyTick,objectives,floorEvent,land,lineUp,resetWallet,skyCPU,ballGoal,beaconGoal} from './axo-pet-sky.mjs';
-import {tickTraits} from './axo-pet-traits.mjs';
+import {birthTraits,traits,tickTraits} from './axo-pet-traits.mjs';
+import {validRoll} from './axo-pet-genetics.mjs';
 import {hostile,startHeist,dropGem,rugTick,finishHeist,hole,floorSlot,segments} from './axo-pet-heists.mjs';
 import {recordFinish} from './axo-pet-finish.mjs';
 export {ticks,ringRadius,powers,terrain} from './axo-pet-field.mjs';
@@ -34,9 +35,13 @@ export const capacity=mode=>modes[modeOf(mode)].capacity||4;
 export const venues={whale:'Bank of Atlantis',reef:'Tidefall',launch:'Launchpad 404',tank:'Whale Tank'};
 const distance=(g,p)=>Math.hypot(p.x/g.stretch,p.z);
 export const clamp=(n,max=1)=>Number.isFinite(n)?Math.min(max,Math.max(-max,n)):0;
-export function fighter(species,gear={},level=1,trait){
+export function fighter(species,gear={},level=1,trait,passive,styleRoll){
  level=Number.isSafeInteger(level)?Math.min(20,Math.max(1,level)):1;
- return {species,gear,level,trait:Number.isInteger(trait)&&trait>=0&&trait<8?trait:null,hits:0,dealt:0,parries:0,saves:0,x:0,z:0,vx:0,vz:0,h:0,vy:0,damage:0,lives:2,held:0,bags:0,ko:0,guard:0,pulse:0,charge:0,cool:0,burst:0,dash:0,inv:0,stun:0,last:-1,hitAt:-1000,active:0};
+ return {species,gear,level,
+  trait:Number.isInteger(trait)&&birthTraits[trait]?trait:null,
+  passive:Number.isInteger(passive)&&traits[passive]?passive:null,
+  styleRoll:validRoll(styleRoll)?styleRoll:null,
+  hits:0,dealt:0,parries:0,saves:0,x:0,z:0,vx:0,vz:0,h:0,vy:0,damage:0,lives:2,held:0,bags:0,ko:0,guard:0,pulse:0,charge:0,cool:0,burst:0,dash:0,inv:0,stun:0,last:-1,hitAt:-1000,active:0};
 }
 function spawn(p,i,n,stretch){
  resetExtras(p);
@@ -220,6 +225,7 @@ export function advance(g,inputs){
   const attacker=!burn&&p.last>=0&&g.frame-p.hitAt<65?p.last:i;
   if(attacker!==i)ps[attacker].ko++;
   event(g,'out',attacker,i,0);
+  p.breakout=p.hodl=null;
   resetWallet(g,i);g.shots=g.shots.filter(s=>s.i!==i);
   dropGem(g,i);
   if(g.hunt?.turn===i)p.lives=0;

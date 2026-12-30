@@ -1,6 +1,7 @@
 import {attachment,feet,region,placement,paintFitting,wornParts,growthMark,floaties} from './axo-pet-attachments.mjs';
-import {birthTraits,abilityText,powerRank,weapons,protections} from './axo-pet-traits.mjs';
-import {canWear,formLevels,portraitPath,day,slots,coats,forms,formOf,pets,lineageKeys,ageNames,arenaSteps,arenaProgress,supplyPath,petAge} from './battle.js';
+import {rarities,rarity,tradeStyles} from './axo-pet-genetics.mjs';
+import {traits,passiveEdges,birthTraits,abilityText,powerRank,weapons,protections,dailyBonus} from './axo-pet-traits.mjs';
+import {canWear,portraitPath,day,slots,coats,forms,formOf,pets,lineageKeys,ageNames,arenaSteps,arenaProgress,supplyPath,petAge} from './battle.js';
 import {powers} from './reef.js';
 
 // Windows in the painted atlases are in source pixels. The three offsets
@@ -102,7 +103,7 @@ export function fitting({p,esc,name,styleButtons,rank,preview=0}){
   <div class="compareControls"><button type="button" aria-pressed="false" id="compareFit" ${count||p.gear?.float||growthMark(shown)?'':'disabled'}>Original</button><button type="button" id="showGear" aria-pressed="false">Try moves</button><button type="button" data-nav="battle">Play　▶</button></div>
  </div><section class="kitControls">
  <div class="between"><b>Fighter form</b><span>${p.birth?forms[p.birth.form]+' · '+birthTraits[p.birth.trait].name:'One pet · Shared XP'}</span></div>
- <div class="lineup" role="group" aria-label="Fighter">${forms.map((label,i)=>`<button data-form="${i}" aria-pressed="${form===i}" ${canWear(p,i,unlockedRank)?'':'disabled'} title="${canWear(p,i,unlockedRank)?label:i<8?'Other hatch':label+' · Unlocks at Lv '+formLevels[i]}">${sprite(atlas(i),fighters[i])}${i>=8&&!canWear(p,i,unlockedRank)?'Lv '+formLevels[i]:label}</button>`).join('')}</div>
+ <div class="lineup" role="group" aria-label="Fighter">${forms.map((label,i)=>`<button data-form="${i}" aria-pressed="${form===i}" ${canWear(p,i,unlockedRank)?'':'disabled'} title="${canWear(p,i,unlockedRank)?label:'Other hatch'}">${sprite(atlas(i),fighters[i])}${label}</button>`).join('')}</div>
  <div class="between"><b>Battle style</b><span>${pets[p.species].affinity}</span></div>${styleButtons()}
  <div class="growth"><div class="between"><label for="level">Preview growth</label><span>Lv ${shown} · Cosmetic only</span></div>
  <input type="range" min="1" max="20" value="${shown}" id="level" aria-label="Growth preview level"></div>
@@ -132,27 +133,48 @@ function growthArt(i,rank){
  return sprite('ages',ages[i],'growthArt','--size:'+([70,78,87,92][i])+'%')+
   (mark?sprite(mark.sheet,mark.box,'floatie','--enamel:'+mark.box[4]):'');
 }
+function rollOdds(){
+ return '<div class="rollOdds"><span>Per trait</span>'+rarities.map(r=>`<b style="color:${r.color}">${r.name} ${r.odds}%</b>`).join('')+'</div>';
+}
+function rollLine(slot,id,label,detail){
+ const tier=rarity(id);
+ return `<div class="rollLine" style="--tier:${tier.color}"><small>${slot}</small><div><b>${label}</b><p>${detail}</p></div><em>${tier.name}</em></div>`;
+}
+function counterList(edges,value,name){
+ const labels=ids=>ids.map(name).join(' · ');
+ return `<div class="counters"><div><small>+${value} vs</small> ${labels(edges.strong)}</div><div><small>−${value} vs</small> ${labels(edges.weak)}</div></div>`;
+}
 function hatchPanel(p,owner,native,rank){
  const b=p.birth,trait=b&&birthTraits[b.trait],duel=p.battle&&!p.battle.result;
  if(!trait){
   const fresh=native?.hatched===false,ready=native?.pet?.genesisId&&['minted','unminted'].includes(native.pet.nft?.status);
-  return `<section class="hatchRoll"><div class="rollArt" aria-hidden="true">${forms.slice(0,8).map((_,form)=>`<img alt="" src="${portraitPath(0,{form})}">`).join('')}</div>
-   <strong>${fresh?'Name your first hatch':ready?'Reveal your fighter':'Eight fighters · Eight birth traits'}</strong>
-   <p>One random fighter and one trait stay with your original. Unlock Chad at Lv 5 and Ape at Lv 10. Minting is separate.</p>
+  return `<section class="hatchRoll"><div class="rollArt" aria-label="Possible hatches">${forms.map((name,form)=>`<figure><img alt="" src="${portraitPath(0,{form})}"><figcaption>${name}</figcaption></figure>`).join('')}</div>
+   <strong>${fresh?'Name your first hatch':ready?'Reveal your fighter':'10 pets · 10,000 builds'}</strong>
+   <p>Each pet has a 10% chance to hatch. Roll a passive, a special ability and a trading style independently. Your wallet keeps one pet and its rolls. Minting is separate.</p>
+   ${rollOdds()}
    ${duel?'<button data-action="changePet">Resume your duel first</button>':fresh?`<div class="hatchEntry"><input id="hatchName" placeholder="Pet name" aria-label="Pet name" maxlength="20" autocomplete="off"><button id="birthButton" data-hatch="new">Hatch on AXO.pet</button></div>`:
     ready?'<button id="birthButton" data-hatch="reveal">Reveal & lock my fighter　›</button>':
     !owner?'<button data-hatch="trial">Try a guest hatch　›</button>':native?'<p>Refresh to verify the original passport.</p>':'<button data-hatch="connect">Link AXO.pet to hatch　›</button>'}
   </section>`;
  }
- const power=powerRank(rank),next=[1,5,10,20][power],names=ids=>ids.map(id=>birthTraits[id].name).join(' · ');
+ const power=powerRank(rank),next=[1,5,10,20][power],style=tradeStyles[b.styleRoll];
+ const passive=traits[b.passive];
  return `<section class="hatchRoll revealed" style="--gene:${trait.color}">
   <div class="birthHeader"><img src="${portraitPath(b.species,{form:b.form})}" alt="${forms[b.form]}"><div>
-   <small>${b.trial?'Guest trial':'Hatched'}　/　${forms[b.form]} · ${trait.name}</small>
-   <strong>${trait.ability}</strong><p>${abilityText(b.trait,rank)}</p></div></div>
-  <div class="geneSteps">${[1,5,10,20].map((n,i)=>`<span class="${n<=rank?'active':''}" title="${abilityText(b.trait,n)}">Lv ${n}${i===1?' · Chad':i===2?' · Ape':''}</span>`).join('')}</div>
-  <p>${next?'Next at Lv '+next+' · '+abilityText(b.trait,next).split(' · ')[1]:'Fully trained · Rank 4'}</p>
-  <div class="counters"><div><small>+2 vs</small> ${names(trait.strong)}</div><div><small>−2 vs</small> ${names(trait.weak)}</div></div>
-  <p>Matchups affect skills and ultimates. In daily duels, the trait adds ${power} ${[0,2,5,7].includes(b.trait)?'damage':'block'} on your pet skill.</p>
+   <small>${b.trial?'Guest trial':'Hatched'}　/　${forms[b.form]} · Rank ${power}</small>
+   <strong>${trait.ability}</strong><p>${next?'Lv '+next+' upgrade · '+abilityText(b.trait,next).split(' · ')[1]:'Fully trained · All 4 ranks'}</p></div></div>
+  <div class="geneSteps">${[1,5,10,20].map(n=>`<span class="${n<=rank?'active':''}" title="${abilityText(b.trait,n)}">Lv ${n}</span>`).join('')}</div>
+  <div class="rollSet" aria-label="Rolled combat traits">
+   ${rollLine('Ability',b.trait,trait.name,abilityText(b.trait,rank))}
+   ${passive?rollLine('Passive',b.passive,passive[0],passive[1]+' · '+passive[2]+'s cooldown'):''}
+   ${style?rollLine('Style',b.styleRoll,style.name,style.text):''}
+  </div>
+  <details class="buildGuide"><summary>Strengths &amp; counters</summary>
+   <b>Skill &amp; ultimate · ${trait.name}</b>${counterList(trait,2,i=>birthTraits[i].name)}
+   ${passive?`<b>Heavy attacks · ${passive[0]}</b>${counterList(passiveEdges[b.passive],1,i=>traits[i][0])}`:''}
+   <p>Other matchups are neutral. In daily duels, ${trait.name} adds ${power} ${dailyBonus(b.trait)} on your pet skill.</p>
+   ${rollOdds()}
+  </details>
   <div class="birthActions"><button data-nav="gear">Equip gear　›</button>${b.trial?'<button data-hatch="leaveTrial">End trial</button>':'<button data-nav="battle">Battle　▶</button>'}</div>
  </section>`;
 }

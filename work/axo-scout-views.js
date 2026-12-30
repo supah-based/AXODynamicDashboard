@@ -7,8 +7,7 @@ const when=t=>new Date(t).toLocaleString('en-GB',{month:'short',day:'numeric',ho
 const change=v=>Number.isFinite(v)?`<b class="${v<0?'red':v>0?'green':''}">${v>0?'+':''}${v.toFixed(2)}%</b>`:'—';
 const short=a=>a?esc(a.slice(0,5)+'…'+a.slice(-4)):'—';
 const chain=p=>chains[p.chain]||esc(p.chain);
-const art=['axo','runner','cat','pup','frog','penguin','capy','bandit'];
-const avatar=(p,size=42)=>`<img class="avatar" width="${size}" height="${size}" src="/pet/ink/${art[p?.form]||'axo'}-0.webp" alt="">`;
+const avatar=(p,size=42)=>`<img class="avatar" width="${size}" height="${size}" src="${esc(p?.avatar||'/pet/ink/axo-0.webp')}" alt="">`;
 const coin=p=>`<span class="coin">${esc((p.symbol||'?').slice(0,2))}${/^https:\/\//.test(p.imageUrl)?`<img loading="lazy" referrerpolicy="no-referrer" alt="" src="${esc(p.imageUrl)}">`:''}</span>`;
 const project=p=>esc('/?'+new URLSearchParams({view:'compact-intel',stream:'project',chain:p.chain,address:p.address,pool:p.pool}));
 const research=p=>esc('/pet/?'+new URLSearchParams({chain:p.chain,address:p.address,pool:p.pool})+'#scout');

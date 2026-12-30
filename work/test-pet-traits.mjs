@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {fighter,reef,advance} from './axo-pet-reef.mjs';
 import {kits,dailyKit,dailyPulse,dailySpecial,formMove} from './axo-pet-combat.mjs';
 import {resolveMelee} from './axo-pet-melee.mjs';
-import {traits,tickTraits,birthTraits,abilityText,matchup,powerRank,weapons,protections,hitEffects,dailyAttackKind,dailyEffects} from './axo-pet-traits.mjs';
+import {traits,tickTraits,birthTraits,abilityText,matchup,passiveEdges,passiveMatchup,powerRank,weapons,protections,hitEffects,dailyAttackKind,dailyBonus,dailyEffects} from './axo-pet-traits.mjs';
 import {begin,createPet,intent,moves,step} from './axo-pet-battle.mjs';
 
 const setup=(form=0,count=2)=>{
@@ -15,17 +15,24 @@ const setup=(form=0,count=2)=>{
 const strike=(form=0,i=0,move=4)=>({i,move,skill:formMove(kits[form],move)});
 assert.equal(kits.length,10);
 assert.equal(traits.length,kits.length);
-assert.equal(birthTraits.length,8);
-assert.equal(new Set(birthTraits.map(t=>t.ability)).size,8);
+assert.equal(birthTraits.length,10);
+assert.equal(new Set(birthTraits.map(t=>t.ability)).size,10);
+assert.equal(passiveEdges.length,traits.length);
+assert.deepEqual(birthTraits.map((_,id)=>dailyBonus(id)),['damage','block','damage','block','block','damage','block','damage','damage','block']);
 assert.deepEqual([1,4,5,9,10,19,20,99].map(powerRank),[1,1,2,2,3,3,4,4]);
-for(const bad of [undefined,null,NaN,'0',-1,8,1.5]){
+for(const bad of [undefined,null,NaN,'0',-1,10,1.5]){
  assert.equal(matchup(1,bad),0);assert.equal(matchup(bad,7),0);
+ assert.equal(passiveMatchup(1,bad),0);assert.equal(passiveMatchup(bad,7),0);
+ const invalid=fighter(0,{},1,bad,bad,bad);
+ assert.deepEqual([invalid.trait,invalid.passive,invalid.styleRoll],[null,null,null]);
  assert.equal(abilityText(bad,1),'');
 }
 for(const [id,t] of birthTraits.entries()){
  assert.equal(new Set([id,...t.strong,...t.weak]).size,5);
  assert.equal(new Set([1,5,10,20].map(l=>abilityText(id,l))).size,4);
- for(let other=0;other<8;other++){
+ const p=fighter(0,{form:9-id},1,id,id,id);
+ assert.deepEqual([p.trait,p.passive,p.styleRoll],[id,id,id]);
+ for(let other=0;other<10;other++){
   const sign=t.strong.includes(other)?1:t.weak.includes(other)?-1:0;
   assert.equal(matchup(id,other),sign);
   assert.equal(matchup(other,id)+sign,0);
@@ -33,6 +40,69 @@ for(const [id,t] of birthTraits.entries()){
    const effect=hitEffects({trait:id},{trait:other},move,false);
    assert.equal(effect.hit,[4,5].includes(move)?sign*2:0);
   }
+ }
+}
+for(const [id,t] of passiveEdges.entries()){
+ assert.equal(new Set([id,...t.strong,...t.weak]).size,5);
+ for(let other=0;other<10;other++){
+  const sign=t.strong.includes(other)?1:t.weak.includes(other)?-1:0;
+  assert.equal(passiveMatchup(id,other),sign);
+  assert.equal(passiveMatchup(other,id)+sign,0);
+  for(const move of [1,2,3,4,5,6,7,8,9,10,11,12,13]){
+   const effect=hitEffects({gear:{form:0},passive:id},{gear:{form:0},passive:other},move,false);
+   assert.equal(effect.hit,[3,9,10,12,13].includes(move)?sign:0);
+  }
+  const daily={passive:id,foePassive:other,form:9,foeForm:9,turn:4,foe:0};
+  assert.deepEqual(dailyEffects({...daily,combo:2},'pulse',intent(daily)),{hit:sign,shield:sign});
+  assert.deepEqual(dailyEffects({...daily,reply:true},'pulse',intent(daily)),{hit:sign,shield:sign});
+  assert.deepEqual(dailyEffects(daily,'vault',intent(daily)),{hit:0,shield:0});
+  assert.deepEqual(dailyEffects(daily,'pulse',intent(daily)),{hit:0,shield:sign});
+ }
+}
+// The same hatch roll works on every body. Without a roll, even a perfect
+// match for an old body-based trigger must not activate a passive.
+for(const [form,k] of kits.entries())for(let passive=0;passive<traits.length;passive++){
+ const {a,b,g}=setup(form);
+ Object.assign(a,{passive,calm:59,damage:80,airUsed:1,guardHP:25,dash:4,petCool:71});
+ if(passive===1)Object.assign(a,{evade:3,counter:2});
+ if(passive===4)Object.assign(a,{struckAt:g.frame,swing:13});
+ g.impacts=[{i:passive===0?1:0,j:passive===0?0:1,kind:'hit',at:g.frame,damage:18,dx:1,dz:0,move:[1,1,9,3,13,4,0,11,10,12][passive]}];
+ const plain={...a,passive:null};tickTraits({...g,players:[plain,{...b}]});
+ assert.equal(plain.traitAt,-120);
+ tickTraits(g);
+ assert.equal(a.traitAt,g.frame,k.name+' × '+traits[passive][0]);
+ assert.equal(a.traitReady,g.frame+traits[passive][2]*30);
+ assert([a.damage===68,a.dash===0,a.airUsed===0,a.guardHP===50,a.springJump,b.vx>.1,a.damage===72,a.petCool===11,a.guardHP===45,a.dash===0][passive]);
+}
+{
+ const {a,b,g}=setup(4);a.passive=5;
+ resolveMelee(g,[strike(4)]);const pull=b.vx;tickTraits(g);
+ assert(b.vx<pull&&pull<0,'Frozen Assets strengthens a pull instead of reversing it');
+}
+for(const passive of [null,2]){
+ const {a,b,g}=setup();
+ a.passive=passive;b.passive=3;
+ resolveMelee(g,[strike(0,0,12)]);
+ assert.equal(g.impacts[0].passiveEdge,passive===null?undefined:1);
+ assert.equal(b.damage,kits[0].launch.hit+(passive===null?0:1));
+}
+// Two simultaneous heavy hits straddle the damage threshold. Styles
+// use pre-hit damage and impacts credit the actual per-fighter modifier.
+for(const reverse of [true,false])for(const initial of [49,50]){
+ const {a,b,c,g}=setup(0,3);a.styleRoll=2;c.styleRoll=3;b.damage=initial;
+ const strikes=[strike(0,0,12),strike(0,2,12)];
+ resolveMelee(g,reverse?strikes.reverse():strikes);
+ assert.equal(g.impacts.length,2);
+ for(const e of g.impacts){
+  const expected=(initial<50?1:-1)*(e.i===0?1:-1);
+  assert.equal(e.style,expected);
+  assert.equal(e.damage,kits[0].launch.hit+expected);
+ }
+ assert.equal(b.damage,initial+kits[0].launch.hit*2);
+ const board={styleRoll:2,enemy:100-initial};
+ assert.equal(dailyEffects(board,'pulse').hit,0);
+ for(const state of [{reply:true},{combo:2}]){
+  assert.equal(dailyEffects({...board,...state},'pulse').hit,initial<50?1:-1);
  }
 }
 // Exercise the public fighter factory and ordinary input path together.
@@ -62,7 +132,37 @@ for(const level of [1,5,10,20,99]){
   assert.equal(a.petCool,90-(trait===5?8+rank*4:0));
   assert.equal(b.dash,trait===6?b.stun+3+rank*3:0);
   assert.equal(b.vx,.4*(trait===7?1+(2+rank*2)/100:1));
+  assert.deepEqual(a.breakout,trait===8?{until:g.frame+90,amount:rank+1}:null);
+  assert.deepEqual(a.hodl,trait===9?{until:g.frame+90,amount:rank+1}:null);
  }
+}
+{
+ const {a,b,g}=setup();
+ a.trait=8;b.trait=9;a.level=20;
+ resolveMelee(g,[strike(),strike(0,1)]);
+ assert(a.breakout&&b.hodl,'Trade does not consume new abilities on the same tick');
+ g.frame++;b.inv=0;b.blocking=true;
+ resolveMelee(g,[strike(0,0,12)]);
+ assert(a.breakout&&b.hodl,'A block does not spend either buff');
+ g.frame++;b.blocking=false;
+ resolveMelee(g,[strike(0,0,1)]);
+ assert(a.breakout&&!b.hodl,'Light contact uses only the protective charge');
+ assert.equal(g.impacts.at(-1).damage,kits[0].combo[0].hit-2);
+ g.frame++;b.inv=0;
+ resolveMelee(g,[strike(0,0,12)]);
+ assert.equal(g.impacts.at(-1).damage,kits[0].launch.hit+5);
+ assert.equal(a.breakout,null);
+}
+for(const trait of [8,9]){
+ const {a,g}=setup();a.trait=trait;
+ const key=trait===8?'breakout':'hodl';
+ resolveMelee(g,[strike()]);g.frame+=89;tickTraits(g);assert(a[key]);
+ g.frame++;tickTraits(g);assert.equal(a[key],null);
+ for(const lives of [2,1]){
+  a.lives=lives;a[key]={until:g.frame+90,amount:4};a.x=11;a.freeze=0;
+  advance(g,[{},{}]);assert.equal(a[key],null);assert.equal(a.lives,lives-1);
+ }
+ a[key]={until:300,amount:4};reef(g.players,'duel',false);assert.equal(a[key],null);
 }
 for(const defense of [{x:6},{guard:1},{evade:5},{blocking:true},{blocking:true,perfect:2},{inv:12}]){
  const {a,b,g}=setup();Object.assign(a,{trait:4,damage:55});Object.assign(b,defense);
@@ -141,7 +241,7 @@ for(const form of [8,9]){
   assert(g.impacts.some(e=>e.kind==='hit'&&e.move===7));
  }else assert(a.x>.55);
  const {a:p,g:match}=setup(form);
- Object.assign(p,{guardHP:25,dash:4,countering:1});
+ Object.assign(p,{passive:form,guardHP:25,dash:4,countering:1});
  resolveMelee(match,[strike(form,0,form===8?10:12)]);tickTraits(match);
  assert.equal(p.traitReady,match.frame+300);
  if(form===8)assert.equal(p.guardHP,45);
@@ -179,4 +279,4 @@ for(let foe=0;foe<6;foe++){
  assert.equal(b.log[0].dealt,kits[8].super.hit+5);
  assert.equal(b.hp,100-15+dailySpecial(b).shield+1);
 }
-console.log('PASS 10 fighters, 8 hatch abilities, reciprocal matchups, 25 loadouts, defensive windows, daily attacks and simultaneous trades.');
+console.log('PASS 10 fighters × 10 passives, 10 hatch abilities, two reciprocal wheels, 25 loadouts, timed buffs, KO resets and daily attacks.');

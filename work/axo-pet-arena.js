@@ -3,7 +3,8 @@ import {newAttempt,record,rivals,challengeBot} from './axo-pet-practice.mjs';
 import {games} from './lounge.js';
 import {kitFor,formMove,canLink,precisionWindow,readyToStrike,defense,airborne,stunt} from './axo-pet-combat.mjs';
 import {friends} from './axo-pet-friends.mjs';
-import {traits,birthTraits,matchup,abilityText,weapons,protections} from './axo-pet-traits.mjs';
+import {tradeStyles,rarity,styleValue,validRoll,trialRoll} from './axo-pet-genetics.mjs';
+import {traits,birthTraits,matchup,passiveMatchup,abilityText,weapons,protections} from './axo-pet-traits.mjs';
 import {formats,settings,stepRoom,startBout,eventState} from './axo-pet-club.mjs';
 import {wins,teamNames,teamColors,warning,hole,segments,floorSlot,whaleLimit,waveRadius} from './axo-pet-heists.mjs';
 import {skyWidth,goalX,goalY} from './axo-pet-sky.mjs';
@@ -128,8 +129,13 @@ function bindMenu(kit,game){
   });
  }
 }
+const signed=n=>n>0?'+'+n:String(n);
+function matchupLine(p,q){
+ return 'Heavy '+signed(passiveMatchup(p.passive,q.passive))+' · Skill / Ult '+signed(2*matchup(p.trait,q.trait));
+}
 function matchView(game,kit,me,challenge,place){
- const [trait,description]=traits[formOf(me.gear)];
+ const [trait,description]=traits[me.passive]||[];
+ const style=tradeStyles[me.styleRoll];
  return `<div id="bracket"></div><article class="live matchHud">
  <div class="liveTop">
  <strong><small>${local?'Practice':'Live match'}<span> · ${place}</span></small>${challenge.name}<i id="trainingTag"></i></strong>
@@ -170,7 +176,9 @@ function matchView(game,kit,me,challenge,place){
   <div><b>C / LT · Lift</b> On hit, jump forward + attack. Lift in midair to dive. <b>R / RB · ${kit.toss.name}</b> ${kit.toss.tip}</div>
   <div><b>E / Y · ${kit.super.name}</b> ${kit.super.text}</div>
   <div><b>F / RT · ${kit.ultimate.name}</b> ${styles[me.species].ultimate} · ${techniques[me.species].text}</div>
-  <div><b>Passive · ${trait}</b> ${description}</div>
+  ${trait?`<div><b>${rarity(me.passive).name} passive · ${trait}</b> ${description}</div>`:''}
+  ${style?`<div><b>${rarity(me.styleRoll).name} style · ${style.name}</b> ${style.text}</div>`:''}
+  ${trait?game.players.filter(q=>q!==me&&(!game.vault||q.side!==me.side)).map(q=>`<div><b>vs ${kitFor(q).name}</b> ${matchupLine(me,q)} · ${[traits[q.passive]?.[0],birthTraits[q.trait]?.name,tradeStyles[q.styleRoll]?.name].filter(Boolean).join(' / ')||'No traits'}</div>`).join(''):''}
   ${birthTraits[me.trait]?`<div><b>${birthTraits[me.trait].name} · ${birthTraits[me.trait].ability}</b> ${abilityText(me.trait,me.level)}</div>`:''}
   ${[weapons[me.gear.tool],protections[me.gear.float]].filter(Boolean).map(g=>`<div><b>${g.name}</b> ${g.text}</div>`).join('')}
   <div><b>Breakfall · Q / LB</b> Tap block just before landing after a hit to recover and stop sliding. Costs 22 guard.</div>
@@ -548,14 +556,17 @@ function render(data){
  cue.hidden=!note;
  cue.classList.toggle('danger',game.sky?.wallet?.owner===you||!!game.hunt?.wave||!!game.rugs&&warning(game.rugs[floorSlot(me.x,skyWidth)],game.frame));
  const passive=$('traitStatus');
- passive.hidden=watching||game.over||!me.lives;
+ passive.hidden=watching||game.over||!me.lives||!traits[me.passive];
  if(!passive.hidden){
-  const [name,info,seconds]=traits[formOf(me.gear)];
+  const [name,info,seconds]=traits[me.passive];
   if(birthTraits[me.trait]){
-   const foe=all.find(f=>f!==me&&f.lives),edge=matchup(me.trait,foe?.trait);
-   const rival=birthTraits[foe?.trait];
-   const versus=all.length===2&&rival?' vs '+rival.name+(edge>0?' +2':edge<0?' −2':' ±0'):'';
-   const label=birthTraits[me.trait].name+versus;
+   const foe=all.length===2?all.find(f=>f!==me):null;
+   const style=tradeStyles[me.styleRoll];
+   const buff=me.breakout||me.hodl;
+   const timer=buff?' · '+(me.hodl?'Shield ':'Heavy +')+buff.amount+' '+Math.ceil((buff.until-game.frame)/ticks)+'s':'';
+   const label=(foe?matchupLine(me,foe):birthTraits[me.trait].name)+timer;
+   const hint=style&&foe?style.name+' · '+style.kind+' '+signed(styleValue(style,foe.damage)):'';
+   if(passive.title!==hint)passive.title=hint;
    if(passive.dataset.matchup!==label)passive.dataset.matchup=label;
   }
   const left=Math.max(0,(me.traitReady||0)-Math.max(30,game.frame));
@@ -569,7 +580,7 @@ function render(data){
  const spent=!watching&&me.lives&&!game.over&&me.spent&&game.frame-me.spent.at<30?me.spent:null;
  const bonus=!watching&&me.lives&&!game.over&&powers[spent?.kind||me.notice||me.buff];
  const perk=$('perk');
- const trait=!watching&&!game.over&&game.frame>=0&&game.frame-me.traitAt<45&&traits[formOf(me.gear)][0];
+ const trait=!watching&&!game.over&&game.frame>=0&&game.frame-me.traitAt<45&&traits[me.passive]?.[0];
  const earned=attempt?.eligible&&game.frame>=0&&game.frame-attempt.flash<34;
  const proc=!watching&&me.lives&&!game.over&&game.frame>=0&&game.frame-me.birthAt<32&&birthTraits[me.trait];
  const message=proc?'✦ '+proc.ability:earned?'★ '+attempt.title:spent?bonus.title+(spent.kind==='blink'?' · Extra dash':' · −'+spent.amount+'%'):trait?'✦ '+trait:bonus?bonus.icon+' '+bonus.title+(me.notice?' · '+bonus.info:' · '+Math.ceil(me.left/ticks)+'s'):'';
@@ -664,7 +675,7 @@ function render(data){
 export function tourArena(p,mode,arcade){
  stopArena();local=true;
  const challenge=modes[mode],place=challenge.title||venues[mode]||venues[challenge.venue];
- const game=reef([fighter(p.species,p.gear,p.level,p.trait),fighter((p.species+1)%6,{form:formOf(p.gear)===3?2:3})],mode,arcade);
+ const game=reef([fighter(p.species,p.gear,p.level,p.trait,p.passive,p.styleRoll),fighter((p.species+1)%6,{form:formOf(p.gear)===3?2:3})],mode,arcade);
  game.tour={yaw:-.34,pitch:.462,paused:matchMedia('(prefers-reduced-motion: reduce)').matches};
  // In the tour, pose on the first tier so the low decks don't cut across faces.
  for(const [i,f] of game.players.entries()){
@@ -726,7 +737,10 @@ export function enter(p,code,practice=false,mode='classic',arcade=true,style='ma
   const first=rotation++%rotationOrder.length;
   const bots=rotationOrder.slice(first).concat(rotationOrder.slice(0,first))
    .filter(f=>f!==formOf(p.gear)).slice(0,spec.max-1);
-  const seats=[fighter(p.species,p.gear,p.level,p.trait),...bots.map((form,i)=>fighter((p.species+i+1)%6,{form},p.level,birthTraits[p.trait]?(first+i)%8:undefined))].map(fighter=>({fighter,socket:true}));
+  const seats=[fighter(p.species,p.gear,p.level,p.trait,p.passive,p.styleRoll),...bots.map((form,i)=>{
+   const roll=validRoll(p.trait)?trialRoll():{};
+   return fighter((p.species+i+1)%6,{form},p.level,roll.trait,roll.passive,roll.styleRoll);
+  })].map(fighter=>({fighter,socket:true}));
   const r={...spec,mode,arcade,seats};
   const paint=()=>render({game:r.game,seat:0,you:r.pair.indexOf(0),series:eventState(r),style,ante,max:spec.max});
   startBout(r);

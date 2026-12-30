@@ -25,7 +25,7 @@ export function startBout(r){
  r.pair=bracket?(r.round===0?[0,1]:r.round===1?[2,3]:[r.history[0].winner,r.history[1].winner]):r.seats.map((_,i)=>i);
  const ps=r.pair.map(i=>{
   const seat=r.seats[i],old=seat.fighter;
-  seat.fighter=fighter(old.species,old.gear,old.level,old.trait);seat.pending=null;seat.input={};
+  seat.fighter=fighter(old.species,old.gear,old.level,old.trait,old.passive,old.styleRoll);seat.pending=null;seat.input={};
   return seat.fighter;
  });
  r.game=reef(ps,r.mode,r.arcade);r.pause=null;

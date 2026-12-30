@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import {chromium} from 'playwright';
 import {communityAction,communityView,reviewCommunity} from './axo-scout-community.mjs';
-import {createPet} from './axo-pet-battle.mjs';
+import {bindHatch,createPet,lineageKeys} from './axo-pet-battle.mjs';
 import {discovery} from './axo-pet-league.mjs';
 import Stream from './axo-stream-schema.cjs';
 
@@ -13,6 +13,8 @@ const address=n=>'0x'+String(n).padStart(40,'0'),a=address(9921),b=address(9922)
 const hour=3600000,start=Date.now()-hour*7,errors=[],actions=[];
 let now=start;
 const data={players:{[a]:createPet(),[b]:createPet()}},pools=new Map();
+bindHatch(data.players[a],{genesisId:'AXO-0000000008',lineageId:lineageKeys[0],xp:0},start);
+bindHatch(data.players[b],{genesisId:'AXO-0000000009',lineageId:lineageKeys[0],xp:0},start);
 const seed=(n,symbol)=>{
  const p={chain:'base',address:address(n),pool:address(n+100),symbol,provider:'Local fixture',seenAt:start,price:.125,liquidity:91000,volume1:17000};
  pools.set(Stream.key(p),p);
@@ -130,6 +132,11 @@ try{
  await second.fit(390,'dark','profile');
  const guest=await open(null,'scout&profile='+id);
  await guest.get('.hero h1').filter({hasText:'Pearl Scout'}).waitFor();
+ for(const [hub,selector,coat] of [[guest,'.hero .avatar','chad'],[second,'.profileBtn .avatar','ape']]){
+  const img=hub.get(selector).first();
+  assert.equal(await img.getAttribute('src'),'/pet/arena-'+coat+'-idle.webp');
+  await img.evaluate(el=>el.decode());
+ }
  const publicData=JSON.stringify(view(null,id));
  assert(![a,b,'fixture-receipt-',address(1),'petXP','epochXP'].some(v=>publicData.includes(v)));
  await first.get('.profileBtn').click();

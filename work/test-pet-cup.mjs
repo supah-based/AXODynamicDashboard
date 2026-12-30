@@ -55,7 +55,7 @@ for(let i=0;i<4;i++){hunt.frame+=whaleLimit;finishHeist(hunt,skyWidth,()=>{});}
 assert(hunt.over);assert.equal(hunt.winner,1);
 assert.equal(traits.length,10);
 for(let form=0;form<traits.length;form++){
- const pet=fighter(0,{form}),foe=fighter(1);
+ const pet=fighter(0,{form:(form+3)%10},1,undefined,form),foe=fighter(1);
  const g=reef([pet,foe],'duel',false);g.frame=70;
  Object.assign(pet,{calm:59,damage:80,airUsed:1,guardHP:25,dash:4,petCool:71});
  if(form===1)Object.assign(pet,{evade:3,counter:2});
@@ -69,7 +69,7 @@ for(let form=0;form<traits.length;form++){
 for(const mode of ['vault','rugfall','whale']){
  for(let k=0;k<4;k++){
   const g=reef(roster(),mode,!!(k%2));
-  g.players.forEach((p,i)=>{p.gear.form=(2*k+i)%8;});
+  g.players.forEach((p,i)=>{p.gear.form=(2*k+i)%10;});
   while(!g.over&&g.frame<3500)advance(g,g.players.map((_,i)=>cpu(g,i)));
   assert(g.over);assert(g.players.every(p=>Number.isFinite(p.x+p.z+p.damage+p.vx+p.vz)));
  }

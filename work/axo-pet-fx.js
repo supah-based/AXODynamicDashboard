@@ -1,5 +1,6 @@
 import {timeline,poseDuel,ease,peak,rise} from './choreography.js';
 import {kits} from './axo-pet-combat.mjs';
+import {energyBeam} from './beams.js';
 import {ultimate} from './ultimate.js';
 import {signature} from './impacts.js';
 import {element} from './elements.js';
@@ -221,6 +222,7 @@ export function attachFX(parent,f,tint,duel,index,local){
  if(!duel)return;
  f.charge=charge(f.decal?f.anchor:f.paws[index],tint);
  f.bolt=emitter(parent,tint);
+ f.beam=energyBeam(parent);f.from=new T.Vector3();f.to=new T.Vector3();
  f.barrier=group(parent);
  make(f.barrier,cap,shield);
  const arc=make(f.barrier,wave,luminous(0x99faff));arc.rotation.y=Math.PI/2;
@@ -245,7 +247,26 @@ export function playTurn(list,flash,battle,t,beat,reduced){
   const show=m.showpiece&&!reduced;
   // Let the elemental style frame the pet instead of masking the prop.
   f.element(show?{...m,special:false,heavy:false,q:q*.68,after:after+.042}:m,-a*2.096,0,t);
-  f.perform(show?q:2,heavy,-a*2.088,.04,0,a,0,blocked?2.91:3.58,false,!!last?.dealt);
+  // Brace for the discharge. Keep the drawn fighter behind its beam,
+  // while retaining the individual jump, wind-up and recovery poses.
+  if(show){
+   const rest=-a*2.088;
+   const brace=.86*rise(q,.35,.82)*(1-rise(after,.036,.19));
+   f.model.position.x+=(rest-f.model.position.x)*brace;
+  }
+  let muzzleX=f.model.position.x+a*(show?(f.form===9?1.09:.94):.46);
+  let muzzleY=(show?(f.form===9?.79:.97):1.13)+hop*(show?.82:1);
+  if(show&&f.gripPoint&&q>.02&&q<1.53){
+   // A rear-hand prop should never fire through the caster's silhouette.
+   // In those poses cast with the forward paw instead.
+   const hand=f.card.localToWorld(f.from.copy(f.gripPoint));
+   const lead=a*(hand.x-f.model.position.x);
+   const grip=rise(lead,.34,.68);
+   muzzleX+=(hand.x+a*.12-muzzleX)*grip;
+   muzzleY+=(hand.y-muzzleY)*grip;
+  }
+  f.perform(show?q:2,heavy,-a*2.088,.04,0,a,0,blocked?2.91:3.58,false,!!last?.dealt,
+   2.088+a*muzzleX,muzzleY-.04);
   const finisher=!i&&(last?.stage===3||last?.move==='pet');
   f.signature(-a*1.52,.092,.68,a,0,3.04,!reduced&&finisher&&!(f.form===4&&show)?(after+.068)/.291:2);
   const flashFrame=active?peak(after,-.017,0,.115):0;
@@ -255,14 +276,28 @@ export function playTurn(list,flash,battle,t,beat,reduced){
    flash.position.set(a*(blocked ? .861:1.55),1.39,1.1);
    flash.color.set(blocked?'#7bddff':show?kits[f.form].color:f.tint);
   }
-  const travel=ease((q-.47)/.53);
-  const size=active&&!special&&!show?rise(q,.31,.63)*(1-rise(after,.005,.066))*.249:0;
-  f.bolt.set(a*(-1.16+(blocked?2.07:2.79)*travel),1.14+.38*Math.sin(Math.PI*travel),.87,t,
-   size*(.78+travel),a*travel,f.tint);
+  // Sample the settled turn clock. The leading edge reaches the rival
+  // exactly on the strike beat, even when the finishing camera slows down.
+  const miss=i===1&&last?.move==='vault';
+  const move=heavy?5:show||special?4:finisher?3:last?.strike&&!i?last.strike:1;
+  const travel=ease((q-(show?.79:.65))/(show?.21:.35));
+  const tail=heavy?.155:show||special?.19:.165;
+  const phase=after<0?.16*travel:.16+.84*after/tail;
+  const emitting=active&&!reduced&&travel>0&&phase<1;
+  if(emitting){
+   const from=f.from.set(muzzleX,muzzleY,.78);
+   const targetX=a*(miss?.82:1.54);
+   if(a*(targetX-from.x)<.45)from.x=targetX-a*.45;
+   const to=f.to.set(targetX,miss?.64:1.32,1.04).lerp(from,1-travel);
+   f.beam(phase,f.form,move,from,to,blocked,miss);
+   // A compact plasma head rides the leading edge, then yields to the hit.
+   const size=blocked||miss||show?0:.145*rise(q,.65,.85)*(1-rise(after,0,.045));
+   f.bolt.set(to.x,to.y,to.z,t,size,a*travel,f.tint);
+  }else{f.beam(2);f.bolt.set(0,0,0,t,0,0,f.tint);}
   f.barrier.visible=block>.047;
   f.barrier.position.set(-a*1.243,1.27,.34);
   f.barrier.scale.set(a*.696*block,1.284*block,1.14*block);
-  f.fx(a*(blocked ? .75:1.514),1.31,1.091,active?after*4.9:0,heavy?1.39:finisher?1.27:special?1.12:.9);
+  f.fx(a*(blocked ? .75:1.514),1.31,1.091,active?after*4.9:0,show?(heavy?.99:.83):heavy?1.39:finisher?1.27:special?1.12:.9);
   f.shadow.position.set(f.model.position.x,.034,f.model.position.z);
   f.shadow.scale.set(2.46+hop,1.59+hop,1);
  });

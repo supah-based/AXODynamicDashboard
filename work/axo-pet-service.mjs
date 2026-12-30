@@ -9,7 +9,7 @@ import Stream from './axo-stream-schema.cjs';
 import {mediaUrl} from './axo-media.mjs';
 import Networks from './axo-hatchery-networks.cjs';
 import {body,check,fail,send,store} from './axo-community-store.mjs';
-import {createPet,feed,play,day,bindHatch} from './axo-pet-battle.mjs';
+import {createPet,feed,play,day,bindHatch,withBirthRolls} from './axo-pet-battle.mjs';
 
 const hour=3600000,chains=['robinhood','base','bsc','arc','solana'];
 const valid=v=>Number.isFinite(v)&&v>0?v:null;
@@ -116,7 +116,7 @@ export function createPetService({file,auth,snapshot,communityPools,communityQue
  async function view(owner){
   const time=now(),data=await db.read();
   const candidates=[...petPools(snapshot(),time).values()].filter(p=>!p.excluded);
-  return {now:time,owner,league:leagueView(data,owner,time),rushAwards:rushAwards.view(data,owner,time),x:social.view(data,owner),questsEnabled:!!communityQuest,pet:owner?data.players[owner]||createPet():null,candidates,calls:publicCalls(data,time)};
+  return {now:time,owner,league:leagueView(data,owner,time),rushAwards:rushAwards.view(data,owner,time),x:social.view(data,owner),questsEnabled:!!communityQuest,pet:owner?withBirthRolls(data.players[owner]||createPet()):null,candidates,calls:publicCalls(data,time)};
  }
  async function handle(req,res,u){
   if(!u.pathname.startsWith('/api/pet/'))return false;
@@ -166,7 +166,7 @@ export function createPetService({file,auth,snapshot,communityPools,communityQue
    }
    await db.update(data=>{
     check(identity(req)===owner,'Wallet session expired.',401);
-    const p=data.players[owner]??=createPet();
+    const p=data.players[owner]=withBirthRolls(data.players[owner]||createPet());
     if(d.action==='bind'||p.birth&&['gear','begin','select','bond'].includes(d.action)){
      const original=readOriginal?.(req,owner,true);
      if(d.action==='bind'){

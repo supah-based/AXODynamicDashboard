@@ -8,7 +8,8 @@ import {createRushDuel,rushInvite} from './duel.js';
 import {dressLocker,passportScreen,fitting} from './locker.js';
 import {createDen} from './den.js';
 import {createAccess} from './access.js';
-import {traits,birthTraits,dailyAttackKind} from './axo-pet-traits.mjs';
+import {tradeStyles,rarity,validRoll} from './axo-pet-genetics.mjs';
+import {traits,birthTraits,dailyAttackKind,passiveMatchup,matchup} from './axo-pet-traits.mjs';
 import {districts,games,showStage,eventControls,practice,updateFormat,readAnte,venue} from './lounge.js';
 import {settings} from './axo-pet-club.mjs';
 import {goals,progress,starCount,rivals,loadRival,setRival} from './axo-pet-practice.mjs';
@@ -16,7 +17,7 @@ import {kitFor,dailyKit,dailyPulse,dailySpecial,formMove} from './axo-pet-combat
 import {duelClock} from './axo-pet-finish.mjs';
 import {soundButton,turnSound,silence,denSound} from './sound.js';
 import {modes,techniques,venues,capacity,powers,terrain} from './reef.js';
-import {canWear,formLevels,forms,formOf,portraitPath,styles,timing,step,pets,arenaProgress,day,createPet,play,feed,intent,moves,begin} from './battle.js';
+import {canWear,trialRoll,forms,formOf,portraitPath,styles,timing,step,pets,arenaProgress,day,createPet,play,feed,intent,moves,begin} from './battle.js';
 import {display,bounce,getLook,selectLook} from './scene.js';
 import {enter,stopArena,playing,tourArena} from './arena.js';
 import {portrait,crystal} from './art.js';
@@ -49,6 +50,12 @@ let fightRoom=location.hash==='#fighter';
 if(fightRoom)tab='battle';
 let guest=createPet();
 try{const local=JSON.parse(localStorage.getItem('axo-pet-preview-1'));if(local&&pets[local.species]&&Array.isArray(local.history))guest=local;}catch{}
+// Fill missing rolls on guest trials saved before the ten-pet release.
+if(guest.birth?.trial&&!validRoll(guest.birth.passive)){
+ const {passive,styleRoll}=trialRoll();
+ Object.assign(guest.birth,{passive,styleRoll});
+ try{localStorage.setItem('axo-pet-preview-1',JSON.stringify(guest));}catch{}
+}
 function notice(t){if($('denError')){$('denError').textContent=t;return;}$('notice').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('notice').textContent='',4700);}
 async function api(action){
  const r=await fetch(action?'/api/pet/action':'/api/pet/state',{cache:'no-store',signal:AbortSignal.timeout(14000),
@@ -98,7 +105,9 @@ try{
 }catch{}
 // A daily opponent keeps the same body for the full match, including reloads.
 function rivalGear(){
- const dayIndex=Math.floor(Date.parse(shownBattle().day)/86400000);
+ const b=shownBattle();
+ if(forms[b.foeForm])return {form:b.foeForm};
+ const dayIndex=Math.floor(Date.parse(b.day)/86400000);
  const form=dayIndex%forms.length;
  return {form:form===formOf(p.gear)?(form+1)%forms.length:form};
 }
@@ -129,7 +138,7 @@ const rushDuel=createRushDuel({
  soloURL:rushURL,sound:cue=>denSound(cue,formOf(p.gear))
 });
 // Only real progress leaves the wardrobe. A slider preview never enters a match.
-const look=()=>({species:p.species,gear:p.gear,trait:p.birth?.trait,level:tab==='den'?arenaProgress(p,hatchery.active(p)).rank:journey().rank});
+const look=()=>({species:p.species,gear:p.gear,trait:p.birth?.trait,passive:p.birth?.passive,styleRoll:p.birth?.styleRoll,level:tab==='den'?arenaProgress(p,hatchery.active(p)).rank:journey().rank});
 const btn=(action,txt,cls='minor')=>'<button class="'+cls+'" data-action="'+action+'">'+txt+'</button>';
 function renderSetting(){
  return '<div class="renderSetting" role="group" aria-label="Fighter artwork">'+
@@ -138,7 +147,7 @@ function renderSetting(){
 function lineup(){
  const form=formOf(p.gear),rank=formRank();
  return '<div class="lineup" role="group" aria-label="Fighter">'+forms.map((x,i)=>
-  !canWear(p,i,rank)?'<button data-form="'+i+'" disabled title="'+(i<8?'Different hatch':'Unlocks at level '+formLevels[i])+'"><img alt="" src="'+portraitPath(p.species,{form:i})+'">'+(i<8?x:'Lv '+formLevels[i])+'</button>':
+  !canWear(p,i,rank)?'<button data-form="'+i+'" disabled title="Different hatch"><img alt="" src="'+portraitPath(p.species,{form:i})+'">'+x+'</button>':
   pick('form','<img alt="" src="'+portraitPath(p.species,{form:i},getLook())+'">'+x,i,form)).join('')+'</div>';
 }
 function styleButtons(){
@@ -243,16 +252,16 @@ function chooseMode(key){
  showStage(key);showGoalsKey();
 }
 function lobby(){
- const kit=kitFor(p),f=kit.name,passive=traits[formOf(p.gear)],rank=journey().rank;
- const solo=p.birth&&formRank()<5;
+ const kit=kitFor(p),f=kit.name,passive=traits[p.birth?.passive],rank=journey().rank;
+ const solo=p.birth&&!forms.some((_,i)=>i!==formOf(p.gear)&&canWear(p,i,rank));
  const prev=solo?'':'<button class="fighterArrows" aria-label="Previous fighter" data-cycle="-1">‹</button>',next=solo?'':'<button class="fighterArrows" aria-label="Next fighter" data-cycle="1">›</button>';
  const intro='<div class="selectIntro"><div class="region"><i></i><b id="venue">'+venueLabel()+'</b> <span id="sizeTag"></span></div>'+
   '<h1 id="playName">'+modes[challenge].name+'</h1><h3 id="tagline"></h3><p id="goal" role="status">'+modes[challenge].goal+'</p>'+
   '<div class="infoKeys"><button data-action="lab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l4 1 11 11-3 3L4 7zM14 19l5-5m-2 3 4 4M3 21l6-6m-4-1 5 5m4-11 4-4 3-1-1 4-3 3"/></svg>Move lab</button><button data-action="tour"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12v16H6zM2 9a13 6 0 1 0 20 0M18 7l4 2-1 5"/></svg>Tour</button><button data-action="allGames"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>Rules &amp; stages</button></div></div>';
  const hero='<div class="fighterStand"><div id="champ" title="Drag to turn · Tap to replay entrance" aria-label="Replay fighter entrance" role="button" tabindex="0">'+portrait(p.species,p.gear,getLook())+'</div>'+
   '<div class="fighterBadge">'+prev+'<button data-action="changePet" title="Open fighter selection"><small>LV '+rank+' &nbsp; / &nbsp; '+pets[p.species].name+'</small><b>'+esc(petName())+'</b></button>'+next+'</div></div>';
- const gene=birthTraits[p.birth?.trait];
- const moves='<div class="armory"><button class="traitChip" data-nav="passport" title="'+(gene?gene.ability+' · '+gene.text:'Reveal your permanent fighter and ability')+'"><small>✦ '+(gene?gene.name+' · '+gene.ability:s.owner?'Reveal your fighter ›':'Try a hatch ›')+'</small><b>'+passive[0]+'</b><span>'+passive[1]+'</span></button>'+
+ const gene=birthTraits[p.birth?.trait],style=tradeStyles[p.birth?.styleRoll];
+ const moves='<div class="armory"><button class="traitChip" data-nav="passport" title="'+(gene?gene.ability+' · '+gene.text:'Hatch a pet to roll three combat traits')+'"><small>✦ '+(gene?rarity(p.birth.trait).name+' · '+gene.ability:s.owner?'Reveal your pet ›':'Try a hatch ›')+'</small><b>'+(passive?.[0]||'Hatch traits')+'</b><span>'+(style?style.name+' · View build ›':'10 pets · 3 random traits')+'</span></button>'+
   '<button class="fighterKey" data-action="changePet"><img alt="" src="'+portraitPath(p.species,p.gear,getLook())+'"><span><small>'+f+' · Fighter</small><b>Loadout ›</b></span></button>'+
   '<button class="rushKey" data-nav="log" data-training="stage"><small>Streams · Drills</small><b>Scout Rush ›</b></button>'+
   '<button class="duelKey" data-action="changePet"><small>Moon Gate</small><b>'+(activeDuel()?'Resume duel':'Daily duel')+' ›</b></button></div>';
@@ -348,8 +357,11 @@ const report=m=>'Turn '+m.turn+' · '+esc(m.strike?formMove(dailyKit(p.battle),m
 const airEmblem='<svg aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="#f9edff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path fill="#996cff" d="M7 38Q21 23 19 13L38 7 32 26Q25 23 7 38Z"/><path d="M13 32 29 16M5 31 12 23M18 38 25 31M26 40 31 34"/><path d="M7 9 10 5 11 9 15 11 11 12 9 16 8 12 4 11Z" fill="#fff" stroke="none"/></svg>';
 function arena(){
  const b=shownBattle(),op=intent(b),ready=!activeDuel();
+ const heavy=passiveMatchup(b.passive,b.foePassive),power=matchup(b.trait,b.foeTrait)*2;
+ const signed=n=>n>0?'+'+n:String(n);
+ const edges=b.trait==null?'':' · Heavy '+signed(heavy)+' · Skill '+signed(power);
  const intro=ready?b.result?b.result==='won'?'Victory in '+(b.turn-1)+' turns':b.hp?'Time up · 12 turns':'Knocked out':'Daily duel':'Turn '+b.turn+' / 12';
- const info=ready?b.result?b.name+' · '+p.wins+' wins in '+p.played+' duels':'Defeat '+b.name+' in 12 turns. You strike first.':
+ const info=ready?b.result?b.name+' · '+p.wins+' wins in '+p.played+' duels':'Defeat '+(forms[b.foeForm]||b.name)+' in 12 turns. You strike first.':
   '<strong>'+op.name+'</strong> incoming · '+op.damage+' damage'+(op.shield?' · Blocks '+op.shield:'');
  const deck=moves(b).map(([move,name,txt,on],i)=>{
   const delta=txt.match(/ · [+-]\d+ (?:hit|block)/g)?.join('')||'';
@@ -359,14 +371,16 @@ function arena(){
    '<span><strong>'+name+'</strong><span>'+desc+'</span><small>'+cost+'</small></span><kbd>'+(i+1)+'</kbd></button>';
  }).join('');
  const hp=ready?'':'<div class="charge"><span>Energy <b>'+b.power+'/4</b></span><div>'+[1,2,3,4].map(i=>'<i class="'+(b.power>=i?'lit':'')+'"></i>').join('')+'</div></div>';
- return '<article class="card arena"><div class="duelCaption"><strong>Moon Gate</strong> <span>Daily duel'+(b.trait!=null&&birthTraits[b.foeTrait]?' · '+birthTraits[b.foeTrait].name:'')+(b.gear?.float?' · '+dailyAttackKind(b,op):'')+'</span></div><div class="pit">'+
+ return '<article class="card arena"><div class="duelCaption"><strong>Moon Gate</strong> <span>Daily duel'+edges+(b.gear?.float?' · '+dailyAttackKind(b,op):'')+'</span></div><div class="pit">'+
   '<div class="stage duel" id="duel" aria-hidden="true"></div>'+
-  '<div class="fighters">'+fighter(b.species,petName(),b.hp,'hero')+fighter(b.foe,b.name,b.enemy,'rival')+'</div>'+
+  '<div class="fighters">'+fighter(b.species,petName(),b.hp,'hero')+fighter(b.foe,forms[b.foeForm]||b.name,b.enemy,'rival')+'</div>'+
   '<div class="recap" aria-hidden="true"></div>'+
   '<div class="fieldHUD '+(ready?'ready':'')+'"><div class="battleInfo" aria-live="polite"><h2>'+intro+'</h2><p>'+info+'</p></div>'+
   (ready?'<button class="start" data-action="begin">'+(b.result?'Battle again':'Start battle')+' <span>→</span></button>':hp)+'</div></div>'+
   (ready?cast():'<div class="moves">'+deck+'</div>')+
   '<details><summary>Duel rules'+(b.log.length?' &amp; turn history':'')+' <span>'+p.wins+' wins · '+p.played+' played</span></summary>'+
+  (b.trait!=null?'<p>Rival rolls · '+(traits[b.foePassive]?.[0]||'—')+' and '+birthTraits[b.foeTrait].name+'. Your heavy attacks '+signed(heavy)+', skills and ultimates '+signed(power)+'.</p>':'')+
+  (tradeStyles[b.styleRoll]?'<p>'+tradeStyles[b.styleRoll].name+' · '+tradeStyles[b.styleRoll].text+' The rival reaches 50% damage at 50 HP. Lineage moves count as tosses.</p>':'')+
   '<p>Both pets start at 100 HP. Press 1 three times for 17, 19 and 23 base damage. Fully block with 2, then press 1 to counter for 24. Use 6 to dodge and launch, then 1 twice for an aerial combo. Guard and dodge share a one-turn cooldown. Your pet special needs a turn to recharge. The rival changes daily at 00:00 UTC.</p>'+
   b.log.map(m=>'<p>'+report(m)+'</p>').join('')+'</details></article>';
 }
@@ -650,9 +664,9 @@ async function click(d){
  if(d.hatch==='trial'||d.hatch==='leaveTrial'){
   if(s.owner||activeDuel())throw Error('Trial hatches are available to guests between duels.');
   if(d.hatch==='trial'&&!p.birth){
-   const bits=crypto.getRandomValues(new Uint8Array(1))[0];
-   await update({action:'gear',slot:'form',choice:bits&7},false);
-   p.birth={trial:true,form:bits&7,trait:(bits>>3)&7,species:p.species};
+   const result=trialRoll();
+   await update({action:'gear',slot:'form',choice:result.form},false);
+   p.birth={...result,trial:true,species:p.species};
   }else if(d.hatch==='leaveTrial'&&p.birth?.trial)delete p.birth;
   try{localStorage.setItem('axo-pet-preview-1',JSON.stringify(p));}catch{notice('Device storage unavailable.');}
   denSound('hello',formOf(p.gear));draw();return;

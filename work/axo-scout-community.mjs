@@ -1,7 +1,7 @@
 // Community research is a separate, explicit publication. Nothing here changes
 // risk screens, trading scores, Hatchery awards, or the 24-hour Radar opt-in.
 import {check,id,line} from './axo-community-store.mjs';
-import {createPet,day,formOf,level,levels,previewXP} from './axo-pet-battle.mjs';
+import {createPet,day,formOf,level,levels,portraitPath,previewXP} from './axo-pet-battle.mjs';
 import {leagueTotals,leagueView} from './axo-pet-league.mjs';
 import Stream from './axo-stream-schema.cjs';
 
@@ -183,8 +183,10 @@ function identity(data,owner,stats){
  if(hunts>=3)badges.push('Fox Tracker');
  if(wins>=3)badges.push('Rush Champion');
  if(measured>=3)badges.push('Field Researcher');
+ // Use the Arena portrait selector without exposing private loadout or lineage.
+ const gear=data.players[owner]?.gear;
  return {id:p?.id||null,name:p?.name||'',bio:p?.bio||'',public:p?.public===true,
-  form:formOf(data.players[owner]?.gear),badges,rep,stats};
+  form:formOf(gear),avatar:portraitPath(0,gear,'ink'),badges,rep,stats};
 }
 
 export function communityView(data,owner,pools,t,{profile=null,summary=false}={}){

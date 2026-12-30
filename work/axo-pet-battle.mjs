@@ -1,6 +1,8 @@
 // Shared, deterministic free-play rules. Server owns signed battles. Guest copies stay on device.
 import {formOf,kits,dailyPulse,dailyKit,dailySpecial} from './axo-pet-combat.mjs';
-import {dailyEffects} from './axo-pet-traits.mjs';
+import {hatchRoll,validRoll} from './axo-pet-genetics.mjs';
+export {hatchRoll,trialRoll} from './axo-pet-genetics.mjs';
+import {birthTraits,dailyEffects} from './axo-pet-traits.mjs';
 import {befriend} from './axo-pet-friends.mjs';
 import {fittings} from './axo-pet-attachments.mjs';
 export {formOf};
@@ -41,11 +43,16 @@ export const day=t=>new Date(t).toISOString().slice(0,10);
 export const createPet=()=>({species:0,feeds:0,history:[],wins:0,played:0,battle:null,best:null});
 export const daily=t=>Math.floor(t/86400000)%6;
 export function begin(p,t){
- const foe=daily(t);
- return {day:day(t),foe,name:rivals[foe],turn:1,hp:100,enemy:100,power:1,guarded:false,
-  trait:p.birth?.trait,foeTrait:Math.floor(t/86400000)%8,level:arenaProgress(p).rank,
+ const foe=daily(t),date=Math.floor(t/86400000),form=formOf(p.gear);
+ // Rotate all nine other pets. The rival's trait slots have independent
+ // schedules, so seeing a familiar face doesn't guarantee the same build.
+ const foeForm=(form+1+date%(forms.length-1))%forms.length;
+ return {day:day(t),foe,foeForm,name:rivals[foe],turn:1,hp:100,enemy:100,power:1,guarded:false,
+  trait:p.birth?.trait,passive:p.birth?.passive,styleRoll:p.birth?.styleRoll,
+  foeTrait:date%birthTraits.length,foePassive:Math.floor(date/birthTraits.length)%birthTraits.length,
+  level:arenaProgress(p).rank,
   gear:{tool:p.gear?.tool||0,float:p.gear?.float||0},
-  species:p.species,form:formOf(p.gear),combo:0,stage:level(previewXP(p)),log:[],result:null};
+  species:p.species,form,combo:0,stage:level(previewXP(p)),log:[],result:null};
 }
 export function intent(b){
  const attack=[0,1,0,2,1,2,0][(b.turn-1+2*b.foe)%7];
@@ -153,32 +160,42 @@ export function feed(p,s,d,t){
 }
 
 export const lineageKeys=['sapphire_tide','solar_peach','emerald_sprout','amethyst_dream','rose_bloom','midnight_mint'];
-// Version 1 consumes two independent groups of three bits from the
-// random AXO.pet genesis ID. Minting later never changes either roll.
-export function hatchRoll(id){
- if(typeof id!=='string'||!/^AXO-[0-9A-F]{10}$/.test(id))throw Error('Invalid AXO.pet origin.');
- const bits=parseInt(id.slice(-2),16);
- return {version:1,form:bits&7,trait:(bits>>3)&7};
+// Pre-v2 hatches have an enduring fighter and skill. Fill only missing
+// slots, using the original ID even when no fresh Hatchery session exists.
+export function withBirthRolls(p){
+ const b=p?.birth;
+ if(!b||!b.genesisId||validRoll(b.passive)&&validRoll(b.styleRoll))return p;
+ const roll=hatchRoll(b.genesisId);
+ return {...p,birth:{...b,passive:validRoll(b.passive)?b.passive:roll.passive,
+  styleRoll:validRoll(b.styleRoll)?b.styleRoll:roll.styleRoll}};
 }
 export function bindHatch(p,original,t){
  const species=lineageKeys.indexOf(original?.lineageId);
  if(species<0||!Number.isSafeInteger(original?.xp)||original.xp<0)throw Error('Refresh your AXO.pet passport before revealing.');
  const {genesisId,xp}=original;
- const roll=hatchRoll(genesisId);
  if(p.birth){
   if(p.birth.genesisId!==genesisId||p.birth.species!==species)throw Error('This wallet already has a different hatch. Check your passport.');
+  p.birth=withBirthRolls(p).birth;
   p.birth.xp=xp;
   if(!canWear(p,formOf(p.gear)))routine(p,{action:'gear',slot:'form',choice:p.birth.form},t);
   return;
  }
  if(p.battle&&!p.battle.result)throw Error('Finish this duel before revealing your fighter.');
+ const roll=hatchRoll(genesisId);
  p.birth={...roll,genesisId,species,xp};
  p.species=species;p.companion=true;
  routine(p,{action:'gear',slot:'form',choice:roll.form},t);
 }
-export const formLevels=[1,1,1,1,1,1,1,1,5,10];
+export const formLevels=forms.map(()=>1);
+export function legacyFormLevel(p,i){
+ if(!p.birth||(p.birth.version??1)!==1||i===p.birth.form)return 0;
+ return i===8?5:i===9?10:0;
+}
 export function canWear(p,i,rank=arenaProgress(p).rank){
- return Number.isInteger(i)&&rank>=formLevels[i]&&(!p.birth||i>=8||p.birth.form===i);
+ if(!Number.isInteger(i)||!forms[i])return false;
+ if(!p.birth||p.birth.form===i)return true;
+ const legacy=legacyFormLevel(p,i);
+ return legacy>0&&rank>=legacy;
 }
 export const levels=[0,40,100,180,280,400,550,730,940,1200];
 // The original Hatchery retains its ten-level ledger. Additional XP unlocks
@@ -210,7 +227,7 @@ export function routine(p,d,t){
  if(d.action==='gear'){
   if(d.slot==='form'){
    if(!Number.isInteger(d.choice)||!forms[d.choice])throw Error('Choose a play form.');
-   if(!canWear(p,d.choice))throw Error(d.choice<8?'This fighter belongs to a different hatch.':'Reach level '+formLevels[d.choice]+' to equip this form.');
+   if(!canWear(p,d.choice))throw Error('That pet belongs to a different hatch.');
    if(p.battle&&!p.battle.result&&formOf(p.gear)!==d.choice)throw Error('Finish this duel before switching fighters.');
    // Claim an older single-name save for the form it was last played with.
    if(p.nickname){p.nicknames??={};p.nicknames[formOf(p.gear)]=p.nickname;}

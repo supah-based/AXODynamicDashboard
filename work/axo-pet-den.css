@@ -39,10 +39,12 @@
 .denFaces button{position:relative;width:100%;min-width:0;aspect-ratio:1;padding:0;background:linear-gradient(140deg,#2c4c57f0,#091329f5);border-radius:24%;box-shadow:inset 0 2px #ffffff18,0 4px 10px #0006;transition:transform .16s}
 .denFaces button[aria-pressed=true]{border:2px solid var(--friend);background:radial-gradient(ellipse at bottom,var(--friend),#0b394a);box-shadow:0 0 14px color-mix(in srgb,var(--friend) 35%,transparent)}
 .denFaces img{position:absolute;inset:-4% -4% 1%;width:108%;height:104%;object-fit:contain;filter:drop-shadow(0 3px 4px #01061377)}
-.denFaces button:disabled,.friendLog button:disabled{opacity:1;cursor:default}
-.denFaces button:disabled img,.friendLog button:disabled img{opacity:.55;filter:saturate(.38)}
-.denFaces small{position:absolute;bottom:0;left:50%;translate:-50% 0;white-space:nowrap;background:#061322ec;color:#ffdd85;font:800 clamp(9px,.73vw,13px)/1.2 Geist;border-radius:4px;padding:1px 2px}
-.friendLog button:disabled small{color:#ffdd85}
+.denFaces.denLegacy{grid-template-columns:repeat(3,1fr)}
+.denRoster .denHatch{display:flex;align-items:center;width:100%;margin:clamp(4px,1dvh,12px) 0;padding:0 6px;gap:4%;border:1px solid color-mix(in srgb,var(--friend) 55%,transparent);border-radius:12px;background:radial-gradient(ellipse at bottom left,color-mix(in srgb,var(--friend) 28%,#102139),#071626ec 75%);text-align:left}
+.denHatch img{width:37%;max-height:10dvh;aspect-ratio:1;object-fit:contain;filter:drop-shadow(0 3px 4px #01061388)}
+.denHatch span{font:900 italic clamp(12px,1.3vw,24px)/1.1 Geist;letter-spacing:-.03em}
+.denHatch small{display:block;color:var(--friend);font:730 clamp(10px,.95vw,16px)/1.3 Geist;letter-spacing:0;margin-top:3px}
+.denHatch:hover{border-color:var(--friend)}
 .denRoster .denLooks{width:100%;padding:10px 4px;border-radius:9px;font-weight:730}
 .petWords{left:66%;top:15%;max-width:27%;padding:.9em 1.18em;border-radius:1.2em 1.2em 1.2em .25em;background:#fff9e8;color:#142137;box-shadow:0 5px #dedabb,0 14px 30px #0004;font:770 clamp(15px,1.31vw,30px)/1.25 Geist;letter-spacing:-.025em;overflow-wrap:anywhere;pointer-events:none}
 .petWords:before{content:'';position:absolute;width:18px;height:19px;left:-9px;bottom:0;background:inherit;clip-path:polygon(100% 0,100% 100%,0 100%)}

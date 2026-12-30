@@ -9,7 +9,7 @@ import {hitEffects,settleAbility} from './axo-pet-traits.mjs';
 export function resetFight(p){
  Object.assign(p,{chain:0,pursuit:0,follow:0,opponent:-1,tossCool:0,smashCool:0,diving:false,petCool:0,cast:0,echo:0,freeze:0,
   airChain:false,blocking:false,guardHP:defense.max,guardRest:0,perfect:0,evade:0,
-  calm:0,springJump:false,traitAt:-120,birthAt:-120,guardHeld:false,attackHeld:false,brace:0,techAt:-120,stuntTap:0,
+  calm:0,springJump:false,traitAt:-120,birthAt:-120,breakout:null,hodl:null,guardHeld:false,attackHeld:false,brace:0,techAt:-120,stuntTap:0,
   counter:0,countering:-1,swing:0,struckAt:-1,queued:0,buffer:0,hooked:false,guard:0,aimX:p.x>0?-1:1,aimZ:0,
   dashHeld:false,dodgeTap:null,fallUntil:-1,precisionTap:0,precisionAt:-120,steerLeft:0,steerAt:-120});
 }
@@ -209,7 +209,7 @@ export function actions(g,p,i,u,x,z,strikes,skill,recovery){
  }
  p.vx+=driveX;p.vz+=driveZ;
 }
-export function event(g,kind,i,j,move,damage=0,precision=false){
+export function event(g,kind,i,j,move,damage=0,precision=false,shot){
  const p=g.players[i],q=g.players[j];
  const dx=q.x-p.x,dz=q.z-p.z,d=Math.hypot(dx,dz)||1;
  if(kind==='hit'){p.hits++;p.dealt+=damage;}
@@ -219,7 +219,12 @@ export function event(g,kind,i,j,move,damage=0,precision=false){
   dx:dx/d,dz:dz/d};
  if(precision)e.precision=true;
  // Contact anchors precede the launch step and survive snapshot interpolation.
- if(kind==='hit'&&move!==11){e.ax=p.x;e.ay=p.h;e.az=p.z;}
+ if(move!==11&&(kind==='hit'||kind==='block'||kind==='break'||kind==='parry')){
+  e.ax=p.x;e.ay=p.h;e.az=p.z;
+ }else if(move===11&&shot){
+  // A return shot can be travelling back toward the original attacker.
+  e.sx=shot.x;e.sy=shot.h;e.sz=shot.z;e.shotDX=shot.dx;e.shotDZ=shot.dz;
+ }
  g.impacts.push(e);
  if(g.impacts.length>16)g.impacts.shift();
  return e;
@@ -259,11 +264,11 @@ function projectiles(g,attacks){
   if(index<0)return true;
   const q=ps[index];
   if(q.blocking&&q.perfect&&s.bounces<2){
-   q.perfect=0;event(g,'parry',s.i,index,11);
+   q.perfect=0;event(g,'parry',s.i,index,11,0,false,s);
    s.dx*=-1;s.dz*=-1;s.i=index;s.bounces++;s.until=g.frame+spec.duration;
    return true;
   }
-  attacks.push({i:s.i,j:index,dx:s.dx,dz:s.dz,move:11,skill:spec,boost:s.boost,d:min});
+  attacks.push({i:s.i,j:index,dx:s.dx,dz:s.dz,move:11,skill:spec,boost:s.boost,d:min,shot:s});
   return false;
  });
 }
@@ -304,12 +309,15 @@ export function resolveMelee(g,strikes){
  }
  crack(g,strikes);
  if(!attacks.length)return;
+ // Simultaneous hits must all see the same pre-impact damage, even
+ // when the first contact crosses a style threshold for the next one.
+ const openingDamage=attacks.length>1?ps.map(p=>p.damage):null;
  const abilities=new Map();
- for(const {i,j,move,skill,dx,dz,d,boost,timed} of attacks){
+ for(const {i,j,move,skill,dx,dz,d,boost,timed,shot} of attacks){
   const p=ps[i],q=ps[j],stage=stageOf(move),light=stage===1||stage===2;
   const air=move>=7&&move<=9;
   if(q.evade){
-   if(move!==11)clearChain(p);event(g,'dodge',i,j,move);
+   if(move!==11)clearChain(p);event(g,'dodge',i,j,move,0,false,shot);
    if(q.evade>=3&&move!==10&&move!==11)windowFor(q,i);
    continue;
   }
@@ -318,19 +326,19 @@ export function resolveMelee(g,strikes){
    if(q.perfect&&move!==10&&move!==11){
     q.perfect=0;windowFor(q,i);
     p.stun=Math.max(p.stun,7);p.echo=0;
-    event(g,'parry',i,j,move);continue;
+    event(g,'parry',i,j,move,0,false,shot);continue;
    }
    const cost=light?22:move===5?60:42;
    q.guardHP=Math.max(0,q.guardHP-cost);
    if(q.guardHP){
     q.vx+=dx*.085;q.vz+=dz*.085;
-    event(g,'block',i,j,move);continue;
+    event(g,'block',i,j,move,0,false,shot);continue;
    }
    lower(q);q.stun=17;q.guardRest=26;q.counter=0;
-   event(g,'break',i,j,move);continue;
+   event(g,'break',i,j,move,0,false,shot);continue;
   }
   if(q.guard||hasShield(q)){
-   q.guard=0;if(move!==11)clearChain(p);event(g,'block',i,j,move);continue;
+   q.guard=0;if(move!==11)clearChain(p);event(g,'block',i,j,move,0,false,shot);continue;
   }
   // One steal per swipe. Cover, guard and dodge resolve first. Only the
   // remaining duration changes hands. No effect on XP, gear or wallets.
@@ -349,9 +357,14 @@ export function resolveMelee(g,strikes){
   // Grade only a connecting third link. Blocks, trades that interrupt a
   // setup, and openers redirected onto another target earn no bonus.
   const precision=timed&&stage===3;
-  const effect=hitEffects(p,q,move,!abilities.has(i));
+  const effect=hitEffects(p,q,move,!abilities.has(i),g.frame,openingDamage?.[j]);
+  // Spend once after defenses. New charges settle only after trades, so
+  // a simultaneous hit cannot consume a charge before it becomes visible.
+  if(effect.breakout)p.breakout=null;
+  if(effect.hodl)q.hodl=null;
   if(effect.birth!==null)abilities.set(i,{p,q,effect});
-  const damage=Math.max(1,skill.hit+(precision?4:0)+effect.hit);
+  const rawDamage=skill.hit+(precision?4:0)+effect.hit;
+  const damage=Math.max(1,rawDamage);
   if(p.buff==='buyback'&&(stage===3||move===10))rebates.push({p,recovery:precision||move===10?48:36});
   if(precision)p.precisionAt=g.frame;
   const scale=(g.hunt&&q.side===1?.59:g.vault?.81:g.mode==='diamond'?.78:g.mode==='bags'?.9:1)*(q.buff==='whale'?.5:1);
@@ -390,9 +403,15 @@ export function resolveMelee(g,strikes){
   const freeze=light||echo?0:stage===3||move===5||move===10?2:1;
   if(move!==11)p.freeze=Math.max(p.freeze,freeze);q.freeze=Math.max(q.freeze,freeze);
   interrupted.add(j);
-  const contact=event(g,'hit',i,j,move,damage,precision);
+  const contact=event(g,'hit',i,j,move,damage,precision,shot);
   if(effect.birth!==null)contact.birth=effect.birth;
   if(effect.edge)contact.edge=effect.edge;
+  if(effect.passiveEdge)contact.passiveEdge=effect.passiveEdge;
+  if(effect.style)contact.style=effect.style;
+  if(pull)contact.pull=true;
+  if(effect.breakout)contact.breakout=effect.breakout;
+  // Only report the amount actually absorbed above the one-damage floor.
+  if(effect.hodl)contact.hodl=Math.max(0,effect.hodl+rawDamage-damage);
   if(effect.gear)contact.gear=effect.gear;
  }
  // On a trade, guard/dash recovery precedes drain/freeze for either seat.

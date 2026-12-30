@@ -3,7 +3,7 @@ import {isAxoOrigin,isAxoHost} from './axo-request-origin.mjs';
 import {id} from './axo-community-store.mjs';
 import {settings,startBout,stepRoom,eventState} from './axo-pet-club.mjs';
 import {fighter,clamp,ticks,cheers} from './axo-pet-reef.mjs';
-import {arenaProgress,createPet,day,formOf} from './axo-pet-battle.mjs';
+import {arenaProgress,withBirthRolls,createPet,day,formOf} from './axo-pet-battle.mjs';
 import {createRushRooms} from './axo-pet-rush-server.mjs';
 
 // A tap can arrive in the same server tick as its release. Preserve the edge
@@ -73,7 +73,7 @@ export function attachPetArena(server,{db,identity,now=Date.now,pools,rushAwards
    if(connected.get(owner)===ws)connected.delete(owner);
    if(seat?.socket===ws){seat.socket=null;seat.vote=false;seat.input={};seat.pending=null;seat.left=now();broadcast(r);}
   });
-  const pet=(await db.read()).players[owner]||createPet();
+  const pet=withBirthRolls((await db.read()).players[owner]||createPet());
   if(ws.readyState!==1)return;
   if(u.searchParams.get('mode')==='rush'){
    if([...rooms.values()].some(room=>!room.finished&&room.seats.some(s=>s.owner===owner)))return reject('Close the open Arena match first.');
@@ -97,10 +97,10 @@ export function attachPetArena(server,{db,identity,now=Date.now,pools,rushAwards
    if([...rooms.values()].some(room=>room!==r&&!room.finished&&room.seats.some(s=>s.owner===owner))){
     if(!r.seats.length)rooms.delete(r.id);return reject('Rejoin your existing room or wait for it to close.');
    }
-   // Freeze verified progression at room entry. Broadcast only the rank and trait,
+   // Freeze verified progression at room entry. Broadcast only the rank and rolled traits,
    // never the signed session, XP totals or the private player record.
    const {rank}=arenaProgress(pet,pet.birth?cachedPetXP?.(req,owner,true):{xp:cachedPetXP?.(req,owner)});
-   seat={owner,fighter:fighter(pet.species,pet.gear,rank,pet.birth?.trait),input:{}};r.seats.push(seat);
+   seat={owner,fighter:fighter(pet.species,pet.gear,rank,pet.birth?.trait,pet.birth?.passive,pet.birth?.styleRoll),input:{}};r.seats.push(seat);
   }
   seat.socket=ws;seat.req=req;seat.last=now();broadcast(r);
   let windowAt=now(),count=0;

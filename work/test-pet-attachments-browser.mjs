@@ -90,6 +90,13 @@ try{
         check(ty<placement(coat,i,slot,item,i)[1],'Badge fails to clear Gem cap on '+coat+' '+i);
        }
        const position=prop.getWorldPosition(new T.Vector3());
+       if(slot==='tool'){
+        bare.paint(i,state,face);
+        for(const actor of [f,bare]){
+         const beam=actor.card.localToWorld(actor.gripPoint.clone());
+         check(position.distanceTo(beam)<1e-6,'Beam socket drift '+coat+' '+i+' '+face);
+        }
+       }
        const horizontal=face*px*(pose%3*512+tx-(x0+x1)/2);
        const vertical=px*(feet[page][form][pose]-ty)-.91;
        check(Math.hypot(position.x-horizontal,position.y-vertical)<1e-6,coat+' '+slot+' drift '+i);
