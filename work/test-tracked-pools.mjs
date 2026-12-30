@@ -51,6 +51,7 @@ const rotating=createTrackedPoolReader({now,dex:{get:async url=>{
 await rotating.refresh(many);t+=30000;await rotating.refresh(many);
 assert.deepEqual(batches.map(row=>row.length),[30,30]);
 assert.equal(rotating.current(many).length,34);
+assert.ok(batches.every(group=>many.slice(0,12).every(p=>group.includes(p.pair))));
 for(const result of [
  {at:t,data:{pairs:[pair(ref,{chainId:'arc'}),pair(ref,{pairAddress:addr(99)}),pair(ref,{baseToken:{address:addr(33)}})]}},
  {at:t+1,data:{pairs:[pair(ref)]}},
@@ -63,6 +64,22 @@ for(const result of [
  await stale.refresh([ref]);
  assert.deepEqual(stale.current([ref]),[]);
 }
+
+// Research-only watches receive follow-ups but never enter the primary
+// sample or trigger a held-position action.
+let warmed=[],followed=[];
+const watches=createTradingDesk({now,getPools:()=>[],trackedReader:{
+ refresh:async targets=>{warmed=targets;},
+ current:targets=>targets.map(p=>({...normalizePair(pair(p),t),provider:p.provider}))
+},traderLab:{
+ tracked:held=>held?[]:[ref],researchTargets:()=>[ref,dexRefs[1]],view:()=>({}),
+ monitor:()=>assert.fail('No holdings'),observe:async(sample,followups)=>{
+  assert.equal(sample.rows.length,0);followed=followups.map(r=>r.project.chain);
+ }
+}});
+await watches.monitor();await watches.scan();
+assert.deepEqual(warmed,[ref,dexRefs[1]]);
+assert.deepEqual(followed,['base','arc']);
 
 // Pending paper order drops out of all ranked feeds after its first tick.
 // Only the exact original pool/provider may advance it. The targeted result

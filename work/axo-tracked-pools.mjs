@@ -29,10 +29,14 @@ export function createTrackedPoolReader({dex=publicSources,gecko=geckoPublic,now
   return groups;
  }
  async function collect({id,source,chain,targets}){
-  const all=[...new Set([...targets.values()].map(p=>p.pool))].sort();
-  const start=(offset.get(id)||0)%all.length;
-  const batch=all.concat(all).slice(start,start+Math.min(30,all.length));
-  offset.set(id,start+batch.length);
+  // The desk puts held positions and orders ahead of research-only targets.
+  // Reserve the first slots for urgent checks; rotate the remaining slots.
+  const all=[...new Set([...targets.values()].map(p=>p.pool))];
+  const reserved=all.slice(0,12),rotating=all.slice(12);
+  const start=(offset.get(id)||0)%Math.max(1,rotating.length);
+  const tail=rotating.concat(rotating).slice(start,start+Math.min(18,rotating.length));
+  const batch=[...reserved,...tail].sort();
+  offset.set(id,start+tail.length);
   const pools=batch.join(',');
   const g=source==='gecko';
   const url=g?'https://api.geckoterminal.com/api/v2/networks/'+GECKO_NETWORKS[chain]+'/pools/multi/'+pools+'?include=base_token,quote_token':

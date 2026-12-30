@@ -17,9 +17,16 @@ export function normalizeSecurity(token,chain,address,receivedAt){
   return [{address:account,share,tag:typeof h.tag==='string'?h.tag.slice(0,70):null}];});
  const sum=holders.reduce((n,h)=>n+(h.share??0),0),complete=holders.length>0&&holders.length===raw.length&&holders.every(h=>h.share!==null)&&sum<=1.00001;
  const creatorAddress=!sol&&valid(token.creator_address,false)?token.creator_address:null;
- return {schemaVersion:2,status:'available',chain,address,receivedAt,source:'GoPlus',checks,holderCount:count(token.holder_count),holders,concentration:complete?{share:Math.min(sum,1),addresses:holders.length,exclusions:'None; pool, burn, exchange and locked addresses may be included.',denominator:'Provider-reported total token supply'}:null,creator:creatorAddress?{address:creatorAddress,share:fraction(token.creator_percent),attribution:'Provider-reported creator; direct address only, not linked wallets or team holdings.'}:null,verification:sol?null:bit(token.is_open_source),buyTax:sol?null:fraction(token.buy_tax),sellTax:sol?null:fraction(token.sell_tax),message:'Automated provider observations; incomplete coverage, not a safety rating.',coverage:sol?'Solana beta; source verification and creator holdings are not inferred.':'EVM source availability is not an audit or implementation verification.'};
+ const controls=sol?{}:{
+  ownerShare:fraction(token.owner_percent),creatorShare:fraction(token.creator_percent),
+  cannotBuy:bit(token.cannot_buy),personalTax:bit(token.personal_slippage_modifiable),cooldown:bit(token.trading_cooldown),
+  antiWhaleChanges:bit(token.anti_whale_modifiable),whitelist:bit(token.is_whitelisted),externalCall:bit(token.external_call),
+  selfDestruct:bit(token.selfdestruct),creatorHoneypot:bit(token.honeypot_with_same_creator),
+  pools:(Array.isArray(token.dex)?token.dex:[]).slice(0,100).filter(x=>valid(x?.pair,false)&&numberOrNull(x.liquidity)>0).map(x=>x.pair)
+ };
+ return {schemaVersion:2,controls,status:'available',chain,address,receivedAt,source:'GoPlus',checks,holderCount:count(token.holder_count),holders,concentration:complete?{share:Math.min(sum,1),addresses:holders.length,exclusions:'None; pool, burn, exchange and locked addresses may be included.',denominator:'Provider-reported total token supply'}:null,creator:creatorAddress?{address:creatorAddress,share:fraction(token.creator_percent),attribution:'Provider-reported creator; direct address only, not linked wallets or team holdings.'}:null,verification:sol?null:bit(token.is_open_source),buyTax:sol?null:fraction(token.buy_tax),sellTax:sol?null:fraction(token.sell_tax),message:'Automated provider observations; incomplete coverage, not a safety rating.',coverage:sol?'Solana beta; source verification and creator holdings are not inferred.':'EVM source availability is not an audit or implementation verification.'};
 }
-export function createSecurityApi({fetchImpl=fetch,now=Date.now,observeHolders:recordHolders=async d=>d}={}){
+export function createSecurityApi({fetchImpl=fetch,source=publicSources,now=Date.now,observeHolders:recordHolders=async d=>d}={}){
  const cache=new Map(),pending=new Map(),calls=[];let active=0;const queue=[],batchCooldowns=new Map();
  // Keep the comparable windows on the same cached observation consumed by
  // the Trading Desk. A slow write must never enrich a different snapshot.
@@ -44,11 +51,53 @@ export function createSecurityApi({fetchImpl=fetch,now=Date.now,observeHolders:r
   for(let i=0;i<keys.length;i++)pending.set(keys[i],job.then(out=>out[i]));let out;try{out=await job;}finally{for(const k of keys)pending.delete(k);}if(background)return rows.map(p=>out.find(d=>d.chain===p.chain&&d.address.toLowerCase()===p.address.toLowerCase())||{status:'unsupported',chain:p.chain,address:p.address});
   if(out.some(d=>d.status!=='available'))batchCooldowns.set(chain,now()+600000);return Promise.all(rows.map(p=>{const d=out.find(d=>d.chain===p.chain&&d.address.toLowerCase()===p.address.toLowerCase());if(d?.status==='available')return d;if(d)cache.delete(p.chain+':'+p.address.toLowerCase());return security(p);}));
  }
- async function security({chain,address}){
-  const sol=chain==='solana';if(!valid(address,sol)||(!sol&&!ids[chain]))return {status:'unsupported',chain,address,message:'GoPlus coverage has not been verified for this chain. Contract and holder evidence remain unknown.'};
-  const key=chain+':'+(sol?address:address.toLowerCase()),hit=cache.get(key);if(hit&&now()-hit.at<(hit.ttl||300000))return observeHolders(hit.data);if(pending.has(key))return pending.get(key);
-  while(calls.length&&now()-calls[0]>=60000)calls.shift();if(calls.length>=20)return {status:'unavailable',chain,address,message:'Public checks are rate limited. Retry in a minute.'};calls.push(now());
-  const job=(async()=>{if(active>=2)await new Promise(r=>queue.push(r));active++;try{const url='https://api.gopluslabs.io/api/v1/'+(sol?'solana/token_security':'token_security/'+ids[chain])+'?contract_addresses='+encodeURIComponent(address);let d,at=now();if(fetchImpl===fetch){const result=await publicSources.get(url,{ttl:300000});d=result.data;at=result.at}else{const r=await fetchImpl(url,{signal:AbortSignal.timeout(18000)});if(!r.ok)throw new Error('Public contract checks are unavailable.');d=await r.json()}const entry=Object.entries(d.result||{}).find(([k])=>sol?k===address:k.toLowerCase()===address.toLowerCase()),token=entry?.[1];const data=token&&typeof token==='object'&&!Array.isArray(token)&&Object.keys(token).length?normalizeSecurity(token,chain,address,at):{status:'unavailable',chain,address,message:'No evidence returned for this exact token.'};data.sourceUrl=url;cache.set(key,{at:now(),ttl:data.status==='available'?300000:30000,data});if(cache.size>100)cache.delete(cache.keys().next().value);return observeHolders({...data,sourceUrl:url})}catch(e){const data={status:'unavailable',chain,address,source:'GoPlus',message:'Provider unavailable; prior source flags require review.'};cache.set(key,{at:now(),data});return data}finally{active--;queue.shift()?.()}})();pending.set(key,job);try{return await job}finally{pending.delete(key)}
+ async function security({chain,address,sniperRefresh}){
+  const sol=chain==='solana';
+  if(!valid(address,sol)||(!sol&&!ids[chain]))return {status:'unsupported',chain,address,message:'GoPlus coverage has not been verified for this chain. Contract and holder evidence remain unknown.'};
+  const key=chain+':'+(sol?address:address.toLowerCase()),hit=cache.get(key);
+  // Only an internal boolean request may start the early paper-lane renewal.
+  // Expiry is tied to the source response, not the time we read our cache.
+  const ttl=sniperRefresh===true?240000:300000;
+  const stamp=hit?.data.receivedAt??hit?.at;
+  if(hit&&stamp<=now()&&now()-stamp<Math.min(ttl,hit.ttl||300000))return observeHolders(hit.data);
+  if(pending.has(key))return pending.get(key);
+  while(calls.length&&now()-calls[0]>=60000)calls.shift();
+  if(calls.length>=20)return {status:'unavailable',chain,address,message:'Public checks are rate limited. Retry in a minute.'};
+  calls.push(now());
+  const job=(async()=>{
+   if(active>=2)await new Promise(r=>queue.push(r));
+   active++;
+   try{
+    const url='https://api.gopluslabs.io/api/v1/'+(sol?'solana/token_security':'token_security/'+ids[chain])+'?contract_addresses='+encodeURIComponent(address);
+    let d,at=now();
+    if(fetchImpl===fetch){
+     const result=await source.get(url,{ttl});
+     if(result.delivery?.startsWith('stale')||!Number.isFinite(result.at)||result.at<=0||result.at>now()||now()-result.at>=ttl)throw Error('Dated source');
+     d=result.data;at=result.at;
+    }else{
+     const r=await fetchImpl(url,{signal:AbortSignal.timeout(18000)});
+     if(!r.ok)throw Error('Public contract checks are unavailable.');
+     d=await r.json();
+    }
+    const token=Object.entries(d.result||{}).find(([k])=>sol?k===address:k.toLowerCase()===address.toLowerCase())?.[1];
+    if(!token||typeof token!=='object'||Array.isArray(token)||!Object.keys(token).length)throw Error('No matching token');
+    const data={...normalizeSecurity(token,chain,address,at),sourceUrl:url};
+    cache.set(key,{at,data});
+    if(cache.size>100)cache.delete(cache.keys().next().value);
+    return observeHolders(data);
+   }catch{
+    const data={status:'unavailable',chain,address,source:'GoPlus',message:'Provider unavailable; prior source flags require review.'};
+    // Keep the original timestamp and flags on an older report. Its caller
+    // will continue to enforce expiry and the existing quarantine rules.
+    if(!hit?.data.receivedAt){
+     cache.set(key,{at:now(),ttl:30000,data});
+     if(cache.size>100)cache.delete(cache.keys().next().value);
+    }
+    return data;
+   }finally{active--;queue.shift()?.();}
+  })();
+  pending.set(key,job);
+  try{return await job;}finally{pending.delete(key);}
  }
  async function handle(req,res,url){if(url.pathname!=='/api/security')return false;let data,status=200;try{if(req.method!=='GET'){status=405;throw new Error('GET required')}data=await security(Object.fromEntries(url.searchParams))}catch(e){data={status:'unavailable',message:e.message};status=status===405?405:502}res.writeHead(status,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify(data));return true}
  return {security,many,handle,local:p=>cache.get(p.chain+':'+(p.chain==='solana'?p.address:String(p.address).toLowerCase()))?.data||null};

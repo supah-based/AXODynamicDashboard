@@ -1,0 +1,53 @@
+# Streams 0.3.58 · Sniper research
+
+## Installation on the VPS
+
+1. Reconcile local OpenClaw changes with the release commit. Inventory any older Sniper process, credentials, data directory and enabled mode. Preserve its history in isolation. Keep exactly one Streams process writing the paper file. This release adds no second daemon, signing flow, transaction approvals, operator orders or automatic live promotion.
+2. Check `/api/release`. When upgrading an earlier host, complete the [0.3.57 prerequisites](OPENCLAW_RELEASE_0.3.57.md), including migrations from intervening versions. Drain active games and stop the old writer before a consistent backup. Save the installed revision, runtime directory and private files including `private/axo-forward-lab-v2.json`, any v1 fallback, the separate operator ledger, identity, Pet state, rewards and integrations. Keep secrets and account files off Git.
+3. Ship Node 24 server code and browser assets together. Retain the runtime directory, origins, TLS, private cache bypass, service users and unrelated gates. The 15 original v1/v2 accounts keep their balances and positions. The first accepted update creates the versioned `study` alongside them in the same v2 document. Writes use temporary file plus rename. A malformed file stops the lab. Investigate storage errors before restarting. Never remove the ledger to clear a warning.
+4. `AXO_TRADER_LAB_ENABLED=0` disables the lab, including monitoring. `AXO_SNIPER_HALT=1` blocks new paper entries in both books, clears queued orders on the next broad scan and continues managing open positions. Restart after config changes. The optional JSON `AXO_SNIPER_LIMITS` accepts only tighter research ceilings. For example, `{"maxOpen":3,"perChain":1,"allocation":0.04,"risk":0.003}`. Invalid options fail startup. No new secret is needed.
+5. Start one instance and verify the installed SHA, version 0.3.58 and fresh browser assets. A rollback must stop the writer, preserve intervening activity and restore a matched release and backup. Avoid an old writer discarding the new study or overwriting newer account changes.
+
+## Acceptance checks
+
+- With a local server for the browser checks, run `npm run test:sniper-research`, `npm run test:sniper-lab`, `npm run test:wallet-inspector` and `npm run test:trading-desk`. Use Chrome with Playwright, or run the Node-only tests on the host and verify the browser on a workstation. Browser fixtures contain invented examples used only in tests.
+- Check `/api/trading-desk` for `trader.version === 2`, 15 control lanes, `trader.study.version === "sniper-1"` and 20 research lanes. Compare the original cash, orders, open positions, reserves and timestamps with the pre-upgrade snapshot, accounting for any new activity. Confirm one writer and no live execution.
+- Open `/?view=compact-intel&stream=paper&sniper=active`. Inspect Watching, Positions, Closed, Reserves, Performance and Research Lab. Check missing-chain warnings, current provider timestamps, rejection reasons and links back to the exact token and pool. Test Sentinel → Smart money → Wallet Inspector separately. Verify a restart keeps the study and both books.
+- Observe at least two fresh broad scans. Missing feeds, no setups or zero trades are legitimate outcomes. Record the observed counts. Check that the ordinary dashboard, wallet login, Hatchery, Scout, XP and operator ledger still work without issuing real trades or crediting test rewards.
+
+## What the experiment measures
+
+Each chain has four isolated $500 paper accounts in addition to the three controls. Discovery observes all five chains. Existing controls keep the legacy rules and costs. The new cohort uses stricter checks. Differences between the two books include those costs and eligibility rules, so they cannot isolate the effect of one parameter.
+
+| Research rule | Setup | Minimum observations / span | Net target / stop | Time limit |
+| --- | --- | --- | --- | --- |
+| Dip Scalp | 5–32% below high, rebuilding near short average | 8 / 12m | 8% / 3.5% | 30m |
+| Scalp Reclaim | 10–35% correction and at least 6% recovery | 10 / 8m | 12% / 4% | 45m |
+| Dip Absorption | 18–50% dip, 8% recovery and retained pool depth | 20 / 18m | 15% / 5% | 60m |
+| Confirmed Breakout | 0.4–5% above prior resistance, measured breadth at least 60% over eight or more distinct tokens | 12 / 25m | 18% / 4% | 75m |
+
+**Entry.** Require the same chain, token, pool and provider. Preserve Solana case and 32-byte pool IDs. A second matching observation must arrive at least 30 seconds later. A third, later eligible quote is required for a fill. Freeze the original resistance and support, expire after three minutes and reject a chase over 3%. Duplicate timestamps, conflicts, gaps, disappearing evidence or a failed price pattern cannot create fictitious fills. Gates include age, depth, two-sided activity, turnover, known promotion status, fresh security and price impact. The evidence score uses up to 25 discovery, 45 market and 30 safety points. The floor is 80. Thresholds are hypotheses to test. Scores do not measure the probability of profit.
+
+**Coverage.** GoPlus holder and authority evidence excludes identified pool balances and known EVM burn addresses from the concentration check. A sampled top holder at 20% or sampled combined share at 50% blocks entry. This does not identify every linked wallet, removable liquidity position, team relationship or wash trade. Promotion coverage uses explicit zero boosts or dated [DEX Screener orders and boosts](https://docs.dexscreener.com/api/reference) for the token. A paid profile alone does not count as an active campaign. Unknown promotion blocks entries. A successful exact buy and sell simulation is required. The current adapter supports 20-byte Base and BNB Chain pools within the five networks. Solana, Robinhood, Arc and 32-byte pools remain observational in this cohort until comparable evidence exists. No unsupported pool inherits an adjacent pool's simulation.
+
+**Capital.** Six simultaneous research slots, at most two per chain, three per strategy and one per token on its chain. Position sizing starts at a maximum of 8% of lane cash with a 0.6% modeled loss budget, then reduces with volatility, remaining depth and adverse market conditions. Gaps can exceed the modeled loss. Three consecutive non-positive outcomes pause the lane for six hours. Twelve net-negative outcomes in aggregate pause it for a day. A 3% daily loss stops new entries through the UTC day. A 10% peak drawdown latches a halt for operator review. Missing exit values count conservatively as zero for this check and remain unpriced in the interface.
+
+**Exits and costs.** Paper fills use measured prices, cent rounding, tax estimates from the higher of two reported readings, an assumed 30 bps venue fee, 30–60 bps slippage, $0.05 network allowance per leg and a depth model with a half-liquidity fallback. These are modeling assumptions. They do not reconstruct gas, priority, order books or precise tick liquidity. See [fill models and execution assumptions](https://www.quantconnect.com/docs/v2/writing-algorithms/reality-modeling/trade-fills/key-concepts). Net profit locks tighten with gains. High-scoring runners can sell original quarters at 5%, 10% and 20% net before trailing the remainder. The trigger never guarantees its price. Each trim and final exit requires another sellable observation. Missing exits remain unresolved, with a six-hour reserve path. Count the entire position once. Compare to the same entry sold in full on fixed and trailing rules. Continue comparison observations for up to 15 minutes past the strategy horizon, excluding incomplete pairs from lift.
+
+**Review.** Performance compares signals within the common retained window, up to 120 closes per lane. Missed orders count from study start. The last 30% of elapsed time by signal timestamp is a rolling diagnostic. The review flag requires at least 20 earlier and ten later closes, seven active days, ten distinct chain-token identities and positive net results in both periods and after removing the best winner. A new locked forward period is still necessary after any tuning. See [Bailey et al. on backtest overfitting](https://www.davidhbailey.com/dhbpapers/backtest-prob.pdf). Capture divides net realized proceeds above cost by the sampled positive net peaks on those same positions, weighted by dollars. Drawdown in this comparison uses closed trades against starting capital. The portfolio check separately includes marks. Unpriced holdings and reserves must be reviewed alongside results. No annualized Sharpe is inferred from sparse trades.
+
+**Rejected opportunities.** A bounded shadow sample groups by chain and token over 24 hours, then checks the exact original pool and source at 5m, 15m, 30m, 1h, 6h and 24h. Outside the permitted window an observation is missing. A price move or sell-activity flag never counts as a missed executable profit. Review stale sources, fill failures, capacity exclusions, selection bias and unpaired exits before interpreting results.
+
+## AXO.vision consolidation
+
+| Existing tool | Destination in Streams | Retirement check |
+| --- | --- | --- |
+| AXO Radar, Degen Scanner | Discovery → new pools, Sniper and Degen presets | Compare source coverage and links. High-risk results stay outside automatic qualification. |
+| Market Map, Narrative Intelligence | Markets, Trading Desk rotation and News | Compare sector and narrative coverage and observation dates. |
+| Momentum Scanner | Trading Desk signals and Sniper research | Compare acceleration, buyer data and outcomes on common dates. |
+| Launchpad Watch | Launchpads and Discovery | Verify launch origin, timestamps and graduations per venue. |
+| Whale Launch Tracker, Smart Money Tracker | Sentinel public flows, prints and cohorts | Keep any wider wallet history or clustering service until parity is established. Sampled buyers do not establish lifetime profitability. |
+| Trust Passport | Project evidence, security and exact-pool checks | Preserve historical contract reports and existing report URLs until migrated. |
+| Wallet Inspector | Sentinel → Smart money → Wallet Inspector | Local lookup over sampled public evidence. Keep any full-chain archive and arbitrary-address history until equivalent coverage exists. |
+
+No AXO.vision route or underlying service is removed here. Audit usage and test redirects before retiring duplicate front ends. Preserve identity, wallet bindings, Hatchery, Pets, XP, epochs, rewards and transaction history. Keep Atomic Lab, JEV, equities, Buybot and machine services independent of the paper engine.

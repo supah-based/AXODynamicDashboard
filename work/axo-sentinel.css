@@ -75,3 +75,13 @@ dialog.sx-dialog{position:fixed;inset:0;width:min(540px,95vw);max-width:95vw;hei
 @container(max-width:780px){.sx-leads{grid-template-columns:1fr}.sx-box{padding:12px}}
 @container(max-width:620px){.sx-grid{grid-template-columns:1fr}.sx-tabs{flex-wrap:nowrap;max-width:100%;overflow-x:auto;padding:3px;scrollbar-width:thin}.sx .sx-tabs button{flex:none}.sx .sx-head select{flex:1}.sx .sx-head button,.sx .sx-head select,.sx-actions button{min-height:40px}.sx .sx-box h4{font-size:15px}}
 @media(max-width:600px){.sx-fields :is(input,select){font-size:16px}.sx-dialog footer{justify-content:center}.sx-dialog footer button{width:100%}.sx-dialog [role=alert]{bottom:74px}.sx-stat strong{font-size:16px}}
+.sx .sx-inspector{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:8px;margin:9px 0}
+.sx .sx-inspector input{width:100%;cursor:text;font-weight:500;min-height:38px}
+.sx .sx-inspector [role=status]{grid-column:1/-1;overflow-wrap:anywhere}
+.sx .sx-inspector [role=status]:empty{display:none}
+.sx .sx-inspector .sx-line+.sx-line{border-top:1px solid var(--ax-border);padding-top:6px}
+@container(max-width:600px){
+ .sx .sx-inspector{grid-template-columns:minmax(0,1fr) auto auto}
+ .sx .sx-inspector input{grid-column:1/-1;grid-row:1;font-size:16px}
+ .sx .sx-inspector :is(select,button){min-height:40px}
+}

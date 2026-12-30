@@ -14,6 +14,8 @@ import {createSentinel} from './axo-sentinel.mjs';
 import {createSentinelPush} from './axo-sentinel-push.mjs';
 import {createWalletFlow} from './axo-wallet-flow.mjs';
 import {createTradingDesk} from './axo-trading-desk.mjs';
+import {createPromotionReader} from './axo-sniper-promotion.mjs';
+import {createPreflight} from './axo-sniper-research.mjs';
 import {createTrackedPoolReader} from './axo-tracked-pools.mjs';
 import {createTraderLab} from './axo-trader-lab.mjs';
 import {createRaidRoom} from './axo-raid-room.mjs';
@@ -208,11 +210,15 @@ const signalBook=createSignalBook({
 });
 await signalBook.load();
 const traderLab=createTraderLab({file:path.join(runtimeRoot,'private','axo-forward-lab-v2.json'),
+ halt:process.env.AXO_SNIPER_HALT==='1',
+ limits:process.env.AXO_SNIPER_LIMITS?JSON.parse(process.env.AXO_SNIPER_LIMITS):{},
  legacyFile:path.join(runtimeRoot,'private','axo-forward-lab-v1.json'),enabled:process.env.AXO_TRADER_LAB_ENABLED!=='0',
  assessEntry:signalBook.assessEntry});
 await traderLab.load();
+const preflight=createPreflight({risk:intelligencePulse.security,simulation:simulationApi.simulation});
 const marketArt=createMarketArt(publicSources);
 const tradingDesk=createTradingDesk({
+ promotionReader:process.env.AXO_TRADER_LAB_ENABLED==='0'?null:createPromotionReader(),
  trackedReader:createTrackedPoolReader(),
  getArt:marketArt.get,
  signalBook,traderLab,getHatchery:ecosystemApi.latestHatchery,
@@ -270,6 +276,7 @@ async function scanSignals(){
  scanning=true;
  try{
   await tradingDesk.scan();
+  void preflight(traderLab.researchTargets()).catch(()=>console.warn('Sniper public checks unavailable'));
   void marketArt.collect(tradingDesk.snapshot().rows).catch(()=>{});
   void sentinel.tick().catch(()=>console.warn('Sentinel check unavailable'));
   await strategyReview.observe(state,chains.map(c=>chainApi.local(c.id))).catch(()=>{});

@@ -1,6 +1,8 @@
 # AXO Streams — Builder AI Handoff
 
-Updated 2026-12-29
+Updated 2026-12-30
+
+[AXO 0.3.58 · Sniper paper research and Wallet Inspector](docs/OPENCLAW_RELEASE_0.3.58.md) keeps the 15 control accounts and adds four strategies across five chains in one versioned paper ledger. Verify the existing VPS writer and back up the runtime first. Exact-pool simulation currently limits new research fills to eligible Base and BNB Chain pools. Other chains remain observable. Live execution stays disabled.
 
 [AXO 0.3.57 · Today, scout profiles, Community Alpha and five-chain paper trading](docs/OPENCLAW_RELEASE_0.3.57.md) adds opt-in research sharing, reputation, Pet handoffs and exact-pool monitoring for the existing Streams paper experiment. Reconcile any separate VPS sniper work and preserve the operator ledger and the paper lab before rollout. Keep a single writer. No live execution is included.
 

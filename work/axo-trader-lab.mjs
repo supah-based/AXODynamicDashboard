@@ -6,7 +6,9 @@ import Desk from './axo-trading-desk-model.cjs';
 import Stream from './axo-stream-schema.cjs';
 import Assets from './axo-stablecoins.cjs';
 import {entryEvidence} from './axo-signal-book.mjs';
-import {basis,cost,makePlan,compareTarget,decideExit,sellQuote,recordTrim,validPlan} from './axo-trader-exits.mjs';
+import {basis,cost,makePlan,compareTarget,decideExit,sellQuote,recordTrim,validPlan,studyCosts,vetoTrim,invalidStudyExit} from './axo-trader-exits.mjs';
+import {rules,security} from './axo-sniper-patterns.mjs';
+import {newStudy,validStudy,researchQuotes,studyView,scanStudy,targets,policy,refreshStudy} from './axo-sniper-research.mjs';
 
 const minute=60000,day=1440*minute,seed=50000;
 export const styles=[
@@ -14,10 +16,13 @@ export const styles=[
  {key:'flip',label:'Dip flip',target:8,stop:4,minutes:45,description:'Down 3–35% in an hour, then a 5m recovery with at least 53% buys.'},
  {key:'break',label:'New breakout',target:12,stop:5,minutes:90,description:'Pool under 72h old, positive 1h trend, at least 2% in 5m and 57% buys.'}
 ];
-const empty=()=>({version:2,startedAt:null,asOf:0,lanes:Desk.CHAIN_IDS.flatMap(chain=>styles.map(s=>({
+const accounts=(rules,study=false)=>Desk.CHAIN_IDS.flatMap(chain=>rules.map(s=>({
+ ...(study?{study:true}:{}),
  chain,style:s.key,cash:seed,high:seed,maxDrawdown:0,closed:0,wins:0,costs:0,day:null,dayStart:seed,
  pauseUntil:0,open:null,order:null,results:[],missed:0,flags:0
-})))});
+ })));
+const empty=()=>({version:2,startedAt:null,asOf:0,lanes:accounts(styles),study:newStudy(accounts(rules,true))});
+const ruleFor=lane=>(lane.study?rules:styles).find(s=>s.key===lane.style);
 const key=p=>Desk.poolKey(p);
 const fresh=(p,at)=>Desk.fresh(p.seenAt,at,2*minute);
 const positive=n=>Number.isFinite(n)&&n>0;
@@ -117,7 +122,8 @@ const paused=(lane,at)=>at<lane.pauseUntil||lane.cash<lane.dayStart*.95||lane.ca
 function exitQuote(open,r,at){
  const p=r?.project;
  if(!usable(r,at)||blocked(r)||p.seenAt<(open.lastMarkAt||open.entryAt)||!(p.transactions?.m5?.sells>0))return null;
- return sellQuote(open,p);
+ if(open.study&&security(r,at).status!=='passed')return null;
+ return sellQuote(open,p,undefined,r);
 }
 function summary(lane){
  // Validate on the later observations. Require persistence after extra round-trip friction.
@@ -155,6 +161,10 @@ function finish(lane,pos,q,rule,at){
   price:pos.price,exitPrice:q.mark,exitReason:pos.exit.reason,exitSignalAt:pos.exit.at,reason:pos.reason,
   debit:pos.debit,pnl,returnPct:pnl/pos.debit*100,costs:pos.fee+(pos.plan?.fees||0)+q.fee,checked:pos.checked,
   ...(pos.plan?{plan:pos.plan}:{}),finalNet:q.net,finalFee:q.fee};
+ if(pos.study){
+  const {version,setup,firstAt,confirmedAt,entryLiquidity,entryCosts,sellTax}=pos;
+  Object.assign(closed,{study:true,version,setup,firstAt,confirmedAt,entryLiquidity,entryCosts,sellTax,costBreakdown:studyCosts(pos,q)});
+ }
  if(pos.reservedAt){
   closed.reservedAt=pos.reservedAt;closed.recoveredAt=q.markAt;
   lane.recovered=(lane.recovered||0)+1;
@@ -182,13 +192,15 @@ function recover(lane,all,at){
   const q=exitQuote(pos,all.get(quoteKey(pos)),at);
   if(!q||q.markAt<=Math.max(pos.reservedAt,pos.exit.at,pos.entryAt))return true;
   startDay(lane,at);
-  finish(lane,pos,q,styles.find(s=>s.key===lane.style),at);
+  const rule=ruleFor(lane),r=all.get(quoteKey(pos));
+  if(pos.study)compareTarget(pos,rule,r.project,at,r);
+  finish(lane,pos,q,rule,at);
   return false;
  });
  return lane.reserved.length<count;
 }
 function step(lane,all,at,assessEntry,scan){
- const rule=styles.find(s=>s.key===lane.style);
+ const rule=ruleFor(lane);
  startDay(lane,at);
  const order=lane.order;
  const quoteFor=t=>all.get(quoteKey(t));
@@ -197,28 +209,31 @@ function step(lane,all,at,assessEntry,scan){
   if(!q){
    if(!pos.missingSince)pos.missingSince=at;
    pos.quote=null;
-   if((!pos.exit||pos.exit.parts)&&(blocked(r||{})||at>=pos.until))pos.exit={at,reason:blocked(r||{})?'Risk flagged':'Time limit'};
+   const lost=pos.study&&r?(invalidStudyExit(pos,r,at)||(security(r,at).status!=='passed'?'Security evidence lost':null)):null;
+   if((!pos.exit||pos.exit.parts)&&(lost||blocked(r||{})||at>=pos.until))pos.exit={at,reason:lost||(blocked(r||{})?'Risk flagged':'Time limit')};
    if(pos.exit&&!pos.exit.parts&&overdue(pos,at))quarantine(lane,pos,at);
    return;
   }
   pos.missingSince=null;
   pos.quote=q;pos.lastMarkAt=q.markAt;
-  compareTarget(pos,rule,r.project,at);
+  compareTarget(pos,rule,r.project,at,r);
   if(pos.exit){
    if(q.markAt<=pos.exit.at||q.markAt<=pos.entryAt)return;
    if(pos.exit.parts){
-    const fill=sellQuote(pos,r.project,pos.exit.parts);
+    const veto=pos.study&&vetoTrim(pos,rule,q,r.project,at,r);
+    if(veto){pos.exit=veto;return;}
+    const fill=sellQuote(pos,r.project,pos.exit.parts,r);
     if(!fill)return;
     recordTrim(pos,pos.exit,fill);
     lane.cash+=fill.net;
     trackDrawdown(lane);
-    pos.quote=sellQuote(pos,r.project);
-    pos.exit=decideExit(pos,rule,pos.quote,r.project,at);
+    pos.quote=sellQuote(pos,r.project,undefined,r);
+    pos.exit=decideExit(pos,rule,pos.quote,r.project,at,r);
     return;
    }
    finish(lane,pos,q,rule,at);return;
   }
-  pos.exit=decideExit(pos,rule,q,r.project,at);
+  pos.exit=decideExit(pos,rule,q,r.project,at,r);
   return;
  }
  if(!scan)return;
@@ -229,23 +244,30 @@ function step(lane,all,at,assessEntry,scan){
    lane.recentMisses=[...(lane.recentMisses||[]).filter(m=>Desk.fresh(m.at,at,10*minute)),lane.lastMiss].slice(-24);
    lane.scan.reason=reason;
   };
+  if(scan.research&&scan.reject)return skip(scan.reject);
   if(r&&blocked(r))return skip('Risk restriction');
   if(at-order.signalAt>3*minute)return skip('No qualifying quote within 3m');
   if(!p||p.seenAt<=order.signalAt)return;
   if(p.price>order.price*1.03)return skip('Price ran above the 3% entry limit');
   if(paused(lane,at))return skip('Risk pause');
-  const fill=candidate(r,rule,at,Math.min(order.limit,scan.limit),scan.stats,scan.cooldown,assessEntry);
+  const setup=scan.meta?.setup;
+  const fill=lane.study?scan.meta?.entry:candidate(r,rule,at,Math.min(order.limit,scan.limit),scan.stats,scan.cooldown,assessEntry);
+  if(!fill)return skip('Missing fill evidence');
   if(typeof fill==='string')return skip(fill);
-  const {amount,fee,evidence}=fill;
-  const plan=makePlan(rule,p,evidence);
+  const {amount,fee}=fill;
+  const evidence=lane.study?{checked:true,conviction:setup.score}:fill.evidence;
+  const plan=makePlan(rule,p,evidence,setup);
   const debit=amount+fee,units=amount/100/p.price;
   if(debit>lane.cash||!positive(units))return skip('Insufficient depth or available cash');
   lane.order=null;
   lane.cash-=debit;
-  lane.open={...identity(p),signalAt:order.signalAt,entryAt:p.seenAt,price:p.price,units,debit,fee,
+  const extra=lane.study?{study:true,version:order.version,firstAt:order.firstAt,confirmedAt:order.confirmedAt,
+   snapshot:order.snapshot,setup,entryLiquidity:p.liquidity,entryCosts:fill.costs,sellTax:fill.sellTax}:{};
+  lane.open={...identity(p),...extra,signalAt:order.signalAt,entryAt:p.seenAt,price:p.price,units,debit,fee,
    reason:order.reason,until:p.seenAt+plan.minutes*minute,checked:evidence.checked,plan,
    exit:null,quote:null,missingSince:null};
   lane.open.quote=exitQuote(lane.open,r,at);
+  if(lane.study)compareTarget(lane.open,rule,p,at,r);
   lane.scan.reason='Managing position';
   return;
  }
@@ -253,13 +275,13 @@ function step(lane,all,at,assessEntry,scan){
  const {best,limit}=scan,p=best.row.project;
  lane.lastObservation=p.seenAt;
  lane.flags++;
- lane.order={...identity(p),signalAt:at,price:p.price,reason:best.reason,limit};
+ lane.order={...identity(p),...best.meta,signalAt:at,price:p.price,reason:best.reason,limit};
  lane.scan.reason='Awaiting a later quote';
 }
 function validLane(a,l){
  const count=n=>Number.isSafeInteger(n)&&n>=0;
  const matches=p=>p?.chain===l.chain&&!!Stream.exact(p,true)&&positive(p.price)&&positive(p.signalAt);
- if(a?.chain!==l.chain||a.style!==l.style||!Array.isArray(a.results)||a.order&&a.open)return false;
+ if(!!a?.study!==!!l.study||a?.chain!==l.chain||a.style!==l.style||!Array.isArray(a.results)||a.order&&a.open)return false;
  if(![a.cash,a.high,a.costs,a.closed,a.wins,a.missed,a.flags,a.dayStart,a.pauseUntil].every(count)||
     a.high<seed||a.wins>a.closed||a.results.length!==Math.min(a.closed,120)||!Number.isFinite(a.maxDrawdown))return false;
  const validPosition=p=>matches(p)&&positive(p.entryAt)&&positive(p.until)&&positive(p.units)&&
@@ -281,7 +303,8 @@ function validLane(a,l){
  if(a.order&&!(matches(a.order)&&count(a.order.limit)))return false;
  return a.results.every(p=>matches(p)&&positive(p.exitPrice)&&positive(p.closedAt)&&Number.isSafeInteger(p.pnl)&&Number.isFinite(p.returnPct)&&validPlan(p));
 }
-export function createTraderLab({file=null,legacyFile=null,enabled=true,now=Date.now,assessEntry=entryEvidence}={}){
+export function createTraderLab({file=null,legacyFile=null,enabled=true,now=Date.now,assessEntry=entryEvidence,limits:custom={},halt=false}={}){
+ const limits=policy(custom);
  let state=empty(),fault=false,busy=false;
  async function load(){
   if(!file||!enabled)return;
@@ -294,13 +317,18 @@ export function createTraderLab({file=null,legacyFile=null,enabled=true,now=Date
    const saved=JSON.parse(raw);
    if(![1,2].includes(saved?.version)||!positive(saved.asOf)||!positive(saved.startedAt)||saved.lanes?.length!==state.lanes.length||
     !state.lanes.every((l,i)=>validLane(saved.lanes[i],l)))throw Error('Invalid experiment');
-   state={...saved,version:2};
+   // v1/v2 have exactly 15 legacy lanes. The named sidecar is folded into
+   // the same atomic document without rewriting any existing position.
+   if(Object.hasOwn(saved,'study')&&!validStudy(saved.study,state.study,validLane))throw Error('Invalid Sniper study');
+   state={...saved,version:2,study:saved.study??state.study};
   }catch(e){if(e.code!=='ENOENT')fault=true;}
  }
- const tracked=(heldOnly=false)=>!enabled||fault?[]:state.lanes.flatMap(l=>{
+ const researchTargets=()=>!enabled||fault?[]:targets(state.study,now());
+ const tracked=(heldOnly=false)=>!enabled||fault?[]:[...state.lanes,...state.study.lanes].flatMap(l=>{
   const t=l.open||(!heldOnly&&l.order);
   return [...(t?[identity(t)]:[]),...(l.reserved||[]).map(identity)];
  });
+ const advance=(lane,all,at,scan)=>step(lane,all,at,assessEntry,scan);
  async function observe(sample,followups=[],heldOnly=false){
   const at=now();
   if(!enabled||busy||fault||!Desk.fresh(sample?.asOf,at,2*minute)||at-state.asOf<(heldOnly?5000:30000))return;
@@ -313,20 +341,27 @@ export function createTraderLab({file=null,legacyFile=null,enabled=true,now=Date
     const id=quoteKey(r.project),previous=all.get(id);
     if(!previous||r.project.seenAt>previous.project.seenAt||r.project.seenAt===previous.project.seenAt&&blocked(r))all.set(id,r);
    }
+   const quotes=researchQuotes(sample,followups,at,usable);
+   if(!next.study.startedAt){
+    next.study.startedAt=at;next.study.asOf=at;
+    next.study.initialMisses=Object.fromEntries(next.lanes.map(l=>[l.chain+':'+l.style,l.missed]));
+   }
    if(heldOnly){
     // Never open a position or advance the broad clock on exit-only checks.
     let updated=false;
-    for(const lane of next.lanes){
-     if(recover(lane,all,at))updated=true;
+    for(const lane of [...next.lanes,...next.study.lanes]){
+     const prices=lane.study?quotes.all:all;
+     if(recover(lane,prices,at))updated=true;
      const pos=lane.open;
      if(!pos)continue;
-     const r=all.get(quoteKey(pos));
+     const r=prices.get(quoteKey(pos));
      if(r&&r.project.seenAt>(pos.lastCheckAt||pos.lastMarkAt||pos.entryAt))pos.lastCheckAt=r.project.seenAt;
      else if(!overdue(pos,at))continue;
-     step(lane,all,at,assessEntry);
+     advance(lane,prices,at);
      updated=true;
     }
     if(!updated)return;
+    refreshStudy(next.study,quotes,at,{limits,seed});
    }else{
     next.coverage=Object.fromEntries(Desk.CHAIN_IDS.map(chain=>[chain,rows.filter(r=>r.project.chain===chain).length]));
     next.asOf=at;next.startedAt??=at;
@@ -336,8 +371,14 @@ export function createTraderLab({file=null,legacyFile=null,enabled=true,now=Date
      for(const lane of lanes){startDay(lane,at);recover(lane,all,at);}
      const {scans,diagnostic}=scanChain(lanes,sample.rows.filter(r=>r.project?.chain===chain),all,at,assessEntry);
      next.diagnostics[chain]=diagnostic;
-     for(const scan of scans)step(scan.lane,all,at,assessEntry,scan);
+     for(const scan of scans){
+      if(halt&&!scan.lane.open){
+       scan.lane.scan.reason='Emergency pause';
+       if(scan.lane.order){scan.lane.order=null;scan.lane.missed++;}
+      }else advance(scan.lane,all,at,scan);
+     }
     }
+    scanStudy(next.study,sample,quotes,at,{seed,limits,halt,startDay,recover,advance});
    }
    if(file){
     await fs.mkdir(path.dirname(file),{recursive:true});
@@ -350,9 +391,8 @@ export function createTraderLab({file=null,legacyFile=null,enabled=true,now=Date
    console.warn('AXO paper scan halted',error.code||error.name);
   }finally{busy=false;}
  }
- function view(){
-  const at=now();
-  const status=fault?'storage error':!enabled?'paused':!state.asOf?'waiting':!Desk.fresh(state.asOf,at,3*minute)?'dated':'running';
+ function bookView(state,styles,at){
+  const status=fault?'storage error':!enabled||halt?'paused':!state.asOf?'waiting':!Desk.fresh(state.asOf,at,3*minute)?'dated':'running';
   const lanes=state.lanes.map(l=>{
    const {results,open,reserved=[],recentMisses,...rest}=l;
    const reserve=reserved.reduce((total,t)=>total+basis(t),0);
@@ -366,6 +406,10 @@ export function createTraderLab({file=null,legacyFile=null,enabled=true,now=Date
   });
   return {version:state.version,mode:'paper-only',status,asOf:state.asOf,startedAt:state.startedAt,coverage:state.coverage||{},diagnostics:state.diagnostics||{},reserveHours,seed,styles,lanes};
  }
+ function view(){
+  const at=now();
+  return {...bookView(state,styles,at),study:studyView(state.study,state,bookView(state.study,rules,at),at,halt)};
+ }
  const monitor=rows=>observe({asOf:now(),rows:[]},rows,true);
- return {observe,load,view,tracked,monitor};
+ return {observe,load,view,tracked,monitor,researchTargets};
 }

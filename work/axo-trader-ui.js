@@ -1,7 +1,7 @@
 /* Public paper experiment. Selecting a project opens the exact pool for research. */
 (()=>{
  const Desk=AxoTradingDesk,cardId='stream-data-paper-trader';
- let tab='open',chain='',strategy='',limit=12;
+ let tab='open',chain='',strategy='',limit=12,research=false,segment='',watchState='';
  const book=()=>window.axoDeskSnapshot?.().sample?.trader;
  const cash=v=>Number.isFinite(v)?(v<0?'−':'')+'$'+(Math.abs(v)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):'—';
  const pct=v=>Number.isFinite(v)?(v>0?'+':'')+v.toFixed(2)+'%':'—';
@@ -13,15 +13,23 @@
  const button=(key,value,label,selected)=>'<button type="button" class="btn" data-trader-'+key+'="'+esc(value)+'" aria-pressed="'+(value===selected)+'">'+esc(label)+'</button>';
  const stat=(label,value,note,color='')=>'<div><dt>'+esc(label)+'</dt><dd class="'+color+'">'+esc(value)+'</dd><small>'+esc(note)+'</small></div>';
  const laneName=(b,l)=>b.styles.find(s=>s.key===l.style)?.label||l.style;
- const stale=b=>b?.status==='running'&&!Desk.fresh(b.asOf,Date.now(),180000);
+ const stale=b=>b?.status==='running'&&(!Desk.fresh(b.asOf,Date.now(),180000)||
+  !!b.health&&[b.health.successAt,b.health.providerAt].some(t=>!Desk.fresh(t,Date.now(),180000)));
  const hasQuote=(b,l)=>!stale(b)&&b.status==='running'&&l.open?.quote&&Desk.fresh(l.open.quote.markAt,Date.now(),120000);
  const statuses={running:'Scanning',dated:'Scan dated',paused:'Paused',waiting:'Awaiting first scan','storage error':'Storage error'};
  const pages={open:'Positions',closed:'Closed trades',reserve:'Reserves',strategies:'Strategies',method:'Rules',operator:'Operator book'};
+ const studyPages={active:'Active',watch:'Watching',open:'Positions',closed:'Closed',reserve:'Reserves',strategies:'Strategies',performance:'Performance',shadow:'Research Lab',method:'Rules'};
+ function restore(key){
+  research=Object.hasOwn(studyPages,key);tab=research?key:'open';
+  chain=strategy=watchState=segment='';limit=12;
+ }
+ const start=new URLSearchParams(location.search);
+ if(start.get('stream')==='paper')restore(start.get('sniper'));
  const rate=n=>Number.isFinite(n)?(100*n).toFixed(1)+'%':'—';
  const reserveCount=lanes=>sum(lanes,l=>l.reserved?.length||0);
  const scanFor=(b,c)=>strategy?b.lanes.find(l=>l.chain===c&&l.style===strategy)?.scan:b.diagnostics?.[c];
  function sniper(b){
-  const ready=b.status==='running'&&!stale(b),keys=Desk.CHAIN_IDS;
+  const ready=b.status==='running'&&!stale(b)&&(!research||!b.health?.pausedReason),keys=Desk.CHAIN_IDS;
   const rows=keys.map(c=>scanFor(b,c));
   const aggregate=rows.every(Boolean)?Object.fromEntries(['seen','fresh','qualified'].map(k=>[k,sum(rows,r=>r[k])])):null;
   const tile=c=>{
@@ -36,13 +44,13 @@
   const reasons=Object.entries(row?.rejections||{}).filter(([,n])=>n>0).sort((a,b)=>b[1]-a[1]);
   return `<section class="tr-sniper"><div class="tr-label"><h3>Sniper scan</h3><span>${ready?'':'Last scan · '}Qualified / fresh pools · ${esc(strategy?b.styles.find(x=>x.key===strategy)?.label:'All strategies')}</span></div>
    <div class="tr-chain" role="group" aria-label="Paper chain">${['',...keys].map(tile).join('')}</div>
-   ${row?`<div class="tr-scan-note"><strong>${esc(axoChainNames[chain])} · ${esc(row.seen)} seen</strong> ${esc(row.reason||'')}${reasons.length?`<details><summary>Skipped pools</summary>${reasons.map(([s,n])=>`<span>${esc(s)} · ${esc(n)}</span>`).join('')}</details>`:''}</div>`:'<p>Select a chain to see why pools were skipped. Entries require a later quote and risk checks.</p>'}
+   ${row?`<div class="tr-scan-note"><strong>${esc(axoChainNames[chain])} · ${esc(row.seen)} seen</strong> ${esc(row.reason||'')}${reasons.length?`<details><summary>${research?'Skipped checks':'Skipped pools'}</summary>${reasons.map(([s,n])=>`<span>${esc(s)} · ${esc(n)}</span>`).join('')}</details>`:''}</div>`:'<p>Select a chain to see why pools were skipped. Entries require a later quote and risk checks.</p>'}
   </section>`;
  }
  function controls(b){
   return '<div class="tr-top"><div><b>Paper only</b> <span>'+esc(stale(b)?statuses.dated:statuses[b.status]||'Unavailable')+' · '+when(b.asOf)+'</span></div>'+
    '<label>Strategy <select data-trader-style>'+option('','All strategies',strategy)+b.styles.map(s=>option(s.key,s.label,strategy)).join('')+'</select></label></div>'+
-   (tab==='open'&&b.diagnostics?sniper(b):'<div class="tr-chain" role="group" aria-label="Paper chain">'+button('chain','','All chains',chain)+Desk.CHAIN_IDS.map(c=>button('chain',c,axoChainNames[c],chain)).join('')+'</div>');
+   (['open','active','watch'].includes(tab)&&b.diagnostics?sniper(b):'<div class="tr-chain" role="group" aria-label="Paper chain">'+button('chain','','All chains',chain)+Desk.CHAIN_IDS.map(c=>button('chain',c,axoChainNames[c],chain)).join('')+'</div>');
  }
  function totals(b,lanes){
   const closed=sum(lanes,l=>l.closed),wins=sum(lanes,l=>l.wins),realized=sum(lanes,l=>l.realized),start=lanes.length*b.seed;
@@ -90,10 +98,10 @@
  function fills(t,closed){
   const a=t.plan;
   if(!a)return '';
-  const rows=a.legs.map(x=>['+'+x.step+'%'+(x.fast?' · fast':''),x.at,x.parts,x.price,x.net,x.fee]);
+  const rows=(a.legs||[]).map(x=>['+'+x.step+'%'+(x.fast?' · fast':''),x.at,x.parts,x.price,x.net,x.fee]);
   if(closed)rows.push(['Final',t.closedAt,a.remaining,t.exitPrice,t.finalNet,t.finalFee]);
   const paired=closed&&a.baseline?.closedAt;
-  return '<p>'+levelName[a.level]+' · Entry conviction '+a.conviction+'/100 · Peak '+price(a.peak)+
+  return '<p>'+(research?'Best net '+pct(a.mfePct)+' · Worst net '+pct(a.maePct):levelName[a.level]+' · Entry conviction '+a.conviction+'/100 · Peak '+price(a.peak))+
    (a.recoveredAt?' · Entry recovered '+when(a.recoveredAt):'')+(paired?' · Change vs full exit '+cash(t.pnl-a.baseline.pnl):'')+'</p>'+
    (rows.length?'<div class="tr-fills">'+rows.map(([label,at,size,mark,net,fee])=>'<div><b>'+label+'</b><small>'+when(at)+'</small><span>'+partsPct(size)+' at '+price(mark)+'</span><span>'+cash(net)+' net · '+cash(fee)+' costs</span></div>').join('')+'</div>':'');
  }
@@ -111,11 +119,11 @@
    '<details><summary>Trade details</summary><p>'+esc(t.reason)+' · Signal '+when(t.signalAt)+(t.entryAt?' · Entry '+when(t.entryAt):'')+
     (closed?' · Exit signal '+when(t.exitSignalAt)+' · Net return '+pct(t.returnPct)+' · Total costs '+cash(t.costs):open?' · Time limit '+when(t.until)+' · Last mark '+when(mark?.markAt):' · Waiting for a later quote')+
     (t.debit?' · Entry cost '+cash(t.debit)+' · '+(t.checked?'Core checks observed at entry':'Incomplete checks at entry'):'')+
-    (running(t.plan)?' · Scaled exits':t.debit?' · Target +'+rule.target+'%':' · Exit plan set at fill')+' · Initial stop −'+rule.stop+'%</p>'+
+    ((research?t.plan?.profile==='quarters':running(t.plan))?' · Scaled exits':t.debit?' · Target +'+rule.target+'%':' · Exit plan set at fill')+' · Initial stop −'+rule.stop+'%</p>'+
     (t.recoveredAt?'<p>Reserved '+when(t.reservedAt)+' · Sellable quote returned '+when(t.recoveredAt)+' · Recovery proceeds '+cash(t.finalNet)+' included in P&L</p>':'')+
     (open&&!mark?'<p>Unpriced basis '+cash(t.basis)+' · '+(t.missingSince?'Quote missing since '+when(t.missingSince):'Waiting for current market data')+'</p>':'')+
-    fills(t,closed)+'<p>'+esc(t.provider||'Source unavailable')+' · '+esc(t.address)+' · Pool '+esc(t.pair)+'</p></details>'+
-    (open?runnerBar(t):closed&&running(t.plan)?'<div class="tr-standard">'+levelName[t.plan.level]+' · '+t.plan.legs.length+' trims · Peak '+(t.plan.peak/t.price).toFixed(2)+'×</div>':'')+'</div>';
+    fills(t,closed)+(research?costs(t):'')+'<p>'+esc(t.provider||'Source unavailable')+' · '+esc(t.address)+' · Pool '+esc(t.pair)+'</p></details>'+
+    (research?studyExit(t,closed):open?runnerBar(t):closed&&running(t.plan)?'<div class="tr-standard">'+levelName[t.plan.level]+' · '+t.plan.legs.length+' trims · Peak '+(t.plan.peak/t.price).toFixed(2)+'×</div>':'')+'</div>';
  }
  function activity(b,lanes){
   const chains=[...new Set(lanes.map(l=>l.chain))];
@@ -136,7 +144,7 @@
     '<div class="tr-empty"><b>'+(tab==='closed'?'No trades closed in this view':'No open positions in this view')+'</b><p>'+
      (tab==='closed'?'Exits appear here after a later two-sided pool observation.':'Watching for liquid, two-sided activity. A signal needs a second qualifying observation before a fill.')+
      '</p>'+button('tab','strategies','Compare strategies',tab)+'</div>'+
-     (tab==='open'?'<div class="tr-runner"><div class="tr-runner-head"><b>Runner exit plan</b>'+button('tab','method','See rules',tab)+'</div>'+ladder()+'<small>Price milestones for qualifying entries. Fast moves can trigger a first trim at +10%.</small></div>':''));
+     (tab==='open'&&!research?'<div class="tr-runner"><div class="tr-runner-head"><b>Runner exit plan</b>'+button('tab','method','See rules',tab)+'</div>'+ladder()+'<small>Price milestones for qualifying entries. Fast moves can trigger a first trim at +10%.</small></div>':''));
  }
  function reserves(b,lanes){
   const entries=lanes.flatMap(l=>(l.reserved||[]).map(t=>({t,l}))).sort((a,b)=>b.t.reservedAt-a.t.reservedAt);
@@ -161,7 +169,7 @@
  function comparison(b,lanes){
   const ranked=lanes.filter(l=>l.stats.proven&&!l.paused&&!l.reserve&&(!l.open||hasQuote(b,l))).sort((a,b)=>b.stats.test-a.stats.test);
   const leader=ranked[0];
-  return '<div class="tr-label"><h3>Strategy comparison</h3><span>'+(leader&&b.status==='running'&&!stale(b)?'Strongest validated paper sample · '+esc(axoChainNames[leader.chain]+' / '+laneName(b,leader)):'No validated leader yet')+'</span></div>'+
+  return '<div class="tr-label"><h3>Strategy comparison</h3><span>'+(research?'Recent trades by lane · see Performance for common dates':leader&&b.status==='running'&&!stale(b)?'Strongest validated paper sample · '+esc(axoChainNames[leader.chain]+' / '+laneName(b,leader)):'No validated leader yet')+'</span></div>'+
    '<div class="tr-comparison">'+lanes.map(l=>{
     const v=l.stats;
     return '<div><strong>'+esc(axoChainNames[l.chain])+' · '+esc(laneName(b,l))+'</strong><b class="'+tone(l.realized)+'">'+cash(l.realized)+'</b>'+
@@ -170,7 +178,7 @@
      (v.runners?'<small>Runners vs full exit · <strong class="'+tone(v.lift)+'">'+(v.paired?cash(v.lift):'—')+'</strong> · '+v.paired+'/'+v.runners+' paired</small>':'')+
      (Number.isFinite(v.net)?'<small>Sample net '+cash(v.net)+' · Wins '+rate(v.hitRate)+' · Fill rate '+rate(v.fillRate)+'</small>':'')+
      (l.reserve?'<small>'+cash(l.reserve)+' written down · Included in account P&L</small>':'')+
-     '<em>'+esc(l.paused?'Risk limit reached':v.sizingReason||(v.proven?'Validated in paper':v.risk===.5?'Size reduced':'Collecting evidence'))+' · '+(l.paused?0:Math.round(v.risk*100))+'% size</em></div>';
+     (research?'<em>'+esc(l.paused?'Risk limit reached':l.scan?.reason||'Liquidity and risk based sizing')+'</em></div>':'<em>'+esc(l.paused?'Risk limit reached':v.sizingReason||(v.proven?'Validated in paper':v.risk===.5?'Size reduced':'Collecting evidence'))+' · '+(l.paused?0:Math.round(v.risk*100))+'% size</em></div>');
    }).join('')+'</div>';
  }
  function method(b){
@@ -190,11 +198,185 @@
    '<p>Earlier and later averages split the last 60 trades closed under these rules. Runner comparisons sum the net difference against a simulated full exit at the original target, stop or timeout. Only cases with both exit prices count. A trim realizes P&L on the units sold. A win is counted only after the final exit.</p>'+
    '<p>Full paper size requires 30 exits, 10 tokens, 7 active days, positive earlier returns, later and overall averages above 1%, realized drawdown under 10% and profitability without the best trade. A positive recent average is also required. This is exploratory evidence. Live trading stays disabled.</p></div>';
  }
- function markup(b){
+
+ // The research accounts share the trader shell, but never pool balances or
+ // outcome samples with the controls. Amounts in the ledger are integer cents.
+ const states={watching:'Watching',confirming:'Awaiting confirmation',pending:'Entry queued',blocked:'Blocked',open:'Paper position open',protected:'Protection armed',exiting:'Exit pending',unpriced:'Unpriced'};
+ const security={passed:'Passed',insufficient:'Insufficient evidence',stale:'Stale data',warning:'Warning',rejected:'Rejected'};
+ const numeric=Number.isFinite;
+ const amount=v=>numeric(v)?'$'+v.toLocaleString('en-US',{notation:'compact',maximumFractionDigits:2}):'—';
+ const duration=m=>!numeric(m)||m<0?'—':m<60?Math.round(m)+'m':m<1440?(m/60).toFixed(1)+'h':(m/1440).toFixed(1)+'d';
+ const plainPct=v=>numeric(v)?v.toFixed(1)+'%':'—';
+ const inScope=p=>(!chain||p.chain===chain)&&(!strategy||p.style===strategy);
+ const countLabel=(n,noun)=>n+' '+noun+(n===1?'':'s');
+ const more=(rows,caption)=>rows.length>limit?`<button class="btn" type="button" data-trader-more>Show more ${caption} · ${rows.length-limit} remaining</button>`:'';
+ function costs(t){
+  const c=t.costBreakdown;
+  if(!c)return '';
+  return `<p>Costs across all fills · Fees ${cash(c.fee)} · Network ${cash(c.network)} · Impact ${cash(c.impact)} · Slippage ${cash(c.slippage)} · Tax ${c.taxKnown?cash(c.tax):'unknown'}</p>`;
+ }
+ function studyExit(t,closed){
+  const a=t.plan;
+  if(!a)return '';
+  const captured=closed&&a.mfePct>0&&numeric(t.returnPct)?100*t.returnPct/a.mfePct:null;
+  return `<div class="tr-standard">Best net ${pct(a.mfePct)} · Worst net ${pct(a.maePct)} · ${closed?'Capture '+plainPct(captured):'Protected trigger '+pct(a.protectedPct)+' · '+partsPct(a.remaining)+' left'}</div>`;
+ }
+ function switcher(book){
+  return `<div class="tr-switch" role="group" aria-label="Paper trading experiment">
+   ${button('book','control','Controls · '+book.lanes.length,research?'study':'control')}
+   ${button('book','study','Sniper research'+(book.study?' · '+book.study.lanes.length:''),research?'study':'control')}
+   <small>${research?'Independent paper accounts · '+esc(book.study?.version||'Waiting for research'):'Original paper accounts'}</small></div>`;
+ }
+ function tools(){
+  const links={markets:'Markets',new:'Discovery',sniper:'Sniper discovery',degen:'Degen',launchpads:'Launchpads',news:'Narratives',sentinel:'Sentinel',flow:'Whales & smart money'};
+  return `<div class="tr-tools" role="group" aria-label="Research tools">${Object.entries(links).map(([k,v])=>`<button type="button" data-trader-tool="${k}">${v} ↗</button>`).join('')}</div>`;
+ }
+ function scanHealth(b){
+  const h=b.health||{},p=b.portfolio||{},missing=h.missingChains||[],dated=b.status!=='running'||stale(b);
+  return `<details class="tr-health"><summary>${h.pausedReason?esc(h.pausedReason):dated?'Scan unavailable or dated':(h.usable??'—')+' / '+(h.total??'—')+' usable'} · ${missing.length?'No coverage on '+missing.map(k=>esc(axoChainNames[k]||k)).join(', '):'Scan details'}
+   <span>${p.open??'—'} open · ${p.pending??'—'} queued · ${p.reserved??'—'} reserved${p.unpriced?' · '+p.unpriced+' unpriced':''}</span></summary>
+   <dl class="tr-facts">${stat('Last attempt',when(h.attemptAt),'Broad scan')+stat('Last success',when(h.successAt),h.history==null?'History unavailable':h.history+' pools with history')+stat('Provider data',when(h.providerAt),'Latest observation')+stat('Account group',p.unpriced?'Unpriced':pct(p.dayPct),'Today · Drawdown '+(p.unpriced?'—':plainPct(p.drawdownPct)))}</dl>
+   <p>${Desk.CHAIN_IDS.map(c=>{const r=b.regimes?.[c];return esc(axoChainNames[c])+': '+(r?esc(r.label)+' · '+rate(r.breadth)+' breadth / '+esc(r.tokens):'—');}).join(' &nbsp; / &nbsp; ')}</p>
+   <p>The health and exposure figures cover the entire research group. A tradable route and a live execution price are never assumed.</p></details>`;
+ }
+ function projectLink(p){
+  const image=typeof axoSafeImage==='function'&&p.imageUrl&&axoSafeImage(p.imageUrl);
+  const title=esc(p.symbol||p.name||'Token');
+  const key=encodeURIComponent(JSON.stringify([p.chain,p.address,p.pair]));
+  return `<button type="button" data-trader-project="${esc(key)}" class="tr-pool" title="${esc(p.address+' · '+p.pair)}">
+   <i aria-hidden="true">${esc((p.symbol||'?').slice(0,2))}${image?' <img src="'+esc(image)+'" loading="lazy" referrerpolicy="no-referrer" alt="">':''}</i>
+   <span><b>${title} ↗</b><small>${esc(axoChainNames[p.chain]||p.chain)}${p.name&&p.name!==p.symbol?' · '+esc(p.name):''}</small></span></button>`;
+ }
+ const source=p=>`<p>${esc(p.provider||'Provider unavailable')} · Contract ${esc(p.address)}<br>Pool ${esc(p.pair)}</p>`;
+ const field=(k,v)=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`;
+ function candidate(b,p){
+  const dated=b.status!=='running'||stale(b)||!Desk.fresh(p.seenAt,Date.now(),120000);
+  const status=dated?'Last seen · ':'';
+  const securityLabel=dated&&p.security==='passed'?'Stale data':security[p.security]||security.insufficient;
+  const eligible=!dated&&p.security==='passed'&&['open','protected'].includes(p.state);
+  const showPrice=!dated&&p.state!=='unpriced';
+  const rr=p.stop>0&&p.target>0?(p.target/p.stop).toFixed(2)+' : 1':'—';
+  const score=!dated&&numeric(p.score)?Math.round(p.score):'—';
+  const pressure=!dated&&Number.isInteger(p.buys)&&Number.isInteger(p.sells)&&p.buys+p.sells>0;
+  return `<article class="tr-candidate">
+   <div class="tr-label">${projectLink(p)}<div class="tr-grade"><small>Evidence</small><b>${score}</b> / 100</div></div>
+   <div class="tr-chips"><strong>${esc(p.label)}</strong><span class="${eligible?'gain':p.state==='blocked'?'loss':''}">${status}${esc(states[p.state]||p.state)}</span></div>
+   <p class="tr-reason">${esc(p.reason||'No decision recorded.')}</p>
+   ${dated?'<p>Current market values unavailable. Waiting for fresh pool data.</p>':`<dl class="tr-facts">
+    ${field('Pool price',showPrice?price(p.price):'—')+field('Liquidity',amount(p.liquidity))+field('5m volume',amount(p.volume5))+field('Pool age',duration(p.ageMinutes))}
+    ${field('1h volume',amount(p.volume1))+field('5m move',pct(p.change5))+field('1h move',pct(p.change1))+field('Buys / sells',!numeric(p.buyRatio)?'—':p.buyRatio.toFixed(2)+'×')}
+   </dl>`}
+   ${pressure?`<div class="tr-pressure"><span>${p.buys} buys</span><progress aria-label="Share of buys in five minutes" value="${p.buys}" max="${p.buys+p.sells}"></progress><span>${p.sells} sells</span></div>`:''}
+   <p><b>Security · ${securityLabel}</b> · Route ${dated?'unknown':esc(p.route||'unknown')} · Est. round trip ${dated?'—':plainPct(p.friction)}</p>
+   <small>${dated?'Dated or unavailable':'Observed'} ${when(p.seenAt)} · ${esc(p.observations??'—')} readings</small>
+   <details><summary>Strategy thresholds &amp; pool</summary>
+    ${!dated&&p.parts?`<p>${p.setupAt?'Setup '+when(p.setupAt)+' · ':''}Discovery ${esc(p.parts.discovery)}/25 · Market ${esc(p.parts.market)}/45 · Safety ${esc(p.parts.safety)}/30</p>`:''}
+    ${!dated&&p.securityReason?`<p>${esc(p.securityReason)}. Reported holders after pool exclusions ${rate(p.holderShare)} · Largest ${rate(p.largestShare)} · Buy tax ${plainPct(p.buyTax)} · Sell tax ${plainPct(p.sellTax)}</p>`:''}
+    <p>Net stop ${numeric(p.stop)?'−'+p.stop+'%':'—'} · Target ${numeric(p.target)?'+'+p.target+'%':'—'} · Reward / risk ${rr} · Limit ${duration(p.minutes)}</p>
+    <p>${esc(p.regime||'Regime unavailable')} · First seen ${when(p.firstAt)}. Counts are 5m transactions, including repeat wallets. Costs are estimated at setup. A later observation must confirm any entry.</p>${source(p)}</details>
+  </article>`;
+ }
+ function opportunities(b){
+  const watching=tab==='watch';
+  const all=(b.opportunities||[]).filter(inScope),waiting=p=>['watching','confirming','blocked'].includes(p.state);
+  const list=all.filter(p=>watching?waiting(p)&&(!watchState||watchState===p.state):!waiting(p));
+  const other=all.filter(p=>waiting(p)!==watching);
+  const blockers=new Map();
+  if(!list.length&&!watching){
+   for(const c of chain?[chain]:Desk.CHAIN_IDS){
+    for(const [k,n] of Object.entries(scanFor(b,c)?.rejections||{}))blockers.set(k,(blockers.get(k)||0)+n);
+   }
+  }
+  const causes=[...blockers].sort((a,b)=>b[1]-a[1]).slice(0,3);
+  const filters=watching?`<div class="tr-choice">${['','watching','confirming','blocked'].map(k=>button('reason',k,k?states[k]:'All',watchState)).join('')}</div>`:'';
+  return `<div class="tr-label"><h3>${watching?'Watching & blocked':'Active opportunities'} · ${list.length}</h3>
+   <span>Evidence scores summarize checks. They do not predict returns.</span></div>${filters}
+   ${list.length?`<div class="tr-candidates">${list.slice(0,limit).map(r=>candidate(b,r)).join('')}</div>${more(list,'opportunities')}`:
+    `<div class="tr-empty"><b>${watching?'No candidates in this view':'No active entries in this view'}</b>
+     <p>${b.health?.pausedReason?esc(b.health.pausedReason):'A fresh pool, security screen and confirmation are required.'}</p>
+     ${causes.length?`<div class="tr-chips"><strong>Checks skipped at last scan</strong>${causes.map(([label,n])=>`<span>${esc(label)} · ${n}</span>`).join('')}</div>`:''}
+     ${button('hop',watching?'active':'watch',(watching?'Active':'Watching & blocked')+' · '+other.length,tab)}</div>`}`;
+ }
+ function shadow(b){
+  const list=(b.shadow||[]).filter(inScope);
+  return `<div class="tr-label"><h3>Research Lab · ${list.length} episodes</h3><span>Skipped and unconfirmed setups</span></div>
+   <p>Changes measure the same pool from first observation. These are price moves before costs. A rise alone cannot establish that an entry and exit were available.</p>
+   <div class="tr-candidates">${list.slice(0,limit).map(s=>`<article class="tr-candidate">
+    <div class="tr-label">${projectLink(s)}<small>${when(s.at)}</small></div>
+    <div class="tr-chips"><strong>${esc(s.label)}</strong><span>${esc(states[s.state]||s.state)}</span></div>
+    <p>${esc(s.reason)} · Security ${security[s.security]||security.insufficient}</p>
+    <div class="tr-intervals">${s.marks.map(m=>{
+     const measured=m.status==='measured'&&numeric(m.change);
+     return `<div><small>${m.minutes>=60?m.minutes/60+'h':m.minutes+'m'}</small>
+      <b class="${measured?tone(m.change):''}">${measured?pct(m.change):m.status==='pending'?'Pending':'Missing'}</b>
+      ${measured?'<small>'+(m.executable?'Checks met':m.exitEvidence?'Sell activity':'Unproven')+'</small>':''}</div>`;
+    }).join('')}</div>
+    <details><summary>Exact market</summary>${source(s)}</details></article>`).join('')||'<p>No skipped episodes recorded for this selection yet.</p>'}</div>
+    ${more(list,'episodes')}`;
+ }
+ const performanceMoney=(label,n)=>`<div><dt>${label}</dt><dd class="${tone(n)}">${cash(n)}</dd></div>`;
+ function performanceReview(b){
+  const labels=[...b.styles,...book().styles];
+  const rows=(b.performance||[]).filter(r=>r.chain===chain&&(!strategy||r.style===strategy||r.version==='control-2'));
+  const cohorts=b.cohorts||[],dimensions=[...new Set(cohorts.map(r=>r.dimension))];
+  const selected=dimensions.includes(segment)?segment:dimensions[0];
+  const group=cohorts.filter(r=>r.dimension===selected);
+  const strength={insufficient:'Early sample',weak:'Weak results',review:'Ready for review'};
+  const title=v=>String(v).replace(/[_-]/g,' ').replace(/^./,s=>s.toUpperCase());
+  return `<div class="tr-label"><h3>After-cost performance</h3><span>${chain?esc(axoChainNames[chain]):'All chains'} · Same evaluation window</span></div>
+   <p>Closed positions only. Original strategies are shown alongside each selection as controls. Results can depend on a single win. Check the sample and later trades separately.</p>
+   <details class="tr-health"><summary>How to read the comparison</summary>
+    <p>Later net uses the last 30% of the shared time window by signal time. This rolling diagnostic changes as new trades arrive. Drawdown measures the largest drop from peak equity using starting capital and closed trades. Missed fills are counted since the study began.</p>
+    <p>Review requires 20 earlier and 10 later closes, 7 active days, 10 tokens and net gains in both periods and without the best trade. Passing is a reason for further research.</p>
+   </details>
+   <div class="tr-candidates">${rows.map(r=>`<article class="tr-candidate">
+    <div class="tr-label"><strong>${esc(labels.find(l=>l.key===r.style)?.label||r.style)}</strong><small>${esc(r.version)}</small></div>
+    <small>${strength[r.review]?strength[r.review]+' · ':''}${r.closed} closed · ${r.tokens} tokens · ${r.days} days · ${r.missed} missed</small>
+    <dl class="tr-facts tr-pnl">${performanceMoney('Net P&L',r.closed?r.net:null)+performanceMoney('Without best',r.closed>1?r.withoutBest:null)+
+     field('Win rate',r.closed?rate(r.wins/r.closed):'—')+field('Profit factor',numeric(r.profitFactor)?r.profitFactor.toFixed(2):'—')+
+     performanceMoney('Per close',r.expectancy)+field('Capture',plainPct(r.capture))+field('Drawdown',plainPct(r.drawdownPct))+field('Total costs',cash(r.fees))}</dl>
+    <details><summary>Trade quality &amp; exits</summary><dl class="tr-facts">
+     ${field('Avg win',cash(r.meanWin))+field('Avg loss',cash(r.meanLoss))+field('Avg hold',duration(r.minutes))+field('Loss streak',r.streak??'—')+
+      field('Avg peak',pct(r.mfe))+field('Avg low',pct(r.mae))+performanceMoney('Later net',r.holdoutNet)+field('Paired exits',r.paired??'—')}
+    </dl><p>Change versus full exit · Fixed ${r.paired?cash(r.vsFixed):'—'} · Trailing ${r.paired?cash(r.vsTrail):'—'}</p>
+    <small>Capture compares net return with the best sampled gain. Paired exits need a later quote for the alternate sale.</small></details>
+   </article>`).join('')||'<p>Waiting for the first performance sample.</p>'}</div>
+   ${dimensions.length?`<section><div class="tr-label"><h3>Breakdown</h3><select aria-label="Group results by" data-trader-segment>${dimensions.map(d=>option(d,title(d),selected)).join('')}</select></div>
+    <p>All Sniper strategies and chains combined. The selection above applies only to the strategy comparison.</p>
+    <div class="tr-cohorts">${group.map(g=>`<div><strong>${esc(g.bucket)}</strong><small>${g.closed} closed · ${g.wins} wins</small>
+     <b class="${tone(g.net)}">${cash(g.net)}</b><small>Ex best ${g.closed>1?cash(g.withoutBest):'—'} · Costs ${cash(g.fees)}</small></div>`).join('')}</div></section>`:''}`;
+ }
+ function researchRules(b){
+  return `<div class="tr-rules">${b.styles.map(s=>`<section><h3>${esc(s.label)}</h3><p>${esc(s.description||'')}</p><b>Target +${s.target}% · Stop −${s.stop}% · ${s.minutes}m</b></section>`).join('')}
+   <p><b>Entries.</b> A discovery is a candidate. The original pool needs a fresh security review, liquidity, two-sided activity and another qualifying reading at least 30 seconds later. Entries expire after 3 minutes or a price rise above 3% from the initial reading. Any fill still requires a later quote. A high score cannot bypass a restriction.</p>
+   <p><b>Exits.</b> The protective trigger tightens as gains build. At peak net returns of 3%, 4%, 7%, 11% and 16%, the respective triggers are 0.25%, 0.5%, 3%, 7% and 12%. Trailing protection starts at 5%. An exit trigger waits for a new sellable quote and can fill below its threshold.</p>
+   <p><b>Runners.</b> Eligible runners scoring at least 95 replace the full target with trims of 25% of original units at 5%, 10% and 20% net. Remaining units trail. See positions for modeled proceeds.</p>
+   <p><b>Costs.</b> Modeled fees, slippage, network charges, liquidity impact and tax apply per fill. Gaps, missing sell quotes and failed exits can leave equity unpriced. No trades are sent to a wallet.</p>
+   <p><b>Outcomes.</b> The research and control books have separate paper capital. Open marks, unfilled decisions and skipped price moves never count as completed wins. No result guarantees future profit.</p>
+  </div>`;
+ }
+ function studyScreen(b,lanes){
+  if(tab==='active'||tab==='watch')return opportunities(b);
+  if(tab==='performance')return performanceReview(b);
+  if(tab==='shadow')return shadow(b);
+  if(tab==='method')return researchRules(b);
+  if(tab==='reserve')return reserves(b,lanes);
+  if(tab==='strategies')return `<div class="tr-rules">${b.styles.filter(s=>!strategy||strategy===s.key).map(s=>`<section><h3>${esc(s.label)}</h3><p>${esc(s.description||'')}</p><b>Target +${s.target}% · Stop −${s.stop}% · ${s.minutes}m</b></section>`).join('')}</div>`+comparison(b,lanes);
+  return transactions(b,lanes);
+ }
+
+ function markup(raw){
+  const b=research?raw.study:raw;
+  const head=(raw.study||research)?switcher(raw):'';
+  if(!b)return '<div class="tr-board">'+head+'<p>Research data unavailable. The control book remains separate.</p></div>';
   const lanes=b.lanes.filter(l=>(!chain||chain===l.chain)&&(!strategy||strategy===l.style));
-  const content=tab==='method'?method(b):tab==='strategies'?comparison(b,lanes):tab==='reserve'?reserves(b,lanes):tab==='operator'?'<p class="tr-note">The separate operator simulation and its own ledger appear below. Its results are excluded from AXO Trader.</p>':transactions(b,lanes);
+  const content=research?studyScreen(b,lanes):tab==='method'?method(b):tab==='strategies'?comparison(b,lanes):tab==='reserve'?reserves(b,lanes):tab==='operator'?'<p class="tr-note">The separate operator simulation and its own ledger appear below. Its results are excluded from AXO Trader.</p>':transactions(b,lanes);
   const n=reserveCount(lanes);
-  return '<div class="tr-board" data-trader-at="'+b.asOf+'">'+controls(b)+totals(b,lanes)+'<div class="tr-nav" role="group" aria-label="Trader views">'+Object.entries(pages).map(([v,label])=>button('tab',v,v==='reserve'&&n?label+' · '+n:label,tab)).join('')+'</div>'+content+
+  const timestamps=[b.asOf+180001,b.health?.successAt+180001,b.health?.providerAt+180001,...lanes.map(l=>l.open?.quote?.markAt+120001),...(b.opportunities||[]).map(o=>o.seenAt+120001)];
+  const next=timestamps.filter(t=>numeric(t)&&t>Date.now()).sort((a,b)=>a-b)[0]||0;
+  const stats=!research||['open','closed','reserve','strategies','performance'].includes(tab)?totals(b,lanes):'';
+  const health=research&&['active','watch'].includes(tab)?scanHealth(b):'';
+  return '<div class="tr-board" data-trader-expiry="'+next+'" data-trader-at="'+b.asOf+'">'+head+controls(b)+health+stats+'<div class="tr-nav" role="group" aria-label="Trader views">'+Object.entries(research?studyPages:pages).map(([v,label])=>button('tab',v,v==='reserve'&&n?label+' · '+n:label,tab)).join('')+'</div>'+content+(research?tools():'')+
    '<div class="sx-inline"><button type="button" data-sx-page="plans">My paper plans ↗</button><button type="button" data-sx-page="lab">Intelligence Lab ↗</button></div>'+
    '<p class="tr-note">Simulated prices · Modeled costs included · Unverified routes possible · No real funds</p></div>';
  }
@@ -205,8 +387,15 @@
   return tab==='operator'?[card,...base(...args)]:[card];
  };
  function show(key){
-  if(!Object.hasOwn(pages,key))return;
+  if(key==='control'||key==='operator'){if(research)strategy='';research=false;if(key==='control')key='open';}
+  if(!Object.hasOwn(pages,key)){
+   if(!Object.hasOwn(studyPages,key))return;
+   if(!research)strategy='';
+   research=true;
+  }
+  watchState='';
   tab=key;limit=12;window.axoLayoutHold?.reset();render(true);
+  window.AxoStreamGuide?.marketChanged();
   requestAnimationFrame(()=>{
    const el=document.querySelector('[data-card="'+cardId+'"]');
    el?.scrollIntoView({block:'start',behavior:'instant'});
@@ -216,10 +405,25 @@
  function refresh(){if(axoStream.type==='paper')render(true);}
  function refilter(){limit=12;window.axoLayoutHold?.reset();refresh();window.AxoStreamGuide?.marketChanged();}
  document.addEventListener('change',e=>{if(e.target.matches('[data-trader-style]')){strategy=e.target.value;refilter();}});
+ document.addEventListener('change',e=>{if(e.target.matches('[data-trader-segment]')){segment=e.target.value;refilter();}});
+ function jump(key){
+  if(key==='flow'||key==='sentinel')return window.AxoSentinel?.go(key==='flow'?'flow':'today');
+  if(key==='markets'){
+   axoGoStream({type:'home'});
+   window.axoDeskShowPage?.('markets');
+   return;
+  }
+  const stream=axoCommonStreams.find(s=>s.key===key);
+  if(stream)axoGoStream({type:stream.type,id:stream.id||null});
+ }
  document.addEventListener('click',e=>{
   const btn=e.target.closest('.tr-board button');
   if(!btn)return;
   if(btn.hasAttribute('data-trader-tab'))show(btn.dataset.traderTab);
+  else if(btn.hasAttribute('data-trader-hop'))show(btn.dataset.traderHop);
+  else if(btn.hasAttribute('data-trader-book'))show(btn.dataset.traderBook==='study'?'active':'control');
+  else if(btn.hasAttribute('data-trader-reason')){watchState=btn.dataset.traderReason;refilter();}
+  else if(btn.hasAttribute('data-trader-tool'))jump(btn.dataset.traderTool);
   else if(btn.hasAttribute('data-trader-chain')){chain=btn.dataset.traderChain;refilter();}
   else if(btn.hasAttribute('data-trader-more')){limit+=12;refresh();}
   else if(btn.hasAttribute('data-trader-project')){
@@ -227,8 +431,12 @@
    axoOpenProjectStream({chain,address,pair});
   }
  });
- window.AxoTrader={refresh,show,tab:()=>tab,chain:()=>chain,available:()=>!!book()};
- setInterval(()=>{if(!document.hidden&&axoStream.type==='paper'&&book()&&stale(book())&&document.querySelector('[data-trader-at]:not([data-dated])')){
-  refresh();document.querySelector('[data-trader-at]')?.setAttribute('data-dated','');
- }},15000);
+ window.AxoTrader={refresh,show,restore,tab:()=>tab,chain:()=>chain,studyTab:()=>research?tab:null,hasStudy:()=>!!book()?.study,available:()=>!!book()};
+ function expire(){
+  if(document.hidden||axoStream.type!=='paper')return;
+  const deadline=Number(document.querySelector('[data-trader-expiry]')?.dataset.traderExpiry);
+  if(deadline&&Date.now()>=deadline)refresh();
+ }
+ setInterval(expire,5000);
+ document.addEventListener('visibilitychange',expire);
 })();

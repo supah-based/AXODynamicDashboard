@@ -26,7 +26,7 @@ function projectRow(p){
   id:chain+':'+pool,chain,address,pair:pool,name:text(p.name,100)||'Unknown token',symbol:text(p.symbol,40)||'',
   imageUrl:mediaUrl(p.imageUrl),bannerUrl:mediaUrl(p.bannerUrl),provider,url,dex:text(p.dex,45),quote:text(p.quote,24),
   seenAt:finite(p.seenAt),createdAt:finite(p.createdAt),observationStatus:p.observationStatus==='stale'?'stale':'available',
-  price:finite(p.price),liquidity:finite(p.liquidity),marketCap:finite(p.marketCap),fdv:finite(p.fdv),
+  price:finite(p.price),liquidity:finite(p.liquidity),activeLiquidity:finite(p.activeLiquidity),marketCap:finite(p.marketCap),fdv:finite(p.fdv),
   volume5:finite(p.volume5),volume1:finite(p.volume1),volume6:finite(p.volume6),volume24:finite(p.volume24),
   change1:finite(p.changes?.h1??p.change1),change24:finite(p.changes?.h24??p.change24),
   changes:Object.fromEntries(windows.map(window=>[window,finite(p.changes?.[window]??(window==='h1'?p.change1:window==='h24'?p.change24:null))])),
@@ -34,11 +34,16 @@ function projectRow(p){
  };
 }
 
-function evidenceRow(raw,project,{getRisk,getSimulation,getProgression},at){
+function evidenceRow(raw,project,{getRisk,getSimulation,getProgression,promotionReader},at){
  const check=getRisk(project);
  const simulation=getSimulation(project);
  let risk=Risk.evaluate(project,check,at);
+ const sniper=Risk.sniper(project,check,at);
+ const promo=promotionReader?.local(project);
+ const promotion=raw.boosts>0||raw.promoted===true||promo?.status==='promoted'?'promoted':
+  promo?.status==='clear'||raw.boosts===0?'clear':'unknown';
  const currentSimulation=samePool(project,simulation)&&Desk.fresh(simulation.receivedAt,at);
+ if(samePool(project,simulation))sniper.simulationAt=finite(simulation.receivedAt);
  if(currentSimulation&&simulation.isHoneypot===true){
   risk={...risk,excluded:true,status:'excluded',label:'Sell restriction reported',observedAt:simulation.receivedAt,source:simulation.source};
  }
@@ -55,17 +60,23 @@ function evidenceRow(raw,project,{getRisk,getSimulation,getProgression},at){
  const origin=raw.originEvidence;
  const knownOrigin=sameToken(project,origin)&&origin.kind==='launchpad'&&Desk.fresh(origin.observedAt,at,3650*86400000);
  return {
-  project,quality:brief.quality.status,promoted:raw.boosts>0,
+  project,quality:brief.quality.status,promoted:raw.boosts>0,promotion,
+  promotionAt:promo?.at??(promotion==='unknown'?null:project.seenAt),promotionSource:promo?.source??(promotion==='unknown'?null:project.provider),
   risk:{status:risk.status,excluded:risk.excluded,fresh:risk.fresh,label:risk.label,observedAt:risk.observedAt,source:risk.source,
-   reasons:risk.reasons.slice(0,5).map(r=>r.label)},
+   reasons:risk.reasons.slice(0,5).map(r=>r.label),sniper},
   execution:currentSimulation
-   ?{status:simulation.isHoneypot===true?'restriction':simulation.simulationSuccess===true&&simulation.isHoneypot===false?'simulated':'inconclusive',at:simulation.receivedAt,source:simulation.source}
+   ?{status:simulation.isHoneypot===true?'restriction':simulation.simulationSuccess===true&&simulation.isHoneypot===false?'simulated':'inconclusive',at:simulation.receivedAt,source:simulation.source,
+     exact:simulation.status==='available'&&simulation.source==='Honeypot.is'&&simulation.simulationSuccess===true&&simulation.isHoneypot===false,
+     buyTax:Number.isFinite(simulation.buyTax)?Math.max(simulation.buyTax,sniper.buyTax??0):null,
+     sellTax:Number.isFinite(simulation.sellTax)?Math.max(simulation.sellTax,sniper.sellTax??0):null,
+     buyGas:simulation.buyGas??null,sellGas:simulation.sellGas??null}
    :null,
   activity:{
    pace:finite(pace),trades5:marketFresh?count(brief.metrics.transactions5):null,
    unique5:marketFresh?count(raw.participants?.m5?.unique):null,
    unique1:marketFresh?count(raw.participants?.h1?.unique):null,
    buyers5:marketFresh?count(raw.participants?.m5?.buyers):null,
+   buyers1:marketFresh?count(raw.participants?.h1?.buyers):null,
    sellers5:marketFresh?count(raw.participants?.m5?.sellers):null,
    liquidityChange:finite(progress?.liquidityPct),baselineAt:progress?.from??null,
    sustained:progress?.sustained===true,
@@ -136,7 +147,7 @@ function coverage(chain,rows,getChain,getHead,at){
 }
 
 export function createTradingDesk({
- getPools,getChain=()=>null,getRisk=()=>null,getSimulation=()=>null,getProgression=()=>null,
+ getPools,getChain=()=>null,getRisk=()=>null,getSimulation=()=>null,getProgression=()=>null,promotionReader=null,
  getMarkets=()=>null,getChanges=()=>[],getHead=()=>null,getContract=null,signalBook=null,traderLab=null,trackedReader=null,getHatchery=null,getArt=()=>({}),now=Date.now
 }){
  let cached,scored;
@@ -147,7 +158,7 @@ export function createTradingDesk({
    const art=getArt(project);
    project.imageUrl||=mediaUrl(art.imageUrl);
    project.bannerUrl||=mediaUrl(art.bannerUrl);
-   const row=evidenceRow(raw,project,{getRisk,getSimulation,getProgression},at);
+   const row=evidenceRow(raw,project,{getRisk,getSimulation,getProgression,promotionReader},at);
    row.points=signalBook?.trend?.(project)||[];
    row.activity.prior=signalBook?.priorActivity?.(project)??null;
    return row;
@@ -191,13 +202,22 @@ export function createTradingDesk({
    if(!raw||!tracked.has(Desk.poolKey(raw))||raw.curve||isLaunchCurveDex(raw.dex))continue;
    let project;
    try{project=projectRow(raw);}catch{continue;}
-   followups.push(evidenceRow(raw,project,{getRisk,getSimulation,getProgression},at));
+   followups.push(evidenceRow(raw,project,{getRisk,getSimulation,getProgression,promotionReader},at));
   }
   return followups;
  }
+ function trackedMarkets(){
+  const active=traderLab?.tracked()||[],study=traderLab?.researchTargets?.()||[];
+  const markets=new Map();
+  for(const p of [...active,...study]){
+   const k=Desk.poolKey(p)+'|'+p.provider;
+   if(!markets.has(k))markets.set(k,p);
+  }
+  return [...markets.values()];
+ }
  async function monitor(){
   if(!traderLab)return;
-  const active=traderLab.tracked();
+  const active=trackedMarkets();
   // Warm pending orders too. This runs on the monitor clock, never on a
   // page request, and the broad signal scan never waits for a network read.
   if(trackedReader&&active.length)await trackedReader.refresh(active);
@@ -209,9 +229,10 @@ export function createTradingDesk({
   cached=null;
   const sample=marketSample();
   // Follow exact pools even after they roll out of the public, bounded shortlist.
-  const pools=getPools(),tracked=traderLab?.tracked()||[];
+  const pools=getPools(),tracked=trackedMarkets();
   const followups=followPools([...pools,...(trackedReader?.current(tracked)||[])],new Set(tracked.map(Desk.poolKey)),sample.asOf);
   await Promise.all([signalBook?.observe(sample,pools),traderLab?.observe(sample,followups)]);
+  if(promotionReader&&traderLab)void promotionReader.refresh(traderLab.researchTargets?.()||traderLab.tracked(),sample.rows).catch(()=>{});
   scored=null;
  }
  function rotationContext(chain=null){
@@ -270,7 +291,7 @@ export function createTradingDesk({
   if(missing.size){
    const candidates=getPools().filter(p=>p&&missing.has(Desk.tokenKey(p)));
    for(const {raw,project} of representative(candidates,now())){
-    byKey.set(Desk.poolKey(project),evidenceRow(raw,project,{getRisk,getSimulation,getProgression},now()));
+    byKey.set(Desk.poolKey(project),evidenceRow(raw,project,{getRisk,getSimulation,getProgression,promotionReader},now()));
    }
   }
   const extra=new Set(tracked.map(Desk.poolKey).filter(key=>!byKey.has(key)));

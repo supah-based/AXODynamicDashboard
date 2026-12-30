@@ -10,8 +10,31 @@ export function normalizeSimulation(raw,{chain,address,pool},at){
 export function createSimulationApi({source=publicSources,now=Date.now}={}){
  const cache=new Map(),pending=new Map(),calls=[];let active=0;
  async function simulation(q){const {chain,address,pool}=q;if(!chainIds[chain]||!valid(address)||!valid(pool))return {status:'unsupported',chain,address,pool,source:'Honeypot.is',message:'Exact-pool simulation is supported here for Ethereum, Base and BNB Chain with a 20-byte pool address. This chain or pool is not covered.'};
- const key=chain+':'+address.toLowerCase()+':'+pool.toLowerCase(),hit=cache.get(key);if(hit&&now()-hit.at<300000)return hit.data;if(pending.has(key))return pending.get(key);while(calls.length&&now()-calls[0]>=60000)calls.shift();if(active>=2||calls.length>=12)return {status:'unavailable',chain,address,pool,message:'Simulation service is busy. Retry later.'};active++;calls.push(now());
- const job=(async()=>{try{const url='https://api.honeypot.is/v2/IsHoneypot?'+new URLSearchParams({address,chainID:String(chainIds[chain]),pair:pool}),r=await source.get(url,{ttl:300000}),data={...normalizeSimulation(r.data,q,r.at),sourceUrl:url};cache.set(key,{at:now(),data});if(cache.size>100)cache.delete(cache.keys().next().value);return data}catch{return {status:'unavailable',chain,address,pool,source:'Honeypot.is',message:'Simulation provider unavailable. Tradability remains unknown.'}}finally{active--}})();pending.set(key,job);try{return await job}finally{pending.delete(key)}
+ const key=chain+':'+address.toLowerCase()+':'+pool.toLowerCase(),hit=cache.get(key);
+ const ttl=q.sniperRefresh===true?240000:300000;
+ if(hit&&hit.at<=now()&&now()-hit.at<ttl)return hit.data;
+ if(pending.has(key))return pending.get(key);
+ while(calls.length&&now()-calls[0]>=60000)calls.shift();
+ if(active>=2||calls.length>=12)return {status:'unavailable',chain,address,pool,message:'Simulation service is busy. Retry later.'};
+ active++;calls.push(now());
+ const job=(async()=>{
+  try{
+   const url='https://api.honeypot.is/v2/IsHoneypot?'+new URLSearchParams({address,chainID:String(chainIds[chain]),pair:pool});
+   const r=await source.get(url,{ttl});
+   if(r.delivery?.startsWith('stale')||!Number.isFinite(r.at)||r.at<=0||r.at>now()||now()-r.at>=ttl)throw Error('Dated simulation');
+   const data={...normalizeSimulation(r.data,q,r.at),sourceUrl:url};
+   // A mismatch or failed refresh cannot erase a previous warning. A
+   // successful same-pool response always keeps its own observation time.
+   if(data.receivedAt&&!(hit?.data.isHoneypot===true&&data.isHoneypot!==true&&!(data.isHoneypot===false&&data.simulationSuccess))){
+    cache.set(key,{at:r.at,data});
+    if(cache.size>100)cache.delete(cache.keys().next().value);
+   }
+   return data;
+  }catch{return {status:'unavailable',chain,address,pool,source:'Honeypot.is',message:'Simulation provider unavailable. Tradability remains unknown.'};}
+  finally{active--;}
+ })();
+ pending.set(key,job);
+ try{return await job;}finally{pending.delete(key);}
  }
  async function handle(req,res,url){if(url.pathname!=='/api/simulation')return false;const data=req.method==='GET'?await simulation(Object.fromEntries(url.searchParams)):{status:'unavailable',message:'GET required'};res.writeHead(req.method==='GET'?200:405,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify(data));return true}
  return {handle,simulation,local:q=>cache.get(q.chain+':'+String(q.address).toLowerCase()+':'+String(q.pool).toLowerCase())?.data||null};

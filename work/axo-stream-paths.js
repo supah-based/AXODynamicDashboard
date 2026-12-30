@@ -131,6 +131,11 @@ function axoStreamPaths({board,items,jump}){
   case 'paper':
    title='AXO Trader';hint='Compare paper positions and results after costs.';
    if(window.AxoTrader?.available()){
+    if(window.AxoTrader.hasStudy?.()){
+     for(const [key,label,icon] of [['active','Sniper research','target'],['watch','Watching & blocked','shield'],['performance','Performance','chart'],['shadow','Research Lab','layers']])
+      add('trader-'+key,label,icon,()=>window.AxoTrader.show(key),window.AxoTrader.studyTab()===key);
+     if(window.AxoTrader.studyTab())add('trader-control','Control accounts','layers',()=>window.AxoTrader.show('control'));
+    }
     for(const [key,label,icon] of [['open','Open & queued','pulse'],['closed','Closed trades','layers'],['strategies','Strategy results','chart'],['method','Simulation rules','shield']])
      add('trader-'+key,label,icon,()=>window.AxoTrader.show(key),window.AxoTrader.tab()===key);
    }else cards(/^stream-data-paper-(strategies|opportunities|positions|equity|daily|evaluation|fills)$/);

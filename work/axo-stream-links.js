@@ -25,6 +25,9 @@
 
  function publicUrl(s,base){
   const url=new URL(base,location.origin),p=url.searchParams;
+  const research=window.AxoTrader?window.AxoTrader.studyTab?.():p.get('sniper');
+  if(s.type==='paper'&&research&&shareable(s))p.set('sniper',research);
+  else p.delete('sniper');
   if(s.type!=='home'&&['today','scout','alpha'].includes(p.get('room'))){
    for(const name of ['room','profile','compose','pickChain','pickAddress'])p.delete(name);
   }
@@ -155,6 +158,7 @@
   index=hasPosition(marker)&&marker.session===session?marker.index:0;
   const previous=entries.get(index);
   const target=previous?.stream||readUrl()||{type:'home'};
+  if(target.type==='paper')window.AxoTrader?.restore?.(new URLSearchParams(location.search).get('sniper'));
   if(modalOpen)close();
   navigating=true;
   try{original({...target,restoreStream:true},false);}finally{navigating=false;}

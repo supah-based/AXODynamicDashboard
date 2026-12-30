@@ -120,12 +120,72 @@
    alerts((mine?.alerts||[]).filter(a=>match(a.identity)));
  }
 
+ // A lookup stays in this form. It must never enter a URL, a monitor,
+ // signed workspace, portfolio, research queue or telemetry.
+ function inspector(){
+  return box('Wallet Inspector',
+   '<form class="sx-inspector" data-sx-inspector autocomplete="off">'+
+   '<select aria-label="Address network">'+M.chains.map(c=>choose(c,chainName(c),c===(chain||'base'))).join('')+'</select>'+
+   '<input type="text" aria-label="Public wallet address" placeholder="Paste a public address" spellcheck="false" autocapitalize="off" autocomplete="off">'+
+   '<button type="submit" class="sx-primary">Inspect</button><button type="reset">Clear</button>'+
+   '<div role="status" aria-live="polite"></div></form>'+
+   note('Checks only public samples already loaded on this device. Use a public address, never a private key.'),
+   '<small>Local lookup</small>');
+ }
+ function inspectorAddress(form){
+  const c=form.querySelector('select').value,value=form.querySelector('input').value.trim();
+  return M.chains.includes(c)&&window.AxoHatcheryNetworks?.exact(c,value);
+ }
+ function walletEvidence(ref){
+  const same=(chain,address)=>chain===ref.chain&&AxoHatcheryNetworks.exact(chain,address)?.address===ref.address;
+  const f=pub?.flow?.enabled&&!pub.flow.fault?pub.flow:null;
+  const w=f?.wallets.find(v=>same(v.chain,v.wallet)),checks=new Map(),balances=[];
+  const poolId=p=>{try{return AxoStreamSchema.exact(p,true);}catch{return null;}};
+  for(const t of [...(w?.history||[]),...(f?.pools||[]).map(p=>p.large)]){
+   if(!t?.tx||!same(t.chain,t.wallet)||!poolId(t)||!D.fresh(t.at,now(),7*86400000)||checks.has(t.tx))continue;
+   checks.set(t.tx,t);
+  }
+  // Read cached public project dossiers directly. Calling axoProgressState
+  // would schedule a fetch and disclose interest in the project.
+  if(typeof axoIntel!=='undefined')for(const [key,d] of axoIntel.dossiers){
+   const cohort=d.progress?.largeWallets,identity=poolId(cohort?.identity);
+   if(!identity||identity.chain!==ref.chain||k(identity)!==key||!poolId(d.identity)||k(d.identity)!==key)continue;
+   const hit=cohort.positions?.find(v=>same(identity.chain,v.account)&&v.at>0&&v.at<=now());
+   if(hit)balances.push({hit,identity});
+  }
+  const trades=[...checks.values()].sort((a,b)=>b.at-a.at).slice(0,6);
+  let html=line('<b>'+esc(chainName(ref.chain))+' · '+esc(short(ref.address))+'</b>',
+   btn('Open explorer ↗','explorer','','','title="Open the public address on the chain explorer"'));
+  if(w)html+=stats(stat('Checked trades',w.trades)+stat('Early buys',w.early)+stat('Matched sales',w.closed)+
+   stat('Gross ROI',pct(w.roi),w.roi))+note('Up to 7 days · '+date(f.at)+' snapshot. Sampled sales before fees. Senders can be routers or bots.');
+  if(trades.length)html+=trades.map(t=>line(project(t,t.symbol)+'<small>'+date(t.at)+'</small>',
+   '<b class="'+(t.side==='buy'?'sx-up':'sx-down')+'">'+esc(t.side)+' '+usd(t.usd)+'</b><small>'+(t.verified?'RPC checked':'Feed only')+'</small>')).join('');
+  if(balances.length)html+='<b>Public balance observations</b>'+balances.sort((a,b)=>b.hit.at-a.hit.at).slice(0,6).map(({hit,identity})=>
+   line(project(identity,resolve(k(identity))?.symbol||short(identity.address))+'<small>'+date(hit.at)+'</small>',
+    '<b>'+esc(String(hit.amount))+' tokens</b><small>'+(now()-hit.at>1800000?'Dated · ':'')+'Block or slot '+esc(String(hit.block))+'</small>')).join('');
+  if(!w&&!trades.length&&!balances.length)html+=note('No matching address in the loaded sample. Activity and balances elsewhere are unknown.');
+  return html;
+ }
+ function inspect(form){
+  const ref=inspectorAddress(form),status=form.querySelector('[role=status]');
+  status.innerHTML=ref?walletEvidence(ref):note('Enter a valid public address for '+chainName(form.querySelector('select').value)+'.');
+  requestAnimationFrame(layout);
+ }
+ document.addEventListener('submit',e=>{
+  if(!e.target.matches('[data-sx-inspector]'))return;
+  e.preventDefault();inspect(e.target);
+ });
+ for(const type of ['input','change','reset'])document.addEventListener(type,e=>{
+  const form=e.target.closest?.('[data-sx-inspector]');
+  if(!form)return;
+  form.querySelector('[role=status]').replaceChildren();requestAnimationFrame(layout);
+ });
  function flow(){
   const f=pub?.flow;
-  if(!f||!f.enabled||f.fault)return box('Wallet activity',note('Public trade sampling is unavailable.'));
+  if(!f||!f.enabled||f.fault)return inspector()+box('Wallet activity',note('Public trade sampling is unavailable.'));
   const pools=f.pools.filter(a=>match(a.identity)),wallets=f.wallets.filter(match);
   const bar=(a,b)=>'<div class="sx-track" role="img" aria-label="Buy share '+rate(a/(a+b))+'"><i style="width:'+100*a/(a+b)+'%"></i></div>';
-  return box('Rotation · reported buys minus sells',note('Compare the last 30 minutes with the prior 30. Coverage varies by pool. These samples cannot establish transfers between chains.')+
+  return inspector()+box('Rotation · reported buys minus sells',note('Compare the last 30 minutes with the prior 30. Coverage varies by pool. These samples cannot establish transfers between chains.')+
    '<div class="sx-net">'+f.networks.filter(match).map(n=>'<article><b>'+esc(chainName(n.chain))+'</b>'+
     '<strong class="'+tone(n.last)+'">'+usd(n.last,true)+'</strong><small>Prior '+usd(n.prior,true)+'</small>'+
     (n.count?bar(n.buys,n.sells):'')+'<small>'+n.checked+' / '+n.count+' checked · 1h</small><small>'+
@@ -138,7 +198,7 @@
     '<details><summary>Largest trade · '+usd(p.large.usd,true)+'</summary>'+note(p.large.side+' · '+date(p.large.at)+' · '+(p.large.verified?p.large.provider:'Feed only'))+
      note(p.large.tx)+'</details></article>').join('')||note('Waiting for current pool trades.'))+
    box('Wallet history · up to 7 days',note('RPC corroborated activity only. A sender may be a bot or router. Matched sales use sampled average cost before fees. History is incomplete.')+
-    (wallets.slice(0,12).map(w=>'<article class="sx-event">'+line('<b>'+esc(short(w.wallet))+'</b><small>'+esc(chainName(w.chain))+'</small>',
+    (wallets.slice(0,12).map(w=>'<article class="sx-event">'+line(btn(short(w.wallet),'inspect',w.chain+':'+w.wallet,'sx-token','title="Inspect this sender"')+'<small>'+esc(chainName(w.chain))+'</small>',
      '<b class="'+tone(w.roi)+'">'+pct(w.roi)+'</b><small>'+(w.qualified?'Repeated gains':esc(w.caution))+'</small>')+
      note(w.trades+' trades · '+w.early+' early buys · '+w.wins+'/'+w.closed+' profitable sales')+
      '<details><summary>Latest '+esc(w.latest.side)+' · '+esc(w.latest.symbol)+'</summary>'+note(w.wallet)+note(date(w.latest.at)+' · '+usd(w.latest.usd)+' · '+w.latest.provider)+
@@ -418,7 +478,12 @@
   const next=markup();
   if(hub.dataset.sxState!==tab+chain||hub.innerHTML!==next){
    const open=[...hub.querySelectorAll('details[open]')].map(e=>e.textContent);
+   const previous=tab==='flow'&&hub.dataset.sxState===tab+chain&&hub.querySelector('[data-sx-inspector]');
    hub.innerHTML=next;hub.dataset.sxState=tab+chain;
+   if(previous){
+    hub.querySelector('[data-sx-inspector]').replaceWith(previous);
+    if(previous.querySelector('[role=status]').childElementCount)inspect(previous);
+   }
    const active=hub.querySelector('.sx-tabs [aria-pressed=true]');
    if(active.parentNode.scrollWidth>active.parentNode.clientWidth)active.parentNode.scrollLeft=Math.max(0,active.offsetLeft-active.parentNode.offsetLeft-30);
    for(const e of hub.querySelectorAll('details'))if(open.includes(e.textContent))e.open=true;
@@ -461,6 +526,17 @@
   const a=Object.keys(b.dataset).find(key=>key.startsWith('sx'));
   const v=b.dataset[a];
   switch(a){
+   case 'sxInspect':{
+    const form=q('[data-sx-inspector]'),[c,address]=v.split(':');
+    if(!form||!M.chains.includes(c))return;
+    form.querySelector('select').value=c;form.querySelector('input').value=address;
+    inspect(form);form.scrollIntoView({block:'center'});form.querySelector('input').focus({preventScroll:true});return;
+   }
+   case 'sxExplorer':{
+    const ref=inspectorAddress(b.closest('form'));
+    if(ref)window.open(AxoHatcheryNetworks.explorer(ref).replace('/token/','/account/'),'_blank','noopener,noreferrer');
+    return;
+   }
    case 'sxPage':go(v);return;
    case 'sxNav':axoGoStream({type:v});return;
    case 'sxOpen':{const p=fromKey(v);axoOpenProjectStream({...p,pair:p.pair||p.pool});return;}
@@ -484,6 +560,7 @@
  document.addEventListener('toggle',e=>{if(e.target.closest?.('[data-sx-hub]'))requestAnimationFrame(layout);},true);
  function reset(){
   if(wallet()===owner)return;
+  q('[data-sx-inspector]')?.reset();
   ++generation;owner=wallet();mine=null;personalError='';loading=false;lastCheck=0;
   if(dialog.open)dialog.close();
   dialog.replaceChildren();draft=null;quotes=null;away=0;
