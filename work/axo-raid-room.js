@@ -14,6 +14,7 @@ class AxoRaidRoom extends HTMLElement {
 if(standalone){
  const style=document.createElement('link');
  style.rel='stylesheet';style.href='/raids/os.css';root.prepend(style);
+ const desktop=style.cloneNode();desktop.href='/raids/desktop.css';root.append(desktop);
 }
 const $=id=>root.getElementById(id);
 const ghost=scene=>standalone?`<axo-raid-ghost scene="${scene}" aria-hidden="true"><img src="/raids/${scene}.webp" width="1536" height="1024" alt=""></axo-raid-ghost>`:'';
@@ -67,13 +68,13 @@ function navMarkup(menu){
  if(!standalone)return menu.map(tab).join('');
  const primary=['services','projects','raid','studio'];
  const links=menu.filter(([k])=>!primary.includes(k));
- const text={services:'Home',projects:'Projects',raid:'AXO room',studio:'X Studio'};
+ const text={services:'Desk',projects:'Projects',raid:'AXO room',studio:'X Studio'};
  const quick=key=>tab([key,text[key],key==='services'?'home':key==='projects'?'team':key==='raid'?'horn':'x']);
  const open=links.some(([k])=>k===mode);
  return quick('services')+quick('projects')+
   `<button type="button" class="more${open?' on':''}" popovertarget="extraTools" aria-label="More community tools">${icon('services')}Tools</button>`+
   quick('raid')+quick('studio')+
-  `<div popover="auto" id="extraTools"><b>Community tools</b>${links.map(tab).join('')}</div>`;
+  `<div popover="auto" id="extraTools"><b>Community tools</b>${links.map(tab).join('')}<div class="external"><a class="btn" href="https://www.axo.vision/">AXO OS ↗</a><a class="btn" href="/?view=compact-intel">Streams ↗</a><a class="btn" href="/arena/">Arena ↗</a></div></div>`;
 }
 function visit(next,id){
  // Keep the destination when switching directly between the two project tools.
@@ -161,9 +162,37 @@ function recap(r){
 const grid=(left,right)=>'<div class="grid"><div class="stack">'+left+'</div><div class="stack">'+right+'</div></div>';
 
 
+function roomDesk({hunt,closed,enabled,cta}){
+ const title=closed?'Round recaps':hunt?'Find real questions':'Team up on an AXO post';
+ const info=closed?'Review what the group made together and see who contributed.':hunt?'Find a public thread where AXO can help. Bring it here so one teammate can draft an answer with the group.':'Join a timed session with the AXO Telegram group. Choose a role and contribute an idea, visual or draft.';
+ const status=!enabled?'AXO room is offline':state.paused?'Rounds are paused':closed?'No recaps yet':!me?'Link your Telegram account':'No live round';
+ const next=!enabled?'Group rounds need the AXO Telegram bot. You can still explore project raids.':state.paused?'An admin paused new rounds. Completed rounds are still available.':!me?'Use the private code from the AXO bot to verify group membership.':closed?'Completed rounds will appear here.':'Start a round or join when another member starts one.';
+ const controls=state.paused&&!closed?'':!enabled?btn('refresh','Check again','','clock'):closed&&me?btn('tab','AXO room','primary','horn','raid'):cta;
+ return `<div class="roomDesk">
+  <section class="roomStage">
+   <div class="roomScene">${hunt?'<div class="huntBackdrop"></div>':agent('rally',closed?'room.recap()':'room.broadcast()')}</div>
+   <div class="roomBrief"><span class="sysCap">${hunt?'FOX HUNT':closed?'TEAM HISTORY':'AXO COMMUNITY ONLY'}</span>
+    <h1>${title}</h1><p>${info}</p>
+   </div>
+  </section>
+  <div class="roomSide">
+   <section class="roomWindow roomAccess"><div class="sysTitle">${icon('horn')} ${closed?'Recaps':hunt?'Fox Hunt':'AXO group rounds'}<span class="sysLight ${enabled&&!state.paused?'ready':''}"></span></div>
+    <div><h2>${status}</h2><p>${next}</p></div>
+    ${!closed?`<ol class="roundPath"><li>Join with Telegram</li><li>${hunt?'Find a thread':'Claim a role'}</li><li>Contribute</li></ol><small class="hostInfo">Join without a wallet · Host with 1M AXO</small>`:''}
+    <div class="row controls">${controls}${closed?'':btn('tab','Recaps','quiet','recap','end')}</div>
+   </section>
+   <section class="roomWindow roomShare"><div class="sysTitle">${icon('tg')} Project raids</div>
+    <div><h2>Share an X post in your group</h2><p>Find your project, verify your holdings and preview the link. The bot sends it to your project’s Telegram chat once you confirm.</p></div>
+    <div class="row"><button type="button" class="primary" data-path="projects">Find my project ${icon('arrow')}</button><button type="button" data-path="new">Set up Raids</button></div>
+    <button type="button" class="sysDemo" data-guide>${icon('services')} See a sample raid</button>
+   </section>
+  </div>
+ </div>`;
+}
+
 function draw(){
  const closed=mode==='end',hunt=mode==='hunt',enabled=state.enabled;
- $('permission').textContent=me?state.title+' · '+name(me)+(state.mod?' · Admin':''):enabled?'AXO community · Members only':'AXO community · Pilot offline';
+ $('permission').textContent=me?state.title+' · '+name(me)+(state.mod?' · Admin':''):enabled?'AXO community · Members only':'AXO community · Room offline';
  $('start').innerHTML=me&&!state.paused?btn('new','Call a raid','primary','horn','raid')+btn('new','Start Fox Hunt','','fox','hunt'):'';
  const menu=standalone?['services','raid','hunt','end','projects','studio','events','polls','packt'].map(key=>
   key==='end'?[key,'Recaps','clock']:key==='services'?[key,'Overview','services']:key==='raid'?[key,'AXO room','horn']:sections.find(([k])=>k===key)):sections.concat(pilot(mode)?[['end','Recaps','clock']]:[]);
@@ -173,6 +202,8 @@ function draw(){
   $('permission').previousElementSibling.textContent=mode==='services'?'AXO Raids':title;
   document.title=title+' · AXO Raids';
   root.host.dataset.view=mode;
+  const path=document.getElementById('activeApp');
+  if(path)path.textContent=mode==='services'?'Desk':title;
  }
  $('tabs').innerHTML=navMarkup(menu);
  const selected=$('tabs').querySelector('[data-a=tab].on');
@@ -190,7 +221,7 @@ function draw(){
   mountService();return;
  }
  releaseProjects();
- $('foot').innerHTML=me?'<span>Linked for up to 8 hours</span><div class="row">'+(state.mod?btn(state.paused?'resume':'pause',state.paused?'Resume room':'Pause room','quiet'):'')+btn('logout','Unlink Telegram','quiet')+'</div>':'<span>AXO pilot · No automated posts to X or rewards for engagement.</span>';
+ $('foot').innerHTML=me?'<span>Linked for up to 8 hours</span><div class="row">'+(state.mod?btn(state.paused?'resume':'pause',state.paused?'Resume room':'Pause room','quiet'):'')+btn('logout','Unlink Telegram','quiet')+'</div>':'<span>The bot posts round updates to Telegram. Your drafts stay in the room.</span>';
  const group=rooms.filter(r=>closed?r.done:r.type===mode&&!r.done);
  const r=group.find(j=>j.id===current[mode])||group[0];if(r)current[mode]=r.id;
  const select=group.length<2?'':'<div class="row" style="margin-bottom:14px"><select id="round" aria-label="Select round">'+group.map(j=>'<option value="'+j.id+'" '+(r===j?'selected':'')+'>'+esc(j.title)+' · '+new Date(j.start).toLocaleDateString()+'</option>').join('')+'</select></div>';
@@ -198,7 +229,8 @@ function draw(){
  const cta=!enabled?'':!me?btn('link','Link Telegram','primary','tg'):state.paused||closed?'':btn('new',hunt?'Start Fox Hunt':'Call a raid','primary',hunt?'fox':'horn',mode);
  const intro='<section class="hero '+(hunt?'hunt':'')+'">'+(hunt?'':ghost('rally'))+'<div><span class="tag">'+(closed?'Recaps':hunt?'Fox Hunt':'Raid Room')+'</span></div><div><h1>'+about[0]+'</h1><p>'+about[1]+'</p><div class="row controls">'+cta+'</div></div></section>';
  const how=block('<h2>'+(!enabled?'Waiting for the AXO bot':state.paused?'On pause':me?closed?'No recaps yet':'No live round':'Join the room')+'</h2><p class="pad muted">'+(!enabled?'This community pilot opens when Telegram is connected on the server.':state.paused?'An admin paused new rounds. You can still read past recaps.':me?'Open a new round or come back when a teammate starts one.':'Link your AXO group membership with a private code from Telegram.')+'</p><hr class="sep"><h3>Who can join?</h3><p class="gap muted">Every group member can take part. To host, sign in with a wallet holding at least 1M AXO.</p><p class="pad tiny muted">Public replies are optional. Keep drafts original and disclose project ties.</p>');
- $('app').innerHTML=select+(!r?grid(intro,how):closed?recap(r):grid(hero(r)+roster(r),telegram(r)+team(r)));
+ if(standalone&&!r&&!me)$('foot').innerHTML='';
+ $('app').innerHTML=select+(!r?standalone?roomDesk({hunt,closed,enabled,cta}):grid(intro,how):closed?recap(r):grid(hero(r)+roster(r),telegram(r)+team(r)));
  if($('round'))$('round').onchange=e=>{current[mode]=e.target.value;draw()};
 }
 const modal=$('modal'),form=$('form');
@@ -247,7 +279,7 @@ async function act(action,props={},r=active()){
 }
 async function link(){
  const {url,title}=await request('link',{});
- dialog('Link Telegram','<p class="muted pad">Open the bot, press Start and enter the six-digit code here within five minutes. Only members of '+esc(title)+' can join.</p><div class="pad">'+xlink(url,'Open Telegram','btn')+'</div><label for="code">Private code</label><input id="code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>','Verify',async d=>{
+ dialog('Link Telegram to the AXO room','<p class="muted pad">Open the bot, press Start and enter the six-digit code here within five minutes. Only members of '+esc(title)+' can join.</p><div class="pad">'+xlink(url,'Open Telegram','btn')+'</div><label for="code">Private code</label><input id="code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>','Verify',async d=>{
   await request('verify',d);++generation;modal.close();await refresh();
  });
 }
@@ -259,7 +291,7 @@ function start(type){
  const h=type==='hunt';
  dialog(h?'Start a Fox Hunt':'Call a raid','<p class="muted gap">'+(h?'Pick a topic. Scouts find real questions, then teammates help one person draft an answer.':'Bring the group around your original X post. Choose a useful thing the team can make together.')+'</p>'+
  '<label for="title">Round name</label><input id="title" name="title" required maxlength="54" value="'+(h?'Where are newcomers getting stuck?':'Build a 30-second project intro')+'">'+
- (!h?'<label for="link">AXO post on X · optional</label><input id="link" name="link" maxlength="400" placeholder="https://x.com/…/status/…"><small>Leave blank to work entirely inside the room.</small>':'')+
+ (!h?'<label for="link">AXO post on X · optional</label><input id="link" name="link" maxlength="400" placeholder="https://x.com/…/status/…"><small>Even without an X link, the bot announces the round in Telegram.</small>':'')+
  '<label for="brief">Team brief</label><textarea id="brief" name="brief" required maxlength="180">'+(h?'Find unanswered questions about the project. Bring back useful threads and check the sources together.':'Help us explain what AXO does in 30 seconds. We’ll choose one original group contribution for the announcement.')+'</textarea>'+
  (!h?'<label for="roles">Team roles · one per line</label><textarea id="roles" name="roles" maxlength="420" required>Test the first step\nWrite the hook\nSuggest a visual\nCheck the facts</textarea><small>Choose 1–6 roles, up to 60 characters each. Try a translation, a meme or a short video.</small>':'')+
  '<label for="duration">Time together</label><select class="wide" id="duration" name="minutes"><option value="10">10 minutes</option><option value="15" selected>15 minutes</option><option value="30">30 minutes</option></select>'+
@@ -308,8 +340,9 @@ if(standalone){
  window.addEventListener('popstate',restoreTab);
  window.addEventListener('axo:holder-access',recheck);
 }
+const closeDesk=standalone&&window.axoDesktop?.mount({root,visit,icon});
 const disconnectOS=standalone&&window.axoRaidOS?.attach(this);
-this.cleanup=()=>{if(disconnectOS)disconnectOS();window.removeEventListener('popstate',restoreTab);window.removeEventListener('axo:holder-access',recheck);detached=true;clearTimeout(timer);clearInterval(watch);clearInterval(clockTick);root.removeEventListener('click',click);modal.close();releaseProjects();};
+this.cleanup=()=>{if(closeDesk)closeDesk();if(disconnectOS)disconnectOS();window.removeEventListener('popstate',restoreTab);window.removeEventListener('axo:holder-access',recheck);detached=true;clearTimeout(timer);clearInterval(watch);clearInterval(clockTick);root.removeEventListener('click',click);modal.close();releaseProjects();};
 draw();
 refresh();
  }

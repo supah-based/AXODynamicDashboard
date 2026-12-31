@@ -37,7 +37,7 @@ export function mountServices({host,esc,icon,wallet,connect,mode,visit,agent}){
   const status=[
    ['lock.chain',String(info.lock?.chainId||4663),true],
    ['project.setup',failed?'unavailable':info.enabled?'enabled':'offline',info.enabled],
-   ['gempad.lock',failed?'unknown':info.lock?.enabled?'enabled':'offline',info.lock?.enabled],
+   ['lock.reader',failed?'unknown':info.lock?.enabled?'enabled':'offline',info.lock?.enabled],
    ['wallet.sign',guest?'not signed':'verified',!guest],
    ['telegram.link',guest?'sign in':info.linked?'linked':'not linked',!guest&&info.linked],
    ['projects.list',failed||!info.enabled?'unavailable':projects.length+' listed',!failed&&info.enabled]
@@ -45,7 +45,7 @@ export function mountServices({host,esc,icon,wallet,connect,mode,visit,agent}){
   const trace=status.map(([name,value,ok],i)=>`<li><small>0${i+1}</small><b>${name}</b><span class="${ok?'ok':''}">${esc(value)}</span></li>`).join('');
   return `<div class="osSide">
    <section class="osConsole" aria-label="Agent terminal">
-    <div class="between"><h2><i aria-hidden="true">&gt;_</i> Agent terminal</h2>
+    <div class="between"><h2><i aria-hidden="true">&gt;_</i> Access terminal</h2>
     <button type="button" class="osReload" data-do="reload" title="Refresh project status" aria-label="Refresh project status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a7.5 7.5 0 0 1 13-3l1 2m0-5v5h-5M19 14a7.5 7.5 0 0 1-13 3l-1-2m0 5v-5h5"/></svg></button></div>
     <div class="osModes">${['Trace','Projects','Holders'].map((name,i)=>`<button type="button" data-trace="${i}" aria-pressed="${traceMode===i}">${name}</button>`).join('')}</div>
     <div class="osLog">
@@ -53,7 +53,7 @@ export function mountServices({host,esc,icon,wallet,connect,mode,visit,agent}){
      <div ${traceMode===1?'':'hidden'}><h3>One lock per project</h3><p>Verify your own ${esc(pretty(info.lock?.amount))} AXO GemPad lock. You can check the bot’s access to your Telegram group or channel before you lock.</p><p>Only activate after you’ve checked the token and chat. Access ends when the lock expires.</p></div>
      <div ${traceMode===2?'':'hidden'}><h3>Post to your group</h3><p>Choose your project. Sign in with the wallet holding its token, then link the Telegram account you use in that chat.</p><p>Check your balance and cooldown. Preview the X link before sending it to the group.</p></div>
     </div>
-    <div class="osLine"><span>${failed?'Check connection':info.enabled?'Setup enabled':'Preview mode'}<i></i></span>${guest?action('sign','Sign in','arrow','osLogin'):jump('projects','Projects','arrow',false)}</div>
+    <div class="osLine"><span>${failed?'Check connection':info.enabled?'Setup enabled':'Preview mode'}<i></i></span>${guest&&info.enabled?action('sign','Sign in','arrow','osLogin'):'<button type="button" data-guide>How it works ↗</button>'}</div>
    </section>
    <section class="osTools">
     <h2>${icon('team')} Community tools</h2>
@@ -70,22 +70,27 @@ export function mountServices({host,esc,icon,wallet,connect,mode,visit,agent}){
   view.innerHTML=`<div class="arsHome${agent?' osDesk':''}">
    <div class="arsIdentity">
     ${agent?agent('dispatch','raid.dispatch()'):legacy}
-    <h1>${has?'Manage your <em>raids.</em>':'Your community <em>raid agent.</em>'}</h1>
-    <p>Let holders share X posts in your Telegram group or channel. You control who can post and how often.</p>
-    ${agent?`<div class="osSearch"></div><div class="osJumps">${jump('raid','AXO room','horn',false)}${jump('studio','X Studio','x',false)}${jump('packt','PACKT','packt',false)}</div>`:''}
+    <h1>${has?'Manage your <em>raids.</em>':'Share X posts in <em>Telegram.</em>'}</h1>
+    <p>A raid is a public X link shared by a verified holder. The bot posts it to the project’s Telegram chat after confirmation.</p>
+    ${agent?`<div class="osSearch"></div><div class="osJumps"><button type="button" class="demoLink" data-guide>${icon('tg')} Try the demo</button>${jump('raid','AXO room','horn',false)}${jump('studio','X Studio','x',false)}</div>`:''}
    </div>
    <div class="arsActions">
     <section class="arsSetup">
+     ${agent?'<div class="sysCap">For project owners</div>':''}
      <h2>${icon('tune')} Project setup</h2>
      <ol class="arsGuide">
       <li><b>Lock <em>${amount} AXO</em></b><span>Verify one GemPad lock on Robinhood. Access lasts until it unlocks.</span></li>
       <li><b>Connect Telegram</b><span>Add the bot as admin and verify your chat.</span></li>
-      <li><b>Set holder access</b><span>Choose your token, balance requirement and cooldown. Activate to get your invite link.</span></li>
+      <li><b>Set posting rules</b><span>Choose a token, holder threshold and cooldown. Activate and share the invite.</span></li>
      </ol>
      <div class="row">${has?jump('projects','Manage projects','tg'):''}${jump('new',resume?'Resume setup':has?'Add project':info.enabled?'Set up my project':'Preview setup',has?'plus':'arrow',!has)}</div>
      ${failed?action('reload','Retry connection','clock','small'):!info.enabled?'<small>Registration is offline. Wait to lock AXO.</small>':''}
     </section>
-    <section class="arsJoin"><div><strong>${agent?icon('team'):''} Here as a holder?</strong><span>Use your project token. No AXO lock needed.</span></div>${jump('projects','Find my project','team',false)}</section>
+    <section class="arsJoin">
+     ${agent?'<div class="sysCap">For token holders</div>':''}
+     <div><strong>${agent?icon('tg'):''} Share a post</strong><span>Choose your project, verify your wallet and link Telegram. Preview your X link before sending.</span></div>
+     ${jump('projects','Find my project','team',true)}
+    </section>
    </div>
    ${agent?terminal(projects):''}
   </div>`;

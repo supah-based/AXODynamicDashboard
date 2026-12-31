@@ -1,0 +1,263 @@
+/* Standalone Raids shell. Day inherits AXO OS, night lights the workspace. */
+:host([standalone]){
+ --glass:linear-gradient(130deg,#fff,#fff9fc);--panel:#fff;--line:#e6d9e3;--soft:#ffeff6;
+ --link:#bb1257;--light:#017d7f;--well:#f7f0f7;--key:#ec1668;
+ --aura:#f01b7c12;--light-edge:#ec166845;--brand:#28182d
+}
+:host([night]){
+ color-scheme:dark;--glass:linear-gradient(132deg,#241c31f5,#191523ed 70%,#1d1628fa);
+ --bg:#110d1b;--panel:#211b2e;--line:#43344f;--border:var(--line);--card:var(--panel);
+ --soft:#3b1c33;--txt:#faf5ff;--mute:#c2b5ce;--rose:#ff4796;--link:#ff8cbc;
+ --mint:#75f2dc;--orange:#ffc492;--lime:#ff86c2;--blue:#bca2ff;--light:#72ead8;
+ --light-edge:#ee389454;--well:#161221;--brand:#fff;
+ --aura:#f01b7c22;--shadow:0 12px 30px #04030a24,inset 0 1px 0 #f6e5ff09
+}
+:host([night]) .shell{color:var(--txt)}
+:host([night]) #tabs{background:linear-gradient(160deg,#2c223aea,#181422f5);border-color:#5b4864a6;box-shadow:0 8px 26px #0005,inset 0 1px 0 #ffeffe0d}
+:host([night]) #tabs>button{color:#c7bbd2}
+:host([night]) #tabs>button:is(:hover,.on){color:#ff8abd}
+:host([night]) #tabs>button.on>svg{box-shadow:0 0 19px #ff217854,inset 0 2px 6px #fff5}
+:host([night]) #tabs>button[data-id=projects]>svg{background:linear-gradient(150deg,#8c92fe,#423c92)}
+:host([night]) #tabs>button[data-id=raid]>svg{background:linear-gradient(150deg,#ff9169,#e32d5e)}
+:host #extraTools{background:var(--glass);color:var(--txt);border-color:var(--line)}
+:host #extraTools :is(button,a){color:var(--txt);background:var(--panel);border-color:var(--line)}
+:host #extraTools :is(button,a):hover,:host #extraTools button.on{background:var(--soft);color:var(--link)}
+#extraTools .external{display:flex;grid-column:1/-1;gap:7px;flex-wrap:wrap}
+#extraTools a{font-size:12px;padding:8px;flex:1}
+:host([night]) :is(button,.btn,input,select,textarea){background:var(--panel);border-color:var(--line);color:var(--txt)}
+:host([night]) :is(button,.btn):hover{background:#372136;border-color:#bc4f87}
+:host([night]) .shell :is(button,.btn).primary,:host([night]) dialog .primary{
+ background:linear-gradient(120deg,#c50c5d,#ed267d);color:white;border-color:#f34192;box-shadow:0 3px 14px #c116691f}
+:host([night]) .shell :is(button,.btn).primary:hover{background:#bb0b5b}
+:host([night]) .shell .quiet{color:var(--link);background:transparent}
+:host([night]) .shell :is(.pr,.pk,.xs){--pr-ink:var(--txt);--pr-mute:var(--mute);--pr-berry:var(--link);--pr-pink:var(--rose);--pr-line:var(--line);--pr-wash:var(--soft);--pr-shadow:var(--shadow);--xsPink:var(--link);--pkPink:var(--link);color-scheme:dark;color:var(--txt)}
+:host([night]) .shell :is(.box,.arsPanel,.arsBand,.pkBox,.pkHead,.pkTiers,.xsGrid>.box:not(.xsArt),.pr .prStage,.prGrid>.box,.prEmpty,.prWizard aside,.arsSetup,.arsJoin,.osTools,.osConsole){
+ background:var(--glass);border:1px solid var(--line);box-shadow:var(--shadow);color:var(--txt)}
+:host([night]) .shell .osConsole,:host([night]) .shell .prWizard aside{
+ background:linear-gradient(150deg,#241d32,#16121fde);border-color:#5c3655}
+:host([night]) .shell :is(.osLine,.osConsole) button{background:transparent;color:var(--mute)}
+:host([night]) .shell .osModes [aria-pressed=true]{color:white;border-bottom-color:var(--rose)}
+:host([night]) .shell .osLine button{color:var(--link)}
+:host([night]) .osLog li span.ok{color:var(--light)}
+:host([night]) .osDesk .osTools button{background:transparent;border-color:var(--line);color:var(--txt)}
+:host([night]) .osDesk .osTools button:hover{color:var(--link)}
+:host([night]) .osDesk .osTools button span{background:#422037}
+:host([night]) .osTools button:nth-of-type(2) span{background:#3a2a57}
+:host([night]) .osTools button:nth-of-type(2) span svg{color:#c6a9ff}
+:host([night]) .osTools button:last-child span{background:#19393e}
+:host([night]) .osTools button:last-child span svg{color:var(--light)}
+:host([night]) .osDesk .arsGuide li:before{background:#49223b;color:#ffa7cd}
+:host([night]) .osDesk .arsGuide li+li{border-color:var(--line)}
+:host([night]) .osDesk .arsSetup small{color:#ffadbe}
+:host([night]) .osDesk .arsHome em,:host([night]) .osDesk .arsGuide em{color:var(--link)}
+:host([night]) .osDesk .arsJoin button{color:white;background:#34213c;border:1px solid #88486d}
+:host([night]) .osDesk .arsJoin button svg{color:#fff}
+:host([night]) .osDesk .osJumps button{color:#f5eafa;border-color:var(--line);background:#241c31}
+:host([night]) .osDesk .osJumps button:hover{border-color:var(--rose)}
+:host([night]) .osDesk .osJumps button.demoLink{background:var(--soft);color:var(--link);border-color:#862957}
+:host([night]) .arf :is(.arfBar,.arfPanel){background:#211a2d;color:white;border-color:#58324e}
+:host([night]) .arf .arfBar{box-shadow:0 0 0 4px #fc59a00e,0 6px 26px #fb037b15;border-color:#c63d7a}
+:host([night]) .arf .arfBar input{background:transparent;color:white}
+:host([night]) .arf .arfBar input::placeholder{color:#b4a1bf}
+:host([night]) .arf :is([role=option],.arfNone){color:var(--txt)}
+:host([night]) .arf [role=option]:is(:hover,[aria-selected=true]){background:var(--soft);color:#ffc5e2}
+:host([night]) .arf [role=option] small{color:var(--mute)}
+:host([night]) .arf .arfGo{background:var(--key)}
+:host([night]) .osAgent .osMark .word{color:white}
+:host([night]) .osAgent :is(.osSource,.osMark span){color:#ff91bd}
+:host([night]) .osAgent .osHalo{background:radial-gradient(closest-side,#f40e7c55,#ff459d12 86%,transparent 99%);border-color:#fe37816b}
+:host([night]) .osAgent .osHalo i{border-color:#f7308960}
+:host([night]) .osAgent .osHalo i:last-child{border-color:#ff4295 transparent}
+:host([night]) .osAgent .osPortal :is(.osCommand,.osReplay){color:#ff9ac7;background:#251428e6;border-color:#71324f}
+:host([night]) .osAgent .osPortal .osCommand{color:#7dfadd}
+:host([night]) .osAgent .osPortal axo-raid-ghost{filter:drop-shadow(0 0 23px #d00b7740)}
+:host([night]) .shell :is(.pr,.xs,.pk) :is(input,textarea,select,code,button:not(.primary),.btn:not(.primary),.xsViews,.metric,.pkMetric,.prAccount,.prLockPick,.prHolderGuide>span,.prShareSteps li span){
+ color:var(--txt);background:var(--well);border-color:var(--line)}
+:host([night]) .shell .pr :is(button.inline,summary,.tiny button,.prEdit summary){color:var(--link);background:transparent}
+:host([night]) .shell :is(.pr,.xs,.pk) :is(button:not(.primary),.btn:not(.primary)):hover{border-color:var(--link)}
+:host([night]) .shell :is(.pr,.xs,.pk) :is(button.on,[aria-pressed=true],.prShareSteps li[aria-current] span){background:var(--soft);border-color:var(--link);color:var(--link)}
+:host([night]) .shell :is(.pr,.xs,.pk,.ars) :is(input,textarea)::placeholder{color:#a897b5}
+:host([night]) .shell :is(.pr,.xs,.pk,.ars) :is(.hint,.prAlert,.prStatus,.arsNotice,.xsNotice,.xsProblem,.pkAlert,.pkNotice):not(:empty){border-color:#844570;color:#ffd2e6;background:#351f35}
+:host([night]) .shell :is(.entry,.note,.track,.metric,.hint,.tag,.glass){background:#2c223a;color:var(--txt);border-color:var(--line)}
+:host([night]) .shell .xsGrid .xsArt{background:#281b34}
+:host([night]) .pkHero button:not(.primary){background:#261d33}
+:host([night]) :is(dialog,.toast){color:var(--txt);background:#1d1729;border-color:var(--line)}
+:host([night]) .shell .arsResults button{background:linear-gradient(90deg,#502342 var(--pct),#261d33 var(--pct));color:var(--txt)}
+:host([night]) .shell .osGuide p{color:var(--mute)}
+:host([night]) .shell .pr .prWizard aside p{color:#dfcfe8}
+
+/* Two direct paths. Explain the destination before asking for access. */
+.sysCap{font:650 10px/1.5 var(--mono);letter-spacing:.13em;text-transform:uppercase;color:var(--link)}
+.osDesk .arsSetup .sysCap{margin-bottom:8px}
+.osDesk .arsJoin>.sysCap{display:block;flex:none;color:var(--light)}
+.osDesk .arsJoin>div:not(.sysCap){gap:9px;justify-content:center}
+.osDesk .arsJoin span{font-size:14px;max-width:none;line-height:1.55;margin:0}
+.osDesk .arsJoin button svg{color:inherit}
+.osDesk .arsJoin button{color:var(--link);border:1px solid var(--light-edge)}
+.osDesk .osJumps button.demoLink{border-color:#ffc1df;color:#bc1456}
+.osDesk .arsGuide li{padding-block:10px}
+@container raid-workspace (max-width:718px){
+ .osDesk .arsJoin>.sysCap{grid-column:1/-1}
+ .osDesk .arsJoin{gap:7px}
+ .osDesk .arsJoin>div:not(.sysCap){gap:5px}
+ .osDesk .arsJoin span{font-size:13px}
+ .osDesk .osJumps button{padding-inline:7px}
+ .osDesk .arsActions{display:flex;flex-direction:column}
+ .osDesk .arsJoin{order:-1}
+}
+@container raid-workspace (max-width:382px){
+ .osDesk .osJumps button{padding-inline:6px;gap:4px;font-size:11px}
+ .osDesk .osJumps button svg{display:none}
+}
+
+/* AXO's own room has different entry requirements from a project chat. */
+.roomDesk{display:grid;grid-template-columns:1.35fr 1fr;gap:clamp(20px,4cqw,65px);align-items:center;min-height:min(700px,calc(100svh - 300px));max-width:1250px;margin:auto}
+.roomStage{text-align:center;min-width:0;align-self:center;isolation:isolate}
+.roomScene{width:100%;margin:auto}
+.roomStage .osPortal{margin:15px auto 6px;width:min(93%,54svh,528px)}
+.roomStage .osMark{display:none}
+.roomStage .osAgent{overflow:clip;padding:8px 0}
+.roomStage .osPortal axo-raid-ghost{width:117%;margin-left:7%}
+.huntBackdrop{width:100%;aspect-ratio:2;background:url(/raids/hunt.webp) right center/cover;border-radius:22px;border:1px solid var(--light-edge);margin:0 auto 20px;box-shadow:0 12px 40px var(--aura)}
+.roomBrief{padding:4px 0;max-width:540px;margin:auto}
+.roomBrief h1{font-size:clamp(27px,2.7cqw,42px);letter-spacing:-.05em;margin:8px 0}
+.roomBrief p{max-width:480px;margin:auto;line-height:1.55;text-wrap:balance;font-size:clamp(14px,1.25cqw,17px);color:var(--mute)}
+.roomSide{display:grid;gap:17px;min-width:0}
+.roomWindow{background:var(--glass);border-radius:19px;border:1px solid var(--line);box-shadow:var(--shadow);overflow:hidden;position:relative;padding:0 clamp(17px,2cqw,27px) 20px;display:grid;gap:16px}
+.sysTitle,.demoBar,.demoBar b{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:650;letter-spacing:-.028em}
+.sysTitle{padding-block:15px;border-bottom:1px solid var(--line)}
+.sysTitle svg,.demoBar svg{width:18px;height:18px;color:var(--rose)}
+.sysLight{width:7px;height:7px;background:#fdac67;border-radius:50%;box-shadow:0 0 0 5px #f7a16e1c;margin-left:auto;margin-right:5px}
+.sysLight.ready{background:var(--light);box-shadow:0 0 0 5px #47cdac1c}
+.roomWindow h2{font-size:clamp(21px,1.9cqw,27px);line-height:1.18}
+.roomWindow p{color:var(--mute);margin-top:7px;line-height:1.56;text-wrap:pretty}
+.roomWindow .row{gap:9px}
+.roomWindow .row button{min-height:42px}
+.roomWindow .row svg,.roomWindow .sysDemo svg{width:16px;height:16px}
+:host .roomWindow .sysDemo{background:transparent;border:none;padding:0;font:600 13px Reef,sans-serif;justify-self:start;color:var(--link)}
+.roomShare .row button svg{order:1}
+.roundPath{padding:10px 0;margin:0;list-style:none;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--mute)}
+.roundPath li+li:before{content:'→';padding-right:7px;color:var(--link)}
+:host([data-view=raid]) .shell>.title,:host([data-view=hunt]) .shell>.title,:host([data-view=end]) .shell>.title{max-width:1250px;margin:0 auto 16px}
+:host([data-view=raid]) .foot,:host([data-view=hunt]) .foot,:host([data-view=end]) .foot{max-width:1250px;margin:18px auto 0}
+@container raid-workspace (max-width:960px){
+ .roomDesk{grid-template-columns:1fr 1fr;gap:22px}
+ .roomWindow{gap:12px;padding-bottom:15px}
+ .roomWindow .row button{padding-inline:10px}
+ .roundPath{font-size:11px;gap:5px}
+}
+@container raid-workspace (max-width:760px){
+ .roomDesk{grid-template-columns:minmax(0,1fr);max-width:540px;gap:18px}
+ .roomStage .osPortal{width:min(87%,36svh,315px)}
+ .roomStage .osReplay{top:-3%}
+ .roomWindow .row button{flex:1 0 auto}
+ .roomWindow p{font-size:13px}
+ .roomSide{gap:14px}
+ .roomBrief h1{font-size:25px}
+ .roomBrief p{font-size:14px}
+ .roomWindow .row{gap:8px}
+ .roomWindow .row button{font-size:12px}
+ .roomWindow .sysTitle{padding:11px 0}
+ .roundPath{padding:0}
+}
+@container raid-workspace (max-width:325px){
+ .roomWindow .row button{font-size:12px;padding:8px}
+ .roomWindow .row button svg{display:none}
+}
+/* An entirely local walkthrough. The final buttons open real workflows. */
+:host #walkthrough{padding:0;width:min(490px,calc(100vw - 26px));max-width:100%;margin:auto;max-height:calc(100dvh - 38px);overflow:auto;border:1px solid var(--line);border-radius:21px;color:var(--txt);background:var(--panel);box-shadow:0 25px 100px #14081770}
+#walkthrough::backdrop{background:#0b0615b0;backdrop-filter:blur(8px)}
+.demoBar{justify-content:space-between;padding:13px 20px;border-bottom:1px solid var(--line)}
+.demoBar button{padding:7px}
+.demoBody{padding:clamp(16px,4vw,25px)}
+.demoTrack{display:flex;gap:6px;margin-bottom:17px}
+.demoTrack i{flex:1;height:3px;border-radius:5px;background:var(--line)}
+.demoTrack .done{background:var(--rose);box-shadow:0 0 8px #fc208f33}
+.demoBody small:not(.mockIdentity small),.sampleLabel{font:650 10px var(--mono);letter-spacing:.1em;color:var(--link)}
+.demoBody h2{margin-top:8px;font-size:clamp(23px,6vw,29px);outline:none}
+.demoBody p{margin:8px 0 0;line-height:1.54;color:var(--mute)}
+.demoSample{background:var(--well);border-radius:14px;padding:17px;margin:18px 0 0;display:grid;gap:12px;border:1px solid var(--line);position:relative;overflow:hidden}
+.sampleLabel{color:var(--light);text-transform:uppercase;letter-spacing:.06em}
+.mockIdentity,.mockCheck{display:flex;align-items:center;gap:10px}
+.mockIdentity svg{padding:9px;border-radius:12px;background:var(--soft);color:var(--link);height:40px;width:40px}
+.mockIdentity small{display:block;color:var(--mute);font-size:12px}
+.mockCheck svg{width:17px;color:var(--light)}
+.mockCheck,.demoSample p{font-size:13px;margin:0}
+.mockMessage{background:var(--panel);border-radius:2px 15px 15px 15px;padding:10px 15px}
+.mockMessage :is(strong,span){color:var(--link);font-size:13px}
+.mockMessage p{padding:5px 0 9px}
+.demoBody .demoOwner{margin-top:15px;font-size:13px}
+.demoActions{display:flex;gap:8px;justify-content:end;flex-wrap:wrap;margin-top:22px}
+.demoActions button{min-height:42px}
+.demoActions button:first-child:not(.primary){margin-right:auto}
+@media(max-width:440px){.demoActions button{flex:auto;font-size:12px;padding-inline:9px}.demoBody p{font-size:13px}.demoSample{padding:12px}}
+/* Surfaces stay in place. Light travels through their borders and the
+   transparent margins of the projection while content remains readable. */
+:host .shell :is(.roomWindow,.arsSetup,.arsJoin,.osConsole,.osTools,.box,.pkHero,.pkBox,.arsBand,.prWizard aside,.prStage){position:relative}
+@media(prefers-reduced-motion:no-preference){
+ :host([motion]) .shell :is(.roomWindow,.arsSetup,.arsJoin,.osConsole,.osTools,.box:not(.xsArt),.pkBox,.arsBand,.prWizard aside):before{
+  content:'';pointer-events:none;position:absolute;inset:-1px;border-radius:inherit;padding:1px;
+  background:linear-gradient(112deg,transparent 35%,var(--rose) 46%,#ffb0dd 50%,var(--light) 56%,transparent 65%) 140% center/380% 100% no-repeat;
+  mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;
+  animation:deskTrace 8s linear infinite
+ }
+ :host([motion]) .shell :is(.osSide,.roomSide,.prWizard) :is(.osConsole,.roomWindow,.box):before{animation-delay:-3.2s}
+ :host([motion]) .shell :is(.arsJoin,.osTools,.roomShare):before{animation-delay:-5.5s;animation-direction:reverse}
+ :host([motion]) .osHalo i:first-child{animation:deskTrack 33s linear infinite}
+ :host([motion]) .osAgent .osHalo i:last-child{animation-duration:17s}
+ :host([motion]) .osReticle{animation:deskReticle 4.8s ease-in-out infinite}
+ :host([motion]) .osPortal:before{content:'';position:absolute;z-index:-1;inset:auto 10% 1%;height:13%;border-radius:50%;background:repeating-radial-gradient(closest-side,var(--light-edge) 0 1px,transparent 3px 16%);animation:deskLens 3.2s ease-out infinite}
+ :host([motion]) .osResolve:not(:focus-within)>.osRibbon{font-size:11px;letter-spacing:.2em;color:var(--rose);text-shadow:0 0 8px #f02d9480}
+ :host([motion]) .demoSample,:host([motion]) .osLog>[hidden]+div:not([hidden]),:host([motion]) .osLog ol:not([hidden]),:host([motion]) #extraTools:popover-open{animation:osReveal .48s ease-out}
+ :host([motion]) .shell .osResolve :is(h1,h2,h3,.sysCap,.sysTitle){animation:deskType .68s steps(30) calc(var(--order,0)*75ms) backwards}
+ :host([motion]) #tabs>button.on:after{animation:deskPulse 2.8s ease-in-out infinite}
+ :host([motion]) #tabs>button.more>svg{animation:deskSignal 3.6s ease infinite}
+}
+@keyframes deskTrack{to{transform:rotate(-360deg)}}
+@keyframes deskTrace{0%{background-position:122% 50%}85%,100%{background-position:-25% 50%}}
+@keyframes deskReticle{0%,100%{opacity:.55;transform:scale(.97)}45%{opacity:1;transform:scale(1.015)}}
+@keyframes deskLens{from{transform:scale(.44);opacity:0}55%{opacity:.88}to{transform:scale(1.07);opacity:0}}
+@keyframes deskType{0%{clip-path:inset(0 100% 0 0)}100%{clip-path:inset(0)}}
+@keyframes deskPulse{0%,100%{box-shadow:0 0 0 0 #fa398c80}55%{box-shadow:0 0 0 5px #fa398c06}}
+@keyframes deskSignal{0%,100%{outline-offset:3px}50%{outline-offset:6px;box-shadow:0 0 18px #ff288780}}
+
+:host([standalone]) .shell:has(.roomDesk)>.title:has(#start:empty){display:none}
+.roomWindow .controls{margin-top:0}
+.roomWindow .hostInfo{color:var(--light);font:500 12px/1.45 Reef,sans-serif}
+.roomWindow .roundPath{padding:0}
+@container(min-width:861px){
+ .roomDesk{min-height:calc(100svh - 180px);gap:clamp(18px,3cqw,38px);padding-top:10px}
+ .roomWindow{gap:12px;padding-bottom:16px}
+ .roomSide{gap:15px}
+ .roomWindow .sysTitle{padding-block:13px}
+}
+@media(min-width:900px) and (max-height:820px){
+ .roomWindow{gap:9px;padding-bottom:13px}
+ .roomWindow p{font-size:14px;line-height:1.45}
+ .roomWindow .sysTitle{padding-block:11px}
+ .roomWindow .sysDemo{min-height:29px}
+ .roomStage .osPortal{width:min(92%,51svh,420px)}
+}
+
+/* The original art remains the fallback if animation is unavailable. */
+axo-raid-ghost[projected] img{visibility:hidden}
+:host([night]) .osAgent .osPortal axo-raid-ghost[projected]{filter:drop-shadow(0 0 7px #fc138760) drop-shadow(0 0 20px #ec158537)}
+
+:host([night]) .shell :is(.pkOffer,.pkWrite,.xsAmount,.xsPost,.xsPermissions label,.type,.pkChip,.pkHost){background:var(--well);border-color:var(--line)}
+:host([night]) .shell :is(.xsSteps,.pkEmpty) li:before,
+:host([night]) .shell .xsPermissions label:has(input:checked){background:var(--soft);border-color:#88486d;color:var(--link)}
+:host([night]) .prShareSteps .prDone span{color:var(--light);background:#19393e}
+:host([night]) .pr p.amber{color:var(--orange)}
+/* Full-bleed locations keep their own illustrated scene beneath the scan. */
+.huntBackdrop{isolation:isolate;position:relative;overflow:hidden}
+:host([motion]) .huntBackdrop:after,:host([motion]) .pkHero:after{
+ content:'';position:absolute;inset:0;pointer-events:none;z-index:-1;
+ background:repeating-linear-gradient(transparent 0 3px,#20051959 3px 4px),
+ linear-gradient(transparent 38%,#ff31bd52 48%,#94ffffba 49.5%,transparent 50%);
+ background-size:100% 100%,100% 250%;animation:deskSweep 5s ease-in-out infinite
+}
+@keyframes deskSweep{0%,12%{background-position:0 0,0 100%}100%{background-position:0 0,0 0}}
+:host(:not([motion])) axo-raid-ghost img{
+ mask-image:repeating-linear-gradient(black 0 3px,#0009 3px 4px);
+ filter:saturate(1.05) hue-rotate(-12deg)
+}

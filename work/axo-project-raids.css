@@ -127,7 +127,6 @@
 }
 @container(max-width:390px){
  .pr form .prBlue{flex:auto;text-align:center}
- .pr
  .pr .prGrid>.box{padding:15px;border-radius:16px}
  .pr .prTimes{gap:5px}
  .pr .prTimes button{padding-inline:8px;font-size:12px}
@@ -157,6 +156,49 @@
 .prEmpty:has(axo-raid-ghost){background:radial-gradient(ellipse at 50% 25%,#ffe4f2,transparent 55%),#fff;padding:clamp(22px,3cqw,38px)}
 .prEmpty axo-raid-ghost{width:min(90%,325px);margin:0 auto 15px}
 .prEmpty p{max-width:380px;margin:9px auto 0}
+.prHolderGuide{display:flex;align-items:center;gap:14px;margin:0 0 16px;text-align:left}
+.prHolderGuide>span{display:inline-flex;align-items:center;gap:6px;flex:none;color:var(--pr-berry);padding:10px 12px;border-radius:12px;background:var(--pr-wash);border:1px solid #ffd1e1}
+.prHolderGuide>span svg:nth-child(2){width:15px;transform:rotate(45deg)}
+.prHolderGuide b{display:block;font-size:15px;letter-spacing:-.02em;line-height:1.35}
+.pr .prHolderGuide small{display:block;margin-top:3px;font-size:13px;line-height:1.45}
+.prEmpty .prHolderGuide{flex-direction:column;text-align:center;margin:0 auto 20px;max-width:480px;gap:12px}
+.prEmpty .prHolderGuide>div{border-bottom:1px solid var(--pr-line);padding-bottom:18px}
+.pr .prEmpty .row{margin-top:19px}
+.pr .prEmpty p{max-width:445px}
+.pr .prProject>.tiny{display:flex;align-items:flex-start;gap:5px;margin-top:14px;font-size:13px}
+.prProject>.tiny svg{width:16px;flex:none}
+.prContract{margin-top:12px}
+.prContract summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--pr-berry)}
+.prContract summary:hover{text-decoration:underline}
+.prContract summary small{font:500 12px ui-monospace,monospace;margin-left:4px}
+.prContract code{margin-bottom:0}
+.prComposer>:is(.prPrompt,form){scroll-margin-block:94px 120px}
+.prShareSteps{list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0 0 17px;padding:0 0 16px;border-bottom:1px solid var(--pr-line)}
+.prShareSteps li{display:flex;flex-direction:column;align-items:center;gap:6px;position:relative;font-size:12px;font-weight:550;line-height:1.3;color:var(--pr-mute)}
+.prShareSteps li+li:before{content:"";position:absolute;top:13px;left:calc(-50% + 17px);width:calc(100% - 34px);border-top:1px solid var(--pr-line)}
+.prShareSteps li span{display:grid;place-items:center;width:27px;height:27px;background:#faf7f9;border:1px solid var(--pr-line);border-radius:50%;font-weight:680}
+.prShareSteps li[aria-current]{color:var(--pr-berry);font-weight:700}
+.prShareSteps li[aria-current] span{background:var(--pr-berry);color:#fff;border-color:transparent}
+.prShareSteps .prDone span{background:#e8f8f2;border-color:#bfe7d9;color:#186252}
+.prShareSteps span svg{width:15px;stroke-width:2.4}
+.pr .prDestination{display:flex;gap:6px;align-items:center}
+.prDestination svg{flex:none}
+.prDestination b{color:var(--pr-ink)}
+.prComposer .prURL svg{width:15px;height:15px;vertical-align:middle}
+@container(max-width:570px){
+ .prHolderGuide{gap:9px;margin-bottom:12px}
+ .prHolderGuide>span{padding:7px;gap:4px}
+ .prHolderGuide>span svg{width:16px}
+ .prHolderGuide b{font-size:14px}
+ .pr .prHolderGuide small{font-size:12px}
+ .pr .prEmpty{padding:18px}
+ .prEmpty .row :is(button,.btn){flex:auto}
+ .prShareSteps li{font-size:11px}
+}
+@container(max-width:385px){
+ .prBody>.prHolderGuide>span{display:none}
+ .prShareSteps li{font-size:10px}
+}
 .prStage .prManual,.prBack{margin-top:19px;border-top:1px solid var(--border);padding-top:16px}
 .prManual summary{font-size:14px;font-weight:630;color:var(--pr-berry)}
 .prStage button.prLockPick{width:100%;margin-top:7px;justify-content:space-between;text-align:left;background:#fff2f8;border-color:#ffc9df}

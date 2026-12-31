@@ -56,10 +56,11 @@ export function mountProjectRaids({host,esc,icon,target,choose,studio,ghost,agen
   choose(signup?'new':selected);
  }
  function connection(){
+  if(!signup&&!online())return note('Sharing is offline','Check back when the Telegram bot is available. You don’t need to lock AXO to join as a holder.',button('refresh','Check again','clock','primary'));
   if(!online())return note('Telegram setup pending','Project raids are offline. Wait to lock AXO. You’ll need Telegram admin access, your project token address and a minimum balance for members.',button('refresh','Check again','clock'));
-  if(!signed())return note('Verify your wallet',signup?'Connect the wallet that owns your '+number(data.lock?.amount||'5000000')+' AXO GemPad lock on Robinhood. You can also create a lock after signing in.':'Sign in with the wallet holding your project tokens. This step doesn’t spend or approve tokens.',button('sign','Connect & verify','check','primary'));
+  if(!signed())return note('Verify your wallet',signup?'Connect the wallet that owns your '+number(data.lock?.amount||'5000000')+' AXO GemPad lock on Robinhood. You can also create a lock after signing in.':'Sign in with the wallet holding your '+esc(project()?.symbol||'project tokens')+'. Holders don’t need to lock AXO or approve spending.',button('sign','Connect & verify','check','primary'));
   if(!linked()){
-   if(!link)return note('Link your Telegram','Get a private code from '+(botName()?'@'+esc(botName()):'the AXO bot')+'. '+(signup?'Use the account that manages your group or channel.':'Use the account that belongs to this project’s chat.'),button('link','Get a Telegram code','tg','primary'));
+   if(!link)return note('Link your Telegram','Get a private code from '+(botName()?'@'+esc(botName()):'the AXO bot')+'. '+(signup?'Use the account that manages your group or channel.':'Use the account you joined this project’s Telegram chat with. Need an invite? Ask a project admin.'),button('link','Get a Telegram code','tg','primary'));
    return `<form data-project-form="verify"><h3>Enter your private code</h3><p>Open the bot, press Start and enter the six digits here. Keep this tab open and never share your code.</p>
     <div class="row">${external(link,'Open bot','prBlue')}${button('link','New code','','quiet')}</div>
     ${label('Telegram code','<input inputmode="numeric" name="code" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" placeholder="000000">')}
@@ -194,42 +195,67 @@ export function mountProjectRaids({host,esc,icon,target,choose,studio,ghost,agen
   const check=button('check','Check eligibility','check','primary');
   if(sent==='posted')return note('Posted to Telegram','The AXO bot shared the link in '+esc(access.chatTitle)+'. Members can decide whether to join the discussion.',button('again','Back to project','','small'));
   if(sent==='unconfirmed')return note('Delivery unconfirmed','Check the Telegram chat before posting again. We won’t resend the link automatically.',button('again','Review activity','','small'));
-  if(!access)return note('Can you post here?','Check your Telegram membership, this project’s AXO lock and your token balance.',check);
-  if(!access.member)return note('Join the community first','Check that your linked Telegram account is a member of this project’s chat.',check);
-  if(!access.locked)return note('AXO lock inactive','This community needs an active AXO lock to post.',check);
+  if(!access)return note('Can you post here?','Check your chat membership, token balance and the project’s AXO lock. This check sends no message.',check);
+  if(!access.member)return note('Join the community first','Ask a project admin for an invite. Join the Telegram chat with your linked account, then check again.',check);
+  if(!access.locked)return note('AXO lock inactive','The project admin needs to restore the community’s AXO lock. Check again once it’s active.',check);
   if(!access.eligible)return note('Balance below the requirement','Your wallet holds '+number(access.balance)+' '+esc(p.symbol)+'. You need more than '+number(access.threshold??p.threshold)+' '+esc(p.symbol)+'.',check);
   if(access.nextPostAt>Date.now())return note('Next raid available '+date(access.nextPostAt),'You meet the holder requirement. The member or channel cooldown is still active.',check);
   const title=esc(access.chatTitle);
   const status=`<div class="between"><span class="tag">${icon('check')} Eligible</span><small>${number(access.balance)} ${esc(p.symbol)}</small></div>`;
   if(review)return `<div class="prPrompt">${status}<h3>Post to ${title}?</h3>
-   <p>The bot will share this X post in Telegram as an invitation to discuss it.</p>
+   <p>Check that the post is public. Confirm to send one discussion link to this Telegram chat.</p>
    <a class="prURL" href="${esc(review)}" target="_blank" rel="noopener noreferrer">${esc(review)} ${icon('arrow')}</a>
    <div class="row">${button('post','Post to Telegram','tg','primary')}${button('cancel','Edit link','','quiet')}</div></div>`;
-  return `<form data-project-form="review">${status}<h3>Start a discussion</h3><p>${icon('tg')} ${title}</p>
-   ${label('Public X post','<input type="url" name="link" maxlength="400" placeholder="https://x.com/…/status/…" autocomplete="off" spellcheck="false" required>')}
-   <p class="tiny">One raid per member every ${interval(access.cooldownMinutes??p.cooldownMinutes??60)}. This shares a link in Telegram only.</p>
+  return `<form data-project-form="review">${status}<h3>Share an X post</h3><p class="prDestination">${icon('tg')} <span>To <b>${title}</b></span></p>
+   ${label('Public X post link','<input type="url" name="link" maxlength="400" placeholder="https://x.com/…/status/…" autocomplete="off" spellcheck="false" autocapitalize="off" required>','On X, open a public post and choose Share → Copy link. Paste it here to review before sending.')}
    ${submit('Review post','arrow')}</form>`;
+ }
+ function holderGuide(){
+  return `<div class="prHolderGuide">
+   <span aria-hidden="true">${icon('x')}${icon('arrow')}${icon('tg')}</span>
+   <div><b>Share a public X post in your project’s Telegram chat.</b>
+    <small>Eligible holders confirm each link. The bot never likes, replies or reposts on X.</small></div>
+  </div>`;
+ }
+ function shareSteps(p){
+  if(!online()||!p||p.paused||p.managed&&p.lock?.unlockAt<=Date.now())return '';
+  const ready=access?.eligible&&access.member&&access.locked&&!(access.nextPostAt>Date.now());
+  const step=!signed()?0:!linked()?1:ready?3:2;
+  const items=['Wallet','Telegram','Eligibility','Share'].map((name,i)=>{
+   const done=i<step||sent==='posted';
+   return `<li${done?' class="prDone"':i===step?' aria-current="step"':''}><span>${done?icon('check'):i+1}</span>${name}</li>`;
+  }).join('');
+  return `<ol class="prShareSteps" aria-label="Steps to share a post">${items}</ol>`;
  }
  function directory(){
   const p=project(),projects=data.projects;
-  const entries=projects.map(row=>`<option value="${esc(row.id)}" ${row.id===selected?'selected':''}>${esc(row.name)} · ${esc(networks[row.chain]||row.chain)}${row.managed?' · Admin':''}</option>`).join('');
-  if(!projects.length)return `<div class="box prEmpty">${ghost('rally')}<h2>No projects listed yet</h2><p>Once your project activates raids, you can join here with your project tokens.</p>
-   <div class="row">${button('setup',online()?'Set up my project':'Preview setup','plus','primary')}${button('refresh','Refresh projects','clock','small')}</div></div>`;
-  return `<div class="prGrid"><section class="box">
-   <div class="prSelect">${label('Community',`<select name="community">${p?'':'<option value="">Select a project</option>'}${entries}</select>`)}${button('refresh','Refresh','clock','small')}</div>
+  if(!projects.length){
+   const open=online();
+   const title=open?'No projects listed yet':'Project raids are offline';
+   const detail=open?'Ask your project admin to activate Raids and share the invite link. You can join with your project tokens.':'The directory and Telegram sharing are unavailable. Wait to lock AXO until setup is online.';
+   const setup=button('setup',open?'Set up my project':'Preview setup','plus',open?'primary':'small');
+   const refresh=button('refresh',open?'Refresh projects':'Check again','clock',open?'small':'primary');
+   return `<section class="box prEmpty">${agent?'':ghost('rally')}${holderGuide()}
+    <h3>${title}</h3><p>${detail}</p>
+    ${open?`<p class="tiny">One admin locks ${number(data.lock?.amount||'5000000')} AXO for the whole community.</p>`:''}
+    <div class="row">${open?setup+refresh:refresh+setup}</div></section>`;
+  }
+  const entries=projects.map(row=>`<option value="${esc(row.id)}" ${row.id===selected?'selected':''}>${esc(row.name)} · ${esc(row.symbol)} · ${esc(networks[row.chain]||row.chain)}${row.managed?' · Admin':''}${row.paused?' · Paused':''}</option>`).join('');
+  return `${holderGuide()}<div class="prGrid"><section class="box prProject" aria-label="Project rules">
+   <div class="prSelect">${label('Choose a project',`<select name="community">${p?'':'<option value="">Select a project</option>'}${entries}</select>`)}${button('refresh','Refresh','clock','small')}</div>
    ${selected&&!p?'<p class="amber">That project isn’t currently listed. Check your invite or choose another community.</p>':''}
-   ${p?`<div class="prMetrics">${tile('Token on '+esc(networks[p.chain]||p.chain),esc(p.symbol))}${tile('Hold more than',number(p.threshold))}</div>
-   <p class="tiny">${icon('clock')} One raid per member every ${interval(p.cooldownMinutes??60)} · 8 per channel in 24 hours</p>
-   <code>${esc(p.token)}</code>${manager(p)}`:''}</section>
-   <section class="box prComposer">${community(p)}${xPanel(p)}${posts(access?.posts||p?.posts)}</section></div>`;
+   ${p?`<div class="prMetrics">${tile('Token on '+esc(networks[p.chain]||p.chain),esc(p.symbol))}${tile('Hold more than',number(access?.threshold??p.threshold))}</div>
+   <p class="tiny">${icon('clock')} One post per member every ${interval(access?.cooldownMinutes??p.cooldownMinutes??60)} · Up to 8 per chat in 24 hours</p>
+   <details class="prContract"><summary>Token contract <small>${esc(short(p.token))}</small></summary><code>${esc(p.token)}</code></details>${manager(p)}`:''}</section>
+   <section class="box prComposer" aria-label="Share to Telegram">${shareSteps(p)}${community(p)}${xPanel(p)}${posts(access?.posts||p?.posts)}</section></div>`;
  }
  function paint(){
   if(stopped())return;
   app().innerHTML=data?`<div class="prHeader">
-   <div class="row"><h2>${signup?'Set up AXO Raids':'Projects'}</h2>
+   <div class="row"><h2>${signup?'Set up AXO Raids':'Project raids'}</h2>
    ${signup?button('browse','View projects','','inline'):data.projects.length?button('setup','Set up project','plus','small'):''}</div>${account()}</div>
    ${message?'<p class="hint">'+esc(message)+'</p>':''}${signup?onboarding():directory()}`:
-   busy?'<p class="muted">Checking project access…</p>':button('refresh','Retry projects','clock');
+   busy?'<p class="muted">Checking project access…</p>':note('Couldn’t load projects','Check your connection and try the project directory again.',button('refresh','Retry projects','clock','primary'));
   if(busy)for(const el of app().querySelectorAll('button,input,select'))el.disabled=true;
  }
  function error(text){
@@ -373,7 +399,13 @@ export function mountProjectRaids({host,esc,icon,target,choose,studio,ghost,agen
    const redraw=await perform(action,values,id);
    if(!stopped()&&id===rev&&redraw!==false){
     paint();
-    if(['register','prepare','verify','verify-lock','preflight','pick-lock','setup','post','link','destination','edit','change-chat','resume','settings'].includes(action)&&host.getBoundingClientRect().top<-48)host.scrollIntoView({block:'start'});
+    const step=!signup&&['sign','link','verify','check','again','review','post'].includes(action)&&find('.prComposer > :is(form,.prPrompt)');
+    if(step){
+     // The previous control was replaced. Keep keyboard users and narrow screens at the new step.
+     const heading=step.querySelector('h3');
+     if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}
+     step.scrollIntoView({block:'nearest'});
+    }else if(['register','prepare','verify','verify-lock','preflight','pick-lock','setup','post','link','destination','edit','change-chat','resume','settings'].includes(action)&&host.getBoundingClientRect().top<-48)host.scrollIntoView({block:'start'});
    }
   }catch(e){
    if(stopped()||id!==rev)return;

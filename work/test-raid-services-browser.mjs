@@ -47,7 +47,8 @@ try{
  const room=page.locator('axo-raid-room');
  const art=async scene=>{
   const image=room.locator('axo-raid-ghost[scene="'+scene+'"] img').first();
-  await image.waitFor();
+  await image.waitFor({state:'attached'});
+  await room.locator('axo-raid-ghost[scene="'+scene+'"]').first().waitFor();
   assert.equal(await image.evaluate(async img=>{await img.decode();return img.naturalWidth}),1536);
  };
  const tab=async k=>{
@@ -58,23 +59,29 @@ try{
  const fill=(n,v)=>room.locator('[name='+n+']').fill(v);
  const shows=s=>room.getByText(s,{exact:false}).first().waitFor();
  const motion=page.locator('#motion'),replay=room.locator('.osAgent [data-replay]');
+ const flux=page.locator('canvas#flux'),appearance=page.locator('#appearance');
+ const guide=page.locator('#raidGuide'),demo=room.locator('dialog#walkthrough');
+ const writes=[],record=req=>{if(req.method()==='POST')writes.push(req.url());};
  const canvas=room.locator('axo-raid-ghost canvas'),panels=room.locator('.osResolve');
  async function replayOnce(){
   await replay.click();
   await panels.first().waitFor({state:'attached'});
   await canvas.waitFor();
   assert.equal(await canvas.count(),1);
+  assert(await room.locator('axo-raid-ghost[projected] img').isHidden());
  }
  async function checkStopped(){
   await page.locator('#motion[aria-pressed=false]').waitFor();
+  await flux.waitFor({state:'hidden'});
   await canvas.waitFor({state:'detached'});
   assert.equal(await panels.count(),0);
-  assert.equal(await room.locator('axo-raid-ghost img').evaluate(img=>img.style.maskImage),'');
+  assert.equal(await room.locator('axo-raid-ghost[projected]').count(),0);
+  await room.locator('axo-raid-ghost img').waitFor();
  }
  async function fit(width,name){
   await page.setViewportSize({width,height:width>600?940:844});
   await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(300);
-  const clipped=await room.evaluate(el=>[document.documentElement,el,...el.shadowRoot.querySelectorAll('.shell,#tabs,.ars,.arsItems,.arsHome,.arsGuide,.arsSetup,.arsJoin,article,.arsChoose,.arsForm,.osSide,.osConsole,.arf,.arfPanel')].filter(n=>n.scrollWidth>n.clientWidth+2).map(n=>n.className||n.tagName));
+  const clipped=await room.evaluate(el=>[document.documentElement,el,...el.shadowRoot.querySelectorAll('.shell,#tabs,#walkthrough[open],.ars,.arsItems,.arsHome,.arsGuide,.arsSetup,.arsJoin,article,.arsChoose,.arsForm,.osSide,.osConsole,.arf,.arfPanel')].filter(n=>n.scrollWidth>n.clientWidth+2).map(n=>n.className||n.tagName));
   assert.deepEqual(clipped,[],width+'px '+clipped);
   if(name&&process.env.AXO_CAPTURE_DIR)await page.screenshot({path:path.join(process.env.AXO_CAPTURE_DIR,'raids-'+name+'.png'),fullPage:true});
  }
@@ -83,6 +90,11 @@ try{
  await page.locator('#raidWallet:has-text("Disconnect")').waitFor();
  assert.equal(await page.locator('.app, .axo-trading-desk, iframe').count(),0);
  await art('dispatch');
+ await flux.waitFor();
+ assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),'night');
+ await appearance.click();await page.locator('html[data-theme=day]').waitFor();
+ await fit(1120,'day');
+ await appearance.click();await page.locator('html[data-theme=night]').waitFor();
  await room.locator('.osModes [data-trace="1"]').click();
  await shows('One lock per project');
  assert.equal(await motion.getAttribute('aria-pressed'),'true');
@@ -94,6 +106,7 @@ try{
  await shows('One lock per project');
  await motion.click();await checkStopped();
  await motion.click();await page.locator('#motion[aria-pressed=true]').waitFor();
+ await flux.waitFor();
 
  // Replay must leave the live form and the signed-in identity intact.
  await room.locator('[data-go=new]').click();
@@ -107,21 +120,48 @@ try{
  assert.equal(page.url(),beforeReplay);
  assert.equal(await chat.inputValue(),'@wave_club');
  assert(await page.evaluate(()=>window.axoHolderMatches()));
+
+ // The walkthrough is a local demo, including when a real setup is in progress.
+ page.on('request',record);
+ await guide.click();await demo.waitFor();
+ assert(await demo.evaluate(el=>el.matches(':modal')));
+ const next=demo.locator('[data-demo-next]');
+ for(let i=0;i<2;i++){
+  const previous=await demo.innerText();
+  await next.click();
+  assert.notEqual(await demo.innerText(),previous);
+ }
+ await demo.locator('[data-destination=projects]').waitFor();
+ await demo.locator('[data-destination=new]').waitFor();
+ await fit(320,'guide');
+ await page.keyboard.press('Escape');
+ await demo.waitFor({state:'hidden'});
+ assert.equal(page.url(),beforeReplay);
+ assert.equal(await chat.inputValue(),'@wave_club');
+ assert(await page.evaluate(()=>window.axoHolderMatches()));
+ page.off('request',record);
+ assert.deepEqual(writes,[]);
+ await fit(1120);
  await page.goBack();await shows('Manage your raids');
- await tab('raid');await shows('Waiting for the AXO bot');
+ await tab('raid');await shows('AXO room is offline');
  await art('rally');
  await canvas.waitFor();
  await page.emulateMedia({reducedMotion:'reduce'});
  await checkStopped();
  await page.goBack();await shows('Manage your raids');
- await page.goForward();await shows('Waiting for the AXO bot');
+ await page.goForward();await shows('AXO room is offline');
+ // AXO pilot downtime must leave both independent project paths accessible.
+ await room.locator('[data-path=projects]').click();await shows('Manage project');
+ await page.goBack();await shows('AXO room is offline');
+ await room.locator('[data-path=new]').click();await room.locator('.prWizard').waitFor();
+ assert.equal(new URL(page.url()).searchParams.get('projectRaid'),'new');
+ await page.goBack();await shows('AXO room is offline');
  await page.goBack();await shows('Project setup');
  // Trigger even if the replay control is visually hidden in reduced motion.
  await replay.evaluate(button=>button.click());await checkStopped();
  await fit(1120,'services');await fit(810);await fit(390,'mobile');await fit(320);
  // Search is local. Enter opens the selected project, never a creation request.
  const finder=room.locator('.arf input[role=combobox]'),wave=room.getByRole('option',{name:/Wave Club/});
- const writes=[],record=req=>{if(req.method()==='POST')writes.push(req.url());};
  async function selectedWave(){
   await shows('Manage project');
   assert.equal(page.url(),home+'/raids/?raidTab=projects&projectRaid=wave');
@@ -231,5 +271,5 @@ try{
  await shows('Set up my project');
  assert.deepEqual(actions,['status','challenge','verify','logout']);
  assert.deepEqual(errors,[]);
- console.log('AXO Raids Chrome passed • project finder, replay, reduced motion, wizard state, service hub, holder mode, Events, RSVP, private polls, community switch, Studio, PACKT, Fox Hunt and 320–1440 px.');
+ console.log('AXO Raids Chrome passed • guide, themes, project finder, replay, reduced motion, wizard state, offline room paths, service hub, holder mode, Events, RSVP, private polls, community switch, Studio, PACKT, Fox Hunt and 320–1440 px.');
 }finally{await browser.close();server.close();}

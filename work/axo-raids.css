@@ -48,3 +48,77 @@ axo-raid-room{display:block;max-width:1610px;margin:auto;padding:0 var(--pad) ca
 @media(max-width:360px){.brand .word{width:54px}.brand{font-size:14px}.top{gap:4px}nav a{width:30px}}
 
 axo-raid-room:not([data-view="services"]):not([data-view="projects"]){max-width:1230px}
+
+/* Always-on workspace background and OS menu. */
+body{isolation:isolate}
+body:before{content:'';position:fixed;inset:0;pointer-events:none;z-index:-2}
+#flux{position:fixed;z-index:-1;pointer-events:none;inset:0;width:100%;height:100%;mask-image:linear-gradient(transparent 3%,#000 19%,#000 91%,transparent)}
+:root[data-theme=night]{color-scheme:dark;--ink:#f7effc;--rose:#ff4e9a;background:#100d1c}
+[data-theme=night] body{background:#100d1c}
+[data-theme=night] body:before{background:
+ radial-gradient(ellipse at 42% 34%,#760d5136,transparent 58%),
+ radial-gradient(ellipse at 84% 91%,#482a9236,transparent 55%),
+ linear-gradient(#7e50811a 1px,transparent 1px) center top /32px 32px,
+ linear-gradient(90deg,#7e50811a 1px,transparent 1px) center top /32px 32px,
+ linear-gradient(150deg,#110d1b,#100c1b 66%,#120c1c)}
+[data-theme=night] .mast{background:#120f1ef2;border-color:#ffc3eb24;box-shadow:0 6px 26px #05020922}
+.appPath{display:flex;gap:14px;align-items:center;font-weight:600;white-space:nowrap;margin-left:4px}
+.appPath b{font:16px ui-monospace,monospace;color:#aa8da5}
+.appPath span{opacity:.83;font-size:14px}
+.top{gap:12px}
+.system{gap:6px}
+#utc{margin-right:14px}
+.system button,.edgeTools button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;border-radius:10px;background:#fff;border:1px solid #e5dbe6;color:#382639;font:630 13px Reef,sans-serif;cursor:pointer;padding:7px}
+.system button:hover,.edgeTools button:hover{border-color:var(--rose)}
+.system svg,.edgeTools svg{height:18px;width:18px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+#raidGuide{padding:8px 11px;color:#b60e56;background:#fff3f9;border-color:#ffcee2;margin-right:5px}
+#motion:disabled{opacity:.5;cursor:default}
+[data-theme=night] .top :is(nav a,.system button){background:#211b2e;border-color:#44344a;color:#f7eafa}
+[data-theme=night] .top :is(nav a,.system button):hover{background:#3a2543;border-color:#ff7ec2}
+[data-theme=night] .top #raidGuide{background:#35182d;color:#ff96c6;border-color:#662648}
+[data-theme=night] #utc{color:#c4b5cf}
+[data-theme=night] #raidWallet{color:#fff;background:linear-gradient(125deg,#cb0b62,#ee267d);border-color:#ff5eab9c;box-shadow:0 0 16px #fc007a24}
+[data-theme=night] #raidWallet:hover{background:#b21259}
+[data-theme=night] #raidStatus,[data-theme=night] #raidStatus a{color:#ffa8ce}
+.edgeTools{display:flex;align-items:center;justify-content:space-between;position:fixed;bottom:calc(30px + env(safe-area-inset-bottom));inset-inline:var(--pad);z-index:3;pointer-events:none}
+.edgeTools button{pointer-events:auto;font:600 12px Reef,sans-serif;color:var(--ink);border-color:#80647a42;box-shadow:0 5px 16px #0e021217;padding-inline:12px}
+.edgeTools svg{width:15px;height:15px;color:var(--rose)}
+.edgeTools kbd{font:12px monospace;border:1px solid #a491ad5e;padding:1px 5px;border-radius:5px}
+[data-theme=night] .edgeTools button{background:#21182c}
+.edgeTools [hidden]{display:none}
+@media(min-width:1050px){
+ axo-raid-room:not([data-view="services"]):not([data-view="projects"]){max-width:1400px}
+}
+@media(max-width:1220px){nav span{display:none}nav a[title]{padding-inline:10px}#utc{display:none}}
+@media(max-width:890px){.appPath,.edgeTools{display:none}}
+@media(max-width:720px){
+ .top{gap:6px}
+ nav a[title]{padding:6px;min-height:34px;width:32px}
+ .system{gap:4px}
+ nav a.siteHome{display:none}
+ #raidGuide{margin:0;padding:7px}
+}
+@media(max-width:570px){
+ .top nav{display:none}
+ .system button,#motion{width:30px;min-height:32px}
+ #raidGuide{width:auto;gap:4px;padding-inline:6px;font-size:11px}
+ .top #raidWallet{padding-inline:7px;max-width:27vw}
+}
+@media(max-width:480px){
+ .top .brand{gap:2px;font-size:14px}
+ .top .brand .word{width:48px}
+ #raidGuide span{display:none}
+ .system #raidGuide{width:30px}
+ .top #raidWallet{max-width:30vw}
+}
+@media(max-width:355px){
+ .top{gap:4px}
+ .system button,.system #raidGuide{padding:3px;width:27px}
+ .system{gap:3px}
+ .top .brand .word{width:42px}
+ .top #raidWallet{font-size:9px;padding-inline:4px;max-width:29vw}
+}
+
+@media(min-width:1040px){
+ axo-raid-room[data-view=services],axo-raid-room:is([data-view=raid],[data-view=hunt],[data-view=end]){padding-bottom:calc(98px + env(safe-area-inset-bottom))}
+}
