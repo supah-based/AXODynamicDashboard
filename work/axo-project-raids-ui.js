@@ -235,13 +235,15 @@ export function mountProjectRaids({host,esc,icon,target,choose,studio,ghost,agen
    const detail=open?'Ask your project admin to activate Raids and share the invite link. You can join with your project tokens.':'The directory and Telegram sharing are unavailable. Wait to lock AXO until setup is online.';
    const setup=button('setup',open?'Set up my project':'Preview setup','plus',open?'primary':'small');
    const refresh=button('refresh',open?'Refresh projects':'Check again','clock',open?'small':'primary');
-   return `<section class="box prEmpty">${agent?'':ghost('rally')}${holderGuide()}
+   const panel=`<section class="box prEmpty">${agent?'':ghost('rally')}${holderGuide()}
     <h3>${title}</h3><p>${detail}</p>
     ${open?`<p class="tiny">One admin locks ${number(data.lock?.amount||'5000000')} AXO for the whole community.</p>`:''}
-    <div class="row">${open?setup+refresh:refresh+setup}</div></section>`;
+    <div class="row">${open?setup+refresh:refresh+setup}</div>
+    ${agent?'<button type="button" class="inline prSample" data-guide>See a sample raid '+icon('arrow')+'</button>':''}</section>`;
+   return agent?`<div class="prWelcome">${agent('dispatch','projects.list()')}${panel}</div>`:panel;
   }
   const entries=projects.map(row=>`<option value="${esc(row.id)}" ${row.id===selected?'selected':''}>${esc(row.name)} · ${esc(row.symbol)} · ${esc(networks[row.chain]||row.chain)}${row.managed?' · Admin':''}${row.paused?' · Paused':''}</option>`).join('');
-  return `${holderGuide()}<div class="prGrid"><section class="box prProject" aria-label="Project rules">
+  return `${agent?'<div class="prHeading">'+ghost('dispatch')+holderGuide()+'</div>':holderGuide()}<div class="prGrid"><section class="box prProject" aria-label="Project rules">
    <div class="prSelect">${label('Choose a project',`<select name="community">${p?'':'<option value="">Select a project</option>'}${entries}</select>`)}${button('refresh','Refresh','clock','small')}</div>
    ${selected&&!p?'<p class="amber">That project isn’t currently listed. Check your invite or choose another community.</p>':''}
    ${p?`<div class="prMetrics">${tile('Token on '+esc(networks[p.chain]||p.chain),esc(p.symbol))}${tile('Hold more than',number(access?.threshold??p.threshold))}</div>

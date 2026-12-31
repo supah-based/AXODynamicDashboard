@@ -261,3 +261,39 @@ axo-raid-ghost[projected] img{visibility:hidden}
  mask-image:repeating-linear-gradient(black 0 3px,#0009 3px 4px);
  filter:saturate(1.05) hue-rotate(-12deg)
 }
+
+/* Keep the directory useful while waiting for the first project. */
+.prWelcome{display:grid;grid-template-columns:1.04fr 1fr;gap:3cqw;align-items:center;min-height:min(690px,calc(100svh - 264px));max-width:1280px;margin:auto}
+.prWelcome .osPortal{margin:18px auto;width:min(87%,52svh,510px)}
+.prWelcome .osAgent{overflow:clip;min-width:0}
+.prWelcome .osMark{display:none}
+:host .shell .pr .prWelcome .osAgent .osPortal .osCommand{font:600 10px/1.35 var(--mono);letter-spacing:.01em;padding:4px 10px;margin:0;background:var(--panel);color:var(--light);border-color:var(--light-edge)}
+:host .shell .pr .prWelcome .osAgent .osReplay{font-size:11px;min-height:28px;padding:6px;top:-2%}
+:host .shell .pr .prWelcome .prSample{color:var(--link);padding-inline:10px;border-color:var(--light-edge)}
+@container raid-workspace (min-width:821px){
+ .prWelcome .osPortal{margin-block:30px}
+}
+.pr .prWelcome .prEmpty{padding:clamp(20px,3cqw,40px)}
+.prWelcome .prEmpty .prSample{margin:15px auto 0}
+.pr .prWelcome .prEmpty .prHolderGuide b{font-size:clamp(18px,1.8cqw,25px);text-wrap:balance}
+.pr .prWelcome .prEmpty .prHolderGuide small{margin-top:9px;text-wrap:pretty}
+.prHeading{display:flex;align-items:center;gap:12px;margin:0 0 14px}
+.prHeading .prHolderGuide{margin:0}
+.prHeading axo-raid-ghost{width:125px;margin-left:-8px}
+.prHeading axo-raid-ghost canvas{inset:-10%;width:120%;height:120%}
+@container raid-workspace (max-width:820px){
+ .prWelcome{grid-template-columns:minmax(0,1fr);gap:4px;max-width:540px}
+ .prWelcome .osPortal{width:min(72%,32svh,310px);margin:10px auto}
+ .prWelcome .osAgent .osReplay{right:-9%}
+ .prHeading axo-raid-ghost{width:91px}
+ .prHeading .prHolderGuide>span{display:none}
+}
+@container raid-workspace (max-width:475px){
+ .prHeading axo-raid-ghost{width:79px}
+ .pr .prWelcome .prEmpty{padding:16px}
+ .pr .prWelcome .prEmpty .prHolderGuide{gap:7px;margin-bottom:12px}
+ .pr .prWelcome .prEmpty .prHolderGuide>div{padding-bottom:12px}
+ .prHeading .prHolderGuide b{font-size:13px}
+ .prHeading .prHolderGuide small{font-size:12px}
+ .prWelcome .osAgent .osReplay{right:-15%}
+}
