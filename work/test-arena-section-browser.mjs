@@ -35,14 +35,22 @@ try{
  await loc('#axoPlay').waitFor();
  for(const width of [320,360,375,390,430,475,506,576,768,801,920,1120,1280,1320,1366,1380,1439,1440,1600]){
   await page.setViewportSize({width,height:768});
-  await fit('#axoPlay');await fit('#axoRaids');await fit('#walletButton');
-  assert(await loc('#axoPlay span').isVisible(),'Keep the label on mobile');
-  assert(await page.evaluate(()=>{
-   const bounds=s=>document.querySelector(s).getBoundingClientRect();
-   const play=bounds('#axoPlay'),buy=bounds('.axo-buy-link'),wallet=bounds('#walletButton');
-   const raids=bounds('#axoRaids');
-   return buy.right<=play.left&&play.right<=raids.left&&raids.right<wallet.left&&Math.abs(play.top-wallet.top)<8;
-  }),'Arena and wallet share a row at '+width);
+  const products=loc('axo-products[active=streams]');
+  await fit('axo-products[active=streams]');await fit('#walletButton');
+  const links=products.locator('a');
+  assert.equal(await links.count(),4);
+  for(const name of ['OS','Streams','Arena','Raids']){
+   const link=products.getByRole('link',{name:new RegExp('\\b'+name+'\\b','i')});
+   assert(await link.locator('svg').isVisible(),'Labeled '+name+' icon at '+width);
+  }
+  assert(await links.evaluateAll(items=>{
+   const wallet=document.getElementById('walletButton').getBoundingClientRect();
+   const buy=document.querySelector('.axo-buy-link').getBoundingClientRect();
+   const rects=items.map(link=>link.getBoundingClientRect());
+   return rects.every((r,i)=>r.width>=24&&r.height>=24&&r.left>=0&&r.right<=wallet.left&&
+    (i===0||rects[i-1].right<=r.left)&&Math.abs(r.top-wallet.top)<8&&
+    (buy.right<=r.left||buy.top>=r.bottom));
+  }),'Four non-overlapping product shortcuts share the wallet row at '+width);
  }
  await loc('#axoPlay').click();await page.waitForURL(home+'/arena/');await lobby();
  assert((await page.title()).includes('AXO Arena'));
@@ -50,9 +58,18 @@ try{
  await page.waitForFunction(()=>document.fullscreenElement||document.body.classList.contains('cinema'));
  await loc('.consoleBar [data-action=expand]').click();
  await page.waitForFunction(()=>!document.fullscreenElement&&!document.body.classList.contains('cinema'));
- for(const [width,height] of [[320,640],[390,844],[568,320],[814,392],[1024,768],[1280,720]]){
+ const arenaApps=loc('axo-products[active=arena]');
+ for(const [width,height] of [[320,640],[390,844],[568,320],[814,392],[768,1024],[834,1024],[1024,768],[1366,800],[1280,720]]){
   await page.setViewportSize({width,height});
-  await fit('.gameBrand .streamsExit');await fit('.viewKey[data-action=expand]');await fit('.viewKey[data-action=system]');await fit('.playPractice');
+  await fit('axo-products[active=arena]');await fit('.viewKey[data-action=expand]');await fit('.viewKey[data-action=system]');await fit('.playPractice');
+  const folded=await arenaApps.locator('button').isVisible();
+  if(folded)await arenaApps.locator('button').click();
+  const group=arenaApps.locator(folded?'#picker:popover-open':'nav');
+  await group.waitFor();
+  assert.equal(await group.locator('a[aria-current=page]').getAttribute('data-app'),'arena');
+  assert.equal(await group.locator('[data-app=raids]').getAttribute('href'),'/raids/');
+  assert.equal(await group.locator('a:visible').count(),4);
+  if(folded)await page.keyboard.press('Escape');
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&document.getElementById('gameShell').clientHeight===innerHeight));
  }
  await loc('[data-action=allGames]').first().click();
@@ -73,10 +90,11 @@ try{
  assert.equal(await loc('#challenge').inputValue(),'whale');
  await page.keyboard.press('Enter');
  await loc('#map canvas').waitFor();
+ assert(!await arenaApps.isVisible(),'Leave battles unobstructed');
  assert.equal(await loc('.card.matchHud').count(),0);
  assert(await loc('#map').evaluate(m=>m.clientHeight===innerHeight&&m.clientWidth===innerWidth));
  await loc('.liveTop [data-nav=battle]').click();await lobby();
- await loc('.gameBrand .streamsExit').click();await loc('#axoPlay').waitFor();
+ await arenaApps.locator('nav [data-app=streams]').click();await loc('#axoPlay').waitFor();
  assert.equal(new URL(page.url()).pathname,'/');
  await page.goto(home+'/arena?mode=ball');await lobby();
  assert.equal(await loc('#challenge').inputValue(),'ball');
@@ -84,5 +102,5 @@ try{
  await page.goto(home+'/?view=compact-intel&room=pet#battle',{waitUntil:'domcontentloaded'});
  await page.waitForURL(home+'/arena/#battle');await lobby();
  assert.deepEqual(errors,[]);
- console.log('Arena passed • Streams entry and return, 11 games, 6 layouts, fullscreen, objectives, keyboard practice and legacy links.');
+ console.log('Arena passed • Streams entry and return, desktop and compact product switching, 11 games, 9 layouts, fullscreen, objectives, keyboard practice and legacy links.');
 }finally{await browser.close();}

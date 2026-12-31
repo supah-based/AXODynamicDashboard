@@ -26,6 +26,7 @@ const agent=standalone?(scene,command)=>`<div class="osAgent">
   <span class="osSource" aria-hidden="true"><i></i>AXO · RAIDS</span>
   <button class="osReplay" type="button" data-replay title="Replay the AXO entrance" aria-label="Replay AXO and panel animations"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/></svg>Replay</button>
   ${ghost(scene)}
+  <button class="osCode" type="button" data-source aria-pressed="false" title="Toggle AXO’s code portrait" aria-label="Show AXO as source code"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 6l-5 6 5 6M17 6l5 6-5 6M14 4l-4 16"/></svg><span>Source</span></button>
   <code class="osCommand" aria-hidden="true">&gt; ${command}<i></i></code>
  </div>
 </div>`:null;
@@ -74,7 +75,7 @@ function navMarkup(menu){
  return quick('services')+quick('projects')+
   `<button type="button" class="more${open?' on':''}" popovertarget="extraTools" aria-label="More community tools">${icon('services')}Tools</button>`+
   quick('raid')+quick('studio')+
-  `<div popover="auto" id="extraTools"><b>Community tools</b>${links.map(tab).join('')}<div class="external"><a class="btn" href="https://www.axo.vision/">AXO OS ↗</a><a class="btn" href="/?view=compact-intel">Streams ↗</a><a class="btn" href="/arena/">Arena ↗</a></div></div>`;
+  `<div popover="auto" id="extraTools"><b>Community tools</b>${links.map(tab).join('')}</div>`;
 }
 function visit(next,id){
  // Keep the destination when switching directly between the two project tools.

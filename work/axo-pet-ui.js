@@ -35,6 +35,13 @@ const link=(url,txt)=>'<a target="_blank" rel="noopener noreferrer" href="'+esc(
 const pick=(k,label,v,current)=>'<button data-'+k+'="'+esc(v)+'" aria-pressed="'+(v===current)+'">'+label+'</button>';
 const embedded=window.parent!==window;
 document.body.classList.toggle('embedded',embedded);$('expand').hidden=!embedded;
+// The embedded pet already has the Streams toolbar outside its frame.
+if(!embedded){
+ const apps=document.createElement('axo-products');
+ apps.setAttribute('active','arena');
+ apps.setAttribute('fold','arena');
+ $('account').before(apps);
+}
 let s,p,chain='',key='',metric='liquidity',call='',share=false,busy=false,timer;
 const gamePage=location.pathname==='/arena/';
 const loginBridge=embedded&&new URLSearchParams(location.search).has('gameLogin');

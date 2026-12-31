@@ -148,6 +148,7 @@ const assets={
  '/project-raids-ui.js':'work/axo-project-raids-ui.js','/project-raids.css':'work/axo-project-raids.css',
  '/pet/league.js':'work/axo-pet-league.js','/pet/league.css':'work/axo-pet-league.css',
  '/pet/radar.js':'work/axo-alpha-radar.js','/pet/radar.css':'work/axo-alpha-radar.css',
+ '/axo-products.js':'work/axo-products.js',
  '/raids/logo.webp':'outputs/assets/axo-square-logo-v2.webp','/raids/ghost.js':'work/axo-raid-ghost.js',
  '/raids/desktop.css':'work/axo-raid-desktop.css','/raids/desktop.js':'work/axo-raid-desktop.js',
  '/raids/os.css':'work/axo-raid-os.css','/raids/finder.js':'work/axo-raid-finder.js','/raids/finder.css':'work/axo-raid-finder.css',

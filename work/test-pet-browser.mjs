@@ -102,6 +102,7 @@ try{
  await page.goto(home+'/?view=compact-intel&stream=home&room=pet',{waitUntil:'domcontentloaded'});
  const frame=page.frameLocator('axo-pet-host iframe');
  await frame.locator('#habitat canvas').waitFor();
+ assert.equal(await frame.locator('axo-products').count(),0);
  await page.waitForTimeout(500);
  const height=()=>page.locator('axo-pet-host iframe').evaluate(f=>f.clientHeight);
  const initial=await height();
@@ -115,7 +116,8 @@ try{
  assert.equal(await page.locator('#map').evaluate(f=>f.clientHeight),812);
  await page.locator('.liveTop [data-nav=battle]').click();
  await noOverflow();
- await page.locator('.gameBrand .streamsExit').click();
+ await page.locator('axo-products[active=arena] button').click();
+ await page.locator('axo-products[active=arena] #picker [data-app=streams]').click();
  const me='0a1b2c',other='edcba9';
  const room={enabled:true,me,signed:true,mod:true,now:Date.now(),title:'Fixture group',rooms:[{id:'room',host:other,type:'raid',title:'Collect a source',brief:'Add context together.',joined:[other],end:Date.now()+900000,start:Date.now(),delivery:'Posted',items:[{title:'Verify sources',owner:null,thanks:[],help:[],out:''}]}]};
  await page.route('**/api/raids/**',route=>{
@@ -136,7 +138,7 @@ try{
  await noOverflow();
  await raid.locator('[data-a=close]').click();await raid.locator('button[type=submit]').click();
  await raid.getByText('Community activity').waitFor();
- await raid.locator('[data-a=tab][data-id=hunt]').click();
+ await raid.locator('.more').click();await raid.locator('[data-a=tab][data-id=hunt]').click();
  await raid.getByText('Find real questions').waitFor();await noOverflow();
  assert.deepEqual(errors,[]);
  console.log('Chrome passed • Three.js, care, feeds, gear, guest persistence, battle controls, responsive Pet, Streams embed and Raid Room.');

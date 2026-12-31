@@ -2,11 +2,6 @@
 // Streams. No wallet address, signatures or session tokens go into storage.
 (()=>{
  'use strict';
- const back=document.getElementById('backStreams');
- try{
-  const path=sessionStorage.getItem('axo-raids-return');
-  if(back&&path?.startsWith('/?'))back.href=path;
- }catch{}
  const button=document.getElementById('raidWallet'),status=document.getElementById('raidStatus');
  if(!button||!status)return;
  const valid=value=>typeof value==='string'&&/^0x[0-9a-f]{40}$/i.test(value)?value.toLowerCase():null;

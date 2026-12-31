@@ -11,23 +11,12 @@
   }catch{}
   location.assign('/arena/'+(/^#(battle|fighter|invite=[\w-]{24})$/.test(hash)?hash:''));
  };
- const play=document.createElement('a');
- play.href='/arena/';play.id='axoPlay';play.className='btn';
- play.title='Play AXO Arena';play.setAttribute('aria-label',play.title);
- play.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 5.5h11c2.4 0 3.2 2.4 3.7 5l1 6a2.45 2.45 0 0 1-4.1 2.2l-3.8-3.5H9.7l-3.8 3.5a2.45 2.45 0 0 1-4.1-2.2l1-6c.5-2.6 1.3-5 3.7-5Z"/><path d="M6 10.6h4m-2-2v4m7-1.1h.1m2.8-2.1h.1"/></svg><span>Arena</span>';
- play.onclick=e=>{if(!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&e.button===0){e.preventDefault();window.axoOpenArena();}};
- const raids=document.createElement('a');
- raids.href='/raids/';raids.id='axoRaids';raids.className='btn';
- raids.setAttribute('aria-label','Open AXO Raids');raids.title='AXO Raids';
- raids.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h5l11-5v16L8 15H3z M6 15l2 6h4l-2-5 M8 9v6 M22 10v4"/></svg><span>Raids</span>';
  window.axoOpenRaids=()=>{
   const from=new URLSearchParams(location.search),back=new URLSearchParams({view:'compact-intel'});
   for(const key of ['stream','chain','section','id','address','pool','sniper'])if(from.has(key))back.set(key,from.get(key));
   try{sessionStorage.setItem('axo-raids-return','/?'+back);}catch{}
   location.assign('/raids/');
  };
- raids.onclick=e=>{if(!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&e.button===0){e.preventDefault();window.axoOpenRaids();}};
- document.querySelector('.app>header .header-actions')?.prepend(play,raids);
  const id='stream-data-action-desk',rotationId='stream-data-chain-rotation',storageKey='axo-trading-desk-v1',pageSize=8;
  const picked=new Map(),painted=new WeakMap();
  let filters=Desk.criteria(axoReadJson(storageKey,{})||{}),sample=null,loading=false,error='',startedAt=0,limit=pageSize,showAll=false;

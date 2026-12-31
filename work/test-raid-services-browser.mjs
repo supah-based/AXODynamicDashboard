@@ -18,6 +18,10 @@ const server=http.createServer(async(req,res)=>{
  try{
   const u=new URL(req.url,'http://localhost'),p=u.pathname;
   if(await communityAsset(process.cwd(),req,res,u))return;
+  if(p==='/os-fixture'){
+   res.setHeader('content-type','text/html');
+   return res.end('<!doctype html><script defer data-axo-os src="/axo-products.js"></script><div data-os-top><button data-motion>Motion</button></div><button id="wallet">Wallet</button>');
+  }
   if(p==='/api/auth/status'){
    res.setHeader('content-type','application/json');
    return res.end(JSON.stringify({wallet:owner,authenticated:true,expiresAt:Date.now()+60000}));
@@ -74,6 +78,7 @@ try{
   await page.locator('#motion[aria-pressed=false]').waitFor();
   await flux.waitFor({state:'hidden'});
   await canvas.waitFor({state:'detached'});
+  assert.equal(await room.locator('[data-source]:visible').count(),0);
   assert.equal(await panels.count(),0);
   assert.equal(await room.locator('axo-raid-ghost[projected]').count(),0);
   await room.locator('axo-raid-ghost img').waitFor();
@@ -85,12 +90,46 @@ try{
   assert.deepEqual(clipped,[],width+'px '+clipped);
   if(name&&process.env.AXO_CAPTURE_DIR)await page.screenshot({path:path.join(process.env.AXO_CAPTURE_DIR,'raids-'+name+'.png'),fullPage:true});
  }
+ // OS is separately hosted. Its opt-in script mounts alongside motion,
+ // keeps the wallet intact and uses the public Streams origin.
+ await page.goto(home+'/os-fixture');
+ const switcher=page.locator('axo-products');
+ await page.locator('[data-motion]+axo-products[active=os]').waitFor();
+ assert(await page.locator('#wallet').isVisible());
+ const icons=switcher.locator('nav a');
+ assert.deepEqual(await icons.evaluateAll(list=>list.map(a=>a.href)),[
+  'https://www.axo.vision/','https://streams.axo.vision/?view=compact-intel',
+  'https://streams.axo.vision/arena/','https://streams.axo.vision/raids/'
+ ]);
+ await page.evaluate(()=>sessionStorage.setItem('axo-raids-return','/?view=compact-intel&stream=base&invite=private'));
  await page.goto(home+'/raids');await shows('Manage your raids');await shows('Project setup');
  assert.equal(page.url(),home+'/raids/');
  await page.locator('#raidWallet:has-text("Disconnect")').waitFor();
  assert.equal(await page.locator('.app, .axo-trading-desk, iframe').count(),0);
  await art('dispatch');
  await flux.waitFor();
+ assert.equal(await switcher.locator('nav [aria-current=page]').getAttribute('data-app'),'raids');
+ assert.equal(await switcher.locator('nav #backStreams').getAttribute('href'),'/?view=compact-intel&stream=base');
+ assert.equal(await switcher.locator('nav #axoPlay').getAttribute('href'),'/arena/');
+ const code=room.locator('.osAgent [data-source]');
+ await code.click();
+ assert.equal(await code.getAttribute('aria-pressed'),'true');
+ await replayOnce();
+ assert.equal(await code.getAttribute('aria-pressed'),'false');
+ for(const width of [320,375,390,590,591,681,768,900,1024,1440]){
+  await page.setViewportSize({width,height:844});
+  assert(await page.evaluate(()=> {
+   const rects=[...document.querySelector('.top').children].map(el=>el.getBoundingClientRect()).filter(r=>r.width);
+   return rects.every((r,i)=>r.left>=0&&r.right<=innerWidth+1&&(!i||r.left>=rects[i-1].right-1));
+  }),'Raids header at '+width);
+  if(width===320){
+   await switcher.getByRole('button',{name:'Switch AXO product'}).click();
+   await switcher.locator('#picker:popover-open').waitFor();
+   assert.equal(await switcher.locator('#picker a:visible').count(),4);
+   await page.setViewportSize({width:1280,height:800});
+   await switcher.locator('#picker').waitFor({state:'hidden'});
+  }
+ }
  assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),'night');
  await appearance.click();await page.locator('html[data-theme=day]').waitFor();
  await fit(1120,'day');
@@ -271,5 +310,5 @@ try{
  await shows('Set up my project');
  assert.deepEqual(actions,['status','challenge','verify','logout']);
  assert.deepEqual(errors,[]);
- console.log('AXO Raids Chrome passed • guide, themes, project finder, replay, reduced motion, wizard state, offline room paths, service hub, holder mode, Events, RSVP, private polls, community switch, Studio, PACKT, Fox Hunt and 320–1440 px.');
+ console.log('AXO Raids Chrome passed • product navigation, OS fixture, code portrait, guide, themes, project finder, replay, reduced motion, wizard state, offline room paths, service hub, holder mode, Events, RSVP, private polls, community switch, Studio, PACKT, Fox Hunt and 320–1440 px.');
 }finally{await browser.close();server.close();}

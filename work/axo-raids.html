@@ -10,6 +10,7 @@
  <link rel="stylesheet" href="/raids/main.css">
  <link rel="preload" href="/raid-room.css" as="style">
  <link rel="preload" href="/raids/os.css" as="style">
+ <script src="/axo-products.js" defer></script>
  <script src="/raids/login.js" defer></script>
  <link rel="preload" href="/raids/desktop.css" as="style">
  <script src="/raids/desktop.js" defer></script>
@@ -27,11 +28,7 @@
     <button type="button" id="appearance" aria-label="Switch to day theme" title="Switch to day theme"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.5 1.5m11.2 11.2 1.5 1.5m0-14.2-1.5 1.5M6.4 17.6l-1.5 1.5"/></svg></button>
     <button type="button" id="motion" aria-pressed="true" aria-label="Animate AXO" title="Pause motion"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="playing" d="M4 10v4m4-8v12m4-15v18m4-15v12m4-8v4"/><path class="paused" d="M6 5l13 7-13 7z"/></svg></button>
    </div>
-   <nav aria-label="AXO">
-    <a href="https://www.axo.vision/" class="siteHome" title="AXO OS" aria-label="Open AXO OS"><svg viewBox="0 0 24 24"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></svg><span>AXO OS</span></a>
-    <a id="backStreams" href="/?view=compact-intel" aria-label="Back to Streams" title="Streams"><svg viewBox="0 0 24 24"><path d="M3 17h3V6H3zM11 21h3V3h-3zM19 15h3V8h-3z"/></svg><span>Streams</span></a>
-    <a href="/arena/" aria-label="Play AXO Arena" title="Arena"><svg viewBox="0 0 24 24"><path d="M7 6h10c2 0 3 2 4 6l1 5q0 4-4 2l-3-3H9l-3 3q-4 2-4-2l1-5q1-6 4-6ZM6 11h4m-2-2v4m7-2v.1m2-2v.1"/></svg><span>Arena</span></a>
-   </nav>
+   <axo-products active="raids" fold></axo-products>
    <button id="raidWallet" type="button">Connect wallet</button>
   </div>
   <p role="status" id="raidStatus" hidden></p>

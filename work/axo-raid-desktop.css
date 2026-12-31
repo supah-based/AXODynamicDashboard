@@ -22,8 +22,6 @@
 :host #extraTools{background:var(--glass);color:var(--txt);border-color:var(--line)}
 :host #extraTools :is(button,a){color:var(--txt);background:var(--panel);border-color:var(--line)}
 :host #extraTools :is(button,a):hover,:host #extraTools button.on{background:var(--soft);color:var(--link)}
-#extraTools .external{display:flex;grid-column:1/-1;gap:7px;flex-wrap:wrap}
-#extraTools a{font-size:12px;padding:8px;flex:1}
 :host([night]) :is(button,.btn,input,select,textarea){background:var(--panel);border-color:var(--line);color:var(--txt)}
 :host([night]) :is(button,.btn):hover{background:#372136;border-color:#bc4f87}
 :host([night]) .shell :is(button,.btn).primary,:host([night]) dialog .primary{
@@ -296,4 +294,26 @@ axo-raid-ghost[projected] img{visibility:hidden}
  .prHeading .prHolderGuide b{font-size:13px}
  .prHeading .prHolderGuide small{font-size:12px}
  .prWelcome .osAgent .osReplay{right:-15%}
+}
+
+/* The portal controls stay outside the active face and pointer lens. */
+:host .shell .osAgent .osPortal button.osCode{
+ position:absolute;z-index:2;bottom:2%;right:0;gap:4px;
+ background:var(--panel);color:var(--link);border:1px solid var(--light-edge);
+ border-radius:9px;min-height:29px;font:600 11px/1 Reef,sans-serif;
+ padding:6px 9px;box-shadow:none
+}
+:host .shell .osAgent .osPortal .osCode svg{width:14px;height:14px}
+:host .shell .osAgent .osPortal button.osCode:is(:hover,[aria-pressed=true]){
+ background:var(--soft);border-color:var(--link);color:var(--link)
+}
+:host .shell .osAgent .osPortal button.osCode[aria-pressed=true]{box-shadow:0 0 18px var(--light-edge)}
+:host(:not([motion])) .shell .osAgent button.osCode{display:none}
+.osAgent .osPortal{container:projection / inline-size}
+@container projection (max-width:345px){
+ :host .shell .osAgent .osPortal button.osCode{right:0;padding:7px}
+ .osAgent .osCode span{display:none}
+}
+@container projection (max-width:233px){
+ :host .shell .osAgent .osPortal button.osCode{right:-9%}
 }

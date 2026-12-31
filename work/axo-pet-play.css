@@ -7,6 +7,35 @@ body:is([data-screen=battle],[data-screen=live]) #gameShell{max-width:none;width
 .gameBrand .streamsExit svg{width:20px;height:20px}
 .gameBrand .streamsExit:hover{color:var(--lime)}
 body:is(.embedded,.cinema) .gameBrand .streamsExit{display:none}
+axo-products{
+ --axo-product-size:36px;--axo-product-gap:6px;--axo-product-color:#e4effd;
+ --axo-product-bg:#0e1a29ac;--axo-product-border:#aec5e63d;--axo-product-accent:#c0fc44;--axo-product-menu:#0a1424;
+ flex:none
+}
+axo-products:not(:defined),body:is(.cinema,[data-screen=live]) axo-products,
+.consoleBar:has(axo-products:defined) .gameBrand .streamsExit,
+body:has(axo-products:defined) #systemMenu :is(.streamsExit,.raidsExit){display:none}
+.device axo-products{border-right:1px solid #ecfdff31;padding-right:12px;margin-right:5px}
+@media(max-width:1180px){
+ .device axo-products{--axo-product-size:34px;--axo-product-gap:5px;padding-right:8px;margin-right:3px}
+}
+@media(max-width:445px),(max-width:830px) and (orientation:landscape){
+ .device axo-products{padding-right:0;margin-right:0;border:0;--axo-product-size:32px}
+ #gameShell .consoleBar .playerID .idTag{white-space:nowrap;padding-inline:5px;font-size:10px;max-width:none}
+}
+@media(max-width:530px) and (orientation:portrait){
+ #gameShell .consoleBar nav button svg{display:none}
+}
+@media(min-width:831px) and (max-width:850px){
+ #gameShell .consoleBar:has(axo-products:defined) nav button{padding-inline:3px}
+}
+@media(min-width:1181px) and (max-width:1640px){
+ #gameShell .consoleBar:has(axo-products:defined) nav button{gap:4px;padding-inline:7px}
+ #gameShell .consoleBar:has(axo-products:defined) nav{gap:3px}
+}
+@media(max-width:1290px){
+ #gameShell .consoleBar:has(axo-products:defined) .playerID button:not(.idTag){display:none}
+}
 body.cinema .gameBrand{margin-right:auto}
 body[data-screen=locker]:not(.maximized) #gameShell .lockerTop{position:relative;inset:auto;transform:none;padding-top:8px;margin-top:0}
 #gameShell #browse{max-height:min(90dvh,960px);padding:0 20px 20px;overscroll-behavior:contain;color:#eff8ff;background:linear-gradient(155deg,#102939,#091323 48%,#070d1d)}

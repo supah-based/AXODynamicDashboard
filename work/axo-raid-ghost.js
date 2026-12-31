@@ -32,96 +32,201 @@
   }
   poses.set(scene,points);return points;
  }
- // The projection has two layers. A scanned light field keeps the face
- // legible. Its corresponding character cells shed into falling columns.
+ // A shallow relief built from the three poses. Coordinates are in the
+ // 780 x 520 projection, independent of canvas CSS size and device scale.
+ const poses3D={
+  dispatch:{head:[326,162],eyes:[[311,199],[408,171]],hand:[558,246,105,73],prop:[642,100,110,49]},
+  rally:{head:[417,150],eyes:[[365,169]],hand:[553,285,75,64],prop:[179,227,133,98]},
+  scribe:{head:[389,166],eyes:[[377,208],[474,226]],hand:[381,356,83,60],prop:[534,392,129,54]}
+ };
  const ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
  const fields=new Map();
+ function shell(x,y,cx,cy,rx,ry){
+  return Math.sqrt(Math.max(0,1-((x-cx)/rx)**2-((y-cy)/ry)**2));
+ }
+ function depthAt(pose,x,y){
+  const [cx,cy]=pose.head;
+  const hood=shell(x,y,cx,cy,183,148);
+  const face=shell(x,y,cx+8,cy+43,132,99);
+  const body=shell(x,y,cx,351,222,193);
+  const gills=shell(x,y,cx,108,243,156);
+  const eye=pose.eyes.reduce((max,[u,v])=>Math.max(max,shell(x,y,u,v,26,26)),0);
+  return Math.max(50*body,32*gills,88*hood+32*face+12*eye,
+   164*shell(x,y,...pose.hand),138*shell(x,y,...pose.prop))-50;
+ }
  function hologram(img,scene){
   if(fields.has(scene))return fields.get(scene);
+  const pose=poses3D[scene];
+  if(!pose)return;
   const light=document.createElement('canvas');
   light.width=780;light.height=520;
   const g=light.getContext('2d');
   if(!g)return;
   g.drawImage(img,0,0,780,520);
   const map=g.getImageData(0,0,780,520),pixels=map.data;
-  const cells=[];
-  for(let y=0;y<520;y+=11){
-   for(let x=0;x<780;x+=9){
-    const i=4*(y*780+x);
-    if(pixels[i+3]<90)continue;
-    const value=(pixels[i]*.32+pixels[i+1]*.54+pixels[i+2]*.14)/255;
-    // Keep dark eyes and creases in negative space in the code portrait.
-    if(value<.18)continue;
-    const lane=x/9,seed=Math.random(),offset=Math.sin(lane*13.8);
-    cells.push({x,y,value,lane,offset,seed,speed:45+100*seed+offset*25,
-     depth:Math.sin(seed*15),ink:value>.8?0:value>.55?1:seed<.12?2:3});
-   }
+  const cells=[],field=[];
+  // Sample once per pose. Sort the fragments back-to-front, then store
+  // their coordinates and light in a flat buffer for the projection loop.
+  for(let y=0;y<520;y+=2)for(let x=0;x<780;x+=2){
+   const i=(780*y+x)*4;
+   if(pixels[i+3]<45)continue;
+   const z=depthAt(pose,x,y),level=(pixels[i]+2*pixels[i+1]+pixels[i+2])*.25;
+   const edge=pixels[i+3]<215||pixels[i-13]<60||pixels[i+19]<60||pixels[i-12477]<60||pixels[i+12483]<60;
+   const seed=Math.random(),spark=edge?75:seed>.976?40:0;
+   const r=Math.min(255,pixels[i]*.95+level*.05+spark);
+   const v=Math.min(255,pixels[i+1]*.91+level*.045+spark*.8);
+   const b=Math.min(255,pixels[i+2]*.74+level*.35+25+spark);
+   const ink=(r|0)|((v|0)<<8)|((b|0)<<16);
+   field.push([x,y,z,seed,ink,pixels[i+3]]);
+   if(level<40||x%6||y%8)continue;
+   const lane=x/6;
+   cells.push({x,y,z,lane,offset:Math.sin(lane*13.8),seed,value:level/255,edge,
+    speed:45+100*seed+Math.sin(lane*13.8)*25,depth:Math.sin(seed*15),
+    ink:level>204?0:level>140?1:seed<.12?2:3});
   }
-  // Shade once. Extracting edges from the original alpha channel gives
-  // a fine emissive rim even along the tiny gill tips.
-  for(let i=0;i<pixels.length;i+=4){
-   const alpha=pixels[i+3];
-   if(!alpha)continue;
-   const level=(pixels[i]+2*pixels[i+1]+pixels[i+2])*.25;
-   const rim=Math.max(0,alpha-Math.min(pixels[i-13]??0,pixels[i+19]??0,pixels[i-12477]??0,pixels[i+12483]??0));
-   const line=Math.floor(i/3120)%5;
-   pixels[i]=pixels[i]*.83+level*.17+rim*.45;
-   pixels[i+1]=pixels[i+1]*.72+level*.10+rim*.61;
-   pixels[i+2]=pixels[i+2]*.61+level*.47+50+rim*.6;
-   pixels[i+3]=alpha*(line===0?.45:line===1?.83:1);
-  }
-  g.putImageData(map,0,0);
-  const source={light,cells};
+  field.sort((a,b)=>a[2]-b[2]);
+  const vertices=new Float32Array(field.length*6);
+  field.forEach((v,i)=>vertices.set(v,i*6));
+  const source={light,g,map,colors:new Uint32Array(pixels.buffer),cells,vertices};
   fields.set(scene,source);
   return source;
  }
  const bright=['#fff5fb','#ff87cc','#63faff','#ff3296'];
  const deep=['#9d095f','#e11682','#008599','#772279'];
- function project(ctx,source,seconds,split,night){
-  const {light,cells}=source;
-  const colors=night?bright:deep;
-  const lift=4*Math.sin(seconds*1.72),sweep=(seconds*113)%680-75;
-  // A bottom-up fault eats through the projector. A little code always
-  // leaks from the hem, even at full strength.
-  const limit=416+32*Math.sin(seconds*2.35)-split*488;
+ // The rings and the text helix share a 3D orbit. Their rear arcs pass
+ // behind the light field. Front arcs pass over the disintegrating edge.
+ function orbit(ctx,seconds,front,night,turn,split){
   ctx.save();
-  ctx.translate(0,lift);
-  for(let y=0;y<520;y+=8){
-   const cut=y-limit+15*Math.sin(y*.16+seconds*4)+7*Math.cos(y*.49-seconds*2);
-   const broken=ease((cut+55)/108);
-   const highlight=Math.max(0,1-Math.abs(y-sweep)/46);
-   const glitch=Math.sin(y*123+seconds*6)*Math.sin(y*.22-seconds*3)**6;
-   const drift=glitch*(broken*48+highlight*8+2);
-   ctx.globalAlpha=Math.min(1,(.92+highlight*.1)*(1-broken));
-   ctx.drawImage(light,0,y,780,8,Math.round(drift),y,780,8);
-   if(highlight>.5||Math.abs(cut)<18){
-    ctx.globalAlpha=.18*(1-broken);
-    ctx.drawImage(light,0,y,780,8,Math.round(drift)-7,y,780,8);
+  ctx.translate(390+turn*48,463);
+  ctx.rotate(turn*.12);
+  const colors=night?bright:deep;
+  const half=front?0:Math.PI;
+  if(!front){
+   const glow=ctx.createRadialGradient(0,0,0,0,0,344);
+   glow.addColorStop(0,night?'#ff8bdfb5':'#ffb1d897');
+   glow.addColorStop(.55,'#ff289650');
+   glow.addColorStop(1,'#ff318300');
+   ctx.save();ctx.scale(1,.29);ctx.fillStyle=glow;ctx.fillRect(-345,-345,690,690);ctx.restore();
+  }
+  for(let r=0;r<4;r++){
+   ctx.setLineDash(r===0?[2,6]:r===2?[54,13,121,7]:[]);
+   ctx.lineDashOffset=(r%2?1:-1)*seconds*(25+16*r);
+   ctx.lineWidth=r===0?3:1.55;ctx.strokeStyle=colors[r===2&&night?2:3];
+   ctx.globalAlpha=(front ? .7 : .45)-r*.08;
+   ctx.beginPath();ctx.ellipse(0,12-r*8,330-r*17,41-r*3,0,half,half+Math.PI);ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  // Two travelling highlights catch the rim as the helix tilts through
+  // the projector. Break the line before it crosses the face.
+  for(let n=0;n<2;n++){
+   const shift=seconds*(n?-.62:.49)+n*3.1;
+   ctx.beginPath();
+   for(let j=0;j<=104;j++){
+    const a=half+Math.PI*j/104;
+    const x=(346-n*25)*Math.cos(a);
+    const y=-54+56*Math.sin(a)+Math.sin(a*2+shift)*(n?59:38);
+    if(j===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+   }
+   ctx.lineWidth=n?1.1:1.75;
+   ctx.setLineDash(n?[8,4,2,6]:[145,28,2,9]);
+   ctx.lineDashOffset=shift*155;
+   ctx.strokeStyle=night?(n?'#ffc9fc':'#ff57c1'):'#f71583';
+   ctx.globalAlpha=front ? .76 : .39;ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  const tape='AXO / '+(front?'RAIDS':'SIGNAL')+'  0011  /  ';
+  ctx.font='600 12px monospace';
+  for(let i=0;i<176;i++){
+   const a=seconds*.81+i*.0357,depth=Math.sin(a);
+   if((depth>0)!==front)continue;
+   const h=Math.sin(a*2-seconds*.86);
+   const x=(329+h*14)*Math.cos(a);
+   const y=-78+depth*47+h*25+Math.cos(a+seconds)*12;
+   ctx.globalAlpha=(.37+.4*Math.abs(depth))*(front ? .82 : 1);
+   ctx.fillStyle=colors[i%8===0&&night?2:i%3===0?0:3];
+   if(i%3===0)ctx.fillText(tape[(i/3)%tape.length],x,y);
+   else ctx.fillRect(x,y+5,3,2);
+  }
+  // Satellite packets fly on inclined paths at different depths.
+  for(let i=0;i<30;i++){
+   const a=i*2.39+seconds*(.18+(i%7)*.034),z=Math.sin(a);
+   if((z>=0)!==front)continue;
+   const x=(336+(i%4)*13)*Math.cos(a),y=-189+z*85+155*Math.sin(i*37)+x*(i%2?.13:-.13);
+   if(front&&Math.abs(x)<239&&y<-110)continue;
+   const size=3+(z+1)*1.5;
+   ctx.globalAlpha=.6+.24*z+.08*split;
+   ctx.fillStyle=colors[i%3===0?2:3];
+   ctx.fillRect(x,y,size,size);
+   ctx.fillRect(x-size*2,y+2,1.3*size,1.1);
+  }
+  ctx.restore();
+ }
+ function project(ctx,source,seconds,split,night,lens,sourceMode,stage){
+  const {light,g,map,cells,vertices,colors:buf}=source;
+  const colors=night?bright:deep;
+  const yaw=.065*Math.sin(seconds*1.35)+lens.yaw;
+  const tilt=.04*Math.cos(seconds*1.2)+lens.pitch;
+  const lift=5*Math.sin(seconds*1.72),sweep=(seconds*99)%680-75;
+  const limit=424+28*Math.sin(seconds*2.35)-split*493;
+  const turnX=Math.sin(yaw),turnY=Math.sin(tilt),sx=Math.cos(yaw),sy=Math.cos(tilt);
+  const ox=390*(1-sx),oy=260*(1-sy)+lift;
+  if(stage)orbit(ctx,seconds,false,night,yaw,split);
+  buf.fill(0);
+  const opacity=1-sourceMode*.87;
+  // Project each sample by its own depth. A moving aperture peels the
+  // solid layer away to reveal the corresponding characters underneath.
+  for(let i=0;i<vertices.length;i+=6){
+   const x=vertices[i],y=vertices[i+1],z=vertices[i+2],seed=vertices[i+3];
+   const u=x*sx+ox+z*turnX,v=y*sy+oy+z*turnY;
+   const peel=lens.power?lens.power*ease((9600-(u-lens.x)**2-(v-lens.y)**2)/4400):0;
+   const gap=y-limit+(seed-.5)*68;
+   const fall=ease((gap+44)/98);
+   const screen=Math.max(0,1-Math.abs(y-sweep)/24);
+   const dx=(u+fall*(seed-.5)*54+screen*(seed-.5)*3+.5)|0;
+   const dy=(v+fall*seed*seed*81+.5)|0;
+   if(dx<0||dy<0||dx>777||dy>518)continue;
+   const at=dy*780+dx;
+   const alpha=(vertices[i+5]*(1-fall*.94)*(1-peel*.95)*opacity)|0;
+   if(!alpha)continue;
+   const rgb=vertices[i+4]|0;
+   buf[at]=buf[at+1]=rgb|(alpha<<24);
+   const scan=y%6===0 ? .73 : .97;
+   const lower=rgb|((alpha*scan)<<24);
+   buf[at+780]=buf[at+781]=lower;
+   // Overlap one pixel so curved surfaces don't crack during parallax.
+   if(fall<.05&&dx>0&&dy>0){
+    if(!buf[at-1])buf[at-1]=lower;
+    if(!buf[at+779])buf[at+779]=lower;
+    if(!buf[at-780])buf[at-780]=lower;
+    if(!buf[at-779])buf[at-779]=lower;
    }
   }
-  // Keep the fainter scan lines of the original face suspended behind
-  // the falling type, even at the deepest point of the collapse.
-  if(split>.38){
-   ctx.globalAlpha=(night?.135:.105)*ease((split-.38)/.58);
-   ctx.drawImage(light,0,0);
+  g.putImageData(map,0,0);
+  ctx.save();
+  // Two separated scan echoes stay faint and never displace the face.
+  for(let i=0;i<2;i++){
+   const y=(sweep+530+i*193)%530;
+   if(y>473)continue;
+   ctx.globalAlpha=.13;
+   ctx.drawImage(light,0,y,780,46,i?24:-36,y+(i?11:-8),780,46);
   }
-  // Cells near the threshold keep their original luminance. Some retain
-  // the outline for a beat, others cascade away into the terminal.
-  ctx.font='bold 12px monospace';
+  ctx.globalAlpha=.98;ctx.drawImage(light,0,0);
+  ctx.font='bold 9px monospace';
   const tick=Math.floor(seconds*8);
   for(const a of cells){
+   const u=a.x*sx+ox+a.z*turnX,v=a.y*sy+oy+a.z*turnY;
+   const peel=lens.power?lens.power*ease((11900-(u-lens.x)**2-(v-lens.y)**2)/5400):0;
    const delta=a.y-limit+25*a.offset+10*Math.sin(seconds*2+a.lane*.2);
-   const fade=ease((delta+86)/115);
-   const scanner=Math.max(0,1-Math.abs(a.y-sweep)/24);
-   if(!fade&&!scanner&&a.seed>.068)continue;
-   const fall=ease((delta-6)/200);
-   const loose=fall*ease((a.seed-.19)*1.6);
-   const x=a.x+loose*(a.offset*52+a.depth*36+14*Math.sin(seconds*2+a.lane))+fade*a.offset*3;
-   const y=a.y+loose*(a.speed+23*Math.sin(seconds*3+a.lane)) +fade*4*a.depth;
-   if(y>565)continue;
-   const power=Math.min(1,fade*.96+scanner*.58+.14);
+   const fade=ease((delta+86)/115)*(1-sourceMode);
+   const scanner=Math.max(0,1-Math.abs(a.y-sweep)/26);
+   if(!peel&&!sourceMode&&!fade&&!scanner&&a.seed>.075&&!a.edge)continue;
+   const loose=ease((delta-6)/200)*ease((a.seed-.19)*1.6)*(1-sourceMode);
+   const x=u+loose*(a.offset*52+a.depth*36+14*Math.sin(seconds*2+a.lane))+fade*a.offset*3;
+   const y=v+loose*(a.speed+23*Math.sin(seconds*3+a.lane))+fade*4*a.depth;
+   if(y>564)continue;
+   const power=Math.min(1,fade*.96+scanner*.58+.16+peel+sourceMode+(a.edge ? .22 : 0));
    const phase=seconds*(1+a.seed)+a.lane+a.y*.01;
-   ctx.globalAlpha=power*(.35+.64*a.value)*(.72+.28*Math.sin(phase*3));
+   ctx.globalAlpha=power*(.23+.76*a.value)*(.81+.19*Math.sin(phase*3));
    ctx.fillStyle=colors[a.ink];
    if(loose>.25&&a.seed>.79){
     ctx.fillRect(x+3,y-loose*33,1.3,loose*23);
@@ -131,6 +236,7 @@
    ctx.fillText(glyphs[index],Math.round(x),Math.round(y));
   }
   ctx.restore();
+  if(stage)orbit(ctx,seconds,true,night,yaw,split);
  }
  class RaidGhost extends HTMLElement {
   connectedCallback(){
@@ -188,6 +294,9 @@
    const lanes=Array.from({length:stage?29:12},(_,i)=>({
     x:26+(i%2?744:0)+(i*47%146),y:i*79%624,v:18+(i*29%42),index:i
    }));
+   const aperture={x:390,y:260,power:0,yaw:0,pitch:0};
+   const sourceButton=this.portal?.querySelector('[data-source]');
+   let sourceMode=0;
    this.canvas=canvas;this.append(canvas);
    this.setAttribute('projected','');
    this.toggleAttribute('forming',performance.now()-origin<duration);
@@ -213,7 +322,18 @@
      }
     }
     ctx.save();ctx.translate(78,52);
-    project(ctx,source,seconds,split,route.hasAttribute('night')||!!this.closest('.xsArt,.hero'));
+    const cursor=this.pointer;
+    const energy=cursor?ease(1-(now-cursor.time)/1500):0;
+    if(cursor){
+     aperture.x=cursor.x;aperture.y=cursor.y;
+    }
+    aperture.power+=(energy-aperture.power)*.23;
+    aperture.yaw+=((aperture.x-390)*.00046*energy-aperture.yaw)*.16;
+    aperture.pitch+=((aperture.y-260)*.0005*energy-aperture.pitch)*.16;
+    const asCode=sourceButton?.getAttribute('aria-pressed')==='true'?1:0;
+    sourceMode+=(asCode-sourceMode)*.2;
+    if(Math.abs(sourceMode-asCode)<.004)sourceMode=asCode;
+    project(ctx,source,seconds,split,route.hasAttribute('night')||!!this.closest('.xsArt,.hero'),aperture,sourceMode,stage);
     if(t<1){
      ctx.font='bold 11px monospace';
      for(const a of points){
@@ -233,8 +353,6 @@
     // The local pointer excites the floating edge particles.
     if(stage||scene==='rally'||scene==='scribe'){
      const pulse=(seconds%5.8)/5.8;
-     const cursor=this.pointer;
-     const energy=cursor?Math.max(0,1-(now-cursor.time)/680):0;
      ctx.font='bold 12px monospace';
      for(let i=0;i<points.length;i+=stage?1:3){
       const a=points[i];
@@ -327,8 +445,16 @@
   observer.observe(app,{childList:true,subtree:true});
   observer.observe(room,{attributes:true,attributeFilter:['motion']});
   const replay=e=>{
-   if(!e.target.closest('[data-replay]')||!playing())return;
-   app.querySelector('axo-raid-ghost')?.start(true);
+   if(!playing())return;
+   const source=e.target.closest('[data-source]');
+   if(source){
+    source.setAttribute('aria-pressed',String(source.getAttribute('aria-pressed')!=='true'));
+    return;
+   }
+   const portal=e.target.closest('[data-replay]')?.closest('.osPortal');
+   if(!portal)return;
+   portal.querySelector('[data-source]')?.setAttribute('aria-pressed','false');
+   portal.querySelector('axo-raid-ghost')?.start(true);
    reveal(true);
   };
   const settle=e=>{
