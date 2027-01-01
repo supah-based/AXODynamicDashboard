@@ -40,6 +40,15 @@ export function scoutGate(d,now,solana=false){
  return {available:!reason,reason,completed:complete,next:Number.isFinite(next)?next:null};
 }
 
+// The signed daily board reuses this check for historical nominations.
+export function finalizedSolanaNomination(item,address){
+ return item?.chain==='solana'&&item.address===address&&item.caipNetworkId===Networks.solanaNetwork&&
+   item.subjectKey===Networks.solanaNetwork+':'+address&&item.status==='VERIFIED_CHAIN_RESEARCH_NOMINATION'&&
+   item.proof?.strength==='FINALIZED_INITIALIZED_MINT'&&
+   item.proof.source==='SOLANA_MAINNET_RPC'&&Number.isSafeInteger(item.proof.slot)&&item.proof.slot>0&&
+   ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA','TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'].includes(item.proof.program);
+}
+
 // EVM receipts may report Pet and Epoch XP independently. A missing award
 // remains unknown, even when the wallet's overall balance changed in the meantime.
 export function readScoutReceipt(target,before,response,after){
@@ -69,11 +78,7 @@ export function readScoutReceipt(target,before,response,after){
  const source=result.epochId??n?.epochId??null;
  if(!amount(petXP)||epochXP!==null&&!amount(epochXP)||source!==null&&!epoch(source))throw uncertain();
  if(sol){
-  const valid=item=>item?.chain==='solana'&&item.address===target.address&&item.caipNetworkId===Networks.solanaNetwork&&
-   item.subjectKey===Networks.solanaNetwork+':'+target.address&&item.status==='VERIFIED_CHAIN_RESEARCH_NOMINATION'&&
-   item.petXpAwarded===petXP&&item.epochXpAwarded===epochXP&&item.proof?.strength==='FINALIZED_INITIALIZED_MINT'&&
-   item.proof.source==='SOLANA_MAINNET_RPC'&&Number.isSafeInteger(item.proof.slot)&&item.proof.slot>0&&
-   ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA','TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'].includes(item.proof.program);
+  const valid=item=>finalizedSolanaNomination(item,target.address)&&item.petXpAwarded===petXP&&item.epochXpAwarded===epochXP;
   if(!valid(n)||!epoch(source)||epochXP==null||!n.id||typeof n.id!=='string'||n.id.length>120||present(before)||
     !Array.isArray(list(after))||!list(after).some(i=>i.id===n.id&&valid(i)&&i.proof.slot===n.proof.slot&&i.proof.program===n.proof.program))throw uncertain();
  }

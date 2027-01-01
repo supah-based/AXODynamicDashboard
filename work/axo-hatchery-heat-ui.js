@@ -17,7 +17,7 @@
   if(!portraits){
    portraits='loading';
    Promise.all([import('/pet/stages.js'),import('/pet/battle.js')]).then(([views,battle])=>{
-    portraits=p=>views.stageMarkup({form:battle.hatchRoll(p.genesisId).form,rank:p.level},false);
+    portraits=p=>views.stageMarkup({form:battle.hatchRollFor(p).form,rank:p.level},false);
     paint();
    }).catch(()=>{portraits='unavailable';});
   }

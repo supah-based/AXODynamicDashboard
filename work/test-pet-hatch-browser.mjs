@@ -8,9 +8,9 @@ const page=await browser.newPage({viewport:{width:375,height:820},reducedMotion:
 const q=s=>page.locator(s),owner='0x'+'b'.repeat(40),pet=createPet(),errors=[];
 const original={genesisId:'AXO-0000936669',lineageId:'sapphire_tide',lineage:'Sapphire Chain Courier',
  level:1,xp:0,epochXp:0,name:'Pip',nft:{status:'unminted'},actions:{},vitals:{}};
-const linked={wallet:owner,connected:true,hatched:false,checkedAt:Date.now()};
+const linked={wallet:owner,connected:true,hatched:false,enrollment:{x:true,telegram:true,canHatch:true},checkedAt:Date.now()};
 const state=()=>({now:Date.now(),owner,pet,calls:[],candidates:[]});
-let hatches=0;
+let hatches=0,bindings=0;
 page.setDefaultTimeout(15500);
 page.on('pageerror',e=>errors.push(e.message));
 try{
@@ -23,7 +23,7 @@ try{
   if(path.startsWith('/api/hatchery-heat'))return route.fulfill({json:linked});
   if(path==='/api/pet/action'){
    assert.equal(d.owner,owner);
-   if(d.action==='bind')assert.deepEqual(d,{owner,action:'bind'});
+   if(d.action==='bind'){bindings++;assert.deepEqual(d,{owner,action:'bind'});}
    bindHatch(pet,original,Date.now());
    if(d.action!=='bind')play(pet,d,Date.now());
    return route.fulfill({json:state()});
@@ -76,6 +76,30 @@ try{
  assert.match(await q('.birthHeader').innerText(),/Overcharge/);
  assert.deepEqual(await q('.rollLine b').allTextContents(),saved);
  assert.equal(await q('#birthButton').count(),0);
+ // A legacy user chooses a character in AXO.pet after the old Arena bind.
+ // Refresh sends only the wallet and action, never a body or traits.
+ original.character={source:'legacy',form:2,locked:true,genesisId:original.genesisId};
+ await q('[data-hatch=refresh]').click();
+ await q('#habitat .axoPetStage[aria-label="Grown Cat"]').waitFor();
+ assert.equal(bindings,2);
+ assert.deepEqual(await q('.rollLine b').allTextContents(),saved);
+ assert.equal(pet.gear.float,1);
+ await q('.birthActions [data-nav=gear]').click();
+ assert.equal(await q('[data-form="2"]').getAttribute('aria-pressed'),'true');
+ assert.equal(await q('[data-form]:enabled').count(),1);
+ await page.goto(home+'/arena/#den');await page.reload();
+ await q('.denHatch .axoPetStage[aria-label="Grown Cat"]').waitFor();
+ assert.equal(bindings,2);
+ // A signed hatch with no old Arena save previews the same body. It
+ // remains a preview until the user brings their pet into Arena.
+ delete pet.birth;pet.gear.form=0;
+ await open();await page.reload();
+ await q('#birthButton[data-hatch=reveal]').waitFor();
+ assert.equal(await petStage(),'Grown Cat');
+ assert.equal(bindings,2);
+ await q('#birthButton').click();await q('.revealed').waitFor();
+ assert.equal(bindings,3);assert.equal(pet.gear.form,2);
+ assert.deepEqual(await q('.rollLine b').allTextContents(),saved);
  assert.equal(hatches,1);assert.deepEqual(errors,[]);
  console.log('PASS Named hatch through passport, refresh, birth trait, preview isolation and three independent, permanent combat rolls.');
 }finally{await browser.close();}

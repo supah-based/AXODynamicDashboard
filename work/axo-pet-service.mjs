@@ -9,7 +9,7 @@ import Stream from './axo-stream-schema.cjs';
 import {mediaUrl} from './axo-media.mjs';
 import Networks from './axo-hatchery-networks.cjs';
 import {body,check,fail,send,store} from './axo-community-store.mjs';
-import {createPet,feed,play,day,bindHatch,withBirthRolls} from './axo-pet-battle.mjs';
+import {createPet,feed,play,day,bindHatch,withBirthRolls,hatchView} from './axo-pet-battle.mjs';
 
 const hour=3600000,chains=['robinhood','base','bsc','arc','solana'];
 const valid=v=>Number.isFinite(v)&&v>0?v:null;
@@ -113,10 +113,13 @@ export function createPetService({file,auth,snapshot,communityPools,communityQue
    timer=setInterval(()=>review().catch(()=>console.warn('Pet review unavailable.')),60000);timer.unref();}
  }
  function stop(){clearInterval(timer);timer=null;}
- async function view(owner){
+ async function view(owner,req){
   const time=now(),data=await db.read();
   const candidates=[...petPools(snapshot(),time).values()].filter(p=>!p.excluded);
-  return {now:time,owner,league:leagueView(data,owner,time),rushAwards:rushAwards.view(data,owner,time),x:social.view(data,owner),questsEnabled:!!communityQuest,pet:owner?withBirthRolls(data.players[owner]||createPet()):null,candidates,calls:publicCalls(data,time)};
+  const saved=owner?withBirthRolls(data.players[owner]||createPet()):null;
+  const pet=saved?.birth?hatchView(saved,readOriginal?.(req,owner,true),time):saved;
+  return {now:time,owner,league:leagueView(data,owner,time),rushAwards:rushAwards.view(data,owner,time),x:social.view(data,owner),questsEnabled:!!communityQuest,
+   pet,hatchSyncPending:pet!==saved,candidates,calls:publicCalls(data,time)};
  }
  async function handle(req,res,u){
   if(!u.pathname.startsWith('/api/pet/'))return false;
@@ -140,7 +143,7 @@ export function createPetService({file,auth,snapshot,communityPools,communityQue
     return send(res,alphaRadar(data,petPools(snapshot(),t),t));
    }
    if(u.pathname==='/api/pet/ranks'&&req.method==='GET')return send(res,rushRanks(await db.read(),owner,now()));
-   if(u.pathname==='/api/pet/state'&&req.method==='GET')return send(res,await view(owner));
+   if(u.pathname==='/api/pet/state'&&req.method==='GET')return send(res,await view(owner,req));
    check(community||['/api/pet/action','/api/pet/social'].includes(u.pathname),'Not found.',404);
    const d=await body(req);
    check(owner&&d.owner===owner,'Your wallet session changed. Refresh first.',401);
@@ -167,7 +170,8 @@ export function createPetService({file,auth,snapshot,communityPools,communityQue
    await db.update(data=>{
     check(identity(req)===owner,'Wallet session expired.',401);
     const p=data.players[owner]=withBirthRolls(data.players[owner]||createPet());
-    if(d.action==='bind'||p.birth&&['gear','begin','select','bond'].includes(d.action)){
+    const betweenDuels=!p.battle||p.battle.result;
+    if(d.action==='bind'||p.birth&&betweenDuels&&['gear','begin','select','bond','name'].includes(d.action)){
      const original=readOriginal?.(req,owner,true);
      if(d.action==='bind'){
       check(original&&Object.keys(d).every(k=>k==='owner'||k==='action'),'Refresh your verified AXO.pet passport to reveal your fighter.',409);
@@ -199,7 +203,7 @@ export function createPetService({file,auth,snapshot,communityPools,communityQue
      try{play(p,d,now());}catch(e){check(false,e.message,409);}
     }
    });
-   return send(res,await view(owner));
+   return send(res,await view(owner,req));
   }catch(e){return fail(res,e);}
  }
  const pools=()=>petPools(snapshot(),now());

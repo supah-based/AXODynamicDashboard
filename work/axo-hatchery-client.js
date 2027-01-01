@@ -66,16 +66,18 @@ export function createHatcheryClient({owner, provider = () => globalThis.ethereu
     await check();
     const signature = await signer.request({method: 'personal_sign', params: [hex, wallet]});
     await check();
-    const snapshot = await request(wallet, '/verify', {signature});
+    const snapshot = await request(wallet, '/verify?referrals=1', {signature});
     await check();
     if (!snapshot.connected) throw failure('not_connected', 'Hatchery sign-in was not completed.');
     return snapshot;
   }
   return {
-    load: (refresh = false) => request(current(), refresh ? '?refresh=1' : ''),
+    load: (refresh = false) => request(current(), refresh ? '?refresh=1&referrals=1' : '?referrals=1'),
     connect: () => write(signIn),
     disconnect: () => send('/disconnect'),
-    hatch: name => send('/hatch', {name}),
+    hatch: name => send('/hatch?referrals=1', {name}),
+    chooseCharacter: (genesisId,form) => send('/character',{genesisId,form}),
+    activateReferral: () => send('/referrals/activate'),
     care: action => send('/care', {action}),
     membership: () => send('/membership'),
     claim: () => send('/claim'),

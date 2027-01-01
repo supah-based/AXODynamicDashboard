@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {arenaProgress,begin,bindHatch,canWear,createPet,hatchRoll,play,withBirthRolls} from './axo-pet-battle.mjs';
+import {arenaProgress,begin,bindHatch,canWear,createPet,day,hatchRoll,hatchRollFor,hatchView,play,withBirthRolls} from './axo-pet-battle.mjs';
 import {powerRank} from './axo-pet-traits.mjs';
 import {rarity,styleHit} from './axo-pet-genetics.mjs';
 const now=Date.now(),id=n=>'AXO-'+n.toString(16).padStart(10,'0').toUpperCase();
@@ -66,4 +66,54 @@ bindHatch(old,{...old.birth,lineageId:'sapphire_tide'},now);
 assert.deepEqual(old.birth,fresh.birth);
 assert.equal(old.birth.form,4);assert.equal(old.birth.trait,2);
 assert.equal(old.gear.form,9);
+// Only a locked character for this exact genesis changes the rendered form.
+// The signed snapshot is allowed to supply a form, never the combat rolls.
+const origin={genesisId:old.birth.genesisId,lineageId:'sapphire_tide',xp:1250};
+const locked={genesisId:origin.genesisId,form:0,source:'legacy',locked:true};
+const baseRoll=hatchRoll(origin.genesisId);
+for(const bad of [{locked:false},{locked:1},{source:'guest'},{genesisId:id(2)},
+ ...[-1,10,1.1,'0',null].map(form=>({form}))]){
+ const malformed={...origin,character:{...locked,...bad}};
+ assert.deepEqual(hatchRollFor(malformed),baseRoll);
+ assert.strictEqual(hatchView(old,malformed,now),old);
+}
+for(const source of ['legacy','hatch'])for(let form=0;form<10;form++){
+ const original={...origin,character:{...locked,form,source,trait:9,passive:7,styleRoll:2}};
+ assert.deepEqual(hatchRollFor(original),{...baseRoll,form});
+ const pet=createPet();
+ bindHatch(pet,original,now);
+ assert.equal(pet.gear.form,form);
+ for(const field of ['trait','passive','styleRoll'])assert.equal(pet.birth[field],baseRoll[field]);
+ const previous={...structuredClone(old),playXP:2300,wins:4,nickname:'Pip',gear:{form:9,float:3,tool:2},
+  friends:{9:{hearts:19,day:day(now),done:['train'],favorite:true},0:{hearts:3,day:day(now),done:['rest']}}};
+ const before=structuredClone(previous),preview=hatchView(previous,original,now);
+ assert.deepEqual(previous,before);
+ assert.equal(preview.gear.form,form);
+ assert.equal(preview.birth.form,form);
+ assert.equal(preview.birth.formLocked,true);
+ bindHatch(previous,original,now);
+ assert.deepEqual(previous,preview);
+ assert.equal(previous.nickname,'Pip');
+ assert.equal(previous.friends[form].hearts,19);
+ assert(previous.friends[form].done.includes('train'));
+ if(form===0)assert(previous.friends[form].done.includes('rest'));
+ assert.equal(previous.wins,4);
+ assert.equal(previous.playXP,2300);
+ assert.deepEqual(previous.gear,{form,float:3,tool:2});
+ for(const field of ['trait','passive','styleRoll','version'])assert.equal(previous.birth[field],old.birth[field]);
+ for(let i=0;i<10;i++)assert.equal(canWear(previous,i),form===i);
+ bindHatch(previous,origin,now); // An older host without the field cannot unlock or reset the selection.
+ assert.deepEqual(previous,preview);
+}
+const signed={...origin,character:locked};
+assert.strictEqual(hatchView(old,{...signed,lineageId:'rose_bloom'},now),old);
+play(old,{action:'begin'},now);
+const fighting=structuredClone(old);
+assert.strictEqual(hatchView(old,signed,now),old);
+assert.throws(()=>bindHatch(old,signed,now),/Finish this duel/);
+assert.deepEqual(old,fighting);
+old.battle.result='won';
+bindHatch(old,signed,now);
+assert.equal(old.battle.form,9);
+assert.equal(old.gear.form,0);
 console.log('PASS 10,000 independent hatch builds, 60/30/10 per slot, mirrored style effects, stable rolls, legacy saves and daily snapshots.');

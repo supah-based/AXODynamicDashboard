@@ -211,7 +211,7 @@
 .genIntro,.genEpoch,.genTitle,.genMeters,.genLinks,.genLine{margin:8px 0 15px}
 .genIntro b{font:800 19px Geist}.genIntro .go{margin-top:15px}
 .genEpoch,.genIntro{padding:16px;background:linear-gradient(120deg,#203e4a77,#152538);border:1px solid #49858c6b;border-radius:14px}
-.genTitle{gap:16px;justify-content:flex-start}.genTitle img{width:26%;aspect-ratio:1;border-radius:16px;object-fit:cover}
+.genTitle{gap:16px;justify-content:flex-start}.genTitle img,.genTitle .axoPetStage{width:26%;aspect-ratio:1;border-radius:16px;object-fit:cover}
 .genTitle h2,.genLine .go,.genTitle>div{overflow-wrap:anywhere;min-width:0}.genTitle strong,.genLine strong{color:var(--accent)}
 .genLine span{font-size:12px;color:#c5d5f1}.genLine button{padding:11px 14px}.genLine .go{margin:0;flex:1}
 .genMeters,.genRitual{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px 17px}
@@ -267,3 +267,5 @@
 @media(max-width:1000px),(max-height:620px){.denCrystal{padding:6px;font-size:12px}.denCrystal .denArt{width:18px}}
 @media(max-width:830px) and (orientation:portrait),(max-width:640px) and (min-height:551px){.denCrystal{top:-42px}}
 @media(orientation:landscape) and (max-width:1000px),(orientation:landscape) and (max-height:550px){.denCrystal{top:-15px;font-size:11px}}
+
+.passportPortal{display:inline-flex;align-items:center;justify-content:center;min-height:44px;background:#a5ffce;color:#111927;font-weight:800;border-radius:12px;padding:8px 14px;text-decoration:none}

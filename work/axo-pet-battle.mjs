@@ -1,7 +1,7 @@
 // Shared, deterministic free-play rules. Server owns signed battles. Guest copies stay on device.
 import {formOf,kits,dailyPulse,dailyKit,dailySpecial} from './axo-pet-combat.mjs';
-import {hatchRoll,validRoll} from './axo-pet-genetics.mjs';
-export {hatchRoll,trialRoll} from './axo-pet-genetics.mjs';
+import {hatchRoll,hatchRollFor,lockedCharacterForm,validRoll} from './axo-pet-genetics.mjs';
+export {hatchRoll,hatchRollFor,trialRoll} from './axo-pet-genetics.mjs';
 import {birthTraits,dailyEffects} from './axo-pet-traits.mjs';
 import {befriend} from './axo-pet-friends.mjs';
 import {fittings} from './axo-pet-attachments.mjs';
@@ -160,7 +160,7 @@ export function feed(p,s,d,t){
 }
 
 export const lineageKeys=['sapphire_tide','solar_peach','emerald_sprout','amethyst_dream','rose_bloom','midnight_mint'];
-// Pre-v2 hatches have an enduring fighter and skill. Fill only missing
+// Pre-v2 hatches have an enduring skill. Fill only missing
 // slots, using the original ID even when no fresh Hatchery session exists.
 export function withBirthRolls(p){
  const b=p?.birth;
@@ -169,26 +169,58 @@ export function withBirthRolls(p){
  return {...p,birth:{...b,passive:validRoll(b.passive)?b.passive:roll.passive,
   styleRoll:validRoll(b.styleRoll)?b.styleRoll:roll.styleRoll}};
 }
+// Old Arena saves may predate the one-time character choice. A read or
+// room join can display it before the next authenticated write persists it.
+// Never edit the stored save, a guest, another passport or an active duel.
+export function hatchView(p,original,t){
+ const current=withBirthRolls(p),b=current.birth,form=lockedCharacterForm(original);
+ if(!b||form===null||p.battle&&!p.battle.result||b.genesisId!==original.genesisId||
+    b.species!==lineageKeys.indexOf(original.lineageId)||!Number.isSafeInteger(original.xp)||original.xp<0||
+    b.formLocked&&b.form===form&&formOf(p.gear)===form)return current;
+ const next={...current,birth:{...b},gear:{...p.gear}};
+ bindHatch(next,original,t);
+ return next;
+}
 export function bindHatch(p,original,t){
  const species=lineageKeys.indexOf(original?.lineageId);
  if(species<0||!Number.isSafeInteger(original?.xp)||original.xp<0)throw Error('Refresh your AXO.pet passport before revealing.');
- const {genesisId,xp}=original;
+ const {genesisId,xp}=original,selected=lockedCharacterForm(original);
  if(p.birth){
   if(p.birth.genesisId!==genesisId||p.birth.species!==species)throw Error('This wallet already has a different hatch. Check your passport.');
+  const prior=formOf(p.gear);
+  if(p.battle&&!p.battle.result&&selected!==null&&(selected!==p.birth.form||selected!==prior))
+   throw Error('Finish this duel before syncing your fighter.');
   p.birth=withBirthRolls(p).birth;
   p.birth.xp=xp;
-  if(!canWear(p,formOf(p.gear)))routine(p,{action:'gear',slot:'form',choice:p.birth.form},t);
+  if(selected!==null){
+   p.birth.form=selected;p.birth.formLocked=true;
+   p.species=species;p.companion=true;
+   if(prior!==selected){
+    // Same pet, new artwork. Carry existing Den progress and daily limits
+    // over without replacing any unrelated practice records.
+    const active=p.friends?.[prior],target=p.friends?.[selected];
+    if(active){
+     const today=day(t);
+     const done=[active,target].flatMap(f=>f?.day===today?f.done:[]);
+     p.friends={...p.friends,[selected]:{...active,...target,day:today,done:[...new Set(done)],
+      hearts:Math.max(active.hearts,target?.hearts||0),favorite:!!(active.favorite||target?.favorite)}};
+    }
+    if(p.nickname)p.nicknames={...p.nicknames,[selected]:p.nickname};
+    p.gear={...p.gear,form:selected};
+   }
+  }else if(!canWear(p,prior))routine(p,{action:'gear',slot:'form',choice:p.birth.form},t);
   return;
  }
  if(p.battle&&!p.battle.result)throw Error('Finish this duel before revealing your fighter.');
- const roll=hatchRoll(genesisId);
+ const roll=hatchRollFor(original);
  p.birth={...roll,genesisId,species,xp};
+ if(selected!==null)p.birth.formLocked=true;
  p.species=species;p.companion=true;
  routine(p,{action:'gear',slot:'form',choice:roll.form},t);
 }
 export const formLevels=forms.map(()=>1);
 export function legacyFormLevel(p,i){
- if(!p.birth||(p.birth.version??1)!==1||i===p.birth.form)return 0;
+ if(!p.birth||p.birth.formLocked||(p.birth.version??1)!==1||i===p.birth.form)return 0;
  return i===8?5:i===9?10:0;
 }
 export function canWear(p,i,rank=arenaProgress(p).rank){

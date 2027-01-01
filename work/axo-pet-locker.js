@@ -1,7 +1,7 @@
 import {attachment,feet,region,placement,paintFitting,wornParts,growthMark,floaties} from './axo-pet-attachments.mjs';
-import {rarities,rarity,tradeStyles} from './axo-pet-genetics.mjs';
+import {rarities,rarity,tradeStyles,lockedCharacterForm} from './axo-pet-genetics.mjs';
 import {traits,passiveEdges,birthTraits,abilityText,powerRank,weapons,protections,dailyBonus} from './axo-pet-traits.mjs';
-import {canWear,hatchRoll,day,slots,coats,forms,formOf,pets,lineageKeys,ageNames,arenaSteps,arenaProgress,supplyPath,petAge} from './battle.js';
+import {canWear,hatchRollFor,day,slots,coats,forms,formOf,pets,lineageKeys,ageNames,arenaSteps,arenaProgress,supplyPath,petAge} from './battle.js';
 import {growthRig,portraitRig,stageMarkup} from './stages.js';
 import {powers} from './reef.js';
 
@@ -128,11 +128,11 @@ function mintDetails(pet,esc){
   <dl>${[['Token',proof.tokenId],['Contract',proof.contractAddress],['Transaction',proof.transactionHash]].map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>').join('')}</dl></details>`;
 }
 // A signed original may be visible before the player reveals it in Arena.
-// Its roll is deterministic. Always respect an older locked form, even
-// when the wardrobe has an alternate outfit selected.
+// The bound form stays frozen through a duel. An unbound passport can
+// already show the signed selection without a client-side reroll.
 function passportForm(p,original){
  if(p.birth)return p.birth.form;
- if(/^AXO-[0-9A-F]{10}$/.test(original?.genesisId))return hatchRoll(original.genesisId).form;
+ if(/^AXO-[0-9A-F]{10}$/.test(original?.genesisId))return hatchRollFor(original).form;
  return formOf(p.gear);
 }
 function rollOdds(){
@@ -150,6 +150,17 @@ function hatchPanel(p,owner,native,rank){
  const b=p.birth,trait=b&&birthTraits[b.trait],duel=p.battle&&!p.battle.result;
  if(!trait){
   const fresh=native?.hatched===false,ready=native?.pet?.genesisId&&['minted','unminted'].includes(native.pet.nft?.status);
+  if(fresh&&!native.enrollment?.canHatch)return `<section class="hatchRoll"><strong>One pet per passport</strong>
+   <p>Verify this wallet with X and Telegram before hatching your Arena pet.</p>
+   <a class="passportPortal" href="/hatchery/#passport">Continue in Hatchery ›</a></section>`;
+  if(native?.pet?.character?.canChoose&&!duel)return '<section class="hatchRoll"><strong>Choose your Arena pet</strong><p>Choose once from ten fighters. Keep your pet’s XP, gear and rolled traits.</p><a class="passportPortal" href="/hatchery/#passport/character">Pick a fighter ›</a></section>';
+  const selected=lockedCharacterForm(native?.pet);
+  if(ready&&selected!==null)return `<section class="hatchRoll">
+   <strong>${forms[selected]} · AXO.pet</strong>
+   <p>Your character is locked. Bring your pet into Arena to reveal its three combat traits.</p>
+   ${rollOdds()}
+   ${duel?'<button data-action="changePet">Resume your duel first</button>':'<button id="birthButton" data-hatch="reveal">Bring my pet into Arena　›</button>'}
+  </section>`;
   return `<section class="hatchRoll"><div class="rollArt" aria-label="Possible hatches">${forms.map((name,form)=>`<figure>${stageMarkup({form,rank:1},false)}<figcaption>${name}</figcaption></figure>`).join('')}</div>
    <strong>${fresh?'Name your first hatch':ready?'Reveal your fighter':'10 pets · 10,000 builds'}</strong>
    <p>Each pet has a 10% chance to hatch. Roll a passive, a special ability and a trading style independently. Your wallet keeps one pet and its rolls. Minting is separate.</p>
@@ -177,6 +188,7 @@ function hatchPanel(p,owner,native,rank){
    <p>Other matchups are neutral. In daily duels, ${trait.name} adds ${power} ${dailyBonus(b.trait)} on your pet skill.</p>
    ${rollOdds()}
   </details>
+  ${native?.pet?.character?.canChoose&&!b.trial&&!duel?'<a class="passportPortal" href="/hatchery/#passport/character">Choose your permanent Arena pet ›</a>':''}
   <div class="birthActions"><button data-nav="gear">Equip gear　›</button>${b.trial?'<button data-hatch="leaveTrial">End trial</button>':'<button data-nav="battle">Battle　▶</button>'}</div>
  </section>`;
 }
@@ -207,9 +219,9 @@ export function passportScreen({p,owner,native,esc,link,stamp}){
   <section class="kitControls">
    <div class="between"><strong>${note}</strong><small>${owner?esc(short(owner)):'On this device'}</small></div>
    ${pet?`<p>Play XP　${xp(play)}　·　Epoch XP　${xp(pet.epochXp)}　·　Checked ${stamp(native.checkedAt)}</p>${mintDetails(pet,esc)}`:
-    `<p>${native?.hatched?'The Hatchery could not verify this pet. Refresh to retry.':native?'Choose your pet’s name on this page or visit AXO.pet.':'Link your AXO.pet wallet to check your original, its growth and NFT status.'}</p>`}
+    `<p>${native?.hatched?'The Hatchery could not verify this pet. Refresh to retry.':native?native.enrollment?.canHatch?'Choose a name to hatch your pet.':'Connect X and Telegram in Hatchery to unlock your pet.':'Link your AXO.pet wallet to check your original, its growth and NFT status.'}</p>`}
    <div class="bookKeys">
-    ${pet?'<button data-ritual="care" class="go">Care for '+esc(title)+'　›</button>':native?link('https://axo.pet/hatchery#hatch-gate','Hatch your AXO'):'<button class="go" data-hatch="connect">'+(owner?'Link Hatchery':'Connect wallet')+'　›</button>'}
+    ${pet?'<button data-ritual="care" class="go">Care for '+esc(title)+'　›</button>':native?'<a class="passportPortal" href="/hatchery/#passport">Hatch your AXO ›</a>':'<button class="go" data-hatch="connect">'+(owner?'Link Hatchery':'Connect wallet')+'　›</button>'}
     ${native?'<button data-hatch="refresh">Refresh</button>':'<button data-nav="den">My pet</button>'}
     <button data-nav="gear">Gear</button>
    </div>

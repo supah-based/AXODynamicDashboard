@@ -1,3 +1,4 @@
+import {hatchRoll} from './axo-pet-genetics.mjs';
 // Browser + signed client + Streams bridge. No external traffic or real accounts.
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
@@ -5,7 +6,7 @@ import {readFile} from 'node:fs/promises';
 import {getBytes} from 'ethers';
 import {chromium} from 'playwright';
 import {communityAsset} from './axo-community-store.mjs';
-import {fetchImpl,wallet,owner,board,writes,token,postUrl,epoch} from './test-hatchery-fixture.mjs';
+import {enrollment,fetchImpl,wallet,owner,board,writes,token,postUrl,epoch} from './test-hatchery-fixture.mjs';
 
 
 const server=createServer(async(req,res)=>{
@@ -25,6 +26,7 @@ const errors=[];
 const loc=q=>page.locator(q);
 const click=q=>loc(q).first().click();
 const has=text=>page.getByText(text,{exact:false}).first().waitFor();
+const simple=async()=>{await click('#hatch-play [data-hp-simple]');await click('#hatch-play [data-hp-done]');};
 const snap=async key=>{
  if(process.env.AXO_HATCHERY_QA)await page.screenshot({path:process.env.AXO_HATCHERY_QA+'/'+key+'.png'});
 };
@@ -61,7 +63,8 @@ try{
  });
  await page.goto(home+'/hatchery?chain=base&address='+token);
  assert.equal(new URL(page.url()).pathname,'/hatchery/');
- await has('Your first hatch');
+ await has('Your first hatch');await page.waitForTimeout(600);await snap('newGuest');
+ await click('.practice [data-do=train]');await simple();await has('Practice complete');assert.equal(writes.length,0);
  await loc('axo-products nav [data-app=hatchery][aria-current=page]').waitFor();
  await click('[data-do=right]');await click('[data-rank="7"]');
  await loc('[data-pet-age="2"][data-pet-form="1"]').waitFor();
@@ -69,12 +72,17 @@ try{
  await tab('review');assert.equal(await loc('[data-index]').count(),0);
  await tab('feed');assert.equal(await loc('[name=reference]').inputValue(),token);assert.equal(writes.length,0);
  signed=true;await page.reload();await tab('passport');
- await click('[data-do=connect]');await loc('[name=name]').fill('Moon');await click('#hatch button');
+ enrollment.telegram=false;
+ await click('[data-do=connect]');await has('One passport · One pet');
+ assert.equal(await loc('[name=name]').count(),0);
+ enrollment.telegram=true;await click('.detail [data-do=sync]');await loc('[name=name]').fill('Moon');await click('#hatch button');
  await has('Wallet bound');await click('[data-do=membership]');await has('Make your first AXO call');
  assert.equal(await loc('[href="https://axo.pet/nft"]').count(),1);
  assert(await loc('summary').first().evaluate(s=>s.firstChild.textContent.trim().length>0));
  await page.waitForTimeout(380);await snap('passport');
- await tab('nest');await has('Moon');await click('[data-do=rest]');await has('rest saved');
+ await tab('nest');await has('Moon');await click('[data-do=rest]');await click('#hatch-play [data-hp-close]');
+ assert(!writes.includes('/api/hatchery/care'));
+ await click('[data-do=rest]');await simple();await has('rest saved');
  await page.mouse.move(0,0);await page.waitForTimeout(500);await snap('care');
  await tab('review');
  for(const score of [5,0]){
@@ -93,14 +101,34 @@ try{
  }
  await tab('feed');await click('#lookup button');await has('Check the match');
  assert(!await loc('[name=share]').isChecked());assert(await loc('[name=radar]').isDisabled());
- await click('#submitFeed .primary');await has('4 Pet XP · 0 Epoch XP');
- await tab('quests');await click('[data-social=telegram]');assert.equal(await loc('#proof').count(),0);
+ await click('#submitFeed .primary');await click('#hatch-play [data-hp-close]');
+ assert.equal(await loc('#submitFeed').count(),1);
+ await click('#submitFeed .primary');await simple();await has('4 Pet XP · 0 Epoch XP');
+ await tab('quests');await page.waitForTimeout(450);await snap('dailyLog');
+ await click('[data-social=friends]');await has('Bring a friend');await loc('.inviteURL input').waitFor();
+ await click('[data-social=telegram]');assert.equal(await loc('#proof').count(),0);
  await click('[data-social=x]');await loc('#proof input[type=url]').fill(postUrl);await click('[name=attest]');
  await click('#proof button');await has('5 Pet XP · 5 Epoch XP');assert.equal(await loc('#proof').count(),0);
+ await tab('nest');await loc('body.empowered').waitFor();
+ await page.waitForTimeout(600);await snap('dailyEarned');
+ await tab('quests');assert.equal(await loc('.missionRow[data-state=done]').count(),4);
  await tab('rewards');await click('[data-do=claim]');await has('7 Pet XP · 7 Epoch XP');
  assert.equal(await loc('[data-do=claim]').count(),0);
  await click('[data-do=epoch]');await has('Crew XP');assert.equal(await loc('.lookup b').first().textContent(),'77');
  assert.equal(writes.filter(p=>p.endsWith('/claim')).length,1);
+ const genesisId=board.pet.genesisId;
+ board.pet.arena={...hatchRoll(genesisId),genesisId,selection:'legacy',canChoose:true,locked:false,identityVerified:true};
+ await click('[data-do=sync]');await tab('passport');
+ await click('[href="#passport/character"]');await has('Pick your fighter');
+ assert.equal(await loc('.fighterOption').count(),10);
+ await click('[data-form="9"]');await page.waitForTimeout(380);await snap('picker');
+ await page.setViewportSize({width:320,height:745});
+ await loc('.smallPreview [data-pet-form="9"]').waitFor();await snap('picker320');
+ assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&document.querySelector('.detail').scrollWidth<=document.querySelector('.detail').clientWidth+1));
+ await click('#choosePet .primary');assert.equal(writes.filter(p=>p.endsWith('/form')).length,0);
+ await click('[name=confirm]');await click('#choosePet .primary');await has('Ape · Permanent');
+ assert.equal(writes.filter(p=>p.endsWith('/form')).length,1);
+ await page.setViewportSize({width:1440,height:900});await tab('nest');await loc('#companion [data-pet-form="9"]').waitFor();
  board.pet.name='Moon <img src=bad>';await click('[data-do=sync]');await has('Moon <img');
  assert.equal(await loc('h1 img').count(),0);
  await page.emulateMedia({reducedMotion:'reduce'});
@@ -115,13 +143,13 @@ try{
      Array.from(document.querySelectorAll('.panel')).every(el=>el.scrollWidth<=el.clientWidth+1);
    });
    assert(fit,'Layout '+id+' at '+width);
-   if(width===393&&['passport','nest','rewards'].includes(id))await snap(id+'393');
+   if(width===393&&['passport','nest','quests','rewards'].includes(id))await snap(id+'393');
   }
  }
  await page.evaluate(()=>window.changeAccount());await tab('nest');await has('Your first hatch');
  assert.equal(await page.getByText('Moon <img').count(),0);
  assert.deepEqual(errors,[]);
- console.log('Hatchery Chrome passed · guest, signed hatch, passport, care, onboarding and weekly votes, native scout, social proof, claim, switch, layouts 320–1440.');
+ console.log('Hatchery Chrome passed · guest, social enrollment, signed hatch, passport, one-time fighter choice, care, onboarding and weekly votes, native scout, social proof, claim, switch, layouts 320–1440.');
 } catch(err){
  console.error(errors,await loc('#feedback').textContent());throw err;
 }finally{await browser.close();server.close();}

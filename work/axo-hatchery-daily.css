@@ -1,0 +1,135 @@
+/* A living habitat inside the projection. Daily rewards are visual only. */
+.habitat,.halo{position:absolute;aspect-ratio:1;width:min(81%,91cqh);border-radius:50%;pointer-events:none;top:8%;overflow:hidden}
+.habitat{background:radial-gradient(closest-side,#09233d36 40%,#0d385650 80%,#091727ce 99%),linear-gradient(0deg,#03203f8f,transparent 58%),url('/pet/den-lookout.webp') 44% 27% / cover;box-shadow:inset 0 0 37px #053153b8,0 0 30px #43dbc940;opacity:.84}
+.halo{display:none;overflow:visible}
+.empowered .halo{display:block;box-shadow:0 0 30px var(--tone),inset 0 0 68px var(--flare)}
+.empowered .halo i{animation:orbit 20s linear infinite;position:absolute;inset:-5%;border-radius:50%;border:1px solid var(--tone);box-shadow:0 0 18px var(--flare)}
+.empowered .halo i:nth-child(2){inset:-9%;animation-duration:33s;animation-direction:reverse;transform:rotate(70deg);border:1px dashed var(--flare);box-shadow:none}
+.halo i:before,.halo i:after{content:'';position:absolute;top:-3%;width:7%;aspect-ratio:1;left:46.5%;background:#fff;clip-path:polygon(50% 0,64% 36%,100% 50%,64% 64%,50% 100%,36% 64%,0 50%,36% 36%)}
+.halo i:after{top:auto;bottom:-3%;background:var(--tone)}
+.empowered .platform{box-shadow:0 0 44px var(--tone),0 23px 0 -7px #062339,0 31px 0 -9px var(--flare),inset 0 0 42px var(--tone)}
+.empowered .platform i:first-child{border-color:var(--tone)}
+.questHeading,.questReset span,.careStreak,.friendNote,.tossHint{display:flex;align-items:center;gap:7px}
+.questHeading{justify-content:space-between;margin-bottom:16px}
+.questHeading .key{font-size:12px;letter-spacing:.07em}
+.questHeading>span{display:flex;gap:5px;align-items:center;font:700 11px/1.3 var(--mono);letter-spacing:.03em;color:#cef0ff}
+.questHeading .icon,.questReset .icon,.careStreak .icon{width:15px;height:15px}
+.missions.panel{padding:clamp(18px,1.8vw,28px)}
+.auraCard{border-radius:15px;position:relative;display:flex;gap:14px;align-items:center;min-height:84px;isolation:isolate;overflow:hidden;padding:15px;background:linear-gradient(120deg,color-mix(in srgb,var(--flare) 19%,#13112b),#101729 97%);border:1px solid color-mix(in srgb,var(--tone) 33%,#192437);color:#fff}
+.auraCard:before{content:'';position:absolute;inset:0;pointer-events:none;z-index:-1;background:repeating-linear-gradient(115deg,#ffffff06 1px 5px,transparent 5px 16px);mask-image:linear-gradient(90deg,black,transparent 75%)}
+.auraCard .relic{display:grid;place-items:center;position:relative;flex:none;width:59px;aspect-ratio:1;isolation:isolate}
+.relic .loot{width:90%;filter:drop-shadow(0 3px 8px #080718cc)}
+.relic:before,.relic:after{content:'';position:absolute;inset:7%;transform:rotate(45deg);border:1px solid var(--tone);background:linear-gradient(130deg,var(--tone),var(--flare) 65%,#43133b);border-radius:22%;z-index:-1;opacity:.5}
+.relic:after{opacity:.9;inset:1%;border-color:var(--tone);border-style:dashed;background:none;animation:orbit 50s linear infinite}
+.auraCard>div:nth-child(2){flex:1}
+.auraCard b{font-size:18px;line-height:1.15;display:block}
+.auraCard small{color:#c6d4e4;font-size:13px;margin:5px 0 10px}
+.auraCard>span{font:800 16px/1 var(--mono);color:var(--tone)}
+.auraCard.lit{border-color:var(--tone);box-shadow:inset 0 0 20px color-mix(in srgb,var(--flare) 12%,transparent)}
+.auraTicks{display:flex;gap:4px}
+.auraTicks i{flex:1;height:5px;background:#ffffff24;border-radius:4px}
+.auraTicks .on{background:var(--tone);box-shadow:0 0 9px color-mix(in srgb,var(--tone) 60%,transparent)}
+.auraLink{display:block;margin-bottom:10px}
+.auraLink:hover .auraCard{border-color:var(--tone)}
+.miniAura{gap:10px;padding:12px}
+.miniAura .relic{width:43px}
+.miniAura b{font-size:16px}
+.miniAura small{font-size:12px;line-height:1.25}
+.questReset{font-size:13px}
+.missionRow{display:flex;align-items:center;gap:13px;min-height:65px;width:100%;text-align:left;color:var(--ice);padding:10px 0;border-bottom:1px solid #82abff22}
+.missionRow>span{flex:1;min-width:0}
+.missionRow b{display:block;line-height:1.25;font-size:16px}
+.missionRow small{font-size:13px;line-height:1.3}
+.missionRow .loot,.questSymbol{width:39px}
+.questSymbol{aspect-ratio:1;display:grid;place-items:center;border-radius:12px;background:#09101e;color:white;border:1px solid #ffffff24;flex:none;box-shadow:0 4px 8px #080a1761}
+.questSymbol.telegram{background:linear-gradient(130deg,#4dd3ff,#1677ed)}
+.questSymbol.telegram svg{transform:translateX(-1px)}
+.questSymbol.friends{background:linear-gradient(135deg,#bd79ff,#7535cd)}
+.missionRow .statePip{font:700 12px var(--mono);color:var(--muted);letter-spacing:-.02em;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.statePip .icon{width:16px;height:16px}
+.missionRow[data-state=ready] .statePip,.missionRow[data-state=done] .statePip{color:var(--aqua);padding:6px 8px;background:#2de7ae13;border-radius:9px}
+.missionRow[data-state=done] .statePip{border:1px solid #54f6bc54;border-radius:50%;padding:5px}
+.missionRow[data-state=done] small{color:#7edfc2}
+.missionRow:hover:not(:disabled) b,.questHeading:hover>span,.rewardReady{color:var(--aqua)}
+.missionRow:hover .loot,.missionRow:hover .questSymbol{transform:translateY(-2px)}
+.missionRow:disabled{opacity:.85}
+.missionRow.compact{gap:11px;min-height:62px;padding:10px 0}
+.missionRow.compact b{font-size:15px}
+.missionRow.compact small{font-size:12px}
+.missionRow.compact .loot,.compact .questSymbol{width:35px}
+.missions .under{margin-top:13px}
+.practice{padding-top:16px;border-top:1px solid var(--line);margin-top:19px}
+.practice small{margin:0 0 9px;text-align:center;font:600 11px var(--mono);text-transform:uppercase;letter-spacing:.07em}
+.practice>div{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.practice .careBtn{font-size:12px}
+.careStreak{justify-content:center;color:#ffdc81;font-size:14px;margin-top:12px}
+.careBtn:not(:disabled):hover .loot{transform:translateY(-3px)}
+.actions .careBtn:not(:disabled) small{color:var(--aqua)}
+.actions .careBtn:not(:disabled),.practice .careBtn{background:linear-gradient(#19374a,#0a172b)}
+.actions .careBtn:not(:disabled):hover,.practice .careBtn:hover{background:#1b444a}
+.careBtn:not(:disabled):active{transform:translateY(1px)}
+.questBack{width:fit-content;margin-bottom:18px}
+.questTabs{border:1px solid var(--line);border-radius:12px;gap:4px;padding:4px;background:#090e1e;margin-bottom:21px}
+.questTabs a{padding:9px 5px;font-weight:650;text-align:center;border-radius:9px;color:#bfcee2}
+.questTabs a[aria-current=page]{color:var(--aqua);background:#193a46}
+.friendCounts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:12px;border:1px solid var(--line);background:#0b1528;text-align:center;padding:13px 0}
+.friendCounts>div+div{border-left:1px solid var(--line)}
+.friendCounts b{font-size:23px}
+.friendCounts small{font-size:12px}
+.friendNote,.tossHint{font-size:13px;line-height:1.4;color:#c6d3e6;margin:18px 0;gap:15px}
+.compose{padding-bottom:10px}
+.inviteURL input{font-family:var(--mono);background:#0a1326}
+.rewardTag{font:600 13px var(--mono);color:var(--aqua)}
+.finePrint{font-size:13px;line-height:1.5}
+@media(min-width:901px) and (max-width:1120px){
+ .missionRow.compact{gap:8px}
+ .compact .questSymbol,.missionRow.compact .loot{width:30px}
+ .miniAura{padding:10px 8px}
+ .miniAura b{font-size:15px}
+ .miniAura .relic{width:33px}
+ .questHeading .key{font-size:11px}
+ .setup ol{margin:14px 0}
+}
+@media(max-height:790px) and (min-width:901px){
+ .missionRow.compact{min-height:55px;padding:7px 0}
+ .setup ol{margin:14px 0;gap:8px}
+ .miniAura{min-height:70px}
+ .practice{margin-top:13px;padding-top:12px}
+ .panel.setup{padding-block:20px}
+}
+@media(max-width:900px){
+ .missionRow{min-height:58px}
+ .questHeading{margin-bottom:13px}
+}
+@media(max-width:620px){
+ .questTabs a{font-size:13px}
+ .auraCard{gap:10px;padding:13px}
+ .relic,.auraCard .relic{width:44px}
+ .auraCard b{font-size:16px}
+ .missionRow{gap:9px}
+ .missionRow b{font-size:15px}
+ .missionRow .statePip{font-size:11px}
+ .setup .practice{margin-top:14px;padding-top:11px}
+ .practice small{font-size:10px}
+ .questReset{font-size:12px;flex-wrap:wrap}
+}
+
+/* Stop rotating halo glints from affecting the document's layout bounds. */
+.vault{overflow:clip;overflow-clip-margin:12px}
+.fighterGrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin:12px 0}
+.fighterOption{min-width:0;display:grid;place-items:center;gap:4px;padding:3px 1px 9px;border-radius:12px;border:1px solid var(--line);background:radial-gradient(ellipse at 50% 30%,#4357884a,transparent),#090f1d}
+.fighterOption img{width:100%;height:auto;max-width:96px;aspect-ratio:1;object-fit:contain;filter:drop-shadow(0 4px 5px #0007)}
+.fighterOption b{font-size:clamp(11px,.96vw,13px)}
+.fighterOption:hover,.fighterOption[aria-pressed=true]{color:var(--aqua);background:linear-gradient(150deg,#2c7a8a78,#102029);border-color:var(--aqua);box-shadow:0 0 16px #2cf5ce27}
+#choosePet .lockChoice{margin:8px 0 14px;display:flex;align-items:center;gap:12px;line-height:1.45;cursor:pointer}
+#choosePet .lockChoice input{width:19px;height:19px;flex-shrink:0;accent-color:var(--aqua)}
+@media(max-width:405px),(min-width:901px) and (max-width:1000px){
+ .fighterGrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+ .fighterOption b{font-size:10px}
+}
+.smallPreview{display:none}
+@media(max-width:900px){
+ .smallPreview{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:14px;overflow-wrap:anywhere}
+ .smallPreview b{color:var(--aqua)}
+ .smallPreview .axoPetStage{width:89px;height:89px;flex-shrink:0}
+}

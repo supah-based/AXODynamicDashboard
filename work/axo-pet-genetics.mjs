@@ -22,6 +22,18 @@ export function hatchRoll(id){
  // tickets has either 109951 or 109952 possible source IDs.
  return draw(parseInt(id.slice(4),16)%tickets);
 }
+// Only the signed AXO.pet snapshot supplies this selection. The original
+// genesis ticket still determines every combat roll, including older pets.
+export function lockedCharacterForm(original){
+ const c=original?.character;
+ return c?.locked===true&&validRoll(c.form)&&(c.source==='legacy'||c.source==='hatch')&&
+  typeof c.genesisId==='string'&&/^AXO-[0-9A-F]{10}$/.test(c.genesisId)&&c.genesisId===original.genesisId?c.form:null;
+}
+export function hatchRollFor(original){
+ const roll=hatchRoll(original?.genesisId);
+ roll.form=lockedCharacterForm(original)??roll.form;
+ return roll;
+}
 export function trialRoll(){
  const sample=new Uint32Array(1);
  do{crypto.getRandomValues(sample);}while(sample[0]>=Math.floor(2**32/tickets)*tickets);

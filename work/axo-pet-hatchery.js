@@ -1,6 +1,8 @@
 // AXO.pet owns identity, vitals and ritual receipts. AXO.vision supplies the
 // public epoch. None of those values are inferred from the arcade save.
-import {pets,formOf,lineageKeys} from './battle.js';
+import {pets,formOf,lineageKeys,hatchRollFor} from './battle.js';
+import {lockedCharacterForm} from './axo-pet-genetics.mjs';
+import {stageMarkup} from './stages.js';
 const $=id=>document.getElementById(id);
 const home='https://axo.pet/hatchery';
 const kinds={snack:'play',care:'cuddle',train:'train',rest:'rest'};
@@ -17,7 +19,7 @@ export function createHatchery({read,esc,link,access,draw,notice}){
  const reset=()=>{data=null;revision++;};
  function active(p){
   const linked=current()?.pet;
-  return linked&&p.companion&&(p.birth?p.birth.genesisId===linked.genesisId:formOf(p.gear)===0)&&p.species===lineage(linked)?linked:null;
+  return linked&&p.companion&&(p.birth?p.birth.genesisId===linked.genesisId:lockedCharacterForm(linked)===null&&formOf(p.gear)===0)&&p.species===lineage(linked)?linked:null;
  }
  async function request(route='',payload){
   const r=await fetch('/api/hatchery-heat'+route,{cache:'no-store',signal:AbortSignal.timeout(route==='/hatch'||route.startsWith('/scout')?85000:route?35000:5000),
@@ -99,9 +101,13 @@ export function createHatchery({read,esc,link,access,draw,notice}){
   const s=current(),p=s?.pet,i=lineage(p);
   const connect=wallet()?'Sign in to AXO.pet':'Connect wallet';
   const playing=read()?.pet&&active(read().pet);
-  const head=!p?`<div class="genIntro"><b>One wallet · One original AXO</b><p>${s?'Name and hatch your new companion in its passport.':'Bring your pet’s name, lineage and verified progress into the treehouse. Sign in with the same wallet on Streams and AXO.pet. No spending approval.'}</p>
+  const birth=read()?.pet?.birth;
+  const portrait=/^AXO-[0-9A-F]{10}$/.test(p?.genesisId)?
+   stageMarkup({form:birth?.genesisId===p.genesisId?birth.form:hatchRollFor(p).form,rank:p.level},false):
+   i>=0?`<img src="/pet/art/${lineageKeys[i]}.webp" alt="">`:'';
+  const head=!p?`<div class="genIntro"><b>One wallet · One original AXO</b><p>${s?'Connect X and Telegram in Hatchery, then name and hatch your pet.':'Bring your pet’s name, lineage and verified progress into the treehouse. Sign in with the same wallet on Streams and AXO.pet. No spending approval.'}</p>
    <button class="go" data-hatch="${s?'refresh':'connect'}">${s?'Refresh Hatchery':connect}</button> <button data-nav="passport">Pet passport ›</button></div>`:
-   `<div class="genTitle">${i>=0?`<img src="/pet/art/${lineageKeys[i]}.webp" alt="">`:''}<div><small>${esc(p.lineage)}</small><h2>${esc(p.name)}</h2><strong>Lv ${p.level} · ${number(p.xp)} pet XP</strong></div></div>
+   `<div class="genTitle">${portrait}<div><small>${esc(p.lineage)}</small><h2>${esc(p.name)}</h2><strong>Lv ${p.level} · ${number(p.xp)} pet XP</strong></div></div>
     ${vitalBars(p)}
     <div class="genLine"><strong>${number(p.streak)} day streak</strong><span>${p.epoch?esc(p.epoch)+' · ':''}${number(p.epochXp)} epoch XP</span></div>
     <div class="genRitual">${Object.entries(kinds).map(([k,a])=>{

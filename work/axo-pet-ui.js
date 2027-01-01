@@ -8,7 +8,7 @@ import {createRushDuel,rushInvite} from './duel.js';
 import {dressLocker,passportScreen,fitting} from './locker.js';
 import {createDen} from './den.js';
 import {createAccess} from './access.js';
-import {tradeStyles,rarity,validRoll} from './axo-pet-genetics.mjs';
+import {tradeStyles,rarity,validRoll,lockedCharacterForm} from './axo-pet-genetics.mjs';
 import {traits,birthTraits,dailyAttackKind,passiveMatchup,matchup} from './axo-pet-traits.mjs';
 import {districts,games,showStage,eventControls,practice,updateFormat,readAnte,venue} from './lounge.js';
 import {settings} from './axo-pet-club.mjs';
@@ -81,6 +81,21 @@ function apply(next,paint=true){
  if(!chain)chain=s.candidates[0]?.chain||'robinhood';
  if(paint)draw();
 }
+// A signed character may arrive after the initial Arena read. Reconcile
+// already-bound saves once, using the server's copy of the passport.
+async function syncCharacter(){
+ const linked=hatchery.current()?.pet,selected=lockedCharacterForm(linked),owner=s?.owner;
+ if(!owner||selected===null||p.birth?.genesisId!==linked.genesisId||activeDuel()||playing()||
+    !s.hatchSyncPending&&p.birth.formLocked&&p.birth.form===selected&&formOf(p.gear)===selected)return;
+ try{
+  const next=await api({action:'bind'});
+  if(s?.owner!==owner||next.owner!==owner||hatchery.current()?.pet!==linked)return;
+  apply(next,false);
+  if(!p.birth?.formLocked||p.birth.form!==selected)notice('Refresh your passport to sync the selected character.');
+ }catch{
+  if(s?.owner===owner)notice('Character sync is pending. Refresh your passport to retry.');
+ }
+}
 async function refresh(redrawOnFailure=false){
  try{
   const next=await api(),resume=next.owner&&(!s||s.owner!==next.owner||tab==='den'||tab==='passport');
@@ -89,7 +104,7 @@ async function refresh(redrawOnFailure=false){
   apply(next,!resume);
   if(resume){
    if(switched)$('content').textContent='Checking your pet…';
-   await hatchery.resume();draw();
+   await hatchery.resume();await syncCharacter();draw();
    if(joining)den.enter('scout',joining.draft);
   }
  }
@@ -655,7 +670,7 @@ async function click(d){
   fightRoom=false;
   tab=d.nav;
   if(!duelCode)history.replaceState(null,'',tab==='log'?rushURL():gameURL(tab));
-  if(tab==='passport')await hatchery.resume();
+  if(tab==='passport'){await hatchery.resume();await syncCharacter();}
   // Only expose the new controls when the state they act on is ready.
   if(tab==='league'||tab==='log'||tab==='den'||(tab==='battle'&&s.owner))await refresh(true);
   else draw();
@@ -690,11 +705,11 @@ async function click(d){
  }
  if(d.hatch==='connect'){
   if(!s.owner)return access.open();
-  try{await hatchery.connect();}finally{draw();}
+  try{await hatchery.connect();await syncCharacter();}finally{draw();}
   return;
  }
  if(d.hatch==='refresh'){
-  try{await hatchery.resume(true);}finally{draw();}
+  try{await hatchery.resume(true);await syncCharacter();}finally{draw();}
   return;
  }
  if(d.hatch==='arcade'){
@@ -703,7 +718,8 @@ async function click(d){
  if(d.ritual||d.hatch==='join'){
   const pet=hatchery.current()?.pet,species=hatchery.lineage(pet);
   if(species<0)throw Error('Refresh your AXO.pet passport to use this lineage.');
-  if(!hatchery.active(p))await update({action:'select',companion:true,species},false);
+  if(!p.birth&&lockedCharacterForm(pet)!==null)await update({action:'bind'},false);
+  else if(!hatchery.active(p))await update({action:'select',companion:true,species},false);
   if(tab==='passport'){tab='den';history.replaceState(null,'',gameURL(tab));}
   den.reset();draw();
   if(d.ritual)den.enter(d.ritual);
