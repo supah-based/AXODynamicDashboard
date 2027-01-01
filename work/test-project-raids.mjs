@@ -21,16 +21,17 @@ let time=Date.now(),update=1,now=()=>time,botReads=0,currentSalt='',held=unit,wr
  managerAllowed=true,removed=false,failSend=false,locked=true,badToken=false,chainChanged=false;
 let duringCheck=null,restricted=null;
 const sent=[],dm=[],calls=[],verified=[],config={enabled:true,contract:wallet(17),token:wallet(4),amount:'5000000',days:0,chainId:4663,url:'https://gempad.app/create/lock'};
+const raidTerm=30*86400000;
 let expires=time+3*86400000;
 const lock={config,async readiness(){return {checkedAt:now()};},async find({owner}){
  if(owner===wallet(2))return [];
  assert.equal(owner,wallet(1));
- return [{lockId:'10',amount:config.amount,unlockAt:expires,lockedAt:time-120000},{lockId:'9',unlockAt:time-1}];
+ return [{lockId:'10',amount:config.amount,unlockAt:expires,lockedAt:expires-raidTerm},{lockId:'9',unlockAt:time-1}];
 },async verify({owner,lockId}){
  verified.push({owner,lockId});
  check(locked&&owner===wallet(1)&&['10','12'].includes(lockId),'Invalid GemPad owner',403);
  if(duringCheck){const f=duringCheck;duringCheck=null;await f();}
- return {lockId,amount:config.amount,unlockAt:expires,lockedAt:expires-5*86400000,checkedAt:now()};
+ return {lockId,amount:config.amount,unlockAt:expires,lockedAt:expires-raidTerm,checkedAt:now()};
 }};
 async function mock(url,init){
  const data=JSON.parse(init.body);
@@ -247,6 +248,7 @@ try{
  await verifyServices(replacement.id);
  await verifyControls();
  await verifyDirectory();
+ await verifyFixedTerms();
  console.log('Project Raids passed • signed manager, Telegram admin and membership, lock replay, exact balance gates, moderation, single dispatch, privacy, expiry and restart.');
 }finally{
  server.close();await fs.rm(dir,{recursive:true,force:true});
@@ -273,9 +275,9 @@ async function verifyLockPreview(){
  duringCheck=()=>{currentSalt='expired';};
  await request(1,'/verify-lock',payload,401);
  currentSalt='';
- assert.deepEqual(await request(1,'/verify-lock',payload),{lock:{...payload,amount:config.amount,lockedAt:expires-5*86400000,unlockAt:expires}});
+ assert.deepEqual(await request(1,'/verify-lock',payload),{lock:{...payload,amount:config.amount,lockedAt:expires-raidTerm,unlockAt:expires}});
  await request(1,'/verify-lock',payload,429);
- for(let n=0;n<5;n++)assert.deepEqual(await request(1,'/locks',{}),{locks:[{...payload,amount:config.amount,lockedAt:time-120000,unlockAt:expires}]});
+ for(let n=0;n<5;n++)assert.deepEqual(await request(1,'/locks',{}),{locks:[{...payload,amount:config.amount,lockedAt:expires-raidTerm,unlockAt:expires}]});
  await request(1,'/locks',{},429);
  time+=61000;
  await request(1,'/verify-lock',payload);
@@ -506,11 +508,12 @@ async function verifyControls(){
 // Rehearse one complete third-party setup with isolated project, clock and
 // delivery state. All Telegram methods, wallet proofs and chain reads are local.
 async function verifyDirectory(){
- const day=86400000,initialTime=time,verifiedStart=verified.length,botStart=botReads,
+ const day=86400000,verifiedStart=verified.length,botStart=botReads,
   sentStart=sent.length,dmStart=dm.length;
  const local=path.join(dir,'directory.json');
  let readiness='ok';
  expires=time+3*day;
+ const lockedAt=expires-raidTerm;
  const projectLock={...lock,
   async readiness(){
    if(readiness==='down')throw Error('private upstream details');
@@ -518,7 +521,7 @@ async function verifyDirectory(){
   },
   async verify(input){
    const proof=await lock.verify(input);
-   return {...proof,lockedAt:initialTime-day};
+   return {...proof,lockedAt};
   }
  };
  room=createRaidRoom({...options,file:local,projectLock});
@@ -585,6 +588,7 @@ async function verifyDirectory(){
  await request(1,'/renew',{id});
  const renewedAt=time,until=expires;
  assert.equal((await request(1)).projects[0].lock.unlockAt,until);
+ assert.equal((await request(1)).projects[0].lock.days,30);
  expires=previous;await request(1,'/renew',{id},409);expires=until;
  assert.equal((await request(0)).totals.oldestCheck,renewedAt);
  assert.equal(sent.length,sentStart);
@@ -652,4 +656,96 @@ async function verifyDirectory(){
  assert.equal((await request(1)).projects[0].lock.unlockAt,until);
  assert.equal(sent.length,sentStart+2);
  console.log('Directory passed • pre-lock checks, manager diagnostics, branding, early renewal, private ranks, rolling activity, public counts and expiry.');
+}
+
+async function verifyFixedTerms(){
+ const minute=60000,published=sent.length;
+ const preview={lockId:'10'},fixed={...preview,amount:'5000000',lockedAt:time-minute,unlockAt:time-minute+raidTerm};
+ let proof=fixed,duringQuote;
+ const quoted=[],sample={amount:'5000000',days:30,owner:wallet(1)};
+ const projectLock={...lock,
+  async quote(input){
+   quoted.push(input);
+   if(duringQuote){const change=duringQuote;duringQuote=null;await change();}
+   return sample;
+  },
+  async find(){return [proof];},
+  async verify(){return {...proof,checkedAt:now()};}
+ };
+ const setup={...options,file:path.join(dir,'terms.json'),projectLock};
+ for(const variant of [
+  {env:{...env,AXO_RAID_LOCK_AMOUNT:'1000000'}},
+  {projectLock:{...projectLock,config:{...config,amount:'6000000'}}}
+ ]){
+  room=createRaidRoom({...setup,...variant});
+  const state=await request(0);
+  assert.equal(state.enabled,false);assert.equal(state.lock.enabled,false);
+  await request(1,'/lock-quote',{id:'disabled'},503);
+  await request(1,'/register',{id:'disabled',...preview},503);
+ }
+ room=createRaidRoom({...setup,env:{...env,AXO_PROJECT_RAIDS_SETUP_ONLY:'1'}});
+ await link(1);
+ const prepared=(await request(1,'/prepare',draft)).draft;
+ assert.equal(prepared.lock.days,30);assert.equal(prepared.lock.amount,'5000000');
+ let id=prepared.id;
+ const quote='/lock-quote';
+ await request(1,quote,{id},409);
+ await request(1,'/register',{id,...preview},409);
+ room=createRaidRoom(setup);
+ assert.equal((await request(0)).lock.days,30);
+ await request(0,quote,{id},401);
+ await request(1,quote,{id},401);
+ await link(1);await link(2);
+ await request(1,quote,undefined,405);
+ await request(1,quote,{id},403,{origin:'https://example.com'});
+ await request(1,quote,{id,owner:wallet(2)},401);
+ await request(2,quote,{id},409);
+ await request(1,quote,{id:'unknown'},409);
+ for(const field of ['amount','days','chatId','token','to','data','value']){
+  await request(1,quote,{id,[field]:'1'},400);
+ }
+ const stamp=Math.floor(time/1000)*1000;
+ for(const reviewBlockAt of [null,0,stamp-91000,stamp+16000,stamp+1,String(stamp)]){
+  await request(1,quote,{id,reviewBlockAt},400);
+ }
+ managerAllowed=false;await request(1,quote,{id},403);managerAllowed=true;
+ botAllowed=false;await request(1,quote,{id},403);botAllowed=true;
+ wrongNetwork=true;await request(1,quote,{id},503);wrongNetwork=false;
+ assert.equal(quoted.length,0);
+ assert.deepEqual(await request(1,quote,{id}),{quote:sample});
+ assert.deepEqual(quoted.at(-1),{owner:wallet(1),reviewBlockAt:undefined});
+ assert.deepEqual(await request(1,quote,{id,reviewBlockAt:stamp}),{quote:sample});
+ assert.deepEqual(quoted.at(-1),{owner:wallet(1),reviewBlockAt:stamp});
+ duringQuote=()=>{currentSalt='expired';};await request(1,quote,{id},401);currentSalt='';
+ duringQuote=()=>request(1,'/prepare',draft);
+ await request(1,quote,{id},409);
+ id=(await request(1)).draft.id;
+ duringQuote=()=>{time+=10*minute;};
+ await request(1,quote,{id},409);
+ await request(1,quote,{id},409);
+ assert.equal(quoted.length,5);
+ time+=minute;
+ id=(await request(1,'/prepare',draft)).draft.id;
+ for(let i=0;i<10;i++)await request(1,quote,{id});
+ await request(1,quote,{id},429);
+ assert.equal(quoted.length,15);
+ time+=minute;
+ for(const patch of [
+  {amount:'4999999.999999999999999999'},{amount:'5000000.000000000000000001'},
+  {unlockAt:fixed.unlockAt-10*minute-1000},{unlockAt:fixed.unlockAt+1000},{lockedAt:undefined}
+ ]){
+  proof={...fixed,...patch};
+  assert.deepEqual((await request(1,'/locks',{})).locks,[]);
+  await request(1,'/verify-lock',preview,403);
+  await request(1,'/register',{id,...preview},403);
+ }
+ time+=minute;
+ proof={...fixed,unlockAt:fixed.unlockAt-10*minute};
+ assert.deepEqual((await request(1,'/locks',{})).locks,[proof]);
+ assert.deepEqual((await request(1,'/verify-lock',preview)).lock,proof);
+ const project=(await request(1,'/register',{id,...preview})).project;
+ assert.equal(project.lock.days,30);
+ await request(1,quote,{id},409);
+ assert.equal(sent.length,published);
+ console.log('GemPad Raids passed • signed private quotes, setup-only and stale draft guards, fixed 5M AXO, 30 days and mining window.');
 }

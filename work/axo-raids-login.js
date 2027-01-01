@@ -6,8 +6,7 @@
  const button=document.getElementById('raidWallet'),status=document.getElementById('raidStatus');
  if(!button||!status)return;
  const valid=value=>typeof value==='string'&&/^0x[0-9a-f]{40}$/i.test(value)?value.toLowerCase():null;
- const injected=window.ethereum?.request?window.ethereum:null;
- let provider=injected;
+ const injected=typeof window.ethereum?.request==='function'?window.ethereum:null;
  const sheet=document.getElementById('raidWalletSheet'),ui=id=>document.getElementById('rw'+id);
  const short=wallet=>wallet.slice(0,6)+'…'+wallet.slice(-4);
  let kitJob,remote,modalPending=false,modalOpened=false,loading=false;
@@ -59,11 +58,21 @@
  function pair({account,provider:next,connected}){
   const address=valid(account?.address);
   if(connected&&address&&typeof next?.request==='function'){
+   const changed=remote?.address!==address||remote?.provider!==next;
    remote={address,provider:next};
-   if(!injected&&(session||signer))switched([address]);
-  }else if(account?.isConnected===false&&remote){
+   if(!injected&&changed){
+    switched([address]);
+    if(session){
+     if(window.axoWallet?.provider)publish(session);
+     void attach(session);
+    }
+   }
+  }else if(remote){
    remote=null;
-   if(!injected)switched([]);
+   if(!injected){
+    if(account?.isConnected===false)switched([]);
+    else if(session)publish(session);
+   }
   }
   if(sheet.open)options();
  }
@@ -125,7 +134,7 @@
  });
  ui('Sign').addEventListener('click',()=>{
   if(!remote||loading||connecting||leaving||session)return;
-  provider=remote.provider;sheet.close();void signIn(remote.address);
+  sheet.close();void signIn(remote.address);
  });
  sheet.addEventListener('keydown',e=>e.stopPropagation());
  function paint(){
@@ -135,20 +144,21 @@
   button.textContent=leaving?'Disconnecting…':connecting?'Connecting…':address?address.slice(0,6)+'…'+address.slice(-4)+' · Disconnect':'Connect wallet';
   button.title=address?'Disconnect '+address+' from AXO on this browser':'Sign in to AXO using your wallet';
  }
- function publish(next){
+ function publish(next,provider=null){
   clearTimeout(expiry);
-  const old=session?.wallet;
+  const old=session?.wallet,oldProvider=window.axoWallet?.provider;
+  // An outstanding provider read must never revive a revoked session.
+  if(old&&old!==next?.wallet)++epoch;
   session=next;
   if(next){modalPending=false;if(sheet.open)sheet.close();}
-  window.axoWallet=next?{kind:'evm',address:next.wallet,provider}:null;
+  if(!next)window.axoWallet=null;
+  else if(old!==next.wallet||oldProvider!==provider)window.axoWallet={kind:'evm',address:next.wallet,provider};
   if(next)expiry=setTimeout(()=>{
    publish(null);say('Your AXO session expired. Connect again to continue.');
   },Math.max(0,next.expiresAt-Date.now()));
   paint();
-  if(old!==next?.wallet){
-   window.dispatchEvent(new Event('axo:wallet-state'));
-   window.dispatchEvent(new Event('axo:holder-access'));
-  }
+  if(old!==next?.wallet||oldProvider!==window.axoWallet?.provider)window.dispatchEvent(new Event('axo:wallet-state'));
+  if(old!==next?.wallet)window.dispatchEvent(new Event('axo:holder-access'));
  }
  async function auth(route,body){
   const res=await fetch('/api/auth/'+route,{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(18000),
@@ -170,6 +180,23 @@
    .finally(()=>{leaving=null;paint();});
   paint();return leaving;
  }
+ // An authenticated cookie permits viewing a room. Only bind a provider
+ // after it independently reports the same selected account as the cookie.
+ async function attach(owner,requestAccess=false){
+  const stamp=epoch,provider=injected||remote?.provider;
+  let accounts;
+  try{
+   if(provider)accounts=await provider.request({method:requestAccess?'eth_requestAccounts':'eth_accounts'});
+  }catch{}
+  if(stamp!==epoch||provider!==(injected||remote?.provider)||owner.expiresAt<=Date.now())return false;
+  if((accounts?.length&&valid(accounts[0])!==owner.wallet)||(!injected&&remote&&remote.address!==owner.wallet)){
+   await logout('Wallet changed. Connect again to verify the new address.');return false;
+  }
+  const match=!!provider&&Array.isArray(accounts)&&accounts.length>0;
+  publish(owner,match?provider:null);
+  say(!match&&requestAccess?'Grant access to the signed wallet and try again.':'');
+  return match;
+ }
  async function restore(){
   if(connecting||leaving||checking)return;
   const stamp=epoch;
@@ -181,21 +208,18 @@
    const owner=verified(data);
    // A previous Streams wallet may have signed with WalletConnect. The
    // signed cookie also works here without an injected extension.
-   if(!injected&&!provider&&hasPairing()){
+   await attach(owner);
+   if(stamp===epoch&&session&&!injected&&!remote&&hasPairing()){
     // Re-use a browser session signed in Streams. Restore subscriptions
     // if the wallet client is available, without opening a chooser.
-    void loadKit().then(()=>{if(session&&remote)switched([remote.address]);}).catch(()=>{});
+    void loadKit().catch(()=>{});
    }
-   const accounts=provider?await provider.request({method:'eth_accounts'}):[];
-   if(stamp!==epoch)return;
-   if((accounts?.length&&valid(accounts[0])!==owner.wallet)||remote&&owner.wallet!==remote.address)return logout('Wallet changed. Connect again to verify the new address.');
-   publish(owner);say('');
   }catch{
    if(stamp===epoch){publish(null);say('Could not check the AXO session. Connect to try again.');}
   }finally{checking=null;}
  }
  async function verify(expected){
-  const stamp=++epoch;
+  const stamp=++epoch,provider=expected?remote?.provider:injected;
   let verifying=false;
   try{
    say('Select your EVM wallet.');
@@ -222,7 +246,7 @@
    const owner=verified(await auth('verify',{message,signature}));
    await confirm();
    if(owner.wallet!==signer)throw Error('Wallet verification did not match. Connect again.');
-   publish(owner);say('');return true;
+   publish(owner,provider);say('');return true;
   }catch(error){
    const message=error.code===4001?'Sign-in cancelled. You can continue browsing.':
     error.name==='TimeoutError'?'Wallet verification timed out. Connect again.':error.message||'Sign-in failed. Connect again.';
@@ -243,6 +267,26 @@
   if(window.axoHolderMatches())return Promise.resolve(true);
   if(!injected){showOptions();return Promise.resolve(false);}
   return signIn();
+ };
+ // User-initiated recovery for a cookie restored without its wallet. A
+ // successful pairing only restores the provider. Never resume a payment.
+ window.axoRaidReconnect=async()=>{
+  if(loading||connecting||leaving)return false;
+  if(!window.axoHolderMatches()){say('Sign in again to reconnect your wallet.');return false;}
+  if(injected)return attach(session,true);
+  const stamp=epoch;
+  loading=true;
+  try{
+   await loadKit();
+   if(stamp!==epoch||!window.axoHolderMatches())return false;
+   if(remote&&await attach(session))return true;
+   if(stamp!==epoch||!window.axoHolderMatches())return false;
+   await window.AxoReown.open(remote?'Account':'Connect');
+   return window.axoHolderMatches()&&!!window.axoWallet.provider;
+  }catch{
+   say('WalletConnect is unavailable. Reconnect in your wallet browser.');
+   return false;
+  }finally{loading=false;}
  };
  function switched(accounts){
   const current=valid(accounts?.[0]);

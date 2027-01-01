@@ -1,6 +1,6 @@
 {
   "name": "axo-local-research-dashboard",
-  "version": "0.3.77",
+  "version": "0.3.78",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.34.7",
@@ -18,7 +18,7 @@
     "test:sniper-lab": "node work/test-tracked-pools.mjs && node work/test-trader-calibration.mjs && node work/test-axo-trader.mjs && node work/test-trader-runners.mjs && node work/test-trader-sniper-browser.mjs",
     "test:scout-league": "node work/test-pet-league.mjs && node work/test-pet-league-browser.mjs",
     "test:raid-services": "node work/test-project-x.mjs && node work/test-project-raids.mjs && node work/test-packt.mjs && node work/test-raid-services-browser.mjs && node work/test-x-studio-browser.mjs && node work/test-packt-browser.mjs",
-    "test:project-raids": "node work/test-project-lock.mjs && node work/test-project-raids.mjs && node work/test-raid-room.mjs && node work/test-raid-pilot.mjs && node work/test-project-raids-browser.mjs && node work/test-raid-hub-browser.mjs && node work/test-raids-mobile-login.mjs",
+    "test:project-raids": "node work/test-project-lock.mjs && node work/test-raid-lock-quote.mjs && node work/test-project-raids.mjs && node work/test-raid-room.mjs && node work/test-raid-pilot.mjs && node work/test-project-raids-browser.mjs && node work/test-raid-hub-browser.mjs && node work/test-raids-mobile-login.mjs",
     "test:scout-rush": "node work/test-pet-ranks.mjs && node work/test-pet-rush-server.mjs && node work/test-pet-rush-xp.mjs && node work/test-pet-rush-live.mjs",
     "test:community-rooms": "node work/test-raid-room.mjs && node work/test-pet.mjs",
     "test:arena": "node work/test-pet-supply.mjs && node work/test-pet-growth.mjs && node work/test-pet-hatch.mjs && node work/test-pet-traits.mjs && node work/test-hatchery-passport.mjs && node work/test-pet-tech.mjs && node work/test-pet-objective-play.mjs && node work/test-pet-practice.mjs && node work/test-pet-handling.mjs && node work/test-pet-animation.mjs && node work/test-pet-combat.mjs && node work/test-pet-sky.mjs && node work/test-pet-field.mjs && node work/test-pet-cup.mjs",

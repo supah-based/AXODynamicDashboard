@@ -39,7 +39,7 @@ export function raidHub({button,esc,icon,date,number,networks}){
     </div>
     ${rows.length?`<div class="rhCards">${rows.map(card).join('')}</div><p data-no-match hidden>No matching projects.</p>`:
     `<div class="rhBlank"><div><h3>${data.enabled?'No projects listed yet':'Project raids are offline'}</h3>
-    <p>${data.enabled?'Set up a Telegram room for your holders. Check the token, bot and posting rules before locking '+number(data.lock?.amount)+' AXO.':'Registration is offline. Wait to lock AXO.'}</p></div>
+    <p>${data.enabled?'Set up a Telegram room for your holders. Check the token, bot and posting rules before locking '+number(data.lock?.amount)+' AXO for 30 days.':'Registration is offline. Wait to lock AXO.'}</p></div>
     </div>`}
    </div>`;
  }

@@ -21,7 +21,8 @@ const providerFixture='('+function(){
   }
   throw Error('Unexpected request');
  }};
- window.pair=value=>{account=value;onWallet({connected:!!account,account:{isConnected:!!account,address:account},provider});};
+ window.remoteProvider=provider;
+ window.pair=(value,next=provider)=>{account=value;onWallet({connected:!!value,account:{isConnected:!!value,address:value},provider:next});};
  window.finish=()=>{open=false;onModal({open});};
  window.AxoReown={
   init:async()=>({subscribeState(fn){onModal=fn;},getState(){return {open};}}),
@@ -135,10 +136,64 @@ try{
  active=address;
  await page.addInitScript(a=>{localStorage.setItem('@appkit/eip155:connected_connector_id','fixture');window.returnAccount=a;},address);
  await load(host+'/raids/?projectRaid=new');
- await page.waitForFunction(()=>window.axoHolderMatches()&&!!window.pair);
- assert.deepEqual(await page.evaluate(()=>window.calls),[]);
+ await page.waitForFunction(()=>window.axoHolderMatches()&&!!window.remoteProvider&&window.axoWallet.provider===window.remoteProvider);
+ assert.deepEqual(await page.evaluate(()=>window.calls),['eth_accounts']);
+ // A valid cookie survives a missing transport. Reconnect from a separate
+ // gesture, then rebind only after the new provider confirms the account.
+ await page.evaluate(a=>window.pair(a,null),address);
+ assert(await page.evaluate(()=>window.axoHolderMatches()&&!window.axoWallet.provider));
+ await page.evaluate(()=>window.axoRaidReconnect());
+ assert.deepEqual(await page.evaluate(()=>window.calls),['eth_accounts','Connect']);
+ await page.evaluate(a=>{window.replacement={request:window.remoteProvider.request};window.pair(a,window.replacement);window.finish();},address);
+ await page.waitForFunction(()=>window.axoWallet?.provider===window.replacement);
+ assert.deepEqual(await page.evaluate(()=>window.calls),['eth_accounts','Connect','eth_accounts']);
+ assert(await sheet.isHidden());
  await page.evaluate(()=>window.pair(null));
+ await page.waitForFunction(()=>!window.axoHolderMatches()&&!document.querySelector('#raidWallet').disabled);
+ // A wallet callback advertising the cookie address cannot bind a provider
+ // whose actual selected account is different.
+ active=address;
+ await load(host+'/raids/?projectRaid=new');
+ await page.waitForFunction(()=>!!window.axoWallet?.provider);
+ await page.evaluate(([a,b])=>window.pair(a,{request:async()=>[b]}),[address,other]);
+ await page.waitForFunction(()=>!window.axoHolderMatches()&&!document.querySelector('#raidWallet').disabled);
+ assert.equal(auth.at(-1),'logout');
+ // Pending reads must not restore a signed-out cookie after returning to
+ // the page from a wallet.
+ active=address;
+ await load(host+'/raids/?projectRaid=new');
+ await page.waitForFunction(()=>!!window.axoWallet?.provider);
+ await page.evaluate(a=>window.pair(a,{request:()=>new Promise(resolve=>window.finishRead=()=>resolve([a]))}),address);
+ active=null;
+ await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
  await page.waitForFunction(()=>!window.axoHolderMatches());
+ await page.evaluate(()=>window.finishRead());
+ assert(!await page.evaluate(()=>window.axoWallet));
+ // On an injected browser, account access is requested only on demand.
+ active=address;
+ await page.addInitScript(a=>{
+  let allowed=false;
+  const listeners={};
+  window.emitAccounts=accounts=>listeners.accountsChanged(accounts);
+  window.ethereum={on:(name,fn)=>{listeners[name]=fn;},request:async({method})=>{
+   window.calls.push(method);
+   if(method==='eth_requestAccounts')allowed=true;
+   else if(method!=='eth_accounts')throw Error('Unexpected wallet request');
+   return allowed?[a]:[];
+  }};
+ },address);
+ await load(host+'/raids/?projectRaid=new');
+ await page.waitForFunction(()=>window.axoHolderMatches());
+ assert(await page.evaluate(()=>window.axoWallet.provider===null&&!window.AxoReown));
+ assert.deepEqual(await page.evaluate(()=>window.calls),['eth_accounts']);
+ assert(await page.evaluate(()=>window.axoRaidReconnect()));
+ assert(await page.evaluate(()=>window.axoWallet.provider===window.ethereum));
+ assert.deepEqual(await page.evaluate(()=>window.calls),['eth_accounts','eth_requestAccounts']);
+ await page.evaluate(a=>window.emitAccounts([a]),other);
+ await page.waitForFunction(()=>!window.axoWallet&&!document.querySelector('#raidWallet').disabled);
+ assert.equal(auth.at(-1),'logout');
+ assert(!await page.evaluate(()=>window.axoRaidReconnect()));
+ assert.deepEqual(await page.evaluate(()=>window.calls),['eth_accounts','eth_requestAccounts']);
  assert.deepEqual(errors,[]);
  console.log('PASS Raids mobile wallet · private handoff links, 320–1100 px, Telegram copy fallback, explicit WalletConnect signing, rejection, switch during verification, logout, recovery and restoration.');
 }finally{await browser.close();}

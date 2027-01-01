@@ -8,7 +8,7 @@ import http from 'node:http';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 const owner='0x'+'1'.repeat(40);
-const data={enabled:true,linked:true,chains:['base'],signed:true,lock:{enabled:true,amount:'5000000',chainId:4663,token:'0x'+'3'.repeat(40)},owner,projects:[
+const data={enabled:true,linked:true,chains:['base'],signed:true,lock:{enabled:true,amount:'5000000',chainId:4663,days:30,contract:'0x3cb3D9E659653de02D8e3Aecd4963Ba1Ae429682',token:'0x219b75d4068253cee3e83b8ad97ac8393d76fb1d'},owner,projects:[
  {id:'garden',name:'Apeforge Garden',owner,admin:4,managed:true,chain:'base',symbol:'GARDEN',threshold:'2000',lock:{unlockAt:Date.now()+86400000}},
  {id:'wave',name:'Wave Club',owner,admin:4,managed:true,chain:'base',symbol:'WAVE',threshold:'10',lock:{unlockAt:Date.now()+86400000}}]};
 const probe=()=>({checkedAt:Date.now()});

@@ -83,14 +83,16 @@
    if(this.hasAttribute('fold')){
     picker.innerHTML=markup;
     for(const a of picker.children)a.removeAttribute('id');
-    const dismiss=()=>picker.hidePopover();
-    picker.addEventListener('toggle',()=>{
-     // A rotated phone may now show the full strip instead.
-     if(picker.matches(':popover-open'))window.addEventListener('resize',dismiss,{once:true});
-     else window.removeEventListener('resize',dismiss);
-    });
+    let width,height;
+    const dismiss=()=>{
+     if(picker.matches(':popover-open')&&(innerWidth!==width||innerHeight!==height))picker.hidePopover();
+    };
     picker.addEventListener('beforetoggle',e=>{
+     window.removeEventListener('resize',dismiss);
      if(e.newState!=='open')return;
+     // Bind before the next frame. The async toggle event can follow a phone rotation.
+     width=innerWidth;height=innerHeight;
+     window.addEventListener('resize',dismiss);
      const r=this.getBoundingClientRect();
      picker.style.left=Math.max(10,Math.min(innerWidth-350,r.right-340))+'px';
      picker.style.top=Math.max(8,Math.min(innerHeight-92,r.bottom+10))+'px';

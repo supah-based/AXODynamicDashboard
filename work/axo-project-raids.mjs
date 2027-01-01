@@ -14,6 +14,15 @@ import {createProjectLock} from './axo-project-lock.mjs';
 import {createProjectTokenReader,normalizeProjectToken,projectChains} from './axo-project-raids-token.mjs';
 
 const day=86400000,minute=60000,admin=m=>['creator','administrator'].includes(m.status);
+const raidAmount='5000000',raidDays=30;
+// GemPad accepts an absolute unlock timestamp. Allow up to ten minutes
+// between reading the chain clock and inclusion in a block. Compare the
+// original lock interval, never the remaining time or the browser clock.
+function matchesRaidTerms({amount,lockedAt,unlockAt}){
+ const term=unlockAt-lockedAt;
+ return amount===raidAmount&&Number.isSafeInteger(lockedAt)&&lockedAt>0&&Number.isSafeInteger(unlockAt)&&
+  term>=raidDays*day-10*minute&&term<=raidDays*day;
+}
 const digest=s=>createHash('sha256').update(s).digest('hex');
 const cookieName='axo-project-raid';
 const chatPattern=/^-[1-9]\d{4,15}$/,handlePattern=/^@[a-z][a-z0-9_]{3,31}$/i;
@@ -67,7 +76,12 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
  const reader=createProjectTokenReader({env,fetchImpl,now});
  const db=store(file,()=>({version:1,drafts:{},projects:[]}));
  const setupOnly=env.AXO_PROJECT_RAIDS_SETUP_ONLY==='1';
- const enabled=bot.projectEnabled&&lock.config.enabled===true;
+ // Packt uses the shared lock reader with its own amounts. Only Raids
+ // registrations use this fixed tier. Reject incompatible legacy overrides.
+ const configured=env.AXO_RAID_LOCK_AMOUNT??raidAmount;
+ const lockConfig=Object.freeze({...lock.config,amount:raidAmount,days:raidDays,enabled:lock.config.enabled===true&&
+  lock.config.amount===raidAmount&&typeof configured==='string'&&/^5000000(?:\.0{1,18})?$/.test(configured)});
+ const enabled=bot.projectEnabled&&lockConfig.enabled;
  const x=projectX||createProjectX({env,file:file+'.x.json',now,fetchImpl});
  const packt=createPackt({file:file+'.packt.json',env,now,fetchImpl,x,limit});
  const features={db,now,enabled,limit,control,qualified,reader};
@@ -176,7 +190,7 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
   return {id,name,chain,token,symbol,threshold,publisher,brand:brandView(p),activity:activity(p,now()),cooldownMinutes:cooldown(p.cooldownMinutes),paused:!!paused,managed,posts:managed?listPosts(p):[],
    ...(managed?{owner,chatId:p.chatId,chatTitle:p.chatTitle,lock:p.lock,...(p.lock?{stats:roomStats(p,now())}:{})}:{})};
  }
- const draftView=d=>d&&d.until>now()?{...publicProject(d,d.owner),until:d.until,checkedAt:d.checkedAt,lock:lock.config}:null;
+ const draftView=d=>d&&d.until>now()?{...publicProject(d,d.owner),until:d.until,checkedAt:d.checkedAt,lock:lockConfig}:null;
  async function state(req,res,s,m){
   const data=await db.read();
   const owner=s?.owner??null;
@@ -186,7 +200,7 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
   if(s)live(req,s);
   const draft=draftView(data.drafts[owner]);
   const projects=data.projects.filter(p=>p.owner===owner||enabled&&p.lock.unlockAt>now()).map(p=>publicProject(p,owner));
-  return send(res,{enabled,setupOnly,pilotEnabled:!!bot.enabled,signed:!!s,linked:!!m,username,owner,chains:projectChains,lock:lock.config,projects,draft,totals:enabled?totals(data.projects,now()):null});
+  return send(res,{enabled,setupOnly,pilotEnabled:!!bot.enabled,signed:!!s,linked:!!m,username,owner,chains:projectChains,lock:lockConfig,projects,draft,totals:enabled?totals(data.projects,now()):null});
  }
  async function prepare(req,res,s,m,d){
   const name=line(d.name,48,2);
@@ -205,6 +219,29 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
   });
   return send(res,{draft:draftView(draft)});
  }
+ async function quoteLock(req,res,s,m,d){
+  check(typeof d.id==='string'&&Object.keys(d).every(k=>['owner','id','reviewBlockAt'].includes(k)),'Only the verified project draft can be quoted.');
+  const {reviewBlockAt}=d;
+  if(reviewBlockAt!==undefined)check(Number.isSafeInteger(reviewBlockAt)&&reviewBlockAt>0&&reviewBlockAt%1000===0&&
+   reviewBlockAt<=now()+15000&&reviewBlockAt>=now()-90000,'Refresh the lock review and check the new unlock date.');
+  limit('pr:lock-quote:'+s.owner,10);
+  async function current(){
+   const data=await db.read(),draft=data.drafts[s.owner],t=now();
+   live(req,s,m);
+   check(draft&&draft.id===d.id&&draft.owner===s.owner&&draft.admin===m.uid&&draft.until>t&&
+    Number.isSafeInteger(draft.checkedAt)&&draft.checkedAt<=t&&t-draft.checkedAt<10*minute,
+    'Recheck the project and Telegram destination before locking AXO.',409);
+   available(data,draft.chatId);
+   return draft;
+  }
+  const draft=await current();
+  const [,token]=await Promise.all([community(draft.chatId,m.uid),reader(draft,s.owner)]);
+  await current();
+  const quote=await lock.quote({owner:s.owner,reviewBlockAt});
+  await current();
+  check(now()-token.blockAt<=90000,'Recheck the project token before locking AXO.',503);
+  return send(res,{quote});
+ }
  async function verifyLock(owner,lockId){
   check(typeof lockId==='string'&&/^(0|[1-9]\d{0,77})$/.test(lockId),'Enter your numeric GemPad lock ID.');
   const proof=await lock.verify({owner,lockId});
@@ -213,12 +250,19 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
   const {amount,unlockAt,lockedAt,checkedAt}=proof;
   return {...lock.config,amount,unlockAt,lockedAt,checkedAt,lockId:proof.lockId};
  }
+ // Existing rooms can retain an earlier lock or extend it in GemPad.
+ // Enforce the fixed initial terms on new registrations and previews only.
+ async function activationLock(owner,lockId){
+  const proof=await verifyLock(owner,lockId);
+  check(matchesRaidTerms(proof),'Choose a 5,000,000 AXO lock with a 30-day term.',403);
+  return {...proof,days:raidDays};
+ }
  // The manager can inspect their own locks before linking Telegram. This
  // issues no grant or reservation. Registration checks everything again.
  async function previewLocks(req,res,s,route,d){
   const single=route==='/verify-lock';
   limit((single?'pr:verify-lock:':'pr:locks:')+s.owner,5);
-  const rows=single?[await verifyLock(s.owner,d.lockId)]:await lock.find({owner:s.owner});
+  const rows=single?[await activationLock(s.owner,d.lockId)]:await lock.find({owner:s.owner});
   const data=await db.read();
   live(req,s);
   if(single){
@@ -227,14 +271,14 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
    return send(res,{lock:lockSummary(rows[0])});
   }
   const consumed=new Set(data.projects.map(p=>p.lock.lockId));
-  return send(res,{locks:rows.filter(p=>!consumed.has(p.lockId)&&p.unlockAt>now()).map(lockSummary)});
+  return send(res,{locks:rows.filter(p=>!consumed.has(p.lockId)&&p.unlockAt>now()&&matchesRaidTerms(p)).map(lockSummary)});
  }
  async function register(req,res,s,m,d){
   const draft=(await db.read()).drafts[s.owner];
   check(draft&&draft.id===d.id&&draft.admin===m.uid&&draft.until>now(),'Check your project and Telegram destination again.',409);
   const {chatTitle}=await community(draft.chatId,m.uid);
   await reader(draft,s.owner);
-  const proof=await verifyLock(s.owner,d.lockId);
+  const proof=await activationLock(s.owner,d.lockId);
   const project={...draft,lock:proof,chatTitle,paused:false};
   delete project.until;
   await db.update(data=>{
@@ -384,8 +428,9 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
    return send(res,{chatId,chatTitle});
   }
   if(route==='/prepare')return prepare(req,res,s,m,d);
-  if(route==='/register'){
+  if(route==='/register'||route==='/lock-quote'){
    check(!setupOnly,'Only setup checks are available during the pilot. Wait to lock AXO.',409);
+   if(route==='/lock-quote')return quoteLock(req,res,s,m,d);
    return register(req,res,s,m,d);
   }
   const p=(await db.read()).projects.find(r=>r.id===d.id);
@@ -436,7 +481,7 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
     const current=data.projects.find(q=>q.id===p.id);
     check(!data.projects.some(q=>q.id!==p.id&&q.chatId===p.chatId&&q.lock.unlockAt>now()),'This destination is linked to another active project.',409);
     check(proof.unlockAt>now()&&proof.unlockAt>=current.lock.unlockAt,'The original lock has not been extended.',409);
-    current.lock=proof;current.chatTitle=chatTitle;
+    current.lock={...proof,days:current.lock.days??proof.days};current.chatTitle=chatTitle;
    });
    return send(res,{ok:true});
   }

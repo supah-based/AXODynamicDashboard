@@ -42,3 +42,20 @@
  .pr .prSetup .prReview dd code{font-size:11px}
  .pr .prSetup .prStage .row>button{flex:1 1 auto}
 }
+.pr .gemTerms{display:grid;grid-template-columns:1.15fr 1fr;border:1px solid var(--hairline);background:var(--soft,var(--pr-wash));padding:14px 0;margin:13px 0;border-radius:14px}
+.pr .gemTerms span{display:grid;gap:6px;min-width:0;padding:0 12px}
+.pr .gemTerms span+span{border-left:1px solid var(--hairline)}
+.pr .gemTerms small{line-height:1.4;font-size:12px}
+.pr .gemTerms b{font-size:clamp(16px,4.2vw,21px);line-height:1.15;letter-spacing:-.03em;color:var(--link-ink);font-variant-numeric:tabular-nums}
+.pr .gemReady{font-size:13px;font-weight:650;color:var(--ok);margin-block:12px}
+.pr .gemBox dl{font-size:13px;margin:6px 0}
+.pr .gemBox dl>div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;padding-block:6px}
+.pr .gemBox dd{font-weight:640;font-variant-numeric:tabular-nums;margin:0;overflow-wrap:anywhere}
+.pr .gemBox dt{color:var(--mute)}
+.pr .gemContracts{margin:12px 0}
+.pr .gemBox a,.pr .gemContracts summary{font-weight:580;font-size:13px;color:var(--link-ink);cursor:pointer}
+.pr .gemContracts a,.pr .gemContracts code{display:block;overflow-wrap:anywhere;white-space:normal;margin-top:8px}
+.pr .gemExisting{padding-top:14px;border-top:1px solid var(--hairline);margin:16px 0 8px;font-size:14px;font-weight:630}
+.pr .gemBox>p{margin:12px 0}
+.pr .gemBox button{max-width:100%;height:auto;white-space:normal;text-align:center}
+@media(max-width:365px){.pr .gemTerms span{padding:0 6px}.pr .gemTerms small{font-size:11px}}

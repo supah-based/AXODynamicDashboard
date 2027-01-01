@@ -145,6 +145,7 @@ const assets={
  '/community/beacon.jpg':'outputs/axo-telegram/beacon.jpg','/community/sail.jpg':'outputs/axo-telegram/sail.jpg',
  '/community/glider.jpg':'outputs/axo-telegram/glider.jpg','/community/treasure.jpg':'outputs/axo-telegram/treasure.jpg',
  '/community/lighthouse.jpg':'outputs/axo-telegram/lighthouse.jpg','/community/meteor.jpg':'outputs/axo-telegram/meteor.jpg',
+ '/raid-gempad.js':'work/axo-raid-gempad.js',
  '/raid-onboard.css':'work/axo-raid-onboard.css','/raid-hub.css':'work/axo-raid-hub.css','/raid-hub.js':'work/axo-raid-hub.js',
  '/project-raids-ui.js':'work/axo-project-raids-ui.js','/project-raids.css':'work/axo-project-raids.css',
  '/pet/league.js':'work/axo-pet-league.js','/pet/league.css':'work/axo-pet-league.css',

@@ -50,7 +50,7 @@ export function mountServices({host,esc,icon,wallet,connect,mode,visit,agent}){
     <div class="osModes">${['Trace','Projects','Holders'].map((name,i)=>`<button type="button" data-trace="${i}" aria-pressed="${traceMode===i}">${name}</button>`).join('')}</div>
     <div class="osLog">
      <ol ${traceMode===0?'':'hidden'}>${trace}</ol>
-     <div ${traceMode===1?'':'hidden'}><h3>One lock per project</h3><p>Connect your wallet, check your token and verify Telegram admin access. Set the holder threshold and cooldown, then review all checks.</p><p>Once they pass, verify a GemPad lock of at least ${esc(pretty(info.lock?.amount))} AXO on Robinhood. Access ends when the lock expires.</p></div>
+     <div ${traceMode===1?'':'hidden'}><h3>One lock per project</h3><p>Connect your wallet, check your token and verify Telegram admin access. Set the holder threshold and cooldown, then review all checks.</p><p>Once they pass, lock ${esc(pretty(info.lock?.amount))} AXO for 30 days with GemPad on Robinhood. Access ends when the lock expires.</p></div>
      <div ${traceMode===2?'':'hidden'}><h3>Post to your group</h3><p>Choose your project. Sign in with the wallet holding its token, then link the Telegram account you use in that chat.</p><p>Check your balance and cooldown. Preview the X link before sending it to the group.</p></div>
     </div>
     <div class="osLine"><span>${failed?'Check connection':info.enabled?'Setup enabled':'Preview mode'}<i></i></span>${guest&&info.enabled?action('sign','Sign in','arrow','osLogin'):'<button type="button" data-guide>How it works ↗</button>'}</div>
@@ -81,10 +81,10 @@ export function mountServices({host,esc,icon,wallet,connect,mode,visit,agent}){
      <ol class="arsGuide">
       <li><b>Check your token</b><span>Connect your wallet and enter your project’s token contract.</span></li>
       <li><b>Verify Telegram</b><span>Add the bot as admin, set holder rules and review the checks.</span></li>
-      <li><b>Lock <em>${amount} AXO</em></b><span>Verify one Robinhood lock on GemPad, activate Raids and share your invite.</span></li>
+      <li><b>Lock <em>${amount} AXO</em></b><span>Confirm a 30-day GemPad lock here, activate Raids and share your invite.</span></li>
      </ol>
      <div class="row">${has?jump('projects','Manage projects','tg'):''}${jump('new',resume?'Resume setup':has?'Add project':info.enabled?'Set up my project':'Preview setup',has?'plus':'arrow',!has)}</div>
-     ${failed?action('reload','Retry connection','clock','small'):!info.enabled?'<small>Registration is offline. Wait to lock AXO.</small>':''}
+     ${failed?action('reload','Retry connection','clock','small'):!info.enabled?'<small>Registration is offline. Wait to lock AXO.</small>':info.setupOnly?'<small>Pilot mode · Check setup now. Locking opens later.</small>':''}
     </section>
     <section class="arsJoin">
      ${agent?'<div class="sysCap">For token holders</div>':''}
