@@ -28,6 +28,7 @@ Thumbs.db
 !/work/axo-*.css
 !/work/axo-profile-page.html
 !/work/axo-pet.html
+!/work/axo-hatchery.html
 !/work/axo-pet.webmanifest
 !/work/wallet-api.mjs
 !/work/build-solana-sdk.mjs

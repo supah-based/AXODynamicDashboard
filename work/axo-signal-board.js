@@ -219,8 +219,8 @@ function axoSignalBoard({rowFor,money,pct,tone,share,stamp,asOf,chainMark,watchL
    label('Crew / verified XP',amount(epoch?.participants)+' / '+amount(epoch?.xp))+
    label('Prize pool',brief(epoch?.poolStatus))+label('Calls scored / filed',amount(feed?.scored)+' / '+amount(feed?.calls))+'</dl>'+
    '<p>Robinhood · '+(feed?'Snapshot '+esc(asOf(feed.at)):'Public queue unavailable')+' · '+(current&&epoch.claimsEnabled===false?'Claims disabled':'Check claims in Hatchery')+'</p>'+
-   '<div class="sb-crew-actions"><button class="btn" type="button" data-desk-page="arena">Play AXO Arena</button><a href="'+esc(rush)+'" title="Compare fresh pools in three short rounds" target="_blank" rel="noopener noreferrer">Play Scout Rush ↗</a><button class="btn" type="button" data-desk-page="raids">AXO Raids</button><button type="button" class="btn" data-desk-page="radar">Alpha Radar</button><a href="/pet/#league" target="_blank" rel="noopener">Scout League ↗</a><a href="https://axo.pet/hatchery" target="_blank" rel="noopener noreferrer">Pet &amp; quests ↗</a>'+
-   '<a href="https://axo.pet/hatchery?view=quests#contracts-title" target="_blank" rel="noopener noreferrer">Feed a project ↗</a></div></div></div>'+
+   '<div class="sb-crew-actions"><button class="btn" type="button" data-desk-page="arena">Play AXO Arena</button><a href="'+esc(rush)+'" title="Compare fresh pools in three short rounds" target="_blank" rel="noopener noreferrer">Play Scout Rush ↗</a><button class="btn" type="button" data-desk-page="raids">AXO Raids</button><button type="button" class="btn" data-desk-page="radar">Alpha Radar</button><a href="/pet/#league" target="_blank" rel="noopener">Scout League ↗</a><a href="/hatchery/">Hatchery</a>'+
+   '<a href="/hatchery/#feed">Feed a project</a></div></div></div>'+
    '<axo-scout-calls></axo-scout-calls>'+(window.AxoHatcheryHeat?.passport?.()||'')+
    AxoHatcheryScout.form(sample,now)+
    '<h3 class="sb-list-heading">Crew research <small>Heat measures attention. Votes never increase conviction.</small></h3>'+

@@ -13,8 +13,10 @@ import {fighter,reef,cpu,ticks,ringRadius,modes,modeOf,cheers,powers,terrain,ven
 import {mountDeck,icon} from './pad.js';
 import {display,getLook,toggleCamera,isWide,warmStage,stageArt} from './scene.js';
 import {pets,styles,formOf,portraitPath,supplyPath} from './battle.js';
+import {stageInfo,stageMarkup} from './stages.js';
 import {finishFrame,contactMs,outMs,cutMs} from './axo-pet-finish.mjs';
 const $=id=>document.getElementById(id);
+const portraitStage=p=>stageInfo({form:formOf(p.gear),rank:p.level});
 const scoutDrill='<button class="minor drill" data-nav="log" data-training="match">Scout Rush ↗</button>';
 const colors=['#ffc16c','#ff7184','#66c8ff','#da8aff'];
 let ws,interval,snapshot,stamp='',local=false,preview,invite='';
@@ -157,7 +159,7 @@ function matchView(game,kit,me,challenge,place){
  <div id="verdict"></div><div id="controls"></div><div id="reactions" aria-label="Room reactions"></div>
  <div id="traitStatus" hidden><div><b></b><small></small></div><i></i><span></span></div>
  <dialog id="fightGuide" aria-labelledby="breakTitle">
-  <header><img src="${portraitPath(me.species,me.gear,getLook())}" alt=""><div><small>${kit.name}　/　${challenge.name}</small>
+  <header>${stageMarkup(portraitStage(me),false)}<div><small>${portraitStage(me).label} ${kit.name}　/　${challenge.name}</small>
    <h2 id="breakTitle">${local?'Paused':'Moves · Match live'}</h2></div>
    <button id="resumeFight" autofocus>${local?'Resume':'Close'} ▸</button></header>
   <div class="guideBody">
@@ -213,6 +215,8 @@ function fighterHUD(g,you){
   const name=i===you?'You':kitFor(p).name;
   if(!full.children[i]){
    const card=document.createElement('span');
+   const {label,rank,name:formName}=portraitStage(p);
+   card.title=label+' '+formName+' · Lv '+rank;
    card.innerHTML=`<img alt="" src="${portraitPath(p.species,p.gear,getLook())}"><div><u>${name}</u><em></em></div>${score?'<strong class="balance"></strong>':''}<b></b><i></i>`;
    if(g.vault)card.style.order=p.side*4+i;
    card.classList.toggle('mine',i===you);full.appendChild(card);
@@ -755,7 +759,7 @@ export function enter(p,code,practice=false,mode='classic',arcade=true,style='ma
   loader.innerHTML=`<button data-nav="battle" aria-label="Exit to arena">${icon('exit')}</button><div>
    <small>AXO ARENA　 /　 ${challenge.title||venues[mode]||venues[challenge.venue]}</small>
    <h1>${challenge.name}</h1><p>${challenge.goal}</p>
-   <div>${r.game.players.map(f=>`<img alt="${kitFor(f).name}" src="${portraitPath(f.species,f.gear,getLook())}">`).join('')}</div>
+   <div>${r.game.players.map(f=>stageMarkup(portraitStage(f),false)).join('')}</div>
    <progress value="0" aria-label="Loading fighters and world"></progress>
    <b role="status">Loading arena</b></div>`;
   root.appendChild(loader);

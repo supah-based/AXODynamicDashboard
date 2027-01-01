@@ -5,6 +5,8 @@ import Crew from './axo-hatchery-networks.cjs';
 import {SiweMessage} from 'siwe';
 import {id,verifyMessage} from 'ethers';
 import {isAxoOrigin} from './axo-request-origin.mjs';
+import {socialMissions,submitSocialMission} from './axo-hatchery-missions.mjs';
+import {passportStatus,milestoneStatus,rewardHistory,reviewQueue,reviewFacts,claimMilestones} from './axo-hatchery-progress.mjs';
 
 const upstream='https://axo.pet', prefix='/api/hatchery-heat';
 const boardTTL=10000;
@@ -154,6 +156,8 @@ export function createHatcheryHeat({session,scouts,rushAwards,fetchImpl=fetch,no
   const passport=d?.player?.participation?.complete===true||d?.dailyPromotionQuest?.prerequisitesMet===true,canonical=d?.canonicalAxoCorroboration;
   return {version:1,connected:c.connected,wallet:c.owner,checkedAt:c.checkedAt||null,hatched:d?.hatched===true,passportReady:passport,
    pet:companion(c,d,passport,now()),
+   passport:passportStatus(d),missions:socialMissions(c,d,now()),
+   milestones:milestoneStatus(d,now()),rewards:rewardHistory(d),
    scoutRush:c.connected&&rushAwards?.enabled?rushCapability(d):null,
    scout:c.connected&&d?scoutGate(d,now()):null,
    solanaScout:c.connected&&solanaScout(d)?{...solanaScout(d),gate:scoutGate(d,now(),true)}:null,
@@ -162,8 +166,20 @@ export function createHatcheryHeat({session,scouts,rushAwards,fetchImpl=fetch,no
     if(!p||chain==='solana'&&n.caipNetworkId!==Crew.solanaNetwork)return [];
     return [{...p,xp:Number.isSafeInteger(n.xpAwarded)&&n.xpAwarded>=0?n.xpAwarded:null}];
    }):[],
-   projects:c.connected?(d?.projectQuests||[]).slice(0,200).flatMap(p=>{const a=Crew.resolve(p,'robinhood')==='robinhood'&&address(p?.address);if(!a)return [];const done=p.completedByPlayer===true,gate=canonical?.required===true&&canonical?.complete!==true&&canonical?.questAccessComplete!==true&&a!==address(canonical?.address),uncertain=c.uncertain.has(a)&&!done;
-    return [{address:a,accepting:p.accepting===true,completed:done,heatScore:done&&Number.isInteger(p.userJudgment?.heatScore)?p.userJudgment.heatScore:null,uncertain,canVote:d.hatched===true&&passport&&!gate&&p.accepting===true&&!done&&!uncertain&&p.task?.type==='contract_scout'&&typeof p.task?.id==='string',reason:done?'Heat call already saved':uncertain?'Receipt unconfirmed. Check Hatchery before trying again.':d.hatched!==true?'Hatch your Axo in Hatchery first':!passport?'Complete your Hatchery passport first':gate?'Make your current AXO heat call first':p.accepting!==true?'Review window closed':!p.task?.id?'Current review task unavailable':'Choose your heat position'}];}):[]};
+   projects:c.connected?reviewQueue(d).map(p=>{
+    const a=address(p.address),done=p.completedByPlayer===true,uncertain=c.uncertain.has(a)&&!done;
+    const facts=reviewFacts(d,p);
+    const gate=canonical?.required===true&&canonical.complete!==true&&canonical.questAccessComplete!==true&&!facts.canonical;
+    const validTask=p.task?.type==='contract_scout'&&typeof p.task.id==='string'&&p.task.id.length>0&&p.task.id.length<=160&&
+     (p.task.fixedEntity==null||address(p.task.fixedEntity)===a);
+    const reason=done?'Heat call already saved':uncertain?'Receipt unconfirmed. Check Hatchery before trying again.':
+     !d.hatched?'Hatch your Axo in Hatchery first':!passport?'Complete your Hatchery passport first':
+     gate?'Make your current AXO heat call first':p.accepting!==true?'Review window closed':!validTask?'Current review task unavailable':'';
+    const score=p.userJudgment?.heatScore;
+    return {address:a,...facts,accepting:p.accepting===true,completed:done,
+     heatScore:done&&Number.isInteger(score)&&score>=0&&score<=10?score:null,
+     uncertain,canVote:!reason,reason:reason||'Choose your heat position'};
+   }):[]};
  }
  async function body(req){let raw='';for await(const chunk of req){raw+=chunk;if(Buffer.byteLength(raw)>8192)throw fail('body_too_large','Request is too large.',413);}try{const v=JSON.parse(raw);if(!v||typeof v!=='object'||Array.isArray(v))throw Error();return v;}catch{throw fail('invalid_body','Use a valid heat request.');}}
  const send=(res,status,data)=>{res.writeHead(status,{'content-type':'application/json','cache-control':'private, no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(data));};
@@ -171,12 +187,13 @@ export function createHatcheryHeat({session,scouts,rushAwards,fetchImpl=fetch,no
   if(!u.pathname.startsWith(prefix))return false;
   try{
    const route=u.pathname.slice(prefix.length);
-   if(!['','/challenge','/verify','/hatch','/vote','/care','/scout-preview','/scout','/scout-rush','/disconnect'].includes(route))throw fail('not_found','Unknown Hatchery operation.',404);
+   if(!['','/challenge','/verify','/hatch','/vote','/care','/scout-preview','/scout','/scout-rush','/disconnect','/social','/claim','/membership'].includes(route))throw fail('not_found','Unknown Hatchery operation.',404);
    if(req.method!==(route?'POST':'GET'))throw fail('method','Unsupported Hatchery operation.',405);
    if(route&&(!isAxoOrigin(req)||req.headers['x-axo-request']!=='1'||!(req.headers['content-type']||'').startsWith('application/json')))throw fail('origin','Use the dashboard to make a heat call.',403);
    const c=client(req);limit(c);
    if(!route){if(!c.connected)return send(res,200,view(c)),true;if(!c.checkedAt||now()-c.checkedAt>=boardTTL||u.searchParams.get('refresh')==='1')await board(req,c);live(req,c);send(res,200,view(c));return true;}
    const input=await body(req);live(req,c);
+   if(Object.hasOwn(input,'owner')&&address(input.owner)!==c.owner)throw fail('wallet_changed','Reconnect the same Hatchery wallet first.',401);
    if(c.busy)throw fail('in_progress','A Hatchery request is already running. Please wait.',409);
    c.busy=true;
    try{
@@ -216,6 +233,29 @@ export function createHatcheryHeat({session,scouts,rushAwards,fetchImpl=fetch,no
       if(!after.hatched)throw fail('hatch_unknown','Hatch unconfirmed. Refresh the passport to check AXO.pet.',502);
      }
      send(res,200,view(c));return true;
+    }
+    if(route==='/social'||route==='/claim'||route==='/membership'){
+     if(!c.connected||address(input.owner)!==c.owner)throw fail('wallet_changed','Reconnect the same Hatchery wallet first.',401);
+     if(route!=='/social'&&Object.keys(input).some(k=>k!=='owner'))throw fail('invalid_request','Only the current wallet is needed.');
+     const refresh=()=>board(req,c),d=await refresh();
+     if(!d.hatched)throw fail('hatch_required','Hatch your pet first.',409);
+     let receipt;
+     if(route==='/social'){
+      receipt=await submitSocialMission({c,d,input,now,native,live:()=>live(req,c),refresh});
+     }else if(route==='/claim'){
+      receipt=await claimMilestones({d,now,refresh,submit:async()=>{
+       c.checkedAt=0;
+       const result=await native(c,'/api/hatchery/milestones/claim',{});
+       live(req,c);return result;
+      }});
+     }else{
+      if(!passportStatus(d).telegram)throw fail('telegram_required','Connect Telegram on AXO.pet first.',409);
+      c.checkedAt=0;
+      await native(c,'/api/hatchery/social/telegram/membership',{});live(req,c);
+      if(!passportStatus(await refresh()).member)throw fail('membership_unconfirmed','Join the AXO Telegram and check membership again.',409);
+      receipt={member:true};
+     }
+     live(req,c);send(res,200,{...view(c),receipt});return true;
     }
     if(route==='/scout-rush'){
      if(!rushAwards?.enabled)throw fail('rush_disabled','This host has not enabled Hatchery duel awards.',503);
@@ -296,14 +336,28 @@ export function createHatcheryHeat({session,scouts,rushAwards,fetchImpl=fetch,no
     }
     const a=address(input.address),judgment=heatJudgment(input.heatScore);if(!a||Crew.resolve(input,'robinhood')!=='robinhood')throw fail('invalid_project','Choose an exact Robinhood project.');
     if(!c.connected)throw fail('hatchery_sign_in_required','Connect Hatchery before making a heat call.',401);
-    const d=await board(req,c),project=d.projectQuests.find(p=>Crew.resolve(p,'robinhood')==='robinhood'&&address(p?.address)===a),v=view(c,d).projects.find(p=>p.address===a);
+    const d=await board(req,c),project=reviewQueue(d).find(p=>address(p.address)===a),v=view(c,d).projects.find(p=>p.address===a);
     if(!project||!v?.canVote)throw fail('vote_unavailable',v?.reason||'This project is not open for your current Hatchery review.',409);
     if(project.task.type!=='contract_scout'||typeof project.task.id!=='string'||project.task.id.length>160)throw fail('task_unavailable','Current Hatchery review task unavailable.',409);
     let result;try{result=await native(c,'/api/hatchery/feed',{taskId:project.task.id,type:'contract_scout',data:a,...judgment});}catch(e){if(e.status>=500)c.uncertain.add(a);throw e;}live(req,c);
     const receipt=result?.result;
-    if(!receipt||receipt.heatScore!==judgment.heatScore||typeof receipt.epochId!=='string'||!/^AXO-\d{4}-W\d{2}$/.test(receipt.epochId)||!Number.isSafeInteger(receipt.xpAwarded)||receipt.xpAwarded<0||receipt.xpAwarded>1000000){c.uncertain.add(a);throw fail('receipt_unconfirmed','Hatchery has not returned a verifiable receipt. Check before trying again.',502);}
-    c.board=null;c.checkedAt=0;
-    try{await board(req,c);}catch{c.uncertain.add(a);}
+    const uncertain=()=>{c.uncertain.add(a);return fail('receipt_unconfirmed','Hatchery has not returned a verifiable receipt. Check before trying again.',502);};
+    c.checkedAt=0;
+    if(!receipt||!matchesOwner(result,c.owner)||receipt.duplicate===true||receipt.judgmentRecorded===false||
+       receipt.heatScore!==judgment.heatScore||receipt.address!=null&&address(receipt.address)!==a||
+       receipt.projectQuestId!=null&&project.id!=null&&receipt.projectQuestId!==project.id||
+       typeof receipt.epochId!=='string'||!/^AXO-\d{4}-W\d{2}$/.test(receipt.epochId)||
+       !Number.isSafeInteger(receipt.xpAwarded)||receipt.xpAwarded<0||receipt.xpAwarded>1000000)throw uncertain();
+    let after;
+    try{after=await board(req,c);}catch(e){if(e.status===401)throw e;throw uncertain();}
+    const saved=reviewQueue(after).find(p=>address(p.address)===a);
+    // The very first canonical call can publish a new project. That call
+    // satisfies onboarding while the weekly Crew ballot stays open.
+    const onboarding=v.canonical&&d.canonicalAxoCorroboration?.complete!==true&&receipt.judgmentRecorded===true&&
+     after.canonicalAxoCorroboration?.complete===true&&saved&&reviewFacts(after,saved).canonical;
+    if(!saved||!saved.completedByPlayer&&!onboarding||saved.userJudgment?.heatScore!=null&&saved.userJudgment.heatScore!==receipt.heatScore||
+       saved.completion?.epochId!=null&&saved.completion.epochId!==receipt.epochId||
+       after.ledger?.currentEpochId!=null&&after.ledger.currentEpochId!==receipt.epochId)throw uncertain();
     live(req,c);send(res,200,{...view(c),receipt:{address:a,heatScore:receipt.heatScore,label:labels[receipt.heatScore],epochId:receipt.epochId,xpAwarded:receipt.xpAwarded}});return true;
    }finally{c.busy=false;}
   }catch(e){send(res,e.status||502,{version:1,code:e.code||'hatchery_unavailable',error:e.status?e.message:'Hatchery is unavailable. No receipt is confirmed.'});return true;}

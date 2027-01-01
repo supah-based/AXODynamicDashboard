@@ -1,19 +1,19 @@
 import {attachment,feet,region,placement,paintFitting,wornParts,growthMark,floaties} from './axo-pet-attachments.mjs';
 import {rarities,rarity,tradeStyles} from './axo-pet-genetics.mjs';
 import {traits,passiveEdges,birthTraits,abilityText,powerRank,weapons,protections,dailyBonus} from './axo-pet-traits.mjs';
-import {canWear,portraitPath,day,slots,coats,forms,formOf,pets,lineageKeys,ageNames,arenaSteps,arenaProgress,supplyPath,petAge} from './battle.js';
+import {canWear,hatchRoll,day,slots,coats,forms,formOf,pets,lineageKeys,ageNames,arenaSteps,arenaProgress,supplyPath,petAge} from './battle.js';
+import {growthRig,portraitRig,stageMarkup} from './stages.js';
 import {powers} from './reef.js';
 
-// Windows in the painted atlases are in source pixels. The three offsets
-// following a portrait give the centre of its face, eyes and collar.
+// Windows in the painted roster and gear atlases are in source pixels.
 const fighters=[
- [34,2,594,596,344,216,309],[634,1,597,598,920,220,322],
- [29,601,594,650,348,811,928],[629,604,604,648,924,795,929],
- [37,0,583,604,344,112,215],[658,0,584,604,940,116,260],
- [32,606,588,647,325,759,915],[635,610,597,644,941,832,951],
- [0,0,512,512,302,129,244],[0,0,512,512,288,177,260]
+ [34,2,594,596],[634,1,597,598],
+ [29,601,594,650],[629,604,604,648],
+ [37,0,583,604],[658,0,584,604],
+ [32,606,588,647],[635,610,597,644],
+ [0,0,512,512],[0,0,512,512]
 ];
-const ages=[[0,0,611,594],[625,0,621,578],[0,599,615,663],[619,581,627,681]];
+const ageRanks=[1,4,7,10];
 const kit={
  face1:[621,64,320,174,'#7eddff'],face2:[944,88,310,148,'#ff9947'],
  body1:[0,330,316,244,'#ff5750'],body2:[334,311,273,268,'#46e7bf'],
@@ -24,7 +24,7 @@ const kit={
 };
 function sprite(name,box,cls='',style=''){
  if(name.startsWith('arena-'))return `<i class="kitSprite ${cls}" aria-hidden="true" style="--sprite:url(/pet/${name}.webp);--ratio:1;background-size:contain;background-position:center;${style}"></i>`;
- const [x,y,w,h]=box,W=name==='ages'?1246:1254,H=name==='ages'?1262:1254;
+ const [x,y,w,h]=box,W=1254,H=1254;
  return `<i class="kitSprite ${cls}" aria-hidden="true" style="--sprite:url(/pet/kit-${name}.webp);--ratio:${w}/${h};background-size:${100*W/w}% ${100*H/h}%;background-position:${100*x/(W-w)}% ${100*y/(H-h)}%;${style}"></i>`;
 }
 const atlas=i=>i>=8?'arena-'+coats[i]+'-idle':i<4?'squad1':'squad2';
@@ -54,12 +54,11 @@ function floatPreview(rank,preview,gear={}){
 }
 const costume=(gear,rank)=>{
  const scale=.9+Math.min(rank,10)*.01;
- const form=formOf(gear),box=fighters[form],[x,y,w,h,cx,eye,neck]=box;
- const mid=100*(cx-x)/w,ey=100*(eye-y)/h,collar=100*(neck-y)/h;
- const head=[15,15,17,17,11,9,13,16,14,16][form],wide=[48,46,51,46,60,48,44,48,36,47][form];
+ const {form,age,height:h,cx,eyes,brow,chin,px,py,wide:face,art}=portraitRig({form:formOf(gear),rank});
+ const w=250,mid=100*cx/w,ey=100*eyes/h,collar=100*chin/h;
+ const head=100*brow/h,wide=100*face/w;
  // Hold the grip by the portrait's front paw. Pivot offsets are shared
  // with combat so a taller hat or longer weapon only needs one definition.
- const [px,py]=[[491,412],[1070,419],[495,1045],[1083,1044],[514,377],[1105,391],[515,1025],[1095,1021],[404,271],[376,288]][form];
  const parts=wornParts(gear,rank);
  function fitted([slot,piece]){
   if(piece.float){
@@ -68,10 +67,10 @@ const costume=(gear,rank)=>{
    return sprite(piece.sheet,piece.box,slot+' floatie','--enamel:'+piece.box[4]+';left:'+mid+'%;bottom:'+(piece.tactical&&gear.head===1?124:cap?118:104)+'%;width:'+width+'%;');
   }
   const [,,width,height]=piece.box,[ax,ay]=piece.pivot;
-  const tool=slot==='tool',size=piece.height*(tool?1.49:wide/35);
+  const tool=slot==='tool',size=piece.height*(tool?.57:wide/88);
   const a=100*ax/width,b=100*ay/height;
-  const left=tool?(px-x)*100/w:mid;
-  const top=tool?(py-y)*100/h:head-(form===4||form===6?4:0);
+  const left=tool?px*100/w:mid;
+  const top=tool?py*100/h:head;
   return sprite(piece.sheet,piece.box,slot,'left:'+left+'%;top:'+top+'%;width:'+100*size*width/height/w+'%;transform-origin:'+a+'% '+b+'%;transform:translate(-'+a+'%,-'+b+'%) rotate('+(tool?piece.lean??22:0)+'deg);'+(tool?'mask-image:linear-gradient(black '+(b-5)+'%,transparent '+(b-4)+'% '+(b+4)+'%,black '+(b+5)+'%)':''));
  }
  function item(slot,left,top,width,extra=''){
@@ -79,9 +78,9 @@ const costume=(gear,rank)=>{
   return kit[key]?sprite('gear',kit[key],slot,'left:'+left+'%;top:'+top+'%;width:'+width+'%;'+extra):'';
  }
  const scarf=gear?.body===1;
- return `<div class="paperDoll${parts.some(([,item])=>item.float)?' floating':''}" style="--doll:${scale};aspect-ratio:${w}/${h}">
+ return `<div class="paperDoll${parts.some(([,item])=>item.float)?' floating':''}" data-pet-age="${age}" data-pet-form="${form}" style="--doll:${scale};aspect-ratio:${w}/${h}">
   ${item('back',mid,collar+7,112,'height:52%')}
-  ${sprite(atlas(form),box,'fighterArt')}
+  <i class="fighterArt kitSprite" aria-hidden="true" style="--ratio:${w}/${h}"><svg width="100%" viewBox="0 0 ${w} ${h}">${art}</svg></i>
   ${item('body',mid-(scarf?10:0),collar+(scarf?11:14),scarf?58:45,'height:'+(scarf?34:32)+'%')}
   ${item('face',mid,ey,wide,'height:'+Math.min(21,wide*.42)+'%')}
   ${parts.map(fitted).join('')}
@@ -128,10 +127,13 @@ function mintDetails(pet,esc){
   <p>Robinhood　·　Block ${proof.blockNumber.toLocaleString()}</p>
   <dl>${[['Token',proof.tokenId],['Contract',proof.contractAddress],['Transaction',proof.transactionHash]].map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>').join('')}</dl></details>`;
 }
-function growthArt(i,rank){
- const mark=i===3&&growthMark(Math.max(rank,10));
- return sprite('ages',ages[i],'growthArt','--size:'+([70,78,87,92][i])+'%')+
-  (mark?sprite(mark.sheet,mark.box,'floatie','--enamel:'+mark.box[4]):'');
+// A signed original may be visible before the player reveals it in Arena.
+// Its roll is deterministic. Always respect an older locked form, even
+// when the wardrobe has an alternate outfit selected.
+function passportForm(p,original){
+ if(p.birth)return p.birth.form;
+ if(/^AXO-[0-9A-F]{10}$/.test(original?.genesisId))return hatchRoll(original.genesisId).form;
+ return formOf(p.gear);
 }
 function rollOdds(){
  return '<div class="rollOdds"><span>Per trait</span>'+rarities.map(r=>`<b style="color:${r.color}">${r.name} ${r.odds}%</b>`).join('')+'</div>';
@@ -148,7 +150,7 @@ function hatchPanel(p,owner,native,rank){
  const b=p.birth,trait=b&&birthTraits[b.trait],duel=p.battle&&!p.battle.result;
  if(!trait){
   const fresh=native?.hatched===false,ready=native?.pet?.genesisId&&['minted','unminted'].includes(native.pet.nft?.status);
-  return `<section class="hatchRoll"><div class="rollArt" aria-label="Possible hatches">${forms.map((name,form)=>`<figure><img alt="" src="${portraitPath(0,{form})}"><figcaption>${name}</figcaption></figure>`).join('')}</div>
+  return `<section class="hatchRoll"><div class="rollArt" aria-label="Possible hatches">${forms.map((name,form)=>`<figure>${stageMarkup({form,rank:1},false)}<figcaption>${name}</figcaption></figure>`).join('')}</div>
    <strong>${fresh?'Name your first hatch':ready?'Reveal your fighter':'10 pets · 10,000 builds'}</strong>
    <p>Each pet has a 10% chance to hatch. Roll a passive, a special ability and a trading style independently. Your wallet keeps one pet and its rolls. Minting is separate.</p>
    ${rollOdds()}
@@ -160,7 +162,7 @@ function hatchPanel(p,owner,native,rank){
  const power=powerRank(rank),next=[1,5,10,20][power],style=tradeStyles[b.styleRoll];
  const passive=traits[b.passive];
  return `<section class="hatchRoll revealed" style="--gene:${trait.color}">
-  <div class="birthHeader"><img src="${portraitPath(b.species,{form:b.form})}" alt="${forms[b.form]}"><div>
+  <div class="birthHeader">${stageMarkup({form:b.form,rank},false)}<div>
    <small>${b.trial?'Guest trial':'Hatched'}　/　${forms[b.form]} · Rank ${power}</small>
    <strong>${trait.ability}</strong><p>${next?'Lv '+next+' upgrade · '+abilityText(b.trait,next).split(' · ')[1]:'Fully trained · All 4 ranks'}</p></div></div>
   <div class="geneSteps">${[1,5,10,20].map(n=>`<span class="${n<=rank?'active':''}" title="${abilityText(b.trait,n)}">Lv ${n}</span>`).join('')}</div>
@@ -179,14 +181,14 @@ function hatchPanel(p,owner,native,rank){
  </section>`;
 }
 export function passportScreen({p,owner,native,esc,link,stamp}){
- const pet=native?.pet,journey=arenaProgress(p,pet);
+ const pet=native?.pet,journey=arenaProgress(p,pet),form=passportForm(p,pet);
  const {rank,age,play,verified,score,next,progress,unlocked}=journey;
  const line=pet?pets.findIndex(x=>pet.lineage===x.name+' '+x.affinity):-1;
  const art=line>=0?lineageKeys[line]:pet?.lineageId;
  const id=pet?.genesisId||null;
  const identity=pet?(id||'Hatchery pet'):owner?p.birth?'Last synced':'Link original':'Guest preview';
  const nft=pet?.nft?.status==='minted';
- const title=pet?.name||(p.birth?forms[p.birth.form]:'AXO');
+ const title=pet?.name||forms[form];
  const label=pet?pet.lineage:p.birth&&!p.birth.trial?'Saved Arena fighter':owner?'Your wallet’s pet slot':'Practice pet';
  const style=line>=0?pets[line].color:'#a9fe7d';
  const note=pet?'Hatchery XP '+verified.toLocaleString()+'　·　Lv '+pet.level+' / 10':p.birth&&!p.birth.trial?'Last sync · '+p.birth.xp.toLocaleString()+' Hatchery XP':'Arena preview · '+play.toLocaleString()+' play XP';
@@ -199,7 +201,7 @@ export function passportScreen({p,owner,native,esc,link,stamp}){
   <div class="kitStage" data-rank="${rank}">
    <div class="between"><div><span class="kicker">${esc(label)}</span><h2>${esc(title)}</h2></div>
     <div class="tag">${nft?'NFT　·　':''}${esc(identity)}</div></div>
-   ${stage(p.gear?.habitat||1,p.birth?costume(p.gear,rank):growthArt(age,rank),ageNames[age]+' '+(p.birth?forms[formOf(p.gear)]:'AXO'))}
+   ${stage(p.gear?.habitat||1,stageMarkup({form,rank}),ageNames[age]+' '+forms[form])}
    <div class="ageMark" role="status"><small>${ageNames[age]}　/　Lv ${rank}</small><b>${titles[age]}</b></div>
   </div>
   <section class="kitControls">
@@ -216,7 +218,7 @@ export function passportScreen({p,owner,native,esc,link,stamp}){
  <article class="card">
   <span class="kicker">One wallet · One original</span><h2>Pet passport</h2>
   ${hatchPanel(p,owner,native,rank)}
-  <div class="growLine">${ages.map((box,i)=>`<button data-age="${i}" aria-pressed="${age===i}" ${age===i?'aria-current="step"':''}>${sprite('ages',box)}<b>${ageNames[i]}</b><span>${['Lv 1–3','Lv 4–6','Lv 7–9','Lv 10+'][i]}</span></button>`).join('')}</div>
+  <div class="growLine">${ageRanks.map((n,i)=>`<button data-age="${i}" aria-pressed="${age===i}" ${age===i?'aria-current="step"':''}>${stageMarkup({form,rank:age===i?rank:n},false)}<b>${ageNames[i]}</b><span>${['Lv 1–3','Lv 4–6','Lv 7–9','Lv 10+'][i]}</span></button>`).join('')}</div>
   <div class="pathLevel"><b>Lv ${rank} / 20</b><span>${source}　${xp(score)}${next?' / '+xp(next):''}</span></div>
   <meter class="bookXP" value="${progress}" min="0" max="100" aria-label="Progress to next level"></meter><p class="bookEta">${eta}</p>
   <div class="steps" aria-label="Growth milestones">${arenaSteps.slice(0,10).map((x,i)=>`<div class="${rank>i?'reached':''}" title="Level ${i+1} · ${x} XP" ${rank===i+1?'aria-current="step"':''}><b>${i+1}</b><span>${x}</span></div>`).join('')}</div>
@@ -248,7 +250,9 @@ function bookActions(layout,{pet,original,challenge}){
   if(b?.dataset.age!==undefined){
    const i=+b.dataset.age;
    for(const btn of layout.querySelectorAll('[data-age]'))btn.setAttribute('aria-pressed',String(+btn.dataset.age===i));
-   stage.querySelector('#habitat').innerHTML=i===progress.age&&pet.birth?costume(pet.gear,progress.rank):growthArt(i,progress.rank);
+   const show=stage.querySelector('#habitat'),form=passportForm(pet,original);
+   show.innerHTML=stageMarkup({form,rank:i===progress.age?progress.rank:ageRanks[i]});
+   show.setAttribute('aria-label',ageNames[i]+' '+forms[form]);
    stage.querySelector('.ageMark small').textContent=ageNames[i]+'　/　'+(i===progress.age?'Lv '+progress.rank:'Preview');
    stage.querySelector('.ageMark b').textContent=titles[i];
   }
@@ -334,9 +338,16 @@ function motionControl(layout,gear,rank){
     ctx.clearRect(0,0,900,660);
     const scale=parts.some(([,item])=>item.float)?.82:.91;
     ctx.save();ctx.translate(450,601);ctx.scale(scale,scale);ctx.translate(-256,-feet[page][form][pose]-(frame===9?44:frame===15?22:0));
-    ctx.drawImage([idle,motion,action][page],x0,y0,x1-x0,y1-y0,x0-pose%3*512,y0-(pose>=3?512:0),x1-x0,y1-y0);
+    const rig=growthRig(form,rank,placement(coat,frame,'head')[1],feet[page][form][pose]);
+    const row=pose>=3?512:0;
+    for(const [a,b] of [[y0-row,rig.collar],[rig.collar,y1-row]]){
+     ctx.drawImage([idle,motion,action][page],x0,a+row,x1-x0,b-a,x0-pose%3*512,rig.y(a),x1-x0,rig.y(b)-rig.y(a));
+    }
     if(!layout.classList.contains('original')){
-     for(const [slot,item] of parts)paintFitting(ctx,images[clothes.indexOf(item.sheet)],item,slot,placement(coat,frame,slot,item,still?0:i*13,hat));
+     for(const [slot,item] of parts){
+      const [x,y,a]=placement(coat,frame,slot,item,still?0:i*13,hat);
+      paintFitting(ctx,images[clothes.indexOf(item.sheet)],item,slot,[x,rig.y(y),a]);
+     }
     }
     ctx.restore();
     timer=setTimeout(()=>i+1<sequence.length?show(i+1):reset(),still?Math.max(ms,460):ms);

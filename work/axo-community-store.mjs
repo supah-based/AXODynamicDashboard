@@ -156,6 +156,9 @@ const assets={
  '/raids/streams-grotesk.woff2':'outputs/assets/streams-grotesk.woff2',
  '/raids/':'work/axo-raids.html','/raids/login.js':'work/axo-raids-login.js','/raids/main.css':'work/axo-raids.css',
  '/raid-room.js':'work/axo-raid-room.js','/raid-room.css':'work/axo-raid-room.css',
+ '/hatchery/':'work/axo-hatchery.html','/hatchery/main.css':'work/axo-hatchery.css',
+ '/hatchery/app.js':'work/axo-hatchery.js','/hatchery/client.js':'work/axo-hatchery-client.js',
+ '/pet/stages.js':'work/axo-pet-stages.js',
  '/arena/':'work/axo-pet.html','/pet/play.css':'work/axo-pet-play.css',
  '/pet/':'work/axo-pet.html','/pet/pet.js':'work/axo-pet-ui.js','/pet/pet.css':'work/axo-pet.css',
  '/pet/art.js':'work/axo-pet-art.js','/pet/battle.js':'work/axo-pet-battle.mjs',
@@ -172,8 +175,8 @@ export async function communityAsset(root,req,res,u){
   }
   res.writeHead(302,{location:'/raids/'+(q.size?'?'+q:''),'cache-control':'no-store'});res.end();return true;
  }
- if(u.pathname==='/arena'){
-  res.writeHead(302,{location:'/arena/'+u.search});res.end();return true;
+ if(u.pathname==='/arena'||u.pathname==='/hatchery'){
+  res.writeHead(302,{location:u.pathname+'/'+u.search});res.end();return true;
  }
  if(u.pathname==='/pet'){
   res.writeHead(302,{location:'/pet/'+u.search});res.end();return true;

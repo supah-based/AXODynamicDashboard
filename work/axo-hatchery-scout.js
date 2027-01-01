@@ -10,7 +10,7 @@
  function actions(project){
   const p=Crew.exact(project?.chain,project?.address);
   if(!p)return '';
-  const href=Crew.handoff(p,window.AxoHatcheryHeat?.solanaEnabled?.());
+  const href=p.chain==='ethereum'?Crew.handoff(p):'/hatchery/?'+new URLSearchParams({chain:p.chain,address:p.address})+'#feed';
   return (href?'<a class="btn" target="_blank" rel="noopener noreferrer" href="'+esc(href)+'">Open Hatchery form ↗</a>':'')+
    '<button type="button" class="btn" data-scout-research="'+esc(JSON.stringify(p))+'">Research in Streams</button>';
  }

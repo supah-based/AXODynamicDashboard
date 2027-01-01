@@ -1,5 +1,6 @@
 import {bond,friends,drill,moves,snacks,tricks,companionVoice} from './axo-pet-friends.mjs';
-import {forms,pets,styles,formOf,portraitPath,exercise,day,arenaProgress,canWear} from './battle.js';
+import {ageNames,forms,pets,styles,formOf,portraitPath,exercise,day,arenaProgress,canWear} from './battle.js';
+import {stageMarkup} from './stages.js';
 import {kitFor} from './axo-pet-combat.mjs';
 import {bounce} from './scene.js';
 import {denSound} from './sound.js';
@@ -113,12 +114,13 @@ export function createDen({hatchery,scout,read,esc,draw,update,pantry,quests,ren
  function roster(c){
   const {p,form,crew}=c;
   const faces=crew.length===1?
-   `<button class="denHatch" data-nav="gear"><img src="${portraitPath(p.species,{form})}" alt="" draggable="false"><span>${forms[form]}<small>Wardrobe ›</small></span></button>`:
+   `<button class="denHatch" data-nav="gear">${stageMarkup({form,rank:c.progress.rank},false)}<span>${forms[form]}<small>Wardrobe ›</small></span></button>`:
    `<div class="denFaces${p.birth?' denLegacy':''}">${crew.map(i=>
     `<button title="${forms[i]} · ${friends[i].trait}" aria-label="Choose ${forms[i]}" data-form="${i}" aria-pressed="${i===form}"><img alt="" draggable="false" src="${portraitPath(p.species,{form:i})}"></button>`
    ).join('')}</div>`;
   return `<aside class="denRoster"><div><strong>${p.birth?'My hatch':'Practice'}</strong><button data-den="bonds" title="Friendship book">Bonds ›</button></div>${faces}
-    <div class="denOptions"><button class="denLooks" data-den="styles">✧ Styles</button><button class="denLooks" data-den="hatchery">${hatchery.current()?.pet?'♥ ':''}AXO.pet</button></div></aside>`;
+    <div class="denOptions"><button class="denLooks" data-den="styles">✧ Styles</button><button class="denLooks" data-den="hatchery">${hatchery.current()?.pet?'♥ ':''}AXO.pet</button></div>
+    <a class="denHome" href="/hatchery/" target="_top">Open Hatchery　›</a></aside>`;
  }
  function identity({name,p,form,f,b,progress:journey}){
   const native=hatchery.active(p);
@@ -126,7 +128,7 @@ export function createDen({hatchery,scout,read,esc,draw,update,pantry,quests,ren
   return `<div class="denId"><div class="denBreed">${native?'AXO.pet':p.nickname?forms[form]:'My pet'} &nbsp; / &nbsp; ${pets[p.species].name}</div>
     <div class="denName"><h1 style="--size:${Math.min(1,5.25/Array.from(name).length)}">${esc(name)}</h1>${native?'<button data-den="hatchery" title="Verified Hatchery pet">✓</button>':'<button data-action="name" aria-label="Rename pet">✎</button>'}</div>
     <strong>${f.trait}</strong>
-    <div class="denProgress"><div><b>${rank>=10?'<span class="denArena">Arena </span>':''}Lv ${rank}</b><span>${xp}${next?' / '+next:''} XP</span></div><div class="denTrack"><i style="width:${progress}%"></i></div></div>
+    <div class="denProgress"><div><b>${ageNames[journey.age]} Lv ${rank}</b><span>${xp}${next?' / '+next:''} XP</span></div><div class="denTrack"><i style="width:${progress}%"></i></div></div>
     ${native?`<button class="denVitals" data-den="hatchery">${hatchery.vitalBars(native)}<span>${native.streak==null?'My AXO':native.streak+' day streak'} ›</span></button>`:''}
     <button class="denBond" data-den="bonds">${art(14)}<b>${b.hearts}</b><span>${b.title}</span> ›</button></div>`;
  }
@@ -172,7 +174,7 @@ export function createDen({hatchery,scout,read,esc,draw,update,pantry,quests,ren
    <div class="denSky"></div><div class="denWorld">
     ${identity(c)}${roster(c)}
     <div id="nest" class="nest">
-     <div id="habitat" ${mode?'inert':'tabindex="0" role="button" aria-label="Greet your pet. Drag to turn."'}><img alt="" src="${portraitPath(p.species,p.gear)}"></div>
+     <div id="habitat" ${mode?'inert':'tabindex="0" role="button" aria-label="Greet your pet. Drag to turn."'}>${stageMarkup({form,rank:c.progress.rank})}</div>
      ${targets()}${mode==='sleep'?`<button class="denDream" data-den="back" aria-label="Wake your pet"><i style="${dream(form)}"></i><b>z Z</b></button>`:''}
      <div class="denPrize" role="status">${esc(reward)}</div>
     </div>

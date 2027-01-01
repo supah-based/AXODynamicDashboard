@@ -4,6 +4,7 @@
 import * as T from './three.module.js';
 import {feet,region,wornParts,attachment,placement,slices,paintFitting} from './axo-pet-attachments.mjs';
 import {sheetPath,formOf,pets,coats} from './battle.js';
+import {growthRig,stageInfo} from './stages.js';
 import {floor} from './decals.js';
 import {exposure} from './animation.js';
 const atlases=new Map(),loader=new T.TextureLoader();
@@ -26,8 +27,8 @@ export function sheet(gear){
  }
  return atlases.get(src);
 }
-function materialFor(map,kind){
- const light={value:new T.Color(pets[kind].color)};
+function materialFor(map,kind,stage){
+ const light={value:new T.Color(pets[kind].color).lerp(new T.Color(stage.color),.34)};
  const power={value:new T.Vector3()},energyRim={value:new T.Color(0)};
  const spill={value:new T.Color(0)};
  const m=new T.MeshBasicMaterial({map,alphaTest:.32,side:T.DoubleSide,toneMapped:false});
@@ -117,16 +118,17 @@ function mountGear(card,gear,coat,level){
   parts.push({pivot,prop,slot,item});
  }
  const floating=parts.some(part=>part.item.float);
- let x0,y0,w,h;
- return {parts,floating,pose(index,crop,frame){
+ let x0,y0,w,h,growth;
+ return {parts,floating,pose(index,crop,frame,rig){
   if(crop){
+   growth=rig;
    x0=crop.x0;y0=crop.y0;w=crop.x1-x0;h=crop.y1-y0;
   }
   for(const {pivot,prop,slot,item} of parts){
    if(!crop&&!item.float)continue;
    const [x,y,angle]=placement(coat,index,slot,item,frame,hat);
    pivot.scale.set(1/w,1/h,1);
-   pivot.position.set((x+index%3*512-x0)/w-.5,.5-(y+(index%6>=3?512:0)-y0)/h,slot==='head'?.016:.024);
+   pivot.position.set((x+index%3*512-x0)/w-.5,.5-((growth?growth.y(y):y)+(index%6>=3?512:0)-y0)/h,slot==='head'?.016:.024);
    prop.rotation.z=-angle*Math.PI/180;
   }
  }};
@@ -155,11 +157,28 @@ export function inkFloat(f,gear,level){
   });
  };
 }
-export function paintedFighter(parent,kind,gear,level,small){
+// Den, wardrobe and entrance poses use a two-part cutout anchored at
+// the feet. Keep combat silhouettes and reach identical for every age.
+function fitGrowth(geometry,rig,top,height){
+ const {position,uv}=geometry.attributes;
+ for(let row=0;row<3;row++){
+  const y=row===0?top:row===1?rig.collar:top+height;
+  for(let i=2*row;i<2*row+2;i++){
+   position.setY(i,.5-(rig.y(y)-top)/height);
+   uv.setY(i,1-(y-top)/height);
+  }
+ }
+ position.needsUpdate=uv.needsUpdate=true;
+ geometry.computeBoundingSphere();
+}
+export function paintedFighter(parent,kind,gear,level,small,solo=false){
  const form=formOf(gear),model=new T.Group(),anchor=new T.Group();
  const atlas=sheet(gear),maps=[atlas.rig.clone()];
- const {material,power,energyRim,spill}=materialFor(maps[0],kind);
- const card=new T.Mesh(plane,material);
+ const stage=stageInfo({form,rank:level});
+ const {material,power,energyRim,spill}=materialFor(maps[0],kind,stage);
+ const junior=solo&&stage.age<3;
+ const card=new T.Mesh(junior?new T.PlaneGeometry(1,1,1,2):plane,material);
+ card.userData.growth=junior;
  const regalia=mountGear(card,gear,coats[form],level);
  // Reuse the illustrated grip even with no equipped weapon. It stays in
  // card space so the painted hand follows mirroring and the entire rig.
@@ -179,9 +198,11 @@ export function paintedFighter(parent,kind,gear,level,small){
    const set=Math.floor(next/6),pose=next%6,map=maps[set];
    material.map=map;
    const crop=region(set,form,pose),{x0,x1,y0,y1}=crop;
-   regalia.pose(next,crop,frame);
+   const growth=junior?growthRig(form,stage.rank,placement(coats[form],next,'head')[1],feet[set][form][pose]):null;
+   if(growth)fitGrowth(card.geometry,growth,y0-(pose>=3?512:0),y1-y0);
+   regalia.pose(next,crop,frame,growth);
    const [px,py]=placement(coats[form],next,'tool');
-   gripPoint.set((px+pose%3*512-x0)/(x1-x0)-.5,.5-(py+(pose>=3?512:0)-y0)/(y1-y0),.024);
+   gripPoint.set((px+pose%3*512-x0)/(x1-x0)-.5,.5-((growth?growth.y(py):py)+(pose>=3?512:0)-y0)/(y1-y0),.024);
    map.repeat.set((x1-x0)/1536,(y1-y0)/1024);
    map.offset.set(x0/1536,1-y1/1024);
    const bottom=feet[set][form][pose]+(pose>=3?512:0);

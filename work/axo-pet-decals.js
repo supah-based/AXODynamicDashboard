@@ -509,6 +509,7 @@ export function floor(){
 }
 export function disposeDecals(root){
  root.traverse(o=>{
+  if(o.userData.growth)o.geometry.dispose();
   if(o.userData.decal)for(const tex of o.userData.poses||[o.material.map])tex?.dispose();
   if(o.userData.decal||o.userData.contact)o.material.dispose();
  });

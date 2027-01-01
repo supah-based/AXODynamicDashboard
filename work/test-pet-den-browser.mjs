@@ -23,11 +23,11 @@ const saved=async(n,form=0)=>{
 async function fits(){
  const bad=await page.evaluate(()=>{
   const off=[];
-  for(const node of document.querySelectorAll('.denTask button,.denGames button,.denRoster button,.denId button,.denOrb,.denTrick,.petWords')){
+  for(const node of document.querySelectorAll('.denTask button,.denGames button,.denRoster button,.denHome,.denId button,.denOrb,.denTrick,.petWords')){
    const r=node.getBoundingClientRect();
    if(!r.width)continue;
    if(r.left< -2||r.top<0||r.right>innerWidth+2||r.bottom>innerHeight+2)off.push(node.outerHTML.slice(0,95));
-   if(node.matches('button')&&!node.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))off.push('covered '+node.outerHTML.slice(0,70));
+   if(node.matches('button,a')&&!node.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))off.push('covered '+node.outerHTML.slice(0,70));
   }
   if(document.documentElement.scrollWidth>innerWidth+1||document.documentElement.scrollHeight>innerHeight+1)off.push('overflow');
   return off;
@@ -194,6 +194,8 @@ try{
  await page.locator('#words').getByText(/Low energy/).waitFor();
  assert.equal(await page.locator('.denRoster [data-form]').count(),0);
  assert.match(await item('.denHatch').textContent(),/Ape/);
+ assert.equal(await item('.denHatch .axoPetStage').getAttribute('aria-label'),'Kid Ape');
+ assert.equal(await item('.denHome').getAttribute('href'),'/hatchery/');
  assert.equal(await item('.denId>strong').textContent(),friends[9].trait);
  assert.equal(await item('.denName h1').textContent(),'Pip');
  await fits();await capture('DenHatch');

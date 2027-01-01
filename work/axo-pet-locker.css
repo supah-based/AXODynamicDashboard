@@ -290,7 +290,7 @@
 .petLocker .closet button[data-slot=face] .kitSprite{height:auto;width:90%;max-height:100%}
 .petLocker .closet button[data-slot=face] .kitSprite{max-width:132px}
 .petLocker .closet button[data-slot=back] .kitSprite{max-width:89%}
-.paperDoll .fighterArt{mask-image:linear-gradient(transparent,#000 4% 97%,transparent),linear-gradient(90deg,transparent 1%,#000 11% 93%,transparent);mask-composite:intersect}
+.paperDoll .fighterArt svg{display:block}
 .petLocker .kitStage h2{overflow-wrap:anywhere;line-height:1.04}
 .petLocker .kitControls .schools button{grid-template-columns:24px minmax(0,1fr);grid-template-rows:auto;padding:6px 3px}
 .petLocker .kitControls .schools b{width:21px;height:24px}
@@ -327,7 +327,7 @@
  :root:not(.embedded) .petBook .card.den{position:sticky;top:76px}
 }
 .petBook .kitStage{--glow:var(--identity);min-height:clamp(338px,49dvh,630px)}
-.petBook #habitat .growthArt{height:auto;position:absolute;bottom:15%;width:min(calc(.68 * var(--size)),calc(.76 * var(--size) / 1% * 1cqh));filter:drop-shadow(0 10px 12px #10042282)}
+.petBook #habitat>.axoPetStage{height:auto;position:absolute;bottom:12%;width:min(87cqw,82cqh);filter:drop-shadow(0 10px 12px #10042282)}
 .petBook #habitat:after{width:24%;height:4%;bottom:15%;left:38%}
 .petBook .ageMark{position:absolute;inset:auto 0 0;padding:16px;text-align:center;background:linear-gradient(transparent,#070f1cbb)}
 .ageMark b,.ageMark small{display:block;color:white;text-shadow:0 2px 6px black;font:italic 950 23px/1.1 Geist;text-transform:uppercase;letter-spacing:-.03em}
@@ -345,7 +345,7 @@
 .petBook .growLine button,.rankSupply button{padding:7px 2px;color:#daebff;display:grid;justify-items:center;gap:2px;background:linear-gradient(#223749,#0c1929);border:1px solid #587b973d;border-radius:10px 4px;position:relative}
 .petBook .growLine button[aria-current]:before{position:absolute;content:"";left:6px;top:6px;width:7px;height:7px;border-radius:50%;background:var(--lime)}
 .petBook .growLine button[aria-pressed=true],.rankSupply button[aria-pressed=true]{border-color:var(--identity);background:linear-gradient(150deg,#284745,#0e2426);color:#e7fff8}
-.petBook .growLine button .kitSprite{height:clamp(44px,9dvh,100px);max-width:95%}
+.petBook .growLine button .axoPetStage{height:clamp(44px,9dvh,100px);max-width:95%}
 .petBook .growLine b{font:800 14px/1.2 Geist}
 .petBook .growLine span,.petBook .pathLevel span{font-size:11px;font-weight:600;color:#c2d2e5}
 .petBook .pathLevel{display:flex;align-items:center;justify-content:space-between;font:italic 820 17px/1.4 Geist;gap:5px;flex-wrap:wrap}
@@ -374,7 +374,7 @@
  .petBook .kitStage>.between{z-index:1}
  .petBook .kitControls{order:0}
  .petBook .scoutRecord{order:2}
- .petBook .growLine button .kitSprite{height:clamp(42px,14vw,90px)}
+ .petBook .growLine button .axoPetStage{height:clamp(42px,14vw,90px)}
  .petBook .ageMark{padding:6px}
  .petBook .ageMark b{font-size:17px}
  .petBook .kitControls>.between{gap:4px;flex-wrap:wrap}
@@ -391,14 +391,12 @@
 
 /* Leave a clear band between the nameplate and the tallest ears. */
 #habitat .paperDoll.floating{width:calc(min(48cqh,61cqw) * var(--doll))}
-#habitat .floatie{
+#habitat .paperDoll .floatie{
  position:absolute;transform:translateX(-50%);
  filter:drop-shadow(0 2px 2px #02061b) drop-shadow(0 0 7px color-mix(in srgb,var(--enamel) 44%,transparent))
 }
-.petBook #habitat:has(.floatie) .growthArt{width:min(57cqw,52cqh)}
-.petBook #habitat .floatie{bottom:calc(19% + min(57cqw,52cqh));width:min(20cqw,17cqh);left:50%}
 @media(prefers-reduced-motion:no-preference){
- #habitat .floatie{animation:lockerFloat 2.45s ease-in-out infinite}
+ #habitat .paperDoll .floatie{animation:lockerFloat 2.45s ease-in-out infinite}
  @keyframes lockerFloat{0%,100%{translate:0 3%;rotate:-2deg}50%{translate:0 -10%;rotate:2deg}}
 }
 .petLocker .floatShelf{margin:12px 0 10px}
@@ -441,11 +439,11 @@
 .hatchRoll button:hover{filter:brightness(1.13)}
 .hatchEntry,.birthHeader,.birthActions,.rollArt{display:flex;align-items:center;gap:10px}
 .hatchEntry input{background:#07101e;color:white;min-width:0;flex:1;border:1px solid #41647a}
-.birthHeader img{width:clamp(70px,8vw,104px);object-fit:contain;filter:drop-shadow(0 4px 11px color-mix(in srgb,var(--gene) 25%,transparent))}
+.birthHeader .axoPetStage{width:clamp(70px,8vw,104px);flex:none;filter:drop-shadow(0 4px 11px color-mix(in srgb,var(--gene) 25%,transparent))}
 .rollArt{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:5px;margin-bottom:15px}
 .rollArt figure{min-width:0;margin:0;text-align:center;border-radius:8px 3px;padding:4px 0;background:linear-gradient(180deg,#0b172600,#5788ba27);border-bottom:1px solid #80b0d64d}
 .rollArt figcaption{font:740 10px/1.2 Geist;color:#d9e7f6}
-.rollArt img{width:100%;max-width:60px;aspect-ratio:1;object-fit:contain}
+.rollArt .axoPetStage{width:100%;max-width:60px;aspect-ratio:1}
 .rollOdds{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;font:700 11px/1.4 Geist;color:#a6bad1;margin:11px 0 6px}
 .rollOdds b:before{content:'◆';margin-right:5px;font-size:9px}
 .rollSet{display:grid;gap:5px;margin-top:12px}
@@ -481,13 +479,13 @@
 @media(max-width:520px){
  .petLocker .hatchRoll{padding:11px}
  .petLocker .battleSpecs p{grid-template-columns:84px auto;font-size:11px}
- .birthHeader img{width:22%}
+ .birthHeader .axoPetStage{width:22%}
  .hatchRoll strong{font-size:16px}
  .hatchEntry input,.hatchRoll button{padding-inline:9px}
  .counters small{display:block}
 }
 @media(prefers-reduced-motion:no-preference){
- .birthHeader img{animation:hatchReveal .58s cubic-bezier(.15,.83,.3,1.3) both}
+ .birthHeader .axoPetStage{animation:hatchReveal .58s cubic-bezier(.15,.83,.3,1.3) both}
  @keyframes hatchReveal{0%{opacity:0;transform:translateY(12px) scale(.5) rotate(-8deg)}80%{opacity:1}100%{transform:none}}
 }
 .petLocker button .tradeoff{display:grid;gap:2px;line-height:1.16;font-weight:650}

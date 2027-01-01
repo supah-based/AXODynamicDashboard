@@ -99,7 +99,7 @@ try{
  const icons=switcher.locator('nav a');
  assert.deepEqual(await icons.evaluateAll(list=>list.map(a=>a.href)),[
   'https://www.axo.vision/','https://streams.axo.vision/?view=compact-intel',
-  'https://streams.axo.vision/arena/','https://streams.axo.vision/raids/'
+  'https://streams.axo.vision/arena/','https://streams.axo.vision/hatchery/','https://streams.axo.vision/raids/'
  ]);
  await page.evaluate(()=>sessionStorage.setItem('axo-raids-return','/?view=compact-intel&stream=base&invite=private'));
  await page.goto(home+'/raids');await shows('Manage your raids');await shows('Project setup');
@@ -125,7 +125,7 @@ try{
   if(width===320){
    await switcher.getByRole('button',{name:'Switch AXO product'}).click();
    await switcher.locator('#picker:popover-open').waitFor();
-   assert.equal(await switcher.locator('#picker a:visible').count(),4);
+   assert.equal(await switcher.locator('#picker a:visible').count(),5);
    await page.setViewportSize({width:1280,height:800});
    await switcher.locator('#picker').waitFor({state:'hidden'});
   }
@@ -182,7 +182,11 @@ try{
  assert.deepEqual(writes,[]);
  await fit(1120);
  await page.goBack();await shows('Manage your raids');
+ const hatcheryQuest=room.getByRole('link',{name:'Hatchery quests',exact:true});
+ assert.equal(await hatcheryQuest.count(),0);
  await tab('raid');await shows('AXO room is offline');
+ assert.equal(await hatcheryQuest.getAttribute('href'),'/hatchery/#quests');
+ await hatcheryQuest.click({trial:true});
  await art('rally');
  await canvas.waitFor();
  await page.emulateMedia({reducedMotion:'reduce'});
@@ -191,6 +195,7 @@ try{
  await page.goForward();await shows('AXO room is offline');
  // AXO pilot downtime must leave both independent project paths accessible.
  await room.locator('[data-path=projects]').click();await shows('Manage project');
+ assert.equal(await hatcheryQuest.count(),0);
  await page.goBack();await shows('AXO room is offline');
  await room.locator('[data-path=new]').click();await room.locator('.prWizard').waitFor();
  assert.equal(new URL(page.url()).searchParams.get('projectRaid'),'new');
@@ -252,6 +257,7 @@ try{
  await tab('studio');await room.locator('.xsBody').waitFor();
  await tab('packt');await page.waitForTimeout(250);assert.equal(await room.getByText('Couldn’t load this service.').count(),0);
  await tab('hunt');await shows('Find real questions');
+ await hatcheryQuest.click({trial:true});
  await tab('services');await shows('Project setup');
  // On a direct link the directory can return the signed cookie's account
  // before the wallet has been restored in the browser. Force this ordering.

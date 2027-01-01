@@ -334,10 +334,12 @@ try{
   await picker.locator('button[type="submit"]').click();
   const choice=picker.locator('[data-scout-research]');
   assert.deepEqual(JSON.parse(await choice.getAttribute('data-scout-research')),{chain:p.chain,address:p.address});
-  const native=picker.locator('.hs-actions a');
-  if(p.chain==='solana')assert.equal(await native.count(),0);
-  else assert.equal(new URL(await native.getAttribute('href')).searchParams.get('contract'),
-   'eip155:'+({robinhood:4663,arc:5042,bsc:56,base:8453})[p.chain]+':'+p.address);
+  const jump=new URL(await picker.locator('.hs-actions a').getAttribute('href'),page.url());
+  assert.equal(jump.origin,new URL(page.url()).origin);
+  assert.equal(jump.pathname,'/hatchery/');
+  assert.equal(jump.hash,'#feed');
+  assert.equal(jump.searchParams.get('chain'),p.chain);
+  assert.equal(jump.searchParams.get('address'),p.address);
  }
  await crewNetwork('').click();
  await picker.locator('button[type="submit"]').click();
@@ -452,9 +454,12 @@ try{
  assert.equal(await view.locator('[data-desk-chain]').count(),6);
  const signalCards=view.locator('[data-desk-signal-cards]');
  await rows.locator('[data-desk-inspect="'+Desk.poolKey(data[3])+'"]').click();
- const handoff=new URL(await page.locator('.axo-desk-dialog[open] .sb-crew-ref a').getAttribute('href'));
- assert.equal(handoff.origin,'https://axo.pet');
- assert.equal(handoff.searchParams.get('contract'),'eip155:4663:'+data[3].address);
+ const handoff=new URL(await page.locator('.axo-desk-dialog[open] .sb-crew-ref a').getAttribute('href'),page.url());
+ assert.equal(handoff.origin,new URL(page.url()).origin);
+ assert.equal(handoff.pathname,'/hatchery/');
+ assert.equal(handoff.hash,'#feed');
+ assert.equal(handoff.searchParams.get('chain'),'robinhood');
+ assert.equal(handoff.searchParams.get('address'),data[3].address);
  await page.keyboard.press('Escape');
  await signalCards.getByText('250 buys').waitFor();
  assert.match(await signalCards.innerText(),/5\/5 current pools with both metrics/);

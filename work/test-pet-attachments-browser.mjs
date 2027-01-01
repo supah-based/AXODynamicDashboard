@@ -13,6 +13,7 @@ try{
  const count=await page.evaluate(async()=>{
   const T=await import('./three.module.js');
   const {coats}=await import('./battle.js');
+  const {stageInfo,stageMarkup}=await import('./stages.js');
   const {fittings,sockets,feet,region,wornParts,placement}=await import('./axo-pet-attachments.mjs');
   const {sheet,paintedFighter,portraitFrame,inkFloat}=await import('./sprites.js');
   const {createDecal,disposeDecals}=await import('./decals.js');
@@ -41,6 +42,26 @@ try{
   const loaded=new Set();
   for(const [form,coat] of coats.entries()){
    const atlas=sheet({form});await atlas.loading;await atlas.motionReady;
+   const previous=[];
+   for(const [age,rank] of [1,4,7,10].entries()){
+    const info=stageInfo({form,rank});
+    const preview=document.createElement('div');
+    preview.innerHTML=stageMarkup({form,rank},false);
+    check(info.age===age&&info.src==='/pet/arena-'+coat+'-idle.webp','Wrong form or age '+coat);
+    check(preview.querySelector('image').getAttribute('href')===info.src&&
+     preview.querySelector('svg').getAttribute('aria-label')===info.label+' '+info.name,'Broken portrait '+coat);
+    check(!!preview.querySelector('.floatie')===(age===3),'Growth emblem '+coat);
+    const actor=paintedFighter(scene,0,{form,head:2,tool:2},rank,false,true);
+    for(const [i,state] of states.entries()){
+     actor.paint(i,state,-1);
+     actor.model.updateMatrixWorld(true);
+     const [hat,weapon]=actor.parts.map(part=>part.prop.getWorldPosition(new T.Vector3()));
+     const hand=actor.card.localToWorld(actor.gripPoint.clone());
+     check(hand.distanceTo(weapon)<1e-6,'Young fighter grip '+coat+' '+i);
+     if(age)check(hat.y>previous[i],'Young fighter growth '+coat+' '+i);
+     previous[i]=hat.y;
+    }
+   }
    const bare=paintedFighter(scene,0,{form},1,true);
    check(!bare.parts.length,'Unexpected gear for '+coat);
    const models=fittings.head.map((_,i)=>paintedFighter(scene,0,{form,head:i+1,tool:i+1},1,true));

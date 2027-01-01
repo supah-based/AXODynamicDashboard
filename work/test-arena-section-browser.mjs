@@ -38,8 +38,8 @@ try{
   const products=loc('axo-products[active=streams]');
   await fit('axo-products[active=streams]');await fit('#walletButton');
   const links=products.locator('a');
-  assert.equal(await links.count(),4);
-  for(const name of ['OS','Streams','Arena','Raids']){
+  assert.equal(await links.count(),5);
+  for(const name of ['OS','Streams','Arena','Hatchery','Raids']){
    const link=products.getByRole('link',{name:new RegExp('\\b'+name+'\\b','i')});
    assert(await link.locator('svg').isVisible(),'Labeled '+name+' icon at '+width);
   }
@@ -68,7 +68,7 @@ try{
   await group.waitFor();
   assert.equal(await group.locator('a[aria-current=page]').getAttribute('data-app'),'arena');
   assert.equal(await group.locator('[data-app=raids]').getAttribute('href'),'/raids/');
-  assert.equal(await group.locator('a:visible').count(),4);
+  assert.equal(await group.locator('a:visible').count(),5);
   if(folded)await page.keyboard.press('Escape');
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&document.getElementById('gameShell').clientHeight===innerHeight));
  }

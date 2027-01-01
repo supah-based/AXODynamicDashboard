@@ -597,6 +597,9 @@ html[data-theme="light"] :is(.sb-board,.sb-inspect) { --sb-aqua: #006965; --sb-w
 .sb-nest-art { background: url('/assets/axo-hatchery-header-v1.png') 38% 50% / cover no-repeat; }
 .sb-nest .sb-history { border-radius: 0; border: 0; }
 .sb-passport, .sb-crew-ref { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px; border-bottom: 1px solid var(--ax-divider); font-size: 13px; }
+.sb-passport-pet{display:flex;align-items:center;gap:6px;max-width:100%;font-weight:750;color:inherit;text-decoration:none;overflow-wrap:anywhere}
+.sb-passport-pet svg{flex:0 0 56px;width:56px;height:56px}
+.sb-passport-pet:hover{text-decoration:underline}
 .sb-passport small { display: block; margin-top: 3px; }
 .sb-crew-ref a { color: var(--ax-strong); text-decoration: underline; }
 .sb-board .axo-desk-signal-grid { margin-top: 8px; }

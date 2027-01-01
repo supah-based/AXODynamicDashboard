@@ -466,7 +466,7 @@ function boot(){
    landscape=kind==='reef'?skyline(field,game):null;
    models.forEach(({species,gear,level},i)=>{
     const ink=style==='ink';
-    const f=ink?createDecal(field,species,gear||{},mode==='reef',level):paintedFighter(field,species,gear,level,mode==='reef');
+    const f=ink?createDecal(field,species,gear||{},mode==='reef',level):paintedFighter(field,species,gear,level,mode==='reef',mode==='solo');
     if(ink)inkFloat(f,gear||{},level);
     f.tint=pets[species].color;
     if(kind!=='duel')f.keepsake=keepsake(field,f.form,f.floating);

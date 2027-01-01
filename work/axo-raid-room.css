@@ -111,6 +111,9 @@ svg{width:17px;height:17px;flex-shrink:0;vertical-align:middle}
 .inline{padding:0 2px;background:none;border:0;color:var(--mint)}
 .thread{color:var(--blue);text-decoration:none;font-size:13px}
 .thread:hover{text-decoration:underline}
+.roomQuest{line-height:1.55;text-wrap:pretty}
+.roomQuest a{display:inline-block;line-height:24px;color:var(--link,var(--mint));font-weight:650;text-underline-offset:3px}
+.roomQuest a:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 details{font-size:13px;color:var(--mute);margin-top:12px}
 summary{cursor:pointer;color:var(--mint)}
 details p{margin-top:7px}

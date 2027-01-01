@@ -11,12 +11,14 @@
   }catch{}
   location.assign('/arena/'+(/^#(battle|fighter|invite=[\w-]{24})$/.test(hash)?hash:''));
  };
- window.axoOpenRaids=()=>{
+ window.axoOpenRaids=()=>openProduct('raids');
+ window.axoOpenHatchery=()=>openProduct('hatchery');
+ function openProduct(key){
   const from=new URLSearchParams(location.search),back=new URLSearchParams({view:'compact-intel'});
   for(const key of ['stream','chain','section','id','address','pool','sniper'])if(from.has(key))back.set(key,from.get(key));
-  try{sessionStorage.setItem('axo-raids-return','/?'+back);}catch{}
-  location.assign('/raids/');
- };
+  try{sessionStorage.setItem('axo-'+key+'-return','/?'+back);}catch{}
+  location.assign('/'+key+'/');
+ }
  const id='stream-data-action-desk',rotationId='stream-data-chain-rotation',storageKey='axo-trading-desk-v1',pageSize=8;
  const picked=new Map(),painted=new WeakMap();
  let filters=Desk.criteria(axoReadJson(storageKey,{})||{}),sample=null,loading=false,error='',startedAt=0,limit=pageSize,showAll=false;

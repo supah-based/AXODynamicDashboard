@@ -161,7 +161,7 @@ function recap(r){
  return grid(result,stats);
 }
 const grid=(left,right)=>'<div class="grid"><div class="stack">'+left+'</div><div class="stack">'+right+'</div></div>';
-
+const roomQuest='<small class="roomQuest">AXO members · Your public X or Telegram post needs separate verification in <a href="/hatchery/#quests">Hatchery quests</a> for XP.</small>';
 
 function roomDesk({hunt,closed,enabled,cta}){
  const title=closed?'Round recaps':hunt?'Find real questions':'Team up on an AXO post';
@@ -181,6 +181,7 @@ function roomDesk({hunt,closed,enabled,cta}){
     <div><h2>${status}</h2><p>${next}</p></div>
     ${!closed?`<ol class="roundPath"><li>Join with Telegram</li><li>${hunt?'Find a thread':'Claim a role'}</li><li>Contribute</li></ol><small class="hostInfo">Join without a wallet · Host with 1M AXO</small>`:''}
     <div class="row controls">${controls}${closed?'':btn('tab','Recaps','quiet','recap','end')}</div>
+    ${roomQuest}
    </section>
    <section class="roomWindow roomShare"><div class="sysTitle">${icon('tg')} Project raids</div>
     <div><h2>Share an X post in your group</h2><p>Find your project, verify your holdings and preview the link. The bot sends it to your project’s Telegram chat once you confirm.</p></div>
@@ -231,6 +232,7 @@ function draw(){
  const intro='<section class="hero '+(hunt?'hunt':'')+'">'+(hunt?'':ghost('rally'))+'<div><span class="tag">'+(closed?'Recaps':hunt?'Fox Hunt':'Raid Room')+'</span></div><div><h1>'+about[0]+'</h1><p>'+about[1]+'</p><div class="row controls">'+cta+'</div></div></section>';
  const how=block('<h2>'+(!enabled?'Waiting for the AXO bot':state.paused?'On pause':me?closed?'No recaps yet':'No live round':'Join the room')+'</h2><p class="pad muted">'+(!enabled?'This community pilot opens when Telegram is connected on the server.':state.paused?'An admin paused new rounds. You can still read past recaps.':me?'Open a new round or come back when a teammate starts one.':'Link your AXO group membership with a private code from Telegram.')+'</p><hr class="sep"><h3>Who can join?</h3><p class="gap muted">Every group member can take part. To host, sign in with a wallet holding at least 1M AXO.</p><p class="pad tiny muted">Public replies are optional. Keep drafts original and disclose project ties.</p>');
  if(standalone&&!r&&!me)$('foot').innerHTML='';
+ if(r||!standalone)$('foot').insertAdjacentHTML('beforeend',roomQuest);
  $('app').innerHTML=select+(!r?standalone?roomDesk({hunt,closed,enabled,cta}):grid(intro,how):closed?recap(r):grid(hero(r)+roster(r),telegram(r)+team(r)));
  if($('round'))$('round').onchange=e=>{current[mode]=e.target.value;draw()};
 }

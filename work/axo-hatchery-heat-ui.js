@@ -8,7 +8,22 @@
   if(p.chain&&p.chain!=='robinhood')return '';
   const row=current(p),receipt=receipts.get(p.address.toLowerCase()),done=row?.completed||!!receipt,score=receipt?.heatScore??row?.heatScore,enabled=!!row?.canVote&&!done&&!busy;
   const message=notice||(receipt?'Saved '+receipt.heatScore+'/10 · '+receipt.epochId+' · '+receipt.xpAwarded+' XP from Hatchery':done?'Your heat call is saved'+(score!=null?' · '+score+'/10':''):loading?'Checking your Hatchery access…':!wallet()?'Connect your wallet to make a heat call here.':!state?.connected?'Connect Hatchery once to use your existing Pet and passport.':row?.reason||'No current Hatchery review task for this project.');
-  return '<section class="axo-hatchery-heat" data-hatchery-heat="'+esc(p.address.toLowerCase())+'" aria-label="Your Hatchery heat call"><div class="hh-heading"><b>Your heat call</b><span>Cold → hot · not safety</span></div><div class="hh-zones" role="group" aria-label="Choose project heat from 0 to 10">'+labels.map((label,n)=>'<button type="button" class="hh-zone" style="--heat:'+n+'" data-hatchery-score="'+n+'" data-hatchery-address="'+esc(p.address.toLowerCase())+'" aria-label="'+n+' of 10 · '+label+'" aria-pressed="'+(done&&score===n)+'" title="'+label+' · '+n+'/10" '+(!enabled?'disabled':'')+'>'+n+'</button>').join('')+'</div><div class="hh-legend" aria-hidden="true"><span>Ice cold</span><span>Neutral</span><span>Red hot</span></div><p class="hh-status" role="status" tabindex="-1">'+esc(message)+'</p><div class="hh-actions">'+(!wallet()?'<button type="button" class="btn" data-hatchery-connect>Connect wallet</button>':!state?.connected?'<button type="button" class="btn" data-hatchery-connect '+(busy?'disabled':'')+'>Connect Hatchery</button>':'<button type="button" class="btn" data-hatchery-refresh '+(busy?'disabled':'')+'>Check receipt</button>')+(state?.connected&&!row?.canVote&&!done?'<a href="https://axo.pet/hatchery" target="_blank" rel="noopener noreferrer">Pet &amp; passport ↗</a>':'')+'</div></section>';
+  return '<section class="axo-hatchery-heat" data-hatchery-heat="'+esc(p.address.toLowerCase())+'" aria-label="Your Hatchery heat call"><div class="hh-heading"><b>Your heat call</b><span>Cold → hot · not safety</span></div><div class="hh-zones" role="group" aria-label="Choose project heat from 0 to 10">'+labels.map((label,n)=>'<button type="button" class="hh-zone" style="--heat:'+n+'" data-hatchery-score="'+n+'" data-hatchery-address="'+esc(p.address.toLowerCase())+'" aria-label="'+n+' of 10 · '+label+'" aria-pressed="'+(done&&score===n)+'" title="'+label+' · '+n+'/10" '+(!enabled?'disabled':'')+'>'+n+'</button>').join('')+'</div><div class="hh-legend" aria-hidden="true"><span>Ice cold</span><span>Neutral</span><span>Red hot</span></div><p class="hh-status" role="status" tabindex="-1">'+esc(message)+'</p><div class="hh-actions">'+(!wallet()?'<button type="button" class="btn" data-hatchery-connect>Connect wallet</button>':!state?.connected?'<button type="button" class="btn" data-hatchery-connect '+(busy?'disabled':'')+'>Connect Hatchery</button>':'<button type="button" class="btn" data-hatchery-refresh '+(busy?'disabled':'')+'>Check receipt</button>')+(state?.connected&&!row?.canVote&&!done?'<a href="/hatchery/#passport">Pet &amp; passport</a>':'')+'</div></section>';
+ }
+ // Load the Arena portraits only for an owner with a verified Genesis ID.
+ let portraits=null;
+ function crewPet(pet){
+  if(!pet||!/^AXO-[0-9A-F]{10}$/.test(pet.genesisId))return '';
+  if(!portraits){
+   portraits='loading';
+   Promise.all([import('/pet/stages.js'),import('/pet/battle.js')]).then(([views,battle])=>{
+    portraits=p=>views.stageMarkup({form:battle.hatchRoll(p.genesisId).form,rank:p.level},false);
+    paint();
+   }).catch(()=>{portraits='unavailable';});
+  }
+  if(typeof portraits!=='function')return '';
+  return '<a class="sb-passport-pet" href="/hatchery/" title="View your Hatchery pet">'+portraits(pet)+
+   '<span>'+esc(pet.name)+'<small>Lv '+pet.level+' · '+pet.xp+' Pet XP · '+(pet.epochXp??'—')+' Epoch XP</small></span></a>';
  }
  function passport(){
   const signed=wallet(),me=signed&&state?.wallet===signed&&state.connected?state:null;
@@ -21,7 +36,7 @@
    const net=AxoHatcheryNetworks.networks[p.chain],url=AxoHatcheryNetworks.explorer(p);
    return url?'<p><a target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">'+esc(net.name+' · '+p.address.slice(0,7)+'…'+p.address.slice(-5))+' ↗</a> · '+(p.xp==null?'XP pending':esc(String(p.xp))+' XP')+'</p>':'';
   }).join('');
-  return '<div class="sb-passport" data-crew-passport><div><b>'+esc(label)+'</b><small role="status">'+esc(detail)+'</small>'+
+  return '<div class="sb-passport" data-crew-passport>'+crewPet(me?.pet)+'<div><b>'+esc(label)+'</b><small role="status">'+esc(detail)+'</small>'+
    (history?'<details><summary>My scout receipts</summary>'+history+'</details>':'')+'</div>'+
    '<button class="btn" type="button" '+(me?'data-hatchery-refresh':'data-hatchery-connect')+(busy||loading?' disabled':'')+'>'+
    (me?'Sync tasks':signed?'Connect Hatchery':'Connect wallet')+'</button></div>';
