@@ -1,6 +1,7 @@
 // Signed AXO.pet snapshots drive this screen. The visitor carousel and growth
 // preview are local presentation choices and never enter a hatch request.
 import {itemMarket} from './items.js';
+import {createReveal} from './reveal.js';
 import {playActivity} from './play.js';
 import {dailyBoard,remaining} from './daily.js';
 import {createHatcheryClient} from './client.js';
@@ -59,6 +60,9 @@ const initialDraft=()=>({chain:chains.includes(search.get('chain'))?search.get('
 let draft=initialDraft();
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
 let paused=motion.matches;
+const reveal=createReveal();
+const access=()=>state?.connected&&state.petAccess===true&&state.wallet===owner()?.toLowerCase();
+const context=()=>({paused,birth:arena?.birth});
 function tools(){
  document.body.classList.toggle('still',paused);
  $('.tools').innerHTML=(owner()?pad('sync','Refresh Hatchery'):'')+pad(paused?'play':'pause',paused?'Resume motion':'Pause motion')+
@@ -82,7 +86,7 @@ function preview(){
 }
 function chamber(){
  const pet=state?.pet,p=preview(),id=identity();
- const cuddle=route()==='nest'&&pet?.actions?.cuddle?.available&&!p.example;
+ const cuddle=access()&&route()==='nest'&&pet?.actions?.cuddle?.available&&!p.example;
  return `<section class="vault" aria-label="Pet growth">
   <div class="nameplate">
    <div class="tag">${p.example?'Preview':`Level ${p.rank}`} <i></i> ${e(p.label)}</div>
@@ -111,7 +115,7 @@ function gate(){
  if(!state?.connected)return btn('connect','Sign in to AXO.pet');
  if(!state.hatched)return link('passport',state.enrollment?.canHatch?'Hatch your pet':'Check social passport');
  if(!state.pet)return btn('sync','Refresh pet');
- if(!state.passportReady)return link('passport','Finish passport');
+ if(!access()||!state.passportReady)return link('passport','Finish Social Passport');
  if(state.passport?.canonicalAddress&&!state.passport.questAccess)return link('review','Review AXO');
  return '';
 }
@@ -119,12 +123,12 @@ function setup(){
  const s=state;
  const steps=[['Wallet',owner()&&s?.connected],['Link X &amp; Telegram',s?.enrollment?.canHatch||s?.passportReady],['Hatch your pet',s?.hatched]];
  return `<section class="panel setup">${heading('Start here','Your first hatch')}
-  <p>Hatch one of ten Arena pets. Train together and earn XP for real discoveries.</p>
+  <p>Link your wallet, X and Telegram in Social Passport to hatch your pet, play and earn XP.</p>
   <ol>${steps.map(([title,done],i)=>`<li class="${done?'complete':''}"><span>${done?icon('check'):'0'+(i+1)}</span>${title}</li>`).join('')}</ol>
   ${s?.hatched&&s.pet?link('passport','Open passport'):gate()}
   <div class="practice">
-   <small>Practice round · No XP</small>
-   <div>${['cuddle','play','train','rest'].map((k,i)=>btn(k,art([9,8,10,11][i])+'<b>'+k+'</b>',false,'careBtn')).join('')}</div>
+   <small>Collection preview · No account needed</small>
+   ${btn('preview',icon('egg')+' Watch '+(preview().age?'evolution':'hatching'),'','secondary')}
   </div>
  </section>`;
 }
@@ -133,6 +137,9 @@ const timer=t=>`<time data-countdown="${t}" title="${e(date(t))}">${remaining(t)
 const isCare=id=>['train','play','rest','cuddle'].includes(id);
 function care(){
  const p=state.pet;
+ if(!access())return `<section class="panel care">${heading('Pet care','Verify your passport')}<p>Your companion and progress are saved. Connect these accounts to care for your pet, level up and enter Arena.</p>
+ ${row('Wallet',e(short(owner())))}${row('X account',state.passport?.x?'Linked':'Link required')}${row('Telegram',state.passport?.telegram?'Linked':'Link required')}
+ ${link('passport','Open Social Passport')}${btn('sync','Refresh status',false,'under')}</section>`;
  const daily=state.daily;
  const careKeys=['cuddle','play','train','rest'];
  const happy=daily?.happy===true?'Happy AXO':p.streak>0?`${number(p.streak)} day${p.streak===1?'':'s'} in a row`:'Daily care';
@@ -159,8 +166,8 @@ function questReward(q){
  return q.sub;
 }
 function dailyRow(q,compact=false){
- const play=isCare(q.id);
- const dest=['x','telegram','friends'].includes(q.id)?'quests/'+q.id:q.id;
+ const play=isCare(q.id)&&access();
+ const dest=!access()?'passport':['x','telegram','friends'].includes(q.id)?'quests/'+q.id:q.id;
  const tag=play?'button':'a';
  const attrs=play?`data-do="${q.id}" ${!['guest','ready'].includes(q.state)?'disabled':''}`:`href="#${dest}"`;
  let status='';
@@ -199,7 +206,7 @@ function questLog(){
  const board=dailyBoard(state),m=state?.milestones;
  return `${auraBanner(board)}
   ${board.stale?btn('sync','Refresh daily quests'):''}
-  ${!state?.pet?'<p>Try care activities for free. Sign in and hatch a pet to record progress.</p>'+gate():!state.passportReady?gate():''}
+  ${!state?.pet?'<p>Verify your wallet, X and Telegram to unlock quests and earn XP.</p>'+gate():!state.passportReady?gate():''}
   <h3>Scout together</h3>${board.tasks.slice(0,2).map(q=>dailyRow(q)).join('')}
   <h3>Community</h3>${board.tasks.slice(2,5).map(q=>dailyRow(q)).join('')}
   <h3>Care &amp; training</h3>${board.tasks.slice(5).map(q=>dailyRow(q)).join('')}
@@ -251,7 +258,7 @@ function nftView(){
   else if(p.character&&!p.character.identityVerified)data+='<p>Restore both social connections on your passport to verify your fighter.</p>';
   else if(p.character&&!p.character.locked)data+='<p>Your fighter is awaiting passport verification.</p>';
   else if(!p.character)data+='<p>AXO.pet hasn’t confirmed character selection yet. Refresh your passport to check eligibility.</p><a class="secondary" href="/arena/#passport">Arena passport ↗</a>';
-  else if(!id.linked&&p.lineageId)data+=`<p>Use your permanent fighter and traits in Arena.</p>${btn('bind','Reveal in Arena')}`;
+  else if(access()&&!id.linked&&p.lineageId)data+=`<p>Use your permanent fighter and traits in Arena.</p>${btn('bind','Reveal in Arena')}`;
   else data+=`<a class="secondary" href="/arena/#passport">Arena passport ${icon('go')}</a>`;
  }
  return `<h3>NFT <span class="tag">${n.status==='minted'?'Soulbound · Robinhood':n.status==='unminted'?'Wallet bound · Unminted':'Status unknown'}</span></h3>${id?`<a href="#nest" class="mini">${stageMarkup(id,false)}<span><b>${e(p.name)}</b><small>${e(forms[id.form])} · ${stageInfo(id).label} · Lv ${id.rank}</small></span>${icon('right')}</a>`:''}${data}`;
@@ -270,11 +277,12 @@ function passport(){
  return `<p class="connected">${icon('check')} ${e(short(owner()))} · AXO.pet ${btn('disconnect','Unlink session',false,'inline')}</p>
   ${account('X account',p.x)}${account('Telegram',p.telegram)}
   ${row('AXO community',p.member?'<strong>Member</strong>':external('https://t.me/AXO_RH','Join Telegram'))}
-  ${!state.passportReady?`<p>Link accounts on AXO.pet, then come back and refresh. Check membership after joining.</p>
+  ${!state.passportReady?`<p>${!access()?'Connect your wallet, X and Telegram to unlock pet care, leveling and Arena. Refresh here after linking your accounts.':'Join the AXO Telegram and check your membership to unlock crew quests.'}</p>
   <div class="split">${btn('sync','Refresh links',false,'secondary')}${btn('membership','Check membership',!p.telegram)}</div>`:''}
   ${p.canonicalAddress&&!p.questAccess&&state.passportReady?link('review','Make your first AXO call'):''}
   ${state.pet.character?.canChoose?link('passport/character','Choose your Arena pet'):state.pet.character?.locked?row('Arena character',e(forms[state.pet.character.form])+' · Permanent'):''}
   <p>Pets stay with their original wallet. Changing your look preserves your progress.</p>
+  ${access()&&state.pet.character?.locked?btn('replay',icon('egg')+' Replay '+(stageInfo({rank:state.pet.level}).age?'evolution':'reveal'),false,'secondary'):''}
   ${nftView()}${itemMarket(state)}`;
 }
 const exactLink=({chain,address})=>{
@@ -292,7 +300,7 @@ function feed(){
   <label class="tick"><input name="share" type="checkbox">Share my discovery with the Streams community</label>
   <label class="tick"><input name="radar" type="checkbox" disabled>Also nominate it for Alpha Radar</label>
   <div class="split"><button type="button" class="secondary" data-do="back">Edit</button><button class="primary">Toss ${e(offer.symbol||'contract')} gem</button></div></form>`;
- const ready=state?.pet&&g?.available;
+ const ready=access()&&g?.available;
  return `<p>Find a project worth investigating. Paste its ${sol?'mint':'contract'} and verify the match before feeding your pet.</p>
  <form id="lookup">
   <label>Network<select name="chain">${chains.map(k=>`<option value="${k}" ${k===draft.chain?'selected':''}>${e(networks.networks[k].name)}</option>`).join('')}</select></label>
@@ -345,7 +353,7 @@ async function inspect(el){
 }
 
 function review(){
- if(!state?.pet||!state.passportReady)return `<p>Make an independent heat call on contracts from other scouts. Start with AXO, then help the community review Robinhood projects.</p>${gate()}`;
+ if(!access()||!state.passportReady)return `<p>Make an independent heat call on contracts from other scouts. Start with AXO, then help the community review Robinhood projects.</p>${gate()}`;
  const queue=[...state.projects].sort((a,b)=>Number(b.canVote)-Number(a.canVote)||Number(a.completed)-Number(b.completed));
  const q=queue.find(p=>p.address===selected);
  if(q?.canVote)return `${btn('queue',icon('left')+'All projects',false,'inline')}
@@ -401,7 +409,7 @@ async function shareInvite(action){
  }
 }
 function quests(){
- if(!social)return questLog();
+ if(!social||!access())return questLog();
  const tabs=`<a href="#quests" class="inline questBack">${icon('left')}All daily quests</a>
   <div class="tabs questTabs">${[['x','X post'],['telegram','Telegram'],['friends','Invite']].map(([key,title])=>`<a href="#quests/${key}" data-social="${key}" ${social===key?'aria-current="page"':''}>${title}</a>`).join('')}</div>`;
  if(social==='friends')return tabs+invites();
@@ -433,8 +441,9 @@ function rewards(){
   ${row(e(p.epoch||'Epoch unavailable'),m?.resetsAt?'Ends '+when(m.resetsAt):'')}
   ${m?`<h3>Crew milestones</h3>${row('Progress',number(m.progress)+' / '+number(m.goal))}${bar(m.progress,m.goal)}
    ${m.tiers.map(t=>row(`${e(t.label)} · ${number(t.threshold)}`,`${t.claimed?'Claimed':t.claimable?'Ready':t.unlocked?'Unlocked':'Locked'} · ${number(t.bonusXp)} XP`)).join('')}
-   ${m.canClaim?btn('claim',`Claim ${number(m.claimableXp)} bonus XP`):''}`:'<p>No active Crew milestones returned.</p>'}
+   ${access()&&m.canClaim?btn('claim',`Claim ${number(m.claimableXp)} bonus XP`):''}`:'<p>No active Crew milestones returned.</p>'}
   ${rewards?.holding?row('Holding bonus',rewards.holding.multiplierPct==null?'Balance check needed':number(rewards.holding.multiplierPct)+'% · '+(rewards.holding.status==='FROZEN_VERIFIED'?'Final':'Preview')):''}
+  ${access()?row('Social Passport','Verified · '+e(short(owner()))):link('passport','Restore Social Passport to earn XP')}
   <h3>Activity</h3>${ledger('pet','Pet XP history')}${ledger('epoch','Epoch XP history')}
   <details><summary>Contract receipts</summary>${state.nominations.map(q=>row(e(networks.networks[q.chain].name)+' · '+external(networks.explorer(q),short(q.address)),q.xp==null?'Pending':number(q.xp)+' XP')).join('')||'<p>No contract receipts yet.</p>'}</details>
   ${p.epoch?`<div class="lookup">${btn('epoch','See this week’s crew progress',false,'inline')}</div>`:''}
@@ -507,7 +516,7 @@ async function player(bind=false){
 }
 // Each request belongs to one wallet generation. A late reply cannot
 // populate the next account or silently repeat a request after a timeout.
-async function run(label,request,onSuccess,kind='snapshot'){
+async function run(label,request,onSuccess,kind='snapshot',event='sync'){
  if(busy||!owner())return;
  const hadAura=dailyBoard(state).aura.active;
  const stamp=generation,who=owner(),current=()=>stamp===generation&&owner()===who;
@@ -529,13 +538,20 @@ async function run(label,request,onSuccess,kind='snapshot'){
   onSuccess?.(result);done=true;
  }catch(err){
   if(!current())return;
-  if(kind==='sync'||err.status===401){state=arena=choice=null;loadError=err.status!==401;}
+  if(err.code==='passport_required'&&kind!=='sync'){
+   // Restore the owner's read-only view without retrying the denied action.
+   reveal.cancel();state=arena=choice=null;
+   const locked=await api.load(true).catch(()=>null);
+   if(!current())return;
+   state=locked;loadError=!locked;
+  }else if(kind==='sync'||err.status===401){reveal.cancel();state=arena=choice=null;loadError=err.status!==401;}
   if(kind!=='lookup')offer=null;
   notify(err.code===4001?'Sign-in cancelled.':err.message||'Unable to verify this action. Refresh your passport.',true);
  }finally{
   if(current()){
    busy='';paint();
-   if(done&&kind==='snapshot'){
+   const shown=done&&['snapshot','sync'].includes(kind)&&reveal.observe(state,{...context(),event});
+   if(done&&kind==='snapshot'&&!shown){
     celebrate(state?.careReceipt?.action);
     const {aura}=dailyBoard(state);
     if(!hadAura&&aura.active)notify(($('#feedback').hidden?'':$('#feedback').textContent+' · ')+aura.name+' aura unlocked!');
@@ -548,7 +564,7 @@ function refresh(force=true){
  return run('Syncing…',()=>api.load(force),undefined,'sync');
 }
 function reset(){
- cancelRound();choice=null;++generation;busy='';state=arena=offer=rank=null;selected='';form=0;draft=initialDraft();social=questTab();loadError=false;
+ reveal.cancel();cancelRound();choice=null;++generation;busy='';state=arena=offer=rank=null;selected='';form=0;draft=initialDraft();social=questTab();loadError=false;
  notify('');paint();if(owner())void refresh(false);
 }
 function report(label){
@@ -563,8 +579,8 @@ function cancelRound(){
  round?.abort();round=null;
 }
 async function activity(action,consent){
- if(round||busy)return;
- const feed=action==='feed',ticket=offer,pet=state?.pet,stamp=generation,who=owner(),practice=!pet;
+ if(round||busy||!access())return;
+ const feed=action==='feed',ticket=offer,pet=state?.pet,stamp=generation,who=owner();
  if(feed&&(!pet||!ticket||ticket.expires<=Date.now())){
   offer=null;paint();notify('Check the contract again. The preview expired.',true);return;
  }
@@ -574,9 +590,8 @@ async function activity(action,consent){
  const id=identity()||preview();
  try{
   const done=await playActivity({action,form:id.form,rank:id.rank,name:pet?.name||id.name,
-   practice,paused,symbol:feed?ticket.symbol:null,signal:controller.signal});
+   paused,symbol:feed?ticket.symbol:null,signal:controller.signal});
   if(!done||generation!==stamp||who!==owner()||controller.signal.aborted||pet!==state?.pet)return;
-  if(practice){notify('Practice complete. Hatch a pet to start earning XP.');celebrate(action);return;}
   if(feed){
    if(ticket!==offer||ticket.expires<=Date.now()){
     offer=null;paint();notify('Your preview expired. Check the contract again.',true);return;
@@ -600,7 +615,7 @@ async function activity(action,consent){
 }
 let shownDay='',refreshedAt=0;
 function tick(){
- if(document.hidden||round||busy)return;
+ if(document.hidden||round||busy||reveal.active)return;
  const now=Date.now();
  for(const t of document.querySelectorAll('time[data-countdown]'))t.textContent=remaining(Number(t.dataset.countdown),now);
  // Never discard a proof, edit, or vote when midnight passes.
@@ -627,6 +642,11 @@ document.addEventListener('click',ev=>{
  if(el.hasAttribute('data-index')){notify('');selected=state.projects[Number(el.dataset.index)].address;paint();return;}
 
  switch(a){
+  case 'preview':{
+   if(state?.pet)return;
+   reveal.unlock();const p=preview();reveal.preview(p.form,p.rank,{paused});break;
+  }
+  case 'replay':if(access()){reveal.unlock();reveal.replay(state,context());}break;
   case 'left':case 'right':form=(form+(a==='left'?-1:1)+forms.length)%forms.length;paint();break;
   case 'choose':{
    if(!choosing())return;
@@ -639,7 +659,7 @@ document.addEventListener('click',ev=>{
    if(route()==='nest'&&state?.pet?.actions?.cuddle?.available&&!preview().example)void activity('cuddle');
    else celebrate();
    break;
-  case 'activate':if(state?.referrals?.canActivate)void run('Checking invitation…',api.activateReferral,report('Invitation activated'));break;
+  case 'activate':if(access()&&state?.referrals?.canActivate)void run('Checking invitation…',api.activateReferral,report('Invitation activated'));break;
   case 'share':case 'copy':void shareInvite(a);break;
   case 'epoch':case 'market':void inspect(el);break;
   case 'wallet':void window.axoHolderSignIn();break;
@@ -647,12 +667,12 @@ document.addEventListener('click',ev=>{
   case 'disconnect':void run('Disconnecting…',api.disconnect,()=>{draft=initialDraft();selected='';choice=rank=null;});break;
   case 'sync':void refresh();break;
   case 'membership':void run('Checking membership…',api.membership,()=>notify('AXO membership verified.'));break;
-  case 'bind':void run('Revealing…',()=>player(true),()=>notify('Your Arena fighter is linked.'),'arena');break;
+  case 'bind':if(access())void run('Revealing…',()=>player(true),()=>notify('Your Arena fighter is linked.'),'arena');break;
   case 'queue':selected='';paint();break;
   case 'back':offer=null;paint();break;
-  case 'claim':void run('Claiming…',api.claim,report('Milestone claimed'));break;
+  case 'claim':if(!access())break;reveal.unlock();void run('Claiming…',api.claim,report('Milestone claimed'));break;
   case 'play':case 'cuddle':case 'rest':case 'train':
-   void activity(a);break;
+   reveal.unlock();void activity(a);break;
  }
 });
 document.addEventListener('input',ev=>{
@@ -670,6 +690,8 @@ document.addEventListener('change',ev=>{
 document.addEventListener('submit',ev=>{
  ev.preventDefault();
  if(busy||!owner()||!state?.connected)return;
+ if(!access()&&ev.target.id!=='hatch')return;
+ reveal.unlock();
  const fields=new FormData(ev.target);
  switch(ev.target.id){
   case 'choosePet':{
@@ -679,12 +701,12 @@ document.addEventListener('submit',ev=>{
     choice=rank=null;
     if(location.hash==='#passport/character')history.replaceState(null,'','#passport');
     notify(forms[r.pet.character.form]+' is locked in. Your progress is intact.');
-   });break;
+   },'snapshot','choice');break;
   }
   case 'hatch':
    void run('Hatching…',()=>api.hatch(fields.get('name')),r=>{
     rank=null;draft.name='';notify(r.pet?`Meet ${r.pet.name}! Your companion is ready.`:'Refresh to verify the hatch.');
-   });break;
+   },'snapshot','hatch');break;
   case 'lookup':
    if(!state.pet||!(draft.chain==='solana'?state.solanaScout?.gate:state.scout)?.available)return;
    void run('Checking contract…',()=>api.preview(draft.chain,draft.reference.trim()),null,'lookup');break;
@@ -704,11 +726,12 @@ document.addEventListener('submit',ev=>{
  }
 });
 window.addEventListener('hashchange',()=>{
+ if(reveal.active){reveal.cancel();reveal.observe(state,{silent:true});}
  cancelRound();choice=null;notify('');offer=null;selected='';rank=null;paint();
  $('#deck').focus({preventScroll:true});window.scrollTo(0,0);
 });
 window.addEventListener('axo:wallet-state',reset);
-window.addEventListener('pagehide',cancelRound);
+window.addEventListener('pagehide',()=>{cancelRound();reveal.cancel();});
 window.addEventListener('pageshow',ev=>{if(ev.persisted)reset();});
 $('#code').innerHTML=Array.from({length:28},(_,i)=>`<span style="left:${i*3.7}%;animation-delay:-${i*1.72}s;animation-duration:${9+i%9}s">${Array.from({length:14+i%9},(_,j)=>'AXO_01·+△'[Math.floor(i*i+j*j*1.4)%9]).join('')}</span>`).join('');
 reset();

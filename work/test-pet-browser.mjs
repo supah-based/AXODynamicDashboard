@@ -1,3 +1,4 @@
+import {signedArena} from './test-pet-passport-fixture.mjs';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 const home=process.env.AXO_TEST_URL||'http://127.0.0.1:43187';
@@ -24,17 +25,17 @@ try{
  await page.route('**/*',route=>{
   const u=new URL(route.request().url());
   if(u.origin!==home&&/^https?:/.test(u.protocol))return route.abort();
-  if(u.pathname==='/api/pet/state')return route.fulfill({json:{now:Date.now(),owner:null,pet:null,calls:[],candidates:[{
-   symbol:'Test pool',provider:'Fixture',chain:'base',address:wallet,pool:wallet,key:'base:'+wallet+':'+wallet,seenAt:Date.now(),
-   liquidity:120000,price:.32,volume1:52000,explorer:'https://basescan.org/address/'+wallet},...copies]}});
   return route.continue();
  });
+ const fixturePet=await signedArena(page,{candidates:[{
+  symbol:'Test pool',provider:'Fixture',chain:'base',address:wallet,pool:wallet,key:'base:'+wallet+':'+wallet,seenAt:Date.now(),
+  liquidity:120000,price:.32,volume1:52000,explorer:'https://basescan.org/address/'+wallet},...copies]});
  await page.goto(home+'/pet/');
  await page.locator('#habitat canvas').waitFor();
- const idle=await page.evaluate(()=>localStorage.getItem('axo-pet-preview-1'));
+ const idle=structuredClone(fixturePet);
  await page.locator('#habitat canvas').click();
  await page.locator('#habitat').press('Enter');
- assert.equal(await page.evaluate(()=>localStorage.getItem('axo-pet-preview-1')),idle,'Greeting should never change XP or spend a care action');
+ assert.deepEqual(fixturePet,idle,'Greeting should never change XP or spend a care action');
  await click('den','quests');
  assert.equal(await page.locator('[data-quest]:disabled').count(),2);
  assert.match(await page.locator('.questboard a').first().getAttribute('href'),/\/raids\/\?quest=hunt/);
@@ -73,14 +74,14 @@ try{
  await page.locator('#naming [type=submit]').click();await page.locator('.denName h1').getByText('Rio').waitFor();
  await nav('gear');await page.locator('[data-slot=head]').first().click();await page.locator('[data-slot=tool]').first().click();
  await page.locator('[data-slot=face]').last().click();await page.locator('[data-slot=companion]').first().click();
- await screen('gear');await nav('passport');assert.equal(await page.locator('.steps>div').count(),10);
+ await screen('gear');await nav('passport');await page.locator('.petBook').waitFor();assert.equal(await page.locator('[data-upgrade]').count(),10);
  await nav('battle');await click('action','changePet');await page.locator('#duel canvas').waitFor();
  await click('action','begin');await page.locator('.moves').waitFor();
  assert.equal(await page.locator('.ability').count(),6);
  assert.equal(await page.locator('.fighter [role=meter]').count(),2);
  const original=await page.locator('#duel canvas').elementHandle();
  await screen('moon-gate');
- await page.keyboard.press('1');await click('move','skill');
+ await page.keyboard.press('1');await page.getByText('Turn 2 / 12').waitFor();await click('move','skill');
  await page.getByText('Turn 3 / 12').waitFor();
  assert(await original.evaluate(canvas=>canvas===document.querySelector('#duel canvas')));
  await click('move','guard');await page.getByText('Turn 4 / 12').waitFor();
@@ -141,5 +142,5 @@ try{
  await raid.locator('.more').click();await raid.locator('[data-a=tab][data-id=hunt]').click();
  await raid.getByText('Find real questions').waitFor();await noOverflow();
  assert.deepEqual(errors,[]);
- console.log('Chrome passed • Three.js, care, feeds, gear, guest persistence, battle controls, responsive Pet, Streams embed and Raid Room.');
+ console.log('Chrome passed • Three.js, care, feeds, gear, signed persistence, battle controls, responsive Pet, Streams embed and Raid Room.');
 }finally{await browser.close();}

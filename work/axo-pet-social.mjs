@@ -1,4 +1,4 @@
-// X is an optional profile link. Match access always uses the signed wallet.
+// X is an optional profile link. Arena admission uses the verified Hatchery passport.
 // No social token, handle or wallet address is copied into arena packets.
 import {createHash,randomBytes} from 'node:crypto';
 import {publicOrigin} from './axo-request-origin.mjs';
@@ -12,7 +12,7 @@ export function xLinker({db,identity,now,config=process.env,request=fetch}){
   const origin=req.headers.origin;
   const redirect=origin+'/pet/';
   const update=record=>db.update(data=>{
-   check(identity(req)===owner,'Verify the same wallet again.',401);
+   check(identity(req,record)===owner,'Verify the same wallet again.',401);
    data.social??={};
    if(!record){delete data.social[owner];return;}
    check(!Object.entries(data.social).some(([address,row])=>address!==owner&&row.id===record.id),'That X account is already linked to another wallet.',409);

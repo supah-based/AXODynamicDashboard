@@ -21,7 +21,7 @@
 .denBreed:before{display:inline-block;content:'';background:var(--friend);width:.5em;transform:skewX(-19deg);height:1em;margin:0 12px 0 3px;box-shadow:.3em 0 #eafffa85;vertical-align:-.1em}
 .denName,.denBond,.denProgress>div,.denRoster>div:first-child,.denTop,.friendLog button{display:flex;align-items:center}
 .denName{gap:16px;margin:9px 0;container-type:inline-size}
-.denName h1{padding:0 .2em .08em .06em;margin:0 -.14em -.08em -.06em;font:950 italic max(18px,calc(min(134px,(100cqw - 52px)*.306)*var(--size)))/1 Geist;letter-spacing:-.08em;overflow-wrap:anywhere;min-width:0}
+.denName h1{padding:0 .2em .08em .06em;margin:0 -.14em -.08em -.06em;font:950 italic max(18px,calc(min(134px,(100cqw - 52px)*.273)*var(--size)))/1 Geist;letter-spacing:-.08em;overflow-wrap:anywhere;min-width:0}
 .denName button,.denBond,.denRoster button,.denTop button{border:1px solid #bee8ff4d;background:#0a1a2ed9;color:#fff;box-shadow:0 3px 10px #02061342}
 .denName button{padding:0;flex:none;width:34px;height:34px;font-size:20px;border-radius:50%}
 .denId>strong{display:block;color:#fffbeb;font:720 clamp(14px,1.42vw,35px)/1.15 Geist;letter-spacing:-.04em}

@@ -1,3 +1,4 @@
+import {signedArena} from './test-pet-passport-fixture.mjs';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {powers} from './axo-pet-field.mjs';
@@ -58,6 +59,7 @@ try{
    return native(callback,ms,...a);
   };
  });
+ await signedArena(page);
  await page.goto(home+'/arena/?mode=duel');
  await loc('#champ canvas').waitFor();
  await tour('duel');

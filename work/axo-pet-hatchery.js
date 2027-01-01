@@ -12,11 +12,15 @@ const date=t=>t?new Date(t).toLocaleString([], {month:'short',day:'numeric',hour
 const lineage=p=>pets.findIndex(x=>p?.lineage===x.name+' '+x.affinity);
 const changed=()=>Error('Your wallet changed. Check your connection before continuing.');
 
-export function createHatchery({read,esc,link,access,draw,notice}){
+export function createHatchery({read,esc,link,access,draw,notice,onSnapshot}){
  let data=null,epoch=null,job=null,epochAt=0,revision=0;
  const wallet=()=>read()?.owner;
  const current=()=>data?.wallet===wallet()&&data?.connected?data:null;
- const reset=()=>{data=null;revision++;};
+ const reset=()=>{data=null;revision++;onSnapshot?.(null);};
+ function accept(next,event='sync'){
+  data=next;
+  return onSnapshot?.(next,event);
+ }
  function active(p){
   const linked=current()?.pet;
   return linked&&p.companion&&(p.birth?p.birth.genesisId===linked.genesisId:lockedCharacterForm(linked)===null&&formOf(p.gear)===0)&&p.species===lineage(linked)?linked:null;
@@ -30,12 +34,12 @@ export function createHatchery({read,esc,link,access,draw,notice}){
  }
  async function resume(force=false){
   const owner=wallet(),rev=++revision;
-  if(!owner){data=null;return;}
+  if(!owner){reset();return;}
   try{
    const next=await request(force?'?refresh=1':'');
    if(rev!==revision||owner!==wallet())return;
    if(next.wallet!==owner)throw changed();
-   data=next;
+   return accept(next);
   }catch(e){if(rev===revision)data=null;if(force)throw e;}
  }
  async function connect(){
@@ -56,7 +60,8 @@ export function createHatchery({read,esc,link,access,draw,notice}){
    const signature=await provider.request({method:'personal_sign',params:[hex,owner]});
    if(owner!==wallet()||await account()!==owner)throw changed();
    const next=await request('/verify',{signature});
-   if(next.wallet!==owner||!next.connected)throw changed();
+   if(owner!==wallet()||next.wallet!==owner||!next.connected)throw changed();
+   accept(next);
   }
   if(owner!==wallet())throw changed();
   await resume();
@@ -69,7 +74,7 @@ export function createHatchery({read,esc,link,access,draw,notice}){
    const next=await request('/care',{owner,action});
    if(rev!==revision||owner!==wallet()||next.wallet!==owner)throw changed();
    if(next.careReceipt?.action!==action||!next.pet||!next.connected)throw Error('Check AXO.pet for confirmation.');
-   data=next;draw();notice(labels[action]+' saved on AXO.pet · '+number(next.pet.xp)+' verified pet XP');
+   accept(next);draw();notice(labels[action]+' saved on AXO.pet · '+number(next.pet.xp)+' verified pet XP');
   }catch(e){
    if(rev===revision){data=null;await resume();draw();}
    throw e;
@@ -131,7 +136,10 @@ export function createHatchery({read,esc,link,access,draw,notice}){
   if(!owner)throw changed();
   const next=await request(route,{owner,...input});
   if(rev!==revision||owner!==wallet()||next.wallet!==owner)throw changed();
-  if((next.receipt||route==='/hatch')&&next.connected)data=next;
+  if((next.receipt||route==='/hatch')&&next.connected){
+   const first=route==='/hatch'&&current()?.hatched===false&&next.hatched===true;
+   accept(next,first?'hatch':'sync');
+  }
   return next;
  }
  return {reset,current,active,resume,connect,save,saveKey,panel,publicBoard,vitalBars,lineage,scout:submit,hatch:name=>submit('/hatch',{name})};

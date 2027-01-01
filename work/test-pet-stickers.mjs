@@ -1,3 +1,4 @@
+import {signedArena} from './test-pet-passport-fixture.mjs';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {powers} from './axo-pet-field.mjs';
@@ -36,7 +37,7 @@ const fit=async()=>{
  assert.deepEqual(problems,[]);
 };
 try{
- await page.route('**/api/pet/state',r=>r.fulfill({json:{now:Date.now(),owner:null,pet:null,calls:[],candidates:[]}}));
+ const pet=await signedArena(page);
  await page.addInitScript(()=>{if(!localStorage.getItem('axo-pet-render'))localStorage.setItem('axo-pet-render','model');});
  await page.goto(home+'/pet/#fighter');
  assert.equal(await page.evaluate(()=>localStorage.getItem('axo-pet-render')),'hd');
@@ -52,22 +53,22 @@ try{
   assert((await button('action','demo').textContent()).includes(ultimate));
   assert((await button('action','demoPet').textContent()).includes(special));
   const index=await page.evaluate(()=>window.clips.length);
-  const old=await page.evaluate(()=>localStorage.getItem('axo-pet-preview-1'));
+  const old=JSON.stringify(pet);
   await click('action','demo');
   assert.equal(await page.locator('.ultSlate strong').textContent(),ultimate);
   await page.waitForFunction(()=>!!document.querySelector('.demo:enabled'));
-  assert.equal(await page.evaluate(()=>localStorage.getItem('axo-pet-preview-1')),old);
+  assert.equal(JSON.stringify(pet),old);
   const fx=await page.evaluate(index=>window.clips.slice(index).filter(c=>c.atlas===12),index);
   assert.equal(fx.length,1,ultimate+' should have one signature sound');
   assert.equal(fx[0].at,[0,1,2,3,4,1,0,2][i]*2.4);
   {
    await click('action','demoPet');
    await page.locator('.demo:enabled').waitFor();
-   assert.equal(await page.evaluate(()=>localStorage.getItem('axo-pet-preview-1')),old);
+   assert.equal(JSON.stringify(pet),old);
   }
   assert.match(await page.locator('.fighter.hero img').getAttribute('src'),/arena-\w+-idle\.webp/);
  }
- const saved=await page.evaluate(()=>localStorage.getItem('axo-pet-preview-1'));
+ const saved=JSON.stringify(pet);
  assert(await page.evaluate(()=>window.clips.length>0),'Audio should start from a user gesture');
  const speakers=page.locator('[data-audio]');
  await speakers.click();
@@ -75,7 +76,7 @@ try{
  await click('action','demoChain');
  await page.locator('.demo:enabled').waitFor();
  assert.equal(await page.evaluate(()=>window.clips.length),before,'Mute gates the whole chain');
- assert.equal(await page.evaluate(()=>localStorage.getItem('axo-pet-preview-1')),saved);
+ assert.equal(JSON.stringify(pet),saved);
  await click('form',4);
  await page.reload();await page.locator('#duel canvas').waitFor();
  assert.equal(await button('form',4).getAttribute('aria-pressed'),'true');
@@ -190,7 +191,7 @@ try{
  await button('move','vault').waitFor();
  await click('move','vault');
  await page.getByText('Turn 3 / 12').waitFor();
- const recent=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('axo-pet-preview-1')).battle.log[0]);
+ const recent=()=>structuredClone(pet.battle.log[0]);
  assert.equal((await recent()).strike,7);assert.equal((await recent()).delta,0);
  assert(await button('move','guard').isDisabled());
  await click('move','pulse');assert.equal((await recent()).strike,8);

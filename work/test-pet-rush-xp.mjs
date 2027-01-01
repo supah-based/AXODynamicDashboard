@@ -1,3 +1,4 @@
+import {hatchRoll} from './axo-pet-genetics.mjs';
 // Real Streams HTTP bridge and private store. All wallets, cookies, keys and
 // native responses are disposable fixtures. No request goes to AXO.pet.
 import assert from 'node:assert/strict';
@@ -57,8 +58,12 @@ function resetBridge(database=db,key=secret){
  },fetchImpl:upstream});
 }
 function board(wallet){
- return {hatched:true,projectQuests:[],player:{participation:{complete:true}},
-  pet:{name:'Scout',level:2,xp:50,lineage:{label:'Emerald Protocol Builder'}},
+ const genesisId='AXO-012345ABCD';
+ return {hatched:true,projectQuests:[],player:{ownerAddress:wallet,participation:{complete:true}},
+  dailyPromotionQuest:{prerequisites:{xConnected:true,telegramConnected:true}},
+  pet:{name:'Scout',level:2,xp:50,lineageId:'emerald_sprout',lineage:{label:'Emerald Protocol Builder'},
+   genesisId,nft:{status:'OFFCHAIN_WALLET_BOUND',ownerAddress:wallet,chainId:4663},
+   arena:{...hatchRoll(genesisId),genesisId,selection:'random',locked:true,canChoose:false,identityVerified:true}},
   ledger:{currentEpochId:epochId,currentEpochXp:11},
   scoutRush:issuer?.capability(wallet)??{version:1,eligible:true,epochId,...windowInfo,receipts:[]}};
 }

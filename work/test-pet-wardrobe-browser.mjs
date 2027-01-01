@@ -1,4 +1,5 @@
 // The wallet, NFT detail and XP examples here are isolated browser fixtures.
+import {signedArena,passport} from './test-pet-passport-fixture.mjs';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {slots,forms,hatchRoll} from './axo-pet-battle.mjs';
@@ -15,8 +16,7 @@ const wallet='0x'+'b'.repeat(40);
 const profile={species:0,gear:{form:2},feeds:13,playXP:2940,history:[],wins:0,played:1};
 const original={name:'Suki',lineage:'Sapphire Chain Courier',lineageId:'sapphire_tide',xp:40,level:2,
  genesisId:'AXO-BEEF123456',epochXp:70,nft:{status:'unminted'},vitals:{happiness:91,curiosity:50,bond:20,energy:40},actions:{}};
-const linked={wallet,connected:true,checkedAt:Date.now(),pet:null};
-let signed=false;
+const linked=passport(wallet,original);
 const errors=[],sheets=new Set(),writes=[];
 page.on('pageerror',e=>errors.push(e.message));
 page.on('response',r=>{
@@ -24,7 +24,7 @@ page.on('response',r=>{
  if(path.startsWith('/pet/kit-')&&r.ok())sheets.add(path);
  if(path.startsWith('/pet/')&&r.status()>=400)errors.push(path);
 });
-page.on('request',req=>{if(req.method()==='POST')writes.push(req.url());});
+page.on('request',req=>{if(req.method()==='POST'&&!req.url().endsWith('/api/pet/action'))writes.push(req.url());});
 page.on('websocket',ws=>{if(ws.url().includes('/api/pet/arena'))errors.push('Power runs cannot open multiplayer rooms');});
 try{
  await page.addInitScript(()=>{
@@ -34,13 +34,13 @@ try{
    return native(callback,ms,...a);
   };
  });
- await page.route('**/api/pet/state',r=>r.fulfill({json:{now:Date.now(),owner:signed?wallet:null,pet:signed?profile:null,calls:[],candidates:[]}}));
- await page.route('**/api/hatchery-heat*',r=>r.fulfill({json:linked}));
+ const practice=await signedArena(page);
  await open('gear');
  assert.equal(await q('#habitat canvas,.renderSetting').count(),0);
  assert.equal(await q('.closet button .kitSprite').count(),20);
  assert.equal(await q('.paperDoll .floatie').count(),0);
  await q('[data-slot=head][data-choice="1"]').click();
+ await q('.paperDoll .head.floatie').waitFor();
  assert.equal(await q('.paperDoll .head.floatie').count(),1);
  for(const rank of [10,13,16,20]){
   await q('[data-float-level="'+rank+'"]').click();
@@ -52,7 +52,11 @@ try{
  await q('[data-float-level="0"]').click();
  assert.equal(await q('.paperDoll .head.floatie').count(),1);
  assert.equal(await q('#level').inputValue(),'1');
- for(const [slot] of slots)await q('[data-slot="'+slot+'"]').last().click();
+ for(const [slot] of slots){
+  const button=q('[data-slot="'+slot+'"]').last();
+  await button.click();
+  await q('[data-slot="'+slot+'"][aria-pressed=true]').waitFor();
+ }
  assert.equal(await q('.closet [aria-pressed=true]').count(),8);
  assert.equal(await q('.paperDoll i').count(),8);
  await q('#showGear').click();await q('#habitat canvas').waitFor();
@@ -62,6 +66,7 @@ try{
  await q('#compareFit').click();assert.equal(await q('.paperDoll .face').isVisible(),true);
  for(let i=0;i<forms.length;i++){
   await q('[data-form="'+i+'"]').click();
+  await q('[data-form="'+i+'"][aria-pressed=true]').waitFor();
   assert.equal(await q('.paperDoll .fighterArt').count(),1);
   assert.equal(await q('.paperDoll').getAttribute('data-pet-form'),String(i));
   assert.equal(await q('.paperDoll').getAttribute('data-pet-age'),'0');
@@ -84,7 +89,7 @@ try{
  }
  await open('passport');
  assert.equal(await q('#habitat canvas').count(),0);
- assert.match(await q('.kitStage').innerText(),/Guest preview/i);
+ assert.match(await q('.kitStage').innerText(),/Pip/i);
  assert.equal(await q('[data-upgrade]').count(),10);
  for(let i=3;i>=0;i--){
   await q('[data-age="'+i+'"]').click();
@@ -94,21 +99,15 @@ try{
   assert.equal(await q('[data-age][aria-current]').getAttribute('data-age'),'0','preview cannot advance XP');
   assert.match(await q('.ageMark').innerText(),i===0?/Lv 1/i:/preview/i);
  }
- await q('[data-hatch=trial]').click();
- await q('.revealed').waitFor();
- const trial=await q('.birthHeader small').textContent();
- await page.reload();await q('.revealed').waitFor();
- assert.equal(await q('.birthHeader small').textContent(),trial);
- await q('[data-hatch=leaveTrial]').click();
- await page.evaluate(()=>{
-  const key='axo-pet-preview-1',pet=JSON.parse(localStorage.getItem(key));
-  pet.playXP=1200;localStorage.setItem(key,JSON.stringify(pet));
- });
+ assert.equal(await q('[data-hatch=trial]').count(),0);
+ practice.playXP=1200;
  await open('gear');
  for(const i of [8,9]){
   await q('[data-form="'+i+'"]').click();
-  assert.match(await q('.fighterArt image').getAttribute('href'),i===8?/arena-chad-idle/:/arena-ape-idle/);
+  await q('[data-form="'+i+'"][aria-pressed=true]').waitFor();
+  assert.match(await q('.paperDoll .fighterArt image').first().getAttribute('href'),i===8?/arena-chad-idle/:/arena-ape-idle/);
   await q('[data-slot=float][data-choice="'+(i-7)+'"]').click();
+  await q('[data-slot=float][data-choice="'+(i-7)+'"][aria-pressed=true]').waitFor();
   assert.equal(await q('.paperDoll .float').count(),1);
   assert.match(await q('.battleSpecs').textContent(),i===8?/Star halo/:/Winged heart/);
   await q('#showGear').click();await q('#habitat canvas').waitFor();
@@ -116,9 +115,9 @@ try{
  }
  await page.reload();await q('.paperDoll').waitFor();
  assert.equal(await q('[data-slot=float][aria-pressed=true]').getAttribute('data-choice'),'2');
- signed=true;await open('passport');
- assert.equal(await q('a[href="https://axo.pet/hatchery#hatch-gate"]').count(),1);
- linked.pet=original;await q('[data-hatch=refresh]').click();
+ await page.route('**/api/pet/state',r=>r.fulfill({json:{now:Date.now(),owner:wallet,pet:profile,calls:[],candidates:[]}}));
+ await page.route('**/api/hatchery-heat*',r=>r.fulfill({json:{...linked,pet:{...linked.pet,...original}}}));
+ await open('passport');
  await q('.proof').waitFor();assert.match(await q('.proof').textContent(),/not minted/);
  assert.equal(await q('[data-run]').count(),0,'Play XP cannot grow a Hatchery baby');
  assert.equal(await q('.kitStage h2').textContent(),original.name);
@@ -127,8 +126,8 @@ try{
  const linkedForm=String(hatchRoll(original.genesisId).form);
  assert.equal(await q('#habitat .axoPetStage').getAttribute('data-pet-form'),linkedForm);
  assert.equal(await q('.growLine [data-pet-form="'+linkedForm+'"]').count(),4,'use the signed hatch before binding');
- linked.wallet='0x'+'a'.repeat(40);await page.reload();await q('.petBook').waitFor();
- assert.equal(await q('.proof').count(),0);assert(!(await q('.kitStage').innerText()).includes(original.genesisId));
+ linked.wallet='0x'+'a'.repeat(40);await page.reload();await q('.arenaGate').waitFor();
+ assert.equal(await q('.proof').count(),0);assert(!(await q('.arenaGate').innerText()).includes(original.genesisId));
  linked.wallet=wallet;original.xp=1230;original.level=10;
  original.nft={status:'minted',blockNumber:101,contractAddress:'0x'+'1'.repeat(40),transactionHash:'0x'+'2'.repeat(64),tokenId:'9007199254740993123456789'};
  await open('passport');await q('.proof summary').click();assert((await q('.proof').textContent()).includes(original.nft.tokenId));
@@ -146,5 +145,5 @@ try{
  assert.equal(await page.evaluate(()=>localStorage.getItem('axo-arcade-stars-v1')),null);
  assert.equal(sheets.size,6);assert(!sheets.has('/pet/kit-ages.webp'),'No generic AXO growth sheet');
  assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);
- console.log('PASS Painted wardrobe, all forms and gear, 5 layouts, signed passport, growth, power runs, wallet mismatch and guest isolation.');
+ console.log('PASS Painted wardrobe, all forms and gear, 5 layouts, signed passport, growth, power runs, wallet mismatch and passport gating.');
 }finally{await browser.close();}

@@ -26,7 +26,7 @@ body:has(axo-products:defined) #systemMenu :is(.streamsExit,.raidsExit){display:
 @media(max-width:530px) and (orientation:portrait){
  #gameShell .consoleBar nav button svg{display:none}
 }
-@media(min-width:831px) and (max-width:850px){
+@media(min-width:831px) and (max-width:1039px){
  #gameShell .consoleBar:has(axo-products:defined) nav button{padding-inline:3px}
 }
 @media(min-width:1181px) and (max-width:1640px){
@@ -267,4 +267,60 @@ body[data-screen=live] #reef .tour .small{margin:0 auto;text-align:center;text-s
  .relicStand button{padding:4px 9px;min-height:31px}.relicStand button.spar{font-size:10px}
  #reef .relicStand b{font-size:18px}
  .tour.inspect .orbit{margin:auto 0 0 2vw;align-self:start}
+}
+
+/* Read-only fighter gallery and passport. */
+body[data-screen=entry]{min-height:100dvh;background:radial-gradient(ellipse at 29% 56%,#174c58,transparent 44%),radial-gradient(ellipse at 67% 110%,#392445,transparent 58%),#080f1c}
+body[data-screen=entry] #gameShell .consoleBar nav{display:none}
+body[data-screen=entry] #gameShell .consoleBar{min-height:0;height:auto;justify-content:space-between;grid-template-rows:auto;padding-block:8px}
+body[data-screen=entry] #gameShell .consoleBar .gameMark{pointer-events:none}
+body[data-screen=entry] #gameShell .shell{margin:auto;max-width:1180px;width:100%;padding:0}
+body[data-screen=entry] #content{padding:0}
+.arenaGate{min-height:calc(100dvh - 92px);display:grid;grid-template-columns:1fr 1fr;gap:clamp(28px,6vw,86px);align-items:center;padding:clamp(18px,4vw,64px)}
+.passArt{display:grid;justify-items:center;gap:8px;min-width:0;position:relative;text-align:center}
+.passHero{width:min(95%,51dvh);isolation:isolate;position:relative}
+.passHero:before,.passHero:after{content:'';position:absolute;inset:5%;border:1px solid #65ffde40;border-radius:50%;z-index:-1;background:repeating-conic-gradient(from 25deg,#7ce8da88 0 1deg,transparent 1deg 6deg);mask-image:radial-gradient(circle,#0000 66%,black 68%);transform:rotate(-30deg)}
+.passHero:after{inset:0;background:conic-gradient(#63ffeb,transparent 10%,transparent 45%,#daff8b 47%,transparent 50%);mask-image:radial-gradient(circle,#0000 69%,black 70%);border:0}
+.passHero .axoPetStage{display:block;width:100%;filter:drop-shadow(0 13px 15px #0005)}
+.passArt>b{font:700 clamp(18px,2vw,24px)/1.2 Space,sans-serif;letter-spacing:-.03em}
+.passArt>span{font-weight:700;color:var(--lime)}
+.passRoster{display:grid;grid-template-columns:repeat(10,1fr);gap:3px;width:100%;max-width:466px;margin-top:8px}
+.passRoster button{background:#07102188;min-height:0;aspect-ratio:1;padding:2px;border-radius:12px;border:1px solid #b1b8ff30;transition:transform .18s}
+.passRoster button[aria-pressed=true]{border-color:var(--lime);background:#abff7433;transform:translateY(-4px)}
+.passRoster img{display:block;width:100%}
+.passPanel{max-width:478px}
+.passPanel small{color:var(--ice);letter-spacing:.15em;font-size:12px;font-weight:800;text-transform:uppercase}
+.passPanel h1{font:italic 900 clamp(40px,6vw,80px)/.93 Geist,system-ui,sans-serif;letter-spacing:-.07em;margin:15px 0 18px;text-transform:uppercase;text-wrap:balance}
+.passPanel p{font-size:clamp(15px,1.35vw,19px);color:#bfced9;max-width:39ch;text-wrap:pretty}
+.passPanel ul{display:flex;list-style:none;padding:0;gap:6px 16px;flex-wrap:wrap;font-size:13px;font-weight:700;margin:24px 0}
+.passPanel li{display:flex;align-items:center;gap:6px;color:#c6d6e8}
+.passPanel li.ok{color:var(--lime)}
+.passPanel li i{font-style:normal;font-size:16px;line-height:1}
+.passPrimary{display:grid;gap:10px}
+.passPrimary :is(button,a,input){width:100%;min-height:52px;font:800 17px Geist,system-ui,sans-serif;border:0;border-radius:13px;display:grid;place-items:center}
+.passPrimary :is(button,a){color:#0a1a1e;background:linear-gradient(112deg,#ddff82,#b6ff45);box-shadow:0 6px 28px #bef94526}
+.passPrimary :is(button,a):hover{filter:brightness(1.11);text-decoration:none}
+.passPrimary input{padding:8px 14px;background:#051221ab;border:1px solid #91b1c7}
+.passSecondary{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 20px;margin-top:12px}
+.passSecondary :is(button,a){border:0;background:none;color:#bceeea;font-size:14px;min-height:40px;padding:4px;display:inline-flex;align-items:center}
+#entryNote{min-height:21px;text-align:center;color:#ffdd97;font-weight:600}
+@media(max-width:740px) and (orientation:portrait){
+ .arenaGate{display:flex;flex-direction:column;justify-content:center;padding:12px 20px calc(16px + env(safe-area-inset-bottom));gap:22px;min-height:calc(100dvh - 66px)}
+ .passArt,.passPanel{width:100%;text-align:center;max-width:430px}
+ .passHero{width:min(33dvh,75%)}
+ .passRoster{margin-top:5px}
+ .passPanel h1{font-size:clamp(32px,9vw,54px);margin:10px 0}
+ .passPanel p{margin:0 auto}
+ .passPanel ul{justify-content:center;margin:15px 0;gap:8px 12px;font-size:12px}
+ .passSecondary{margin-top:6px}
+}
+@media(max-height:500px) and (orientation:landscape){
+ .arenaGate{grid-template-columns:.75fr 1fr;padding:12px 20px;gap:20px;min-height:0}
+ .passPanel h1{font-size:30px;margin:6px 0}
+ .passPanel p,.passPanel small,.passPanel ul,.passSecondary :is(button,a){font-size:12px}
+ .passPanel ul{gap:6px 10px;margin:10px 0}
+ .passArt{gap:2px}.passHero{width:min(49dvh,80%)}.passArt>b{font-size:15px}
+ .passPrimary :is(button,a,input){font-size:14px;min-height:38px}
+ .passSecondary{margin-top:0}
+ #entryNote:empty{display:none}
 }

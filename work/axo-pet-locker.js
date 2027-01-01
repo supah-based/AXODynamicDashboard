@@ -152,8 +152,8 @@ function hatchPanel(p,owner,native,rank){
   const fresh=native?.hatched===false,ready=native?.pet?.genesisId&&['minted','unminted'].includes(native.pet.nft?.status);
   if(fresh&&!native.enrollment?.canHatch)return `<section class="hatchRoll"><strong>One pet per passport</strong>
    <p>Verify this wallet with X and Telegram before hatching your Arena pet.</p>
-   <a class="passportPortal" href="/hatchery/#passport">Continue in Hatchery ›</a></section>`;
-  if(native?.pet?.character?.canChoose&&!duel)return '<section class="hatchRoll"><strong>Choose your Arena pet</strong><p>Choose once from ten fighters. Keep your pet’s XP, gear and rolled traits.</p><a class="passportPortal" href="/hatchery/#passport/character">Pick a fighter ›</a></section>';
+   <a class="passportPortal" target="_top" href="/hatchery/#passport">Continue in Hatchery ›</a></section>`;
+  if(native?.pet?.character?.canChoose&&!duel)return '<section class="hatchRoll"><strong>Choose your Arena pet</strong><p>Choose once from ten fighters. Keep your pet’s XP, gear and rolled traits.</p><a class="passportPortal" target="_top" href="/hatchery/#passport/character">Pick a fighter ›</a></section>';
   const selected=lockedCharacterForm(native?.pet);
   if(ready&&selected!==null)return `<section class="hatchRoll">
    <strong>${forms[selected]} · AXO.pet</strong>
@@ -167,14 +167,14 @@ function hatchPanel(p,owner,native,rank){
    ${rollOdds()}
    ${duel?'<button data-action="changePet">Resume your duel first</button>':fresh?`<div class="hatchEntry"><input id="hatchName" placeholder="Pet name" aria-label="Pet name" maxlength="20" autocomplete="off"><button id="birthButton" data-hatch="new">Hatch on AXO.pet</button></div>`:
     ready?'<button id="birthButton" data-hatch="reveal">Reveal & lock my fighter　›</button>':
-    !owner?'<button data-hatch="trial">Try a guest hatch　›</button>':native?'<p>Refresh to verify the original passport.</p>':'<button data-hatch="connect">Link AXO.pet to hatch　›</button>'}
+    native?'<p>Refresh to verify the original passport.</p>':'<button data-hatch="connect">Link AXO.pet to hatch　›</button>'}
   </section>`;
  }
  const power=powerRank(rank),next=[1,5,10,20][power],style=tradeStyles[b.styleRoll];
  const passive=traits[b.passive];
  return `<section class="hatchRoll revealed" style="--gene:${trait.color}">
   <div class="birthHeader">${stageMarkup({form:b.form,rank},false)}<div>
-   <small>${b.trial?'Guest trial':'Hatched'}　/　${forms[b.form]} · Rank ${power}</small>
+   <small>Hatched　/　${forms[b.form]} · Rank ${power}</small>
    <strong>${trait.ability}</strong><p>${next?'Lv '+next+' upgrade · '+abilityText(b.trait,next).split(' · ')[1]:'Fully trained · All 4 ranks'}</p></div></div>
   <div class="geneSteps">${[1,5,10,20].map(n=>`<span class="${n<=rank?'active':''}" title="${abilityText(b.trait,n)}">Lv ${n}</span>`).join('')}</div>
   <div class="rollSet" aria-label="Rolled combat traits">
@@ -188,8 +188,8 @@ function hatchPanel(p,owner,native,rank){
    <p>Other matchups are neutral. In daily duels, ${trait.name} adds ${power} ${dailyBonus(b.trait)} on your pet skill.</p>
    ${rollOdds()}
   </details>
-  ${native?.pet?.character?.canChoose&&!b.trial&&!duel?'<a class="passportPortal" href="/hatchery/#passport/character">Choose your permanent Arena pet ›</a>':''}
-  <div class="birthActions"><button data-nav="gear">Equip gear　›</button>${b.trial?'<button data-hatch="leaveTrial">End trial</button>':'<button data-nav="battle">Battle　▶</button>'}</div>
+  ${native?.pet?.character?.canChoose&&!duel?'<a class="passportPortal" target="_top" href="/hatchery/#passport/character">Choose your permanent Arena pet ›</a>':''}
+  <div class="birthActions"><button data-nav="gear">Equip gear　›</button><button data-nav="battle">Battle　▶</button></div>
  </section>`;
 }
 export function passportScreen({p,owner,native,esc,link,stamp}){
@@ -198,7 +198,7 @@ export function passportScreen({p,owner,native,esc,link,stamp}){
  const line=pet?pets.findIndex(x=>pet.lineage===x.name+' '+x.affinity):-1;
  const art=line>=0?lineageKeys[line]:pet?.lineageId;
  const id=pet?.genesisId||null;
- const identity=pet?(id||'Hatchery pet'):owner?p.birth?'Last synced':'Link original':'Guest preview';
+ const identity=pet?(id||'Hatchery pet'):owner?p.birth?'Last synced':'Link original':'Passport';
  const nft=pet?.nft?.status==='minted';
  const title=pet?.name||forms[form];
  const label=pet?pet.lineage:p.birth&&!p.birth.trial?'Saved Arena fighter':owner?'Your wallet’s pet slot':'Practice pet';
@@ -221,7 +221,7 @@ export function passportScreen({p,owner,native,esc,link,stamp}){
    ${pet?`<p>Play XP　${xp(play)}　·　Epoch XP　${xp(pet.epochXp)}　·　Checked ${stamp(native.checkedAt)}</p>${mintDetails(pet,esc)}`:
     `<p>${native?.hatched?'The Hatchery could not verify this pet. Refresh to retry.':native?native.enrollment?.canHatch?'Choose a name to hatch your pet.':'Connect X and Telegram in Hatchery to unlock your pet.':'Link your AXO.pet wallet to check your original, its growth and NFT status.'}</p>`}
    <div class="bookKeys">
-    ${pet?'<button data-ritual="care" class="go">Care for '+esc(title)+'　›</button>':native?'<a class="passportPortal" href="/hatchery/#passport">Hatch your AXO ›</a>':'<button class="go" data-hatch="connect">'+(owner?'Link Hatchery':'Connect wallet')+'　›</button>'}
+    ${pet?'<button data-ritual="care" class="go">Care for '+esc(title)+'　›</button>':native?'<a class="passportPortal" target="_top" href="/hatchery/#passport">Hatch your AXO ›</a>':'<button class="go" data-hatch="connect">'+(owner?'Link Hatchery':'Connect wallet')+'　›</button>'}
     ${native?'<button data-hatch="refresh">Refresh</button>':'<button data-nav="den">My pet</button>'}
     <button data-nav="gear">Gear</button>
    </div>
@@ -238,7 +238,7 @@ export function passportScreen({p,owner,native,esc,link,stamp}){
   <div class="rankSupply">${supplyPath.map((id,i)=>`<button data-upgrade="${id}" style="--power:${powers[id]?.color||'#efdb77'}" class="${unlocked.includes(id)?'available':''}" title="${skinName(id)} · ${arenaSteps[10+i]} XP" aria-label="Level ${11+i} · ${skinName(id)}" aria-pressed="false"><i>${powerIcon(id)}</i><small>${11+i}</small></button>`).join('')}</div>
   <div id="powerDetail" aria-live="polite"></div>
   <details class="levelRules"><summary>How to level up　⌄</summary>
-   <p>Use your linked AXO for care, training and verified scouting. Check Hatchery for receipts. Arcade play and Scout Rush can earn separate play XP. Guest progress stays on this device.</p>
+   <p>Use your linked AXO for care, training and verified scouting. Check Hatchery for receipts. Arcade play and Scout Rush can earn separate play XP.</p>
    <p>A linked pet grows on Hatchery XP alone through level 10. From level 10, Arena uses the higher of play XP and Hatchery XP for upgrades. The two totals never stack. Power runs are solo drills without stars, XP or token payouts.</p>
   </details>
   <div class="links">${art&&lineageKeys.includes(art)?link('/pet/art/'+art+'.webp','Lineage art'):''}${link('https://axo.pet/hatchery?view=nft','NFT details')}${link('https://axo.pet/hatchery?view=wardrobe','Gear inventory')}</div>

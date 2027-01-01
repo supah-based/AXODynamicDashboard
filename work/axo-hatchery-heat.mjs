@@ -16,7 +16,7 @@ const upstream='https://axo.pet', prefix='/api/hatchery-heat';
 const boardTTL=10000;
 // A cosmetic level should survive browsing the lobby and choosing a stage.
 // This longer window is only for the overhead art, never for XP or access.
-const cosmeticTTL=15*60*1000;
+const cosmeticTTL=15*60*1000,playTTL=75000;
 const address=v=>typeof v==='string'&&/^0x[0-9a-f]{40}$/i.test(v)?v.toLowerCase():null;
 const fail=(code,message,status=400)=>Object.assign(Error(message),{code,status});
 const labels=['Ice cold','Frozen','Very cold','Cold','Cool','Neutral','Warm','Heating','Hot','Very hot','Red hot alpha'];
@@ -71,6 +71,17 @@ function petXP(c,d){
  const p=d?.pet,xp=nonnegative(p?.xp);
  return c.connected&&d?.hatched===true&&xp!==null&&level(xp)===p.level?xp:null;
 }
+// A passport is proof of three linked accounts. Community membership and
+// individual quest limits can still restrict an otherwise verified player.
+function verifiedPet(c,d,t){
+ if(!c.connected||!d?.hatched||!matchesOwner(d,c.owner)||petXP(c,d)===null||
+    d.player?.accountStatus?.suspended===true||d.player?.walletVerified===false)return null;
+ const identity=passportIdentity(c,d,t);
+ const character=characterView(identity,d,passportStatus(d));
+ if(!character?.identityVerified||identity.nft.status==='unknown')return null;
+ return {genesisId:identity.genesisId,lineageId:identity.lineageId,xp:d.pet.xp,character};
+}
+const passportRequired=()=>fail('passport_required','Verify your wallet, X and Telegram in the Social Passport to play and earn XP.',403);
 function companion(c,d,ready,now){
  const p=d?.pet,care=d?.player?.care,ritual=care?.dailyRitual;
  if(petXP(c,d)===null)return null;
@@ -107,16 +118,17 @@ export function createHatcheryHeat({session,scouts,rushAwards,fetchImpl=fetch,no
   return c;
  }
  function live(req,c){if(client(req)!==c)throw fail('wallet_changed','Your wallet session changed. Reconnect Hatchery.',401);}
- // A room may sample one earned value from its own signed session. Joining
- // never creates a Hatchery client, refreshes the board or exposes its data.
+ // Keep gameplay access separate from read-only level and portrait lookups.
  function cachedPetXP(req,owner,withIdentity=false){
   let s;
   try{s=session(req);}catch{return null;}
-  const t=now(),c=clients.get(s?.id),d=c?.board;
+  const t=now(),c=clients.get(s?.id),d=c?.board,play=withIdentity==='play';
+  const checkedAt=play?c?.playAt:c?.checkedAt;
   if(!s?.id||!Number.isFinite(s.expiresAt)||s.expiresAt<=t||address(s.address)!==owner||
-     !c||c.owner!==owner||c.expiresAt<=t||c.busy||!d||!c.checkedAt||
-     t<c.checkedAt||t-c.checkedAt>=cosmeticTTL||!matchesOwner(d,owner))return null;
+     !c||c.owner!==owner||c.expiresAt<=t||(!play&&c.busy)||!d||!checkedAt||
+     t<checkedAt||t-checkedAt>=(play?playTTL:cosmeticTTL)||!matchesOwner(d,owner))return null;
   if(d.wallet===undefined&&![d,d.player,d.pet,d.pet?.nft].some(row=>address(row?.ownerAddress)===owner))return null;
+  if(play)return c.playProof;
   const xp=petXP(c,d);
   if(!withIdentity||xp===null)return xp;
   const {genesisId,lineageId,nft}=passportIdentity(c,d,t);
@@ -124,7 +136,31 @@ export function createHatcheryHeat({session,scouts,rushAwards,fetchImpl=fetch,no
   const character=characterView({genesisId,lineageId,nft},d,passportStatus(d));
   return {genesisId,lineageId,xp,...(character?.locked?{character}:{})};
  }
+ // A new game or signed action refreshes proof after a short cooldown.
+ // The synchronous reader also serves in-progress room ticks without RPC.
+ cachedPetXP.refresh=async(req,owner,force=false)=>{
+  const c=client(req);
+  if(!c.connected||owner!==c.owner)throw passportRequired();
+  const valid=()=>cachedPetXP(req,owner,'play');
+  if(!force&&now()-c.checkedAt<30000&&valid())return valid();
+  if(!c.playRead){
+   if(c.busy)throw fail('in_progress','Finish reconnecting your passport first.',409);
+   limit(c);
+   c.playRead=board(req,c).catch(e=>{c.checkedAt=c.playAt=0;throw e;}).finally(()=>{c.playRead=null;});
+  }
+  await c.playRead;live(req,c);
+  const proof=valid();
+  if(!proof)throw passportRequired();
+  return proof;
+ };
+ async function activeBoard(req,c){
+  if(!c.connected)throw fail('hatchery_sign_in_required','Sign in to AXO.pet first.',401);
+  const d=await board(req,c);
+  if(!verifiedPet(c,d,now()))throw passportRequired();
+  return d;
+ }
  function disconnect(c){
+  c.playAt=0;c.playProof=null;c.sessionRev=(c.sessionRev||0)+1;
   c.cookies.clear();c.connected=false;c.board=null;c.checkedAt=0;c.offer=c.challenge=null;
   c.friendSeq=(c.friendSeq||0)+1;c.friends=null;c.friendCheckAt=0;c.friendRetryAfter=0;
  }
@@ -148,6 +184,7 @@ export function createHatcheryHeat({session,scouts,rushAwards,fetchImpl=fetch,no
   return d;
  }
  async function board(req,c){
+  const sessionRev=c.sessionRev;
   const s=await native(c,'/api/wallet/session');live(req,c);
   if(s.connected!==true||address(s.address)!==c.owner){disconnect(c);throw fail('hatchery_sign_in_required','Connect this wallet to Hatchery to make a heat call.',401);}
   const d=await native(c,'/api/hatchery');live(req,c);
@@ -157,11 +194,14 @@ export function createHatcheryHeat({session,scouts,rushAwards,fetchImpl=fetch,no
   }
   if(!d||typeof d.hatched!=='boolean'||d.hatched&&!Array.isArray(d.projectQuests))throw fail('upstream_response','Hatchery project state is unavailable. No vote was sent.',502);
   if(!d.hatched)d.projectQuests=[];
-  c.connected=true;c.board=d;c.checkedAt=now();return d;
+  if(sessionRev!==c.sessionRev)throw fail('wallet_changed','Reconnect your wallet to AXO.pet.',401);
+  c.connected=true;c.board=d;c.checkedAt=c.playAt=now();
+  c.playProof=verifiedPet(c,d,c.checkedAt);return d;
  }
  function view(c,d=c.board){
-  const passport=d?.player?.participation?.complete===true||d?.dailyPromotionQuest?.prerequisitesMet===true,canonical=d?.canonicalAxoCorroboration;
-  const summary={version:1,connected:c.connected,wallet:c.owner,checkedAt:c.checkedAt||null,hatched:d?.hatched===true,passportReady:passport,
+  const access=!!verifiedPet(c,d,now());
+  const passport=access&&(d?.player?.participation?.complete===true||d?.dailyPromotionQuest?.prerequisitesMet===true),canonical=d?.canonicalAxoCorroboration;
+  const summary={version:1,connected:c.connected,wallet:c.owner,checkedAt:c.checkedAt||null,hatched:d?.hatched===true,passportReady:passport,petAccess:access,
    referrals:referralView(c,d,now()),enrollment:enrollment(d),
    pet:companion(c,d,passport,now()),
    passport:passportStatus(d),missions:socialMissions(c,d,now()),
@@ -188,7 +228,15 @@ export function createHatcheryHeat({session,scouts,rushAwards,fetchImpl=fetch,no
      heatScore:done&&Number.isInteger(score)&&score>=0&&score<=10?score:null,
      uncertain,canVote:!reason,reason:reason||'Choose your heat position'};
    }):[]};
-  return {...summary,items:projectItems(d,summary),daily:dailyQuests(d,summary,now())};
+  if(!access){
+   for(const action of Object.values(summary.pet?.actions||{}))action.available=false;
+   for(const gate of [summary.scout,summary.solanaScout?.gate,summary.scoutRush]){
+    if(gate){gate.available=false;gate.eligible=false;gate.reason=passportRequired().message;}
+   }
+   if(summary.milestones)summary.milestones.canClaim=false;
+   if(summary.referrals)summary.referrals.canActivate=false;
+  }
+  return {...summary,items:projectItems(d,summary),daily:access?dailyQuests(d,summary,now()):null};
  }
  async function body(req){let raw='';for await(const chunk of req){raw+=chunk;if(Buffer.byteLength(raw)>8192)throw fail('body_too_large','Request is too large.',413);}try{const v=JSON.parse(raw);if(!v||typeof v!=='object'||Array.isArray(v))throw Error();return v;}catch{throw fail('invalid_body','Use a valid heat request.');}}
  const send=(res,status,data)=>{res.writeHead(status,{'content-type':'application/json','cache-control':'private, no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(data));};
@@ -209,7 +257,7 @@ export function createHatcheryHeat({session,scouts,rushAwards,fetchImpl=fetch,no
    }
    const input=await body(req);live(req,c);
    if(Object.hasOwn(input,'owner')&&address(input.owner)!==c.owner)throw fail('wallet_changed','Reconnect the same Hatchery wallet first.',401);
-   if(c.busy)throw fail('in_progress','A Hatchery request is already running. Please wait.',409);
+   if(c.busy||c.playRead)throw fail('in_progress','A Hatchery request is already running. Please wait.',409);
    c.busy=true;
    try{
     if(route==='/disconnect'){disconnect(c);send(res,200,view(c));return true;}
@@ -234,7 +282,7 @@ export function createHatcheryHeat({session,scouts,rushAwards,fetchImpl=fetch,no
     }
     if(route==='/character'){
      if(!c.connected||address(input.owner)!==c.owner)throw fail('wallet_changed','Connect the same wallet to AXO.pet first.',401);
-     await chooseCharacter(input,async()=>view(c,await board(req,c)).pet,fields=>{
+     await chooseCharacter(input,async()=>view(c,await activeBoard(req,c)).pet,fields=>{
       live(req,c);c.checkedAt=0;
       return native(c,'/api/hatchery/arena/form',fields);
      });
@@ -264,7 +312,7 @@ export function createHatcheryHeat({session,scouts,rushAwards,fetchImpl=fetch,no
     if(route==='/social'||route==='/claim'||route==='/membership'||route==='/referrals/activate'){
      if(!c.connected||address(input.owner)!==c.owner)throw fail('wallet_changed','Reconnect the same Hatchery wallet first.',401);
      if(route!=='/social'&&Object.keys(input).some(k=>k!=='owner'))throw fail('invalid_request','Only the current wallet is needed.');
-     const refresh=()=>board(req,c),d=await refresh();
+     const refresh=()=>route==='/membership'?board(req,c):activeBoard(req,c),d=await refresh();
      if(!d.hatched)throw fail('hatch_required','Hatch your pet first.',409);
      let receipt;
      if(route==='/referrals/activate'){
@@ -292,7 +340,7 @@ export function createHatcheryHeat({session,scouts,rushAwards,fetchImpl=fetch,no
      if(!c.connected)throw fail('hatchery_sign_in_required','Sign in to AXO.pet before claiming.',401);
      if(Object.keys(input).some(k=>k!=='owner'&&k!=='gameId'))throw fail('invalid_request','Only a duel ID can be submitted.',400);
      const receipt=await rushAwards.claim({owner:c.owner,gameId:input.gameId,live:()=>live(req,c),
-      board:()=>board(req,c),submit:proof=>native(c,'/api/hatchery/scout-rush',proof)});
+      board:()=>activeBoard(req,c),submit:proof=>native(c,'/api/hatchery/scout-rush',proof)});
      live(req,c);send(res,200,{...view(c),receipt});return true;
     }
     if(route==='/scout-preview'||route==='/scout'){
@@ -302,13 +350,14 @@ export function createHatcheryHeat({session,scouts,rushAwards,fetchImpl=fetch,no
      c.offer=null;
      if(!preview&&(!saved||saved.expires<=now()||input.id!==saved.id||Object.keys(input).some(k=>!['owner','id','share','radar'].includes(k))))
       throw fail('expired_preview','Check the contract again before feeding.',409);
+     const authorized=await activeBoard(req,c);
      const offer=preview?await scouts.prepare(c.owner,input):saved;
      live(req,c);
      const solana=offer.chain==='solana',nativeFeed=offer.source==='hatchery';
      let before,gate;
      if(nativeFeed){
       if(!c.connected)throw fail('hatchery_sign_in_required','Sign in to AXO.pet first.',401);
-      before=await board(req,c);
+      before=authorized;
       const current=view(c,before);gate=solana?scoutGate(before,now(),true):current.scout;
       if(!current.pet||!gate?.available)throw fail('quest_unavailable',gate?.reason||'Verify your Hatchery pet first.',409);
       if(current.nominations.some(p=>p.chain===offer.chain&&p.address===offer.address)||
@@ -346,7 +395,7 @@ export function createHatcheryHeat({session,scouts,rushAwards,fetchImpl=fetch,no
      const kind=input.action;
      if(!c.connected||address(input.owner)!==c.owner)throw fail('wallet_changed','Reconnect the same Hatchery wallet first.',401);
      if(!careKinds.includes(kind))throw fail('invalid_care','Choose a Hatchery care activity.');
-     const before=view(c,await board(req,c)).pet;
+     const before=view(c,await activeBoard(req,c)).pet;
      if(!before?.actions[kind].available)throw fail('care_locked','This activity is unavailable. Check your passport or reset time.',409);
      const cuddle=kind==='cuddle';
      // Block blind retries across a timeout, even if the request lost its response.
@@ -365,7 +414,7 @@ export function createHatcheryHeat({session,scouts,rushAwards,fetchImpl=fetch,no
     }
     const a=address(input.address),judgment=heatJudgment(input.heatScore);if(!a||Crew.resolve(input,'robinhood')!=='robinhood')throw fail('invalid_project','Choose an exact Robinhood project.');
     if(!c.connected)throw fail('hatchery_sign_in_required','Connect Hatchery before making a heat call.',401);
-    const d=await board(req,c),project=reviewQueue(d).find(p=>address(p.address)===a),v=view(c,d).projects.find(p=>p.address===a);
+    const d=await activeBoard(req,c),project=reviewQueue(d).find(p=>address(p.address)===a),v=view(c,d).projects.find(p=>p.address===a);
     if(!project||!v?.canVote)throw fail('vote_unavailable',v?.reason||'This project is not open for your current Hatchery review.',409);
     if(project.task.type!=='contract_scout'||typeof project.task.id!=='string'||project.task.id.length>160)throw fail('task_unavailable','Current Hatchery review task unavailable.',409);
     let result;try{result=await native(c,'/api/hatchery/feed',{taskId:project.task.id,type:'contract_scout',data:a,...judgment});}catch(e){if(e.status>=500)c.uncertain.add(a);throw e;}live(req,c);

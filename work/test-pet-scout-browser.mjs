@@ -1,3 +1,4 @@
+import {passport as signedPassport} from './test-pet-passport-fixture.mjs';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {createPet,previewXP} from './axo-pet-battle.mjs';
@@ -13,7 +14,7 @@ const native={name:'Pip',lineage:'Emerald Protocol Builder',xp:521,level:6,strea
  vitals:{energy:70,curiosity:88,happiness:86,bond:74},actions:Object.fromEntries(['cuddle','train','play','rest'].map(k=>[k,{available:true,done:false}]))};
 const local=()=>({now:Date.now(),owner,pet,calls:[],candidates:[{key:'base:'+address+':'+pool,chain:'base',address,pool,symbol:'TEST',price:3,liquidity:42000,volume1:932,provider:'Test',explorer:'https://basescan.org/address/'+address,seenAt:Date.now()}]});
 let solanaScout=null;
-const passport=()=>({solanaScout,connected:true,passportReady:true,checkedAt:Date.now(),wallet:owner,pet:native,scout:{available:true}});
+const passport=()=>({...signedPassport(owner,native),solanaScout,scout:{available:true}});
 const get=s=>page.locator(s).first(),tap=async s=>get(s).click(),action=k=>tap('[data-scout="'+k+'"]');
 const screenshot=async name=>{
  if(process.env.AXO_CAPTURE_DIR)await page.screenshot({path:process.env.AXO_CAPTURE_DIR+'/'+name+'.png'});

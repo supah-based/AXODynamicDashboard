@@ -1,5 +1,6 @@
 // Run against a local Streams server. The gesture, decoding, scheduling,
 // mute and exit are real. Hold only the practice clock to replay contacts.
+import {signedArena} from './test-pet-passport-fixture.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 const origin=new URL(process.env.AXO_TEST_URL||'http://127.0.0.1:43187').origin;
@@ -46,6 +47,7 @@ try{
   };
   window.loops=()=>events.filter(e=>e.loop&&!e.stopped);
  });
+ await signedArena(page);
  await page.goto(origin+'/arena/?mode=vault#battle');
  await page.locator('#champ canvas').waitFor();
  assert.equal(await page.evaluate(()=>events.length),0,'Autoplay before first gesture');

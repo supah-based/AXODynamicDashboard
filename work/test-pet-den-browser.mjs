@@ -1,3 +1,4 @@
+import {signedArena,passport as signedPassport} from './test-pet-passport-fixture.mjs';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {drill,friends,moves,tricks} from './axo-pet-friends.mjs';
@@ -9,7 +10,8 @@ const errors=[],page=await browser.newPage({viewport:{width:1280,height:840},has
 page.setDefaultTimeout(11000);
 page.on('pageerror',e=>errors.push(e.message));
 page.on('response',r=>{if(r.status()>=400&&r.url().includes('/pet/'))errors.push(r.status()+' '+r.url());});
-const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('axo-pet-preview-1')));
+let savedPet;
+const read=async()=>!savedPet.friends?.[0]?null:structuredClone(savedPet);
 const item=selector=>page.locator(selector).first();
 const key=k=>item('[data-den="'+k+'"]');
 const click=k=>key(k).click();
@@ -18,7 +20,9 @@ const point=async selector=>{
  return [Math.round(x+width/2),Math.round(y+height/2)];
 };
 const saved=async(n,form=0)=>{
- await page.waitForFunction(([form,n])=>JSON.parse(localStorage.getItem('axo-pet-preview-1'))?.friends?.[form]?.hearts===n,[form,n]);
+ for(let nTry=0;nTry<220&&savedPet.friends?.[form]?.hearts!==n;nTry++)await page.waitForTimeout(20);
+ assert.equal(savedPet.friends?.[form]?.hearts,n);
+ await page.waitForTimeout(50);
 };
 async function fits(){
  const bad=await page.evaluate(()=>{
@@ -46,7 +50,7 @@ const fire=async(form,answer)=>{
  await press(answer);
 };
 try{
- await page.route('**/api/pet/state',r=>r.fulfill({json:{now:Date.now(),owner:null,pet:null,calls:[],candidates:[]}}));
+ savedPet=await signedArena(page);
  const models=[];
  page.on('request',req=>{if(/\.glb(?:$|\?)|\/(model|GLTFLoader|SkeletonUtils)\.js/.test(req.url()))models.push(req.url());});
  await page.addInitScript(()=>{if(!localStorage.getItem('axo-pet-render'))localStorage.setItem('axo-pet-render','model');});
@@ -89,7 +93,7 @@ try{
  assert.equal(await page.locator('.denFaces button:enabled').count(),forms.length);
  for(let form=1;form<8;form++){
   await item('[data-form="'+form+'"]').tap();
-  assert.equal(await item('#words').innerText(),friends[form].hello);
+  await page.waitForFunction(t=>document.getElementById('words')?.innerText===t,friends[form].hello);
   await key('snack').tap();await item('[data-snack="'+form+'"]').tap();await saved(1,form);
   assert.equal(await item('#words').innerText(),friends[form].yum);
  }
@@ -104,7 +108,7 @@ try{
  for(const form of [8,9]){
   assert.equal(previewXP(await read()),15);
   await item('[data-form="'+form+'"]').tap();
-  assert.equal(await item('#words').innerText(),friends[form].hello);
+  await page.waitForFunction(t=>document.getElementById('words')?.innerText===t,friends[form].hello);
   await key('snack').tap();await fits();
   assert.match(await item('[data-snack="'+form+'"] i').getAttribute('style'),/den-bonus/);
   await item('[data-snack="'+form+'"]').tap();await saved(1,form);
@@ -130,6 +134,7 @@ try{
  await page.setViewportSize({width:1018,height:882});
  for(let i=0;i<forms.length;i++){
   await item('[data-form="'+i+'"]').click();
+  await item('[data-form="'+i+'"][aria-pressed=true]').waitFor();
   const heading=item('.denName h1');
   assert(await heading.evaluate(h=>h.offsetHeight<1.5*parseFloat(getComputedStyle(h).lineHeight)&&h.scrollWidth<=h.clientWidth+1),await heading.textContent());
  }
@@ -141,7 +146,7 @@ try{
   vitals:{energy:0,curiosity:88,happiness:86,bond:74},actions:Object.fromEntries(['cuddle','train','play','rest'].map(k=>[k,{available:true,done:false}]))
  };
  const local=()=>({now:Date.now(),owner,pet,calls:[],candidates:[]});
- const passport=()=>({connected:true,passportReady:true,checkedAt:Date.now(),wallet:owner,pet:native});
+ const passport=()=>signedPassport(owner,native);
  let requests=0;
  await page.route('**/api/pet/state',r=>r.fulfill({json:local()}));
  await page.route('**/api/pet/action',r=>{
@@ -184,7 +189,7 @@ try{
  await item('[data-form="2"]').click();await page.getByText('Cat',{exact:true}).waitFor();
  assert.match(await item('.denProgress').textContent(),/5 \/ 40/);
  await page.route('**/api/hatchery-heat',r=>r.fulfill({json:{...passport(),wallet:'0x'+'2'.repeat(40)}}));
- await page.reload();await click('hatchery');assert.equal(await page.locator('.genTitle').count(),0);
+ await page.reload();await item('.arenaGate').waitFor();assert.equal(await page.locator('.genTitle').count(),0);
  assert(!await page.locator('body').textContent().then(s=>s.includes('Pip')));
  // New hatches own a single body. Its same care needs apply across every personality.
  Object.assign(native,{lineageId:'emerald_sprout',genesisId:'AXO-0000000009'});

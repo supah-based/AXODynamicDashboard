@@ -79,17 +79,25 @@ export function soundButton(){
  return '<button class="audioToggle" type="button" aria-label="'+label()+'" title="'+label()+'" data-audio aria-pressed="'+!muted+'">'+
  '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9v6h4l5 4V5L7 9Z"/><path class="audible" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="silent" d="m16 9 6 6m-6 0 6-6"/></svg></button>';
 }
+function setMuted(value){
+ muted=value;
+ for(const b of document.querySelectorAll('[data-audio]')){
+  b.title=label();b.setAttribute('aria-label',label());b.setAttribute('aria-pressed',String(!muted));
+ }
+ if(muted)silence();
+}
+window.addEventListener('axo-pet-muted',e=>{
+ if(typeof e.detail==='boolean')setMuted(e.detail);
+});
 for(const type of ['pointerdown','keydown','click'])document.addEventListener(type,e=>{
+ if(e.target.closest?.('#axo-reveal'))return;
  if(e.isTrusted)activated=true;
  const arena=document.body.classList.contains('inArena');
  if(e.target.closest?.('[data-audio]')){
   if(type!=='click')return;
-  muted=!muted;
+  setMuted(!muted);
   try{localStorage.setItem('axo-pet-muted',muted?'1':'0');}catch{}
-  for(const b of document.querySelectorAll('[data-audio]')){
-   b.title=label();b.setAttribute('aria-label',label());b.setAttribute('aria-pressed',String(!muted));
-  }
-  if(muted)silence();else arm(arena);
+  if(!muted)arm(arena);
  }else if(!context||context.state==='suspended'||arena)arm(arena);
 },true);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)silence();});
@@ -320,6 +328,8 @@ const acoustics={
 };
 function air(g){
  if(!context||context.state!=='running'||g.over||muted||!mix.world||document.hidden){stopAir();return;}
+ // Older rounds identify the venue directly (for example "reef").
+ const venue=modes[g.mode]?.venue??g.mode;
  if(!wind){
   if(!fieldNoise){
    fieldNoise=context.createBuffer(2,Math.ceil(context.sampleRate*3),context.sampleRate);
@@ -330,7 +340,7 @@ function air(g){
    }
   }
   const source=context.createBufferSource(),filter=context.createBiquadFilter(),gain=context.createGain();
-  const [hz,q,strength]=acoustics[g.mode]||acoustics[modes[g.mode].venue];
+  const [hz,q,strength]=acoustics[g.mode]||acoustics[venue]||acoustics.reef;
   gain.gain.value=0;filter.Q.value=q;filter.type='lowpass';filter.frequency.value=hz;
   source.buffer=fieldNoise;source.loop=true;source.connect(filter).connect(gain).connect(environment);
   source.start();wind={source,filter,gain,hz,strength};
@@ -339,7 +349,6 @@ function air(g){
  // crossfaded offline. Decode only once gameplay and world audio are on.
  if(!placesLoading)placesLoading=loadEffect('places').then(b=>{places=b;}).catch(()=>{});
  if(places&&!wind.layer){
-  const venue=modes[g.mode].venue;
   const wet=g.mode==='whale'||venue==='reef'||venue==='tank';
   const layer=context.createBufferSource(),room=context.createGain();
   layer.buffer=places;layer.loop=true;

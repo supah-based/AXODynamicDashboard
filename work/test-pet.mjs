@@ -19,21 +19,32 @@ const file=path.join(dir,'state.json'),auth={verifiedSession(req){
  if(![1,2,3,4,5].includes(n))throw Object.assign(Error(),{status:401});
  return {address:addr(n)};
 }};
-const config={auth,file,now:()=>time,snapshot:()=>sample,communityQuest:async(req,type)=>req.headers.cookie==='4'?null:(type==='raid'?'a':'b').repeat(64)};
+const config={auth,file,now:()=>time,snapshot:()=>sample,communityQuest:async(req,type)=>{
+ if(req.headers.cookie==='5')cached.delete(addr(5)); // expires during asynchronous evidence lookup
+ return req.headers.cookie==='4'?null:(type==='raid'?'a':'b').repeat(64);
+}};
 const app=createPetService(config);
 const server=http.createServer((req,res)=>app.handle(req,res,new URL(req.url,'http://localhost')));
-const cached=new Map([[addr(1),1392],[addr(2),1199]]);
+const cached=new Map([[addr(1),1392],[addr(2),1199],[addr(3),40],[addr(5),0]]);
 const characters=new Map();
 let originId='AXO-00008A40FC';
-const stop=app.attach(server,(req,owner,withIdentity)=>{
+const reader=(req,owner,mode)=>{
  assert.equal(owner,addr(req.headers.cookie));
- if(withIdentity)return cached.has(owner)?{genesisId:owner===addr(2)?'AXO-0000000008':originId,lineageId:'sapphire_tide',xp:cached.get(owner),character:characters.get(owner)}:null;
- return cached.get(owner)??null;
-});
+ if(mode!=='play')return 123; // an older cosmetic XP read is insufficient
+ const genesisId=owner===addr(1)?originId:owner===addr(2)?'AXO-0000000008':'AXO-'+owner.slice(-10);
+ return cached.has(owner)?{genesisId,lineageId:'sapphire_tide',xp:cached.get(owner),character:{identityVerified:true,...characters.get(owner)}}:null;
+};
+let refreshDenied;
+reader.refresh=async(req,owner)=>{
+ assert.equal(owner,addr(req.headers.cookie));
+ if(refreshDenied===owner)throw Error('Native verification unavailable');
+ return reader(req,owner,'play');
+};
+const stop=app.attach(server,reader);
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const base='127.0.0.1:'+server.address().port+'/api/pet/';
-async function api(who,d,status=200,extra={}){
- const r=await fetch('http://'+base+(d?'action':'state'),{method:d?'POST':'GET',headers:{origin:publicOrigin(),cookie:String(who),'x-axo-request':'1','content-type':'application/json',...extra},body:d&&JSON.stringify({owner:addr(who),...d})});
+async function api(who,d,status=200,extra={},path=d?'action':'state'){
+ const r=await fetch('http://'+base+path,{method:d?'POST':'GET',headers:{origin:publicOrigin(),cookie:String(who),'x-axo-request':'1','content-type':'application/json',...extra},body:d&&JSON.stringify({owner:addr(who),...d})});
  const data=await r.json();assert.equal(r.status,status,JSON.stringify(data).slice(0,200));return data;
 }
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
@@ -108,6 +119,23 @@ try{
  for(let i=0;i<40;i++)advance(g,[{},{}]);advance(g,[{pulse:true},{}]);
  assert.equal(g.players[1].damage,18);assert(g.players[1].vx>0);
  const candidate=(await api(0)).candidates[0];
+ assert.equal((await api(4)).pet,null);
+ await api(4,{action:'start'},403,{},'social');
+ characters.set(addr(5),{identityVerified:false});
+ await api(5,{action:'bind'},403);
+ characters.delete(addr(5));
+ assert.equal((await api(5,{action:'unlink'},200,{},'social')).ok,true);
+ for(const action of ['begin','move','feed','quest','huntStart','gear','bond','bind']){
+  const denied=await api(4,{action,passport:{x:true,telegram:true},xp:5000},403);
+  assert.match(denied.error,/Social Passport/);
+ }
+ refreshDenied=addr(5);
+ await api(5,{action:'begin'},403);
+ const stale=connect(5);await wait(()=>stale.refused);
+ refreshDenied=null;
+ await api(5,{action:'quest',kind:'hunt'},403);
+ cached.set(addr(5),0);
+ assert.equal((await api(5)).pet.playXP,undefined);
  const ingested=[],queued=[];
  let lookups=0,market=sample.rows[0].project;
  const investigate=createScoutResearch({snapshot:()=>sample,now:()=>time,fetchMarket:async()=>{lookups++;return market;},
@@ -163,6 +191,8 @@ try{
  await api(1,{action:'unshare',at:h.at,key:candidate.key});assert.equal((await api(0)).calls.length,0);
  await api(3,{...d,seenAt:time});time+=4500000;await app.review();assert.equal((await api(3)).pet.history[0].result,'missing');
  const one=connect(1,'',publicOrigin(),'duel');await wait(()=>one.state);
+ const unlinked=connect(4,one.state.id);await wait(()=>unlinked.refused);
+ assert.equal(one.state.players.length,1);
  const two=connect(2,one.state.id,publicOrigin(),'classic',true);await wait(()=>two.state);
  assert.equal(two.state.mode,'duel');assert.equal(two.state.arcade,true);
  const third=connect(3,one.state.id);await wait(()=>third.closed);assert.equal(third.closed,4003);
@@ -173,7 +203,7 @@ try{
  time+=86400000;row.seenAt=time;
  await api(3,{...d,seenAt:time,share:false});
  await api(1,{action:'bind',trait:2},409);
- await api(4,{action:'bind'},409);
+ await api(4,{action:'bind'},403);cached.set(addr(4),0);
  await api(1,{action:'bind'},409);
  let duel=(await api(1)).pet.battle;
  while(!duel.result)duel=(await api(1,{action:'move',move:'pulse',turn:duel.turn,number:duel.number})).pet.battle;
@@ -221,10 +251,15 @@ try{
  characters.set(addr(1),{...choice,genesisId:originId,form:7});
  assert.equal((await api(1,{action:'bind'})).pet.gear.form,7);
  assert.equal(host.state.game.players[0].gear.form,4,'The in-progress multiplayer match stays frozen.');
- cached.clear();
+ cached.delete(addr(2));
+ assert.equal((await api(2)).pet,null);
+ await api(2,{action:'gear',slot:'form',choice:8},403);
+ others[0].send({action:'input',pet:true});
+ await wait(()=>others[0].closed===4001&&host.state.online.includes(false));
+ const revoked=connect(2,code);await wait(()=>revoked.refused);
+ cached.set(addr(2),0);
  assert.equal((await api(2)).pet.gear.form,0);
  await api(2,{action:'gear',slot:'form',choice:8},409);
- others[0].socket.terminate();await wait(()=>host.state.online.includes(false));
  others[0]=connect(2,code);await wait(()=>others[0].state?.game&&host.state.online.every(Boolean));
  assert.deepEqual(ranks(others[0]),ranks(host));
  assert(others.every(p=>p.state.game.mode==='bags'));

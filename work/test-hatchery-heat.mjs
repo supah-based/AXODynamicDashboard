@@ -1,3 +1,4 @@
+import {hatchRoll} from './axo-pet-genetics.mjs';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import {Wallet} from 'ethers';
@@ -11,7 +12,12 @@ const owner=Wallet.createRandom(),other=Wallet.createRandom(),token='0x'+'a'.rep
 const sessions=new Map([['one',{id:'one',address:owner.address,expiresAt:clock+3600000}],['two',{id:'two',address:other.address,expiresAt:clock+3600000}]]);
 const cookie='__Host-axo_holder_session=private-upstream-secret; Secure; HttpOnly; Path=/; Max-Age=3600';
 const boards=new Map();
-const makeBoard=()=>({hatched:true,player:{participation:{complete:true}},canonicalAxoCorroboration:{required:true,complete:true},crossChainNominations:[{chainId:8453,address:token,xpAwarded:0,private:'omit'},{chainId:999,address:token}],projectQuests:[{address:token,accepting:true,completedByPlayer:false,task:{id:'server-chosen-current-task',type:'contract_scout'}}]});
+const genesisId='AXO-012345ABCD';
+const makeBoard=()=>({hatched:true,player:{ownerAddress:owner.address,participation:{complete:true}},
+ dailyPromotionQuest:{prerequisites:{xConnected:true,telegramConnected:true}},
+ pet:{level:2,xp:50,genesisId,lineageId:'emerald_sprout',lineage:{label:'Emerald Protocol Builder'},
+ nft:{status:'OFFCHAIN_WALLET_BOUND',ownerAddress:owner.address,chainId:4663},
+ arena:{...hatchRoll(genesisId),genesisId,selection:'random',locked:true,canChoose:false,identityVerified:true}},canonicalAxoCorroboration:{required:true,complete:true},crossChainNominations:[{chainId:8453,address:token,xpAwarded:0,private:'omit'},{chainId:999,address:token}],projectQuests:[{address:token,accepting:true,completedByPlayer:false,task:{id:'server-chosen-current-task',type:'contract_scout'}}]});
 function nativeOwner(options){return options.headers.cookie.includes('private-upstream-secret-two')?other.address:owner.address;}
 const upstream=async(url,options)=>{
  assert.ok(url.startsWith('https://axo.pet/api/'));assert.equal(options.redirect,'error');assert.equal(options.headers.origin,'https://axo.pet');
@@ -114,7 +120,7 @@ try{
  mode='wrong_session';assert.equal((await call('?refresh=1')).status,401);assert.equal((await call()).data.connected,false);
  sessions.set('one',{id:'care-session',address:owner.address,expiresAt:clock+3600000});
  const source=makeBoard();
- source.pet={level:2,xp:50,name:'Pip',lineage:{label:'Emerald Protocol Builder'},vitals:{happiness:72,energy:0,curiosity:101,bond:45},secret:'private'};
+ source.pet={...source.pet,level:2,xp:50,name:'Pip',lineage:{label:'Emerald Protocol Builder'},vitals:{happiness:72,energy:0,curiosity:101,bond:45},secret:'private'};
  source.ledger={currentEpochId:'AXO-2026-W53',currentEpochXp:24};
  source.player.care={petting:{available:true},streak:3,actions:{play:{completedToday:false},train:{completedToday:false},rest:{completedToday:false}}};
  boards.set(owner.address,source);
@@ -122,6 +128,39 @@ try{
  assert.equal(linked.name,'Pip');assert.equal(linked.streak,3);assert.equal(linked.epochXp,24);
  assert.deepEqual(linked.vitals,{happiness:72,energy:0,curiosity:null,bond:45});
  assert(!Object.hasOwn(linked,'secret'));
+ // A valid wallet, a cached XP value or membership alone cannot grant play.
+ const req={headers:{'x-test-owner':'one'}},addr=owner.address.toLowerCase();
+ const proof=()=>api.cachedPetXP(req,addr,'play');
+ assert.equal(proof()?.character.identityVerified,true);
+ for(const key of ['xConnected','telegramConnected']){
+  source.dailyPromotionQuest.prerequisites[key]=false;
+  // Match settlement bypasses a recent positive cache entry.
+  const settlement=key==='xConnected';
+  if(!settlement)clock+=32000;
+  await assert.rejects(api.cachedPetXP.refresh(req,addr,settlement),{code:'passport_required'});
+  assert.equal(proof(),null);
+  const closed=(await call('?refresh=1')).data;
+  assert.equal(closed.petAccess,false);assert.equal(closed.pet.xp,50);
+  assert(!closed.pet.actions.cuddle.available&&!closed.projects[0].canVote);
+  assert.equal(closed.daily,null);
+  for(const [route,fields] of [['care',{action:'cuddle'}],['claim',{}],['social',{}],['referrals/activate',{}],
+    ['scout-preview',{chain:'solana',reference:'So11111111111111111111111111111111111111112'}]]){
+   const blocked=await call('/'+route,{owner:addr,...fields});
+   assert.equal(blocked.status,403,route);assert.equal(blocked.data.code,'passport_required');
+  }
+  source.dailyPromotionQuest.prerequisites[key]=true;
+  assert((await call('?refresh=1')).data.petAccess);
+  clock+=61000;
+ }
+ source.pet.arena.identityVerified=false;
+ assert.equal((await call('?refresh=1')).data.petAccess,false);
+ assert.equal(proof(),null);
+ source.pet.arena.identityVerified=true;
+ assert.equal((await api.cachedPetXP.refresh(req,addr)).genesisId,genesisId);
+ clock+=76000;
+ assert.equal(proof(),null);
+ assert.equal(api.cachedPetXP(req,addr),50);
+ assert.equal((await api.cachedPetXP.refresh(req,addr)).genesisId,genesisId);
  const care={owner:owner.address,action:'play',xp:4000,taskId:'forged'};
  assert.equal((await call('/care',care,{origin:'https://example.com'})).status,403);
  assert.equal((await call('/care',{...care,action:'transfer'})).status,400);
@@ -142,18 +181,20 @@ try{
  const preview=(chain,reference=sample,extra={})=>call('/scout-preview',{chain,reference,owner:wallet,...extra});
  const confirm=(r,extra={})=>call('/scout',{owner:wallet,id:r.data.offer.id,...extra});
  const seen=observed.length;
- // Signed Streams only. No AXO.pet login or XP for Solana.
+ // A local nomination does not earn native XP, but still needs a passport.
+ assert.equal((await preview('arc')).status,401);
+ assert.equal((await preview('solana',mint)).status,401);
+ assert.equal(observed.length,seen);await login();
  mode='no_code';assert.equal((await preview('solana',mint)).data.code,'mint_unverified');
  mode='stale';assert.equal((await preview('solana',mint)).status,409);
  mode='no_market';const sol=await preview('solana',mint);
  assert.equal(sol.status,200);assert.equal(sol.data.offer.slot,111);
  const committed=await confirm(sol,{share:true});assert.equal(committed.status,200);
  assert.equal(committed.data.receipt.address,mint);
- assert.equal('petXP' in committed.data.receipt,false);assert.equal(observed.length,seen);
+ assert.equal('petXP' in committed.data.receipt,false);assert(observed.length>seen);
  assert.equal(research.length,1);assert.deepEqual(research[0],{chain:'solana',address:mint,pool:null});
  assert.equal((await confirm(sol)).status,409);
  assert.equal((await preview('solana',mint)).data.code,'already_scouted');
- assert.equal((await preview('arc')).status,401);
  mode='';clock+=121000;await scouts.retry();await new Promise(r=>setImmediate(r));
  assert.equal(research.length,2);assert.equal(data.players[wallet].scouts[0].queued,true);
  assert.equal((await preview('base','eip155:56:'+sample)).status,400);

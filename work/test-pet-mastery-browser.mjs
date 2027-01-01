@@ -1,3 +1,4 @@
+import {signedArena} from './test-pet-passport-fixture.mjs';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 const home=process.env.AXO_TEST_URL||'http://127.0.0.1:43187';
@@ -16,6 +17,7 @@ try{
    return native(callback,ms,...a);
   };
  });
+ await signedArena(page);
  await page.goto(home+'/arena/?mode=duel');
  await loc('#champ canvas').waitFor();
  await loc('#stageGoals').click();

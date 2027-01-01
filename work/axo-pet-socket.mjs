@@ -3,7 +3,7 @@ import {isAxoOrigin,isAxoHost} from './axo-request-origin.mjs';
 import {id} from './axo-community-store.mjs';
 import {settings,startBout,stepRoom,eventState} from './axo-pet-club.mjs';
 import {fighter,clamp,ticks,cheers} from './axo-pet-reef.mjs';
-import {arenaProgress,hatchView,createPet,day,formOf} from './axo-pet-battle.mjs';
+import {arenaProgress,hatchView,createPet,day,formOf,lineageKeys} from './axo-pet-battle.mjs';
 import {createRushRooms} from './axo-pet-rush-server.mjs';
 
 // A tap can arrive in the same server tick as its release. Preserve the edge
@@ -27,10 +27,33 @@ function readInput(s,at){
  s.pending=null;
  return at-s.last>320?{}:packet;
 }
+// Only the Hatchery bridge can vouch for a signed, hatched player with both
+// social links. A legacy XP number or a saved fighter is never a passport.
+export function playPassport(reader,req,owner){
+ if(!owner)return null;
+ try{
+  const p=reader?.(req,owner,'play');
+  if(!Number.isSafeInteger(p?.xp)||p.xp<0||p.character?.identityVerified!==true||
+     typeof p.genesisId!=='string'||!/^AXO-[0-9A-F]{10}$/.test(p.genesisId)||
+     !lineageKeys.includes(p.lineageId))return null;
+  return p;
+ }catch{return null;}
+}
+export function matchesHatch(saved,original){
+ return !saved?.birth||saved.birth.genesisId===original.genesisId&&saved.birth.species===lineageKeys.indexOf(original.lineageId);
+}
 export function attachPetArena(server,{db,identity,now=Date.now,pools,rushAwards,cachedPetXP}){
  const wss=new WebSocketServer({noServer:true,maxPayload:1024,perMessageDeflate:false});
  const rooms=new Map(),connected=new Map();
- const rush=createRushRooms({db,verify,now,pools,rushAwards});
+ const admitted=new WeakMap();
+ async function renew(seat){
+  const {req,owner}=seat;
+  try{
+   if(cachedPetXP?.refresh&&!await cachedPetXP.refresh(req,owner,true))return false;
+   return seat.req===req&&verify(req)===owner;
+  }catch{return false;}
+ }
+ const rush=createRushRooms({db,verify,renew,now,pools,rushAwards});
  function broadcast(r){
   for(const [i,p] of r.seats.entries()){
    if(p.socket?.readyState!==1||p.socket.bufferedAmount>32000)continue;
@@ -42,9 +65,14 @@ export function attachPetArena(server,{db,identity,now=Date.now,pools,rushAwards
  async function reward(r,game){
   const eligible=r.seats.filter(s=>s.participation>=30);
   if(eligible.length<2)return;
+  const fresh=await Promise.all(eligible.map(renew));
   const awards=await db.update(data=>{
+   // The write queue can outlive a session or a rematch. Check at commit.
+   if(r.game!==game||!rooms.has(r.id))return false;
+   const current=eligible.filter((seat,i)=>fresh[i]&&verify(seat.req)===seat.owner);
+   if(current.length<2)return false;
    const awards=[];
-   for(const seat of eligible){
+   for(const seat of current){
     const p=data.players[seat.owner]??=createPet();
     if(p.lastReef===day(now()))continue;
     p.lastReef=day(now());p.playXP=(p.playXP||0)+10;
@@ -61,7 +89,13 @@ export function attachPetArena(server,{db,identity,now=Date.now,pools,rushAwards
   rooms.delete(r.id);
   for(const s of r.seats)s.socket?.close(1000,'Room closed');
  }
- function verify(req){try{return identity(req);}catch{return null;}}
+ function verify(req){
+  try{
+   const owner=identity(req);
+   const proof=playPassport(cachedPetXP,req,owner);
+   return proof&&(!admitted.has(req)||admitted.get(req)===proof.genesisId)?owner:null;
+  }catch{return null;}
+ }
  async function join(ws,req,owner,u){
   const reject=msg=>ws.close(4003,msg);
   ws.on('error',()=>ws.terminate());
@@ -74,9 +108,24 @@ export function attachPetArena(server,{db,identity,now=Date.now,pools,rushAwards
    if(seat?.socket===ws){seat.socket=null;seat.vote=false;seat.input={};seat.pending=null;seat.left=now();broadcast(r);}
   });
   const saved=(await db.read()).players[owner]||createPet();
-  const original=saved.birth?cachedPetXP?.(req,owner,true):null;
+  const original=playPassport(cachedPetXP,req,owner);
+  if(!original||identity(req)!==owner||!matchesHatch(saved,original))return reject('Refresh your AXO.pet Social Passport.');
+  admitted.set(req,original.genesisId);
   const pet=hatchView(saved,original,now());
   if(ws.readyState!==1)return;
+  // A socket may outlive a provider link. Renew native proof between ticks
+  // without stalling the match clock or carrying it across wallet changes.
+  if(cachedPetXP?.refresh){
+   const check=setInterval(async()=>{
+    try{
+     const proof=await cachedPetXP.refresh(req,owner);
+     if(proof?.genesisId===original.genesisId&&verify(req)===owner)return;
+    }catch{}
+    ws.close(4001,'Refresh your AXO.pet Social Passport.');
+   },32000);
+   check.unref?.();
+   ws.once('close',()=>clearInterval(check));
+  }
   if(u.searchParams.get('mode')==='rush'){
    if([...rooms.values()].some(room=>!room.finished&&room.seats.some(s=>s.owner===owner)))return reject('Close the open Arena match first.');
    return rush.join(ws,req,owner,u,pet);
@@ -101,7 +150,7 @@ export function attachPetArena(server,{db,identity,now=Date.now,pools,rushAwards
    }
    // Freeze verified progression at room entry. Broadcast only the rank and rolled traits,
    // never the signed session, XP totals or the private player record.
-   const {rank}=arenaProgress(pet,pet.birth?original:{xp:cachedPetXP?.(req,owner)});
+   const {rank}=arenaProgress(pet,original);
    seat={owner,fighter:fighter(pet.species,pet.gear,rank,pet.birth?.trait,pet.birth?.passive,pet.birth?.styleRoll),input:{}};r.seats.push(seat);
   }
   seat.socket=ws;seat.req=req;seat.last=now();broadcast(r);
@@ -110,6 +159,10 @@ export function attachPetArena(server,{db,identity,now=Date.now,pools,rushAwards
    if(binary||seat.socket!==ws)return;
    if(now()-windowAt>=1000){count=0;windowAt=now();}
    if(++count>45)return reject('Too many updates.');
+   if(verify(req)!==owner){
+    seat.input={};seat.pending=null;
+    return ws.close(4001,'Refresh your AXO.pet Social Passport.');
+   }
    let d;try{d=JSON.parse(buf);}catch{return;}
    if(d?.action==='leave'){
     if(!r.game){
@@ -144,12 +197,19 @@ export function attachPetArena(server,{db,identity,now=Date.now,pools,rushAwards
    }
   });
  }
- server.on('upgrade',(req,socket,head)=>{
-  let u;
-  try{u=new URL(req.url,'http://localhost');}catch{return socket.destroy();}
-  const owner=verify(req);
-  if(u.pathname!=='/api/pet/arena'||!owner||!isAxoHost(req.headers.host)||!isAxoOrigin(req))return socket.destroy();
-  wss.handleUpgrade(req,socket,head,ws=>{join(ws,req,owner,u).catch(()=>ws.close(1011));});
+ server.on('upgrade',async(req,socket,head)=>{
+  const failed=()=>socket.destroy();
+  socket.on('error',failed);
+  try{
+   const u=new URL(req.url,'http://localhost');
+   if(u.pathname!=='/api/pet/arena'||!isAxoHost(req.headers.host)||!isAxoOrigin(req))return failed();
+   const owner=identity(req);
+   if(!owner)return failed();
+   if(cachedPetXP?.refresh&&!await cachedPetXP.refresh(req,owner,true))return failed();
+   if(socket.destroyed||verify(req)!==owner)return failed();
+   socket.off('error',failed);
+   wss.handleUpgrade(req,socket,head,ws=>{join(ws,req,owner,u).catch(()=>ws.close(1011));});
+  }catch{failed();}
  });
  let tick=0;
  const loop=setInterval(()=>{
@@ -158,7 +218,10 @@ export function attachPetArena(server,{db,identity,now=Date.now,pools,rushAwards
   for(const r of rooms.values()){
    if(now()-r.created>600000||r.ended&&now()-r.ended>90000||!r.game&&!r.seats[0]?.socket&&now()-r.seats[0]?.left>30000){endRoom(r);continue;}
    if(tick%ticks===0){
-    for(const seat of r.seats)if(seat.socket&&verify(seat.req)!==seat.owner)seat.socket.close(4001,'Verify wallet again.');
+    for(const seat of r.seats)if(seat.socket&&verify(seat.req)!==seat.owner){
+     seat.input={};seat.pending=null;
+     seat.socket.close(4001,'Refresh your AXO.pet Social Passport.');
+    }
     if(!r.game){
      r.seats=r.seats.filter((s,i)=>!i||s.socket||now()-s.left<15000);
      broadcast(r);

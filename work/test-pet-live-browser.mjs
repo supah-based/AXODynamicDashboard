@@ -1,4 +1,5 @@
 // Isolated loopback fixture. The real Streams server must be stopped before this check.
+import {passport,cachedPassport} from './test-pet-passport-fixture.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -19,7 +20,7 @@ const server=http.createServer(async(req,res)=>{
  if(await communityAsset(process.cwd(),req,res,u)||await api.handle(req,res,u)||await auth.handle(req,res,u))return;
  res.writeHead(404);res.end();
 });
-const stop=api.attach(server);
+const stop=api.attach(server,cachedPassport);
 const browser=await chromium.launch({channel:process.env.AXO_CHROME_CHANNEL||'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
 const errors=[];
 try{
@@ -34,6 +35,7 @@ try{
   const proof=await post('verify',{message,signature:await w.signMessage(message)});
   assert.equal(proof.authenticated,true);
   const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/api/hatchery-heat*',r=>r.fulfill({json:passport(w.address.toLowerCase())}));
   page.setDefaultTimeout(15000);return page;
  };
  const left=await signed(),right=await signed();
@@ -131,6 +133,7 @@ try{
  await Promise.all([host,rival].map(p=>p.context().close()));
  // Exercise Connect from the game shell with an isolated, zero-balance test wallet.
  const organizer=await browser.newPage({viewport:{width:1136,height:812}});
+ await organizer.route('**/api/hatchery-heat*',r=>r.fulfill({json:passport(wallet.address.toLowerCase())}));
  organizer.on('pageerror',err=>errors.push(err.message));
  const wallet=Wallet.createRandom(),requests=[];
  await organizer.exposeFunction('testWallet',async({method,params})=>{

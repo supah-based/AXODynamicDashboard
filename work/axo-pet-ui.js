@@ -1,5 +1,6 @@
 import {leagueScreen,mountLeague,mountCommunity} from './league.js';
 import {createHatchery} from './hatchery.js';
+import {createReveal} from '/hatchery/reveal.js';
 import {createContractScout} from './scout.js';
 import {openRanks} from './ranks.js';
 import {openRewards,scoutControls} from './rewards.js';
@@ -7,8 +8,8 @@ import {scoutRush} from './rush.js';
 import {createRushDuel,rushInvite} from './duel.js';
 import {dressLocker,passportScreen,fitting} from './locker.js';
 import {createDen} from './den.js';
-import {createAccess} from './access.js';
-import {tradeStyles,rarity,validRoll,lockedCharacterForm} from './axo-pet-genetics.mjs';
+import {createAccess,verifiedPassport,entryScreen,canHatch,showFighter} from './access.js';
+import {tradeStyles,rarity,lockedCharacterForm} from './axo-pet-genetics.mjs';
 import {traits,birthTraits,dailyAttackKind,passiveMatchup,matchup} from './axo-pet-traits.mjs';
 import {districts,games,showStage,eventControls,practice,updateFormat,readAnte,venue} from './lounge.js';
 import {settings} from './axo-pet-club.mjs';
@@ -17,7 +18,7 @@ import {kitFor,dailyKit,dailyPulse,dailySpecial,formMove} from './axo-pet-combat
 import {duelClock} from './axo-pet-finish.mjs';
 import {soundButton,turnSound,silence,denSound} from './sound.js';
 import {modes,techniques,venues,capacity,powers,terrain} from './reef.js';
-import {canWear,trialRoll,forms,formOf,portraitPath,styles,timing,step,pets,arenaProgress,day,createPet,play,feed,intent,moves,begin} from './battle.js';
+import {canWear,forms,formOf,portraitPath,styles,timing,step,pets,arenaProgress,day,createPet,intent,moves,begin} from './battle.js';
 import {display,bounce,getLook,selectLook} from './scene.js';
 import {enter,stopArena,playing,tourArena} from './arena.js';
 import {portrait,crystal} from './art.js';
@@ -50,20 +51,58 @@ try{
  const back=new URL(gamePage&&sessionStorage.getItem('axo-arena-return')||'/?view=compact-intel',location.origin);
  if(back.origin===location.origin&&back.pathname==='/')for(const el of document.querySelectorAll('.streamsExit'))el.href=back.href;
 }catch{}
-const access=createAccess(()=>s,refresh,notice);
-const hatchery=createHatchery({read:()=>s,esc,link,access,draw,notice});
+const access=createAccess(()=>s,refresh,notice,()=>playable());
+const reveal=createReveal();
+const hatchery=createHatchery({read:()=>s,esc,link,access,draw,notice,onSnapshot:observeHatch});
+let deferredReveal=null;
+function cancelReveal(){
+ deferredReveal=null;
+ reveal.cancel();
+}
+const otherDialog=()=>document.querySelector('dialog[open]:not(#axo-reveal)');
+const skipReveal=()=>!!(document.hidden||loginBridge||tab==='live'||playing()||stopLab||
+ (p?.battle&&!p.battle.result)||(tab==='battle'&&fightRoom)||(tab==='log'&&rushDuel.active));
+function observeHatch(snapshot,event='sync'){
+ if(!snapshot?.connected||snapshot.wallet!==s?.owner){cancelReveal();return false;}
+ const silent=skipReveal();
+ // Keep a receipt visible until its own dialog closes. Only the newest
+ // signed snapshot may follow it, never a practice XP or preview change.
+ if(!silent&&otherDialog()){
+  deferredReveal={snapshot,event};return false;
+ }
+ deferredReveal=null;
+ return reveal.observe(snapshot,{event,silent,birth:s.pet?.birth});
+}
+function flushReveal(){
+ if(!deferredReveal||otherDialog())return;
+ const {snapshot,event}=deferredReveal;deferredReveal=null;
+ if(snapshot===hatchery.current())observeHatch(snapshot,event);
+}
+function showBoundPet(){
+ const snapshot=hatchery.current(),pet=snapshot?.pet,form=lockedCharacterForm(pet);
+ if(form===null||p.birth?.genesisId!==pet.genesisId||p.birth.form!==form||reveal.active||skipReveal()||otherDialog())return;
+ reveal.replay(snapshot,{birth:s.pet?.birth});
+}
+document.addEventListener('close',flushReveal,true);
+document.addEventListener('click',e=>{
+ if(e.isTrusted&&s?.owner&&e.target.closest?.('[data-hatch],[data-save-ritual],[data-scout="send"],[data-claim],[data-nav="passport"],[data-nav="den"]'))reveal.unlock();
+},true);
+window.addEventListener('pagehide',cancelReveal);
+window.addEventListener('hashchange',cancelReveal);
+if(!embedded)window.ethereum?.on?.('accountsChanged',accounts=>{
+ if(s?.owner&&accounts?.[0]?.toLowerCase()!==s.owner){
+  apply({owner:null,pet:null,now:Date.now(),calls:[],candidates:[]});
+ }
+});
 if(location.search.includes('state='))tab='battle';
 let fightRoom=location.hash==='#fighter';
 if(fightRoom)tab='battle';
-let guest=createPet();
-try{const local=JSON.parse(localStorage.getItem('axo-pet-preview-1'));if(local&&pets[local.species]&&Array.isArray(local.history))guest=local;}catch{}
-// Fill missing rolls on guest trials saved before the ten-pet release.
-if(guest.birth?.trial&&!validRoll(guest.birth.passive)){
- const {passive,styleRoll}=trialRoll();
- Object.assign(guest.birth,{passive,styleRoll});
- try{localStorage.setItem('axo-pet-preview-1',JSON.stringify(guest));}catch{}
+const playable=()=>!!s?.pet&&verifiedPassport(s,hatchery.current());
+function notice(t){
+ const message=$('entryNote')||$('denError');
+ if(message){message.textContent=t;return;}
+ $('notice').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('notice').textContent='',4700);
 }
-function notice(t){if($('denError')){$('denError').textContent=t;return;}$('notice').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('notice').textContent='',4700);}
 async function api(action){
  const r=await fetch(action?'/api/pet/action':'/api/pet/state',{cache:'no-store',signal:AbortSignal.timeout(14000),
   headers:{'Content-Type':'application/json','x-axo-request':'1'},method:action?'POST':'GET',body:action&&JSON.stringify({...action,owner:s.owner})});
@@ -76,7 +115,7 @@ function apply(next,paint=true){
  if(s?.owner!==next.owner){den.reset();share=false;call='';hatchery.reset();leaveLab();stopArena(false);if(tab==='live')tab='battle';}
  // A refreshed market observation must be reviewed before a new feed.
  if(key&&s?.candidates.find(c=>c.key===key)?.seenAt!==next.candidates.find(c=>c.key===key)?.seenAt){call='';share=false;}
- s=next;p=s.pet||guest;
+ s=next;p=s.pet||createPet();
  if(p.battle)p.battle.form??=formOf(p.gear);
  if(!chain)chain=s.candidates[0]?.chain||'robinhood';
  if(paint)draw();
@@ -85,7 +124,7 @@ function apply(next,paint=true){
 // already-bound saves once, using the server's copy of the passport.
 async function syncCharacter(){
  const linked=hatchery.current()?.pet,selected=lockedCharacterForm(linked),owner=s?.owner;
- if(!owner||selected===null||p.birth?.genesisId!==linked.genesisId||activeDuel()||playing()||
+ if(!playable()||!owner||selected===null||p.birth?.genesisId!==linked.genesisId||activeDuel()||playing()||
     !s.hatchSyncPending&&p.birth.formLocked&&p.birth.form===selected&&formOf(p.gear)===selected)return;
  try{
   const next=await api({action:'bind'});
@@ -96,19 +135,25 @@ async function syncCharacter(){
   if(s?.owner===owner)notice('Character sync is pending. Refresh your passport to retry.');
  }
 }
-async function refresh(redrawOnFailure=false){
+// An initial state read can precede the AXO.pet session. Only a second
+// authorized state response can unlock the controls or load the player's save.
+async function readSave(){
+ if(verifiedPassport(s,hatchery.current())&&!s.pet)apply(await api(),false);
+ await syncCharacter();
+}
+async function refresh(){
  try{
-  const next=await api(),resume=next.owner&&(!s||s.owner!==next.owner||tab==='den'||tab==='passport');
+  const next=await api(),resume=next.owner&&(!playable()||s?.owner!==next.owner||!next.pet||tab==='den'||tab==='passport');
   const switched=s&&s.owner!==next.owner;
-  const joining=switched&&!s.owner&&next.owner&&tab==='den'&&$('feedSearch')?{draft:scout.draft}:null;
   apply(next,!resume);
   if(resume){
    if(switched)$('content').textContent='Checking your pet…';
-   await hatchery.resume();await syncCharacter();draw();
-   if(joining)den.enter('scout',joining.draft);
+   await hatchery.resume();await readSave();draw();
   }
+ }catch{
+  apply({offline:true,now:Date.now(),owner:null,pet:null,candidates:[],calls:[]});
+  notice('Refresh failed. Check your connection.');
  }
- catch{if(s){if(redrawOnFailure)draw();notice('Refresh failed. Check your connection.');}else apply({offline:true,now:Date.now(),candidates:[],calls:[]});}
 }
 function today(){return p.history.filter(h=>day(s.now)===day(h.at));}
 let duelCode=/^#invite=([\w-]{24})$/.exec(location.hash)?.[1]||sessionStorage.getItem('axo-reef-room')||'';
@@ -146,7 +191,7 @@ const rush=scoutRush({scoutControls,
  read:()=>s,now:()=>Date.now()+clockOffset,esc,chains,deep,
  initialChain:tab==='log'?new URLSearchParams(location.search).get('chain'):'',
  pet:()=>({name:petName(),image:portraitPath(p.species,p.gear)}),
- action:cue=>cue==='refresh'?refresh(true):denSound(cue==='hit'?'correct':'miss',formOf(p.gear)),
+ action:cue=>cue==='refresh'?refresh():denSound(cue==='hit'?'correct':'miss',formOf(p.gear)),
  open:(pool,k)=>{
   key=pool.key;chain=pool.chain;metric=k==='liquidity'?'liquidity':'volume1';
   call='';share=false;tab='den';
@@ -303,9 +348,32 @@ function changePanel(locker){
  if(!duelCode)history.replaceState(null,'',gameURL(locker?'fighter':'battle'));
  draw();$('content').scrollTop=0;
 }
-// The Streams composer opens a separate tab. Recheck eligibility on return.
+// A match invitation and a cached browser save never authorize a game.
+// The server withholds state.pet if the wallet or native passport expires.
+async function recheckPlay(){
+ if(!playable())return false;
+ const before=s;
+ try{
+  const age=Date.now()-hatchery.current().checkedAt;
+  if(age>60000||age<0||!Number.isFinite(age))await hatchery.resume();
+  if(s!==before)return playable();
+  const next=await api();
+  if(s!==before)return playable();
+  if(next.pet&&verifiedPassport(next,hatchery.current()))return true;
+  apply(next);
+ }catch{
+  if(s===before)apply({offline:true,now:Date.now(),owner:null,pet:null,candidates:[],calls:[]});
+ }
+ return false;
+}
+setInterval(()=>{if(!document.hidden&&!busy&&playable())void recheckPlay();},60000);
+async function onReturn(){
+ if(!s||busy)return;
+ if(!playable())return refresh();
+ if(await recheckPlay())void mountCommunity(s.owner,esc);
+}
 document.addEventListener('visibilitychange',()=>{
- if(!document.hidden&&s?.owner)void mountCommunity(s.owner,esc);
+ if(!document.hidden)void onReturn();
 });
 function mount(){
  void mountCommunity(s.owner,esc);
@@ -366,7 +434,7 @@ function pantry(){
  '<div class="readings">'+Object.entries(metrics).map(([m,title],i)=>'<button aria-pressed="'+(metric===m)+'" data-metric="'+m+'" '+(c[m]?'':'disabled')+'>'+crystal(i)+'<span>'+title+'</span><b>'+money(c[m])+'</b></button>').join('')+'</div>'+
  '<div class="source">'+esc(c.provider)+' · '+stamp(c.seenAt)+' local · Pool '+short(c.pool)+'</div>'+
  '<div class="call"><h3>'+metrics[metric]+' in one hour?</h3><div class="row">'+pick('call','↗ Higher','higher',call)+pick('call','↘ Lower','lower',call)+'</div></div>'+
- (s.owner?'<label class="opt"><input type="checkbox" id="share" '+(share?'checked':'')+'> Include my call in the public Streams tally without my wallet address.</label>':'<p class="opt">Guest feeds stay on this device. Verify a wallet to share new calls in Streams.</p>')+
+ '<label class="opt"><input type="checkbox" id="share" '+(share?'checked':'')+'> Include my call in the public Streams tally without my wallet address.</label>'+
  '<button class="go" data-action="feed" '+(!call||done||history.length>=3?'data-locked="yes" disabled':scout.draft.trim()?'disabled':'')+'>'+(history.length>=3?'Daily feeds complete':done?'Already fed this token':'Save prediction')+' <span>'+history.length+'/3 today</span></button><p class="small">One feed per token daily · Resets 00:00 UTC</p></section></article>';
 }
 function fighter(kind,name,hp,tag){
@@ -480,6 +548,24 @@ function journal(){
 function draw(){
  if(tab!=='gear')tryLevel=0;
  $('content').setAttribute('aria-busy','false');
+ const gate=!playable();
+ document.querySelector('.gameMark').disabled=gate;
+ document.querySelector('.consoleBar nav').inert=gate;
+ if(gate){
+  if(playing())stopArena(false);
+  if(stopLab)leaveLab();
+  if(tab==='live')tab='battle';
+  if(document.body.dataset.screen!=='entry'){
+   if(!canHatch(hatchery.current()))cancelReveal();
+   den.reset();rushDuel.ownerChanged(null);silence();
+   for(const id of ['scoutRewards','scoutRanks','rename','goalsPanel','browse'])$(id)?.close();
+  }
+  document.body.classList.remove('inArena');
+  document.body.dataset.screen='entry';
+  $('audioDock').innerHTML='';access.account();
+  $('content').innerHTML=entryScreen(s,hatchery.current(),esc,duelCode||rushInvite);
+  return;
+ }
  document.body.classList.toggle('inArena',tab==='live'||tab==='battle');
  $('expand').href=tab==='log'?rushDuel.duelURL():tab==='live'||tab==='battle'?'/arena/?mode='+challenge:'/pet/#'+tab;
  access.account();
@@ -493,21 +579,20 @@ function draw(){
  if(previous&&previous.querySelector('canvas')&&previous.inert===$('habitat').inert)$('habitat').replaceWith(previous);
  if(scroll&&$('denPanel'))$('denPanel').querySelector('.denScroll').scrollTop=scroll;
  if(stage&&$('duel')&&!stage.dataset.fallback&&!stage.dataset.loading)$('duel').replaceWith(stage);
- mount();syncScreen();
+ mount();syncScreen();flushReveal();
 }
 async function update(d,paint=true){
- if(s.owner)apply(await api(d),paint);
- else{
-  if(d.action==='feed'){
-   if(Date.now()-active().seenAt>600000)throw Error('Refresh to use a current pool.');
-   feed(guest,active(),{...d,share:false},Date.now());
-  }else play(guest,d,Date.now());
-  try{localStorage.setItem('axo-pet-preview-1',JSON.stringify(guest));}catch{notice('Device storage unavailable. Keep this tab open.');}
-  s.now=Date.now();clockOffset=0;if(paint)draw();
- }
+ if(!playable()&&!(d.action==='bind'&&verifiedPassport(s,hatchery.current())))throw Error('Verify your Social Passport before playing.');
+ const next=await api(d);
+ if(next.owner!==s.owner)throw Error('Your wallet changed. Check your connection first.');
+ apply(next,paint||!next.pet);
 }
 const content=$('content');
 content.addEventListener('keydown',event=>{
+ if(!playable()){
+  if(event.key==='Enter'&&event.target.id==='hatchName')$('birthButton')?.click();
+  return;
+ }
  if(tab==='den')den.key(event);
  if(tab==='battle'&&event.target.matches('.districts button')&&['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){
   event.preventDefault();
@@ -544,7 +629,7 @@ async function toggleScreen(){
  if(document.body.classList.contains('cinema'))notice('Focus mode · Use the fullscreen button again to exit.');
 }
 document.addEventListener('keydown',e=>{
- if(e.defaultPrevented)return;
+ if(e.defaultPrevented||!playable())return;
  if(e.key==='Escape'&&!document.querySelector('dialog[open]')){
   if(document.body.classList.contains('cinema')){toggleScreen();return;}
   if(tab==='battle'&&fightRoom){changePanel(false);return;}
@@ -563,6 +648,21 @@ document.addEventListener('keydown',e=>{
  if(button&&!button.disabled){e.preventDefault();button.click();}
 });
 async function click(d){
+ if(!playable()){
+  if(d.previewFighter!==undefined)return showFighter(Number(d.previewFighter));
+  if(d.entry==='wallet')return access.login();
+  if(d.entry==='connect'||d.entry==='refresh'){
+   notice('Checking your passport…');
+   if(d.entry==='connect')await hatchery.connect();
+   else if(!s.owner)return refresh();
+   else await hatchery.resume(true);
+   if(verifiedPassport(s,hatchery.current()))apply(await api(),false);
+   await syncCharacter();draw();return;
+  }
+  if(!(d.hatch==='new'&&canHatch(hatchery.current()))&&d.link!=='accounts'&&
+     !['expand','system','dismiss','install','wallet'].includes(d.action))return;
+ }
+ if((d.run||['practice','lab','tour','host','invite','begin','trial'].includes(d.action))&&!await recheckPlay())return;
  if(tab==='league'&&d.fox!==undefined){
   if(!s.owner)return access.open();
   const start=d.fox==='start';
@@ -651,6 +751,7 @@ async function click(d){
  if(d.action==='expand')return toggleScreen();
  if(d.nav){
   if(tab==='log'&&!rushDuel.guard(d.nav))return;
+  if(d.nav!==tab)cancelReveal();
   if(d.nav==='battle'&&embedded){
    if(typeof parent.axoOpenArena==='function')parent.axoOpenArena();
    else window.top.location.href='/arena/';
@@ -670,9 +771,9 @@ async function click(d){
   fightRoom=false;
   tab=d.nav;
   if(!duelCode)history.replaceState(null,'',tab==='log'?rushURL():gameURL(tab));
-  if(tab==='passport'){await hatchery.resume();await syncCharacter();}
+  if(tab==='passport'){await hatchery.resume();await readSave();}
   // Only expose the new controls when the state they act on is ready.
-  if(tab==='league'||tab==='log'||tab==='den'||(tab==='battle'&&s.owner))await refresh(true);
+  if(tab==='league'||tab==='log'||tab==='den'||(tab==='battle'&&s.owner))await refresh();
   else draw();
   if(['league','log','gear','passport'].includes(tab))window.scrollTo(0,0);
   return;
@@ -683,25 +784,19 @@ async function click(d){
   dlg.showModal();field.select();return;
  }
  if(d.action==='sync'){tab='den';history.replaceState(null,'',location.pathname+'#den');den.enter('hatchery');return;}
- if(d.hatch==='trial'||d.hatch==='leaveTrial'){
-  if(s.owner||activeDuel())throw Error('Trial hatches are available to guests between duels.');
-  if(d.hatch==='trial'&&!p.birth){
-   const result=trialRoll();
-   await update({action:'gear',slot:'form',choice:result.form},false);
-   p.birth={...result,trial:true,species:p.species};
-  }else if(d.hatch==='leaveTrial'&&p.birth?.trial)delete p.birth;
-  try{localStorage.setItem('axo-pet-preview-1',JSON.stringify(p));}catch{notice('Device storage unavailable.');}
-  denSound('hello',formOf(p.gear));draw();return;
- }
  if(d.hatch==='new'||d.hatch==='reveal'){
   if(!s.owner||p.birth||activeDuel())throw Error('Connect your wallet and finish any daily duel first.');
+  let observed=false;
   if(d.hatch==='new'){
    const name=$('hatchName').value.trim();
    if(!/^[\p{L}\d][\p{L}\p{M}\d '’-]{1,19}$/u.test(name)){$('hatchName').focus();notice('Use 2–20 letters, digits, spaces, apostrophes or hyphens.');return;}
    const button=$('birthButton');button.textContent='Hatching…';button.disabled=true;
    await hatchery.hatch(name);
-  }else await hatchery.resume(true);
-  await update({action:'bind'});denSound('hello',formOf(p.gear));return;
+  }else observed=await hatchery.resume(true);
+  await update({action:'bind'});
+  if(d.hatch==='reveal'&&!observed)showBoundPet();
+  if(!reveal.active)denSound('hello',formOf(p.gear));
+  return;
  }
  if(d.hatch==='connect'){
   if(!s.owner)return access.open();
@@ -718,10 +813,12 @@ async function click(d){
  if(d.ritual||d.hatch==='join'){
   const pet=hatchery.current()?.pet,species=hatchery.lineage(pet);
   if(species<0)throw Error('Refresh your AXO.pet passport to use this lineage.');
-  if(!p.birth&&lockedCharacterForm(pet)!==null)await update({action:'bind'},false);
+  const binding=!p.birth&&lockedCharacterForm(pet)!==null;
+  if(binding)await update({action:'bind'},false);
   else if(!hatchery.active(p))await update({action:'select',companion:true,species},false);
   if(tab==='passport'){tab='den';history.replaceState(null,'',gameURL(tab));}
   den.reset();draw();
+  if(binding&&d.hatch==='join')showBoundPet();
   if(d.ritual)den.enter(d.ritual);
   return;
  }
@@ -732,6 +829,7 @@ async function click(d){
  if(d.action==='lab'){
   const {moveLab}=await import('./lab.js');
   clearTimeout(timer);$('notice').textContent='';
+  if(!playable())return;
   tab='live';stopArena();draw();stopLab=moveLab(look());return;
  }
  if(d.action==='tour'){
@@ -788,7 +886,7 @@ async function click(d){
  if(d.hide!==undefined){const h=p.history[+d.hide];await update({action:'unshare',at:h.at,key:ref(h)});}
 }
 document.addEventListener('input',e=>{
- if(e.target.form?.id!=='feedSearch')return;
+ if(!playable()||e.target.form?.id!=='feedSearch')return;
  scout.input(e.target.value);
  $('feedMatches').replaceChildren();
  const feed=$('content').querySelector('[data-action=feed]');
@@ -796,21 +894,23 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('submit',e=>{
  if(e.target.id!=='feedSearch')return;
- e.preventDefault();if(!busy)searchContract(e.target);
+ e.preventDefault();if(!busy&&playable())searchContract(e.target);
 });
 $('naming').onsubmit=async e=>{
- e.preventDefault();if(busy)return;
+ e.preventDefault();if(busy||!playable())return;
  busy=true;
  try{await update({action:'name',name:$('nickname').value});$('rename').close();}
  catch(e){$('name-error').textContent=e.message;}finally{busy=false;}
 };
 $('cancel').onclick=()=>$('rename').close();
 document.addEventListener('input',e=>{
+ if(!playable())return;
  if(e.target.id==='ante'||e.target.id==='customAnte'){
   ante=readAnte()??0;updateFormat(challenge,format,s.owner);
  }
 });
 document.addEventListener('change',e=>{
+ if(!playable())return;
  if(e.target.id==='rushChain'){
   rush.change(e.target.value);
   $('expand').href=rushURL();
@@ -822,14 +922,15 @@ document.addEventListener('change',e=>{
  if(e.target.id==='share')share=e.target.checked;
 });
 document.addEventListener('click',async e=>{
+ if(e.target.closest?.('#axo-reveal'))return;
  const b=e.target.closest('button');if(!b||busy||!s)return;busy=true;
  try{
-  if(b.dataset.den&&tab==='den'){
+  if(playable()&&b.dataset.den&&tab==='den'){
    const pending=den.handle(b);
    if(pending)await pending;
   }else await click(b.dataset);
  }
- catch(err){notice(err.message);if(s.owner)await refresh();}
+ catch(err){if(s.owner)await refresh();notice(err.message);}
  finally{busy=false;}
 });
 if(embedded){
@@ -846,13 +947,13 @@ if(embedded){
  document.addEventListener('fullscreenchange',sizeFrame);
  parent.addEventListener('resize',sizeFrame);
  window.addEventListener('pagehide',()=>parent.removeEventListener('resize',sizeFrame));
- window.addEventListener('message',e=>{if(e.origin===location.origin&&e.source===parent&&e.data==='axo-pet-wallet'&&!busy&&!playing()&&!stopLab)refresh();});
+ window.addEventListener('message',e=>{if(e.origin===location.origin&&e.source===parent&&e.data==='axo-pet-wallet'&&!busy){if(playing()||stopLab)void recheckPlay();else void refresh();}});
 }
-window.addEventListener('pageshow',e=>{if(e.persisted&&!busy&&!playing()){if(tab==='live')tab='battle';refresh(true);}});
+window.addEventListener('pageshow',e=>{if(e.persisted&&!busy){if(playing())void recheckPlay();else{if(tab==='live')tab='battle';refresh();}}});
 await refresh();await access.init();
 if(loginBridge)void access.open();
 // A Radar handoff is only a selection. The player still reviews and submits.
-if(location.hash==='#scout'&&tab==='den'&&!duelCode&&s){
+if(location.hash==='#scout'&&tab==='den'&&!duelCode&&playable()){
  const query=new URLSearchParams(location.search);
  const selected=s.candidates.find(p=>p.chain===query.get('chain')&&p.address===query.get('address')&&p.pool===query.get('pool'));
  history.replaceState(null,'',location.pathname+'#den');

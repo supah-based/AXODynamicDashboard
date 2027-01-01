@@ -1,5 +1,6 @@
 // Real League service and static client, disposable session and example markets.
 // No network provider, active wallet or live XP writer is used.
+import {passport,cachedPassport} from './test-pet-passport-fixture.mjs';
 import {chromium} from 'playwright';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -19,14 +20,14 @@ const snapshot=()=>({rows:['TIDE','PEARL','REEF'].map((symbol,i)=>({
  liquidity:[32000,90000,60000][i],price:[.024,1.8,.34][i],volume1:[24000,38000,12000][i]*(at>start?1.32:1),transactions:{h1:{buys:32,sells:18}}},
  risk:{status:'screened',fresh:true,observedAt:at}}))});
 const auth={verifiedSession(){if(!active)throw Object.assign(Error(),{status:401});return {address:owner};}};
-const service=createPetService({auth,file:path.join(tmp,'pet.json'),now:()=>at,snapshot});
+const service=createPetService({auth,cachedPetXP:cachedPassport,file:path.join(tmp,'pet.json'),now:()=>at,snapshot});
 const server=http.createServer(async(req,res)=>{
  const u=new URL(req.url,'http://127.0.0.1');
  if(u.pathname.startsWith('/type/')){
   res.writeHead(200,{'content-type':'font/woff2'});res.end(await fs.readFile(path.join('outputs','assets',path.basename(u.pathname))));return;
  }
  if(u.pathname==='/api/raids/state'||u.pathname==='/api/hatchery-heat'){
-  res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({enabled:false,connected:false,wallet:owner}));return;
+  res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify(active&&u.pathname==='/api/hatchery-heat'?passport(owner):{enabled:false,connected:false,wallet:owner}));return;
  }
  if(req.method==='POST')req.headers.origin=publicOrigin();
  if(await communityAsset(process.cwd(),req,res,u)||await service.handle(req,res,u))return;
@@ -43,11 +44,8 @@ try{
  p.setDefaultTimeout(7500);
  const capture=async name=>{if(process.env.AXO_CAPTURE_DIR)await p.screenshot({path:path.join(process.env.AXO_CAPTURE_DIR,'league-'+name+'.png'),fullPage:true});};
  await p.goto(site);
- await p.locator('#foxGame [data-fox="start"]').filter({hasText:'Sign in'}).waitFor();
- assert.equal(await p.locator('.leagueRank').count(),0);
- assert.match(await p.locator('.scoutRep').innerText(),/Sign in/i);
- assert.deepEqual(await p.locator('.scoutRoutes a').evaluateAll(links=>links.map(a=>new URL(a.href).searchParams.get('room'))),['today','scout','alpha']);
- assert.equal(await p.locator('[data-research-slot] a').count(),0);
+ await p.locator('.arenaGate').waitFor();
+ assert.equal(await p.locator('.leagueRank,#foxGame,[data-research-slot] a').count(),0);
  active=true;
  for(let i=1;i<=3;i++){
   const wallet=addr(i+20),offer=await service.scouts.prepare(wallet,{chain:'base',reference:addr(i),pool:addr(i+10)});
@@ -58,6 +56,7 @@ try{
  await service.review();await p.reload();
  await p.locator('.leagueRank.mine').waitFor();
  await p.locator('.scoutRep b').waitFor();
+ assert.deepEqual(await p.locator('.scoutRoutes a').evaluateAll(links=>links.map(a=>new URL(a.href).searchParams.get('room'))),['today','scout','alpha']);
  assert.match(await p.locator('.scoutRep').innerText(),/5 reputation.*Gem Hunter/i);
  const compose=new URL(await p.locator('.leagueFind .scoutResearch a').getAttribute('href'),site);
  assert.deepEqual(Object.fromEntries(compose.searchParams),{
@@ -65,7 +64,7 @@ try{
  });
  active=false;
  await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
- await p.locator('.scoutRep').filter({hasText:'Record unavailable'}).waitFor();
+ await p.locator('.arenaGate').waitFor();
  assert.equal(await p.locator('[data-research-slot] a').count(),0);
  active=true;
  await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
@@ -100,7 +99,7 @@ try{
  const scoutLink=await p.locator('axo-alpha-radar .scout').first().getAttribute('href');
  await p.locator('.leagueActions [data-action="pickScout"]').click();
  await p.locator('#feedSearch').waitFor();
- await p.locator('.denScroll [data-scout="connect"]').first().waitFor();
+ await p.locator('.denScroll [data-scout="review"]').first().waitFor();
  await p.goto(new URL(scoutLink,site).href);
  await p.locator('#feedSearch').waitFor();
  const q=new URL(scoutLink,site).searchParams;

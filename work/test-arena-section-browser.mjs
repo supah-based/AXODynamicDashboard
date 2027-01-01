@@ -1,4 +1,5 @@
-// Run against a local Streams server. Guest practice only.
+// Run against a local Streams server. Use a synthetic signed passport for game checks.
+import {signedArena} from './test-pet-passport-fixture.mjs';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {routeTarget} from './axo-pet-tracking.mjs';
@@ -31,6 +32,7 @@ const lobby=async()=>{
  assert(await page.evaluate(()=>window.top===window&&document.body.dataset.screen==='battle'&&!document.querySelector('.card .arenaHome,axo-pet-host')));
 };
 try{
+ await signedArena(page);
  await page.goto(home+'/?view=compact-intel&stream=home',{waitUntil:'domcontentloaded'});
  await loc('#axoPlay').waitFor();
  for(const width of [320,360,375,390,430,475,506,576,768,801,920,1120,1280,1320,1366,1380,1439,1440,1600]){

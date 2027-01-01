@@ -1,3 +1,4 @@
+import {hatchRoll} from './axo-pet-genetics.mjs';
 // The client and signed session bridge run together. Both sides of HTTP and
 // the wallet are disposable fixtures. No network or chain access.
 import assert from 'node:assert/strict';
@@ -41,6 +42,7 @@ function credit(reasonCode,delta,epochCode,epochDelta){
  }
 }
 const db={players:{}},writes=[];
+board.pet.arena={...hatchRoll(board.pet.genesisId),genesisId:board.pet.genesisId,selection:'random',canChoose:false,locked:true,identityVerified:true};
 let hatched=false;
 export const invites={
  wallet:owner,own:{code:'ABCD12345678',path:'/join/ABCD12345678',activated:0,rewarded:0,weeklyRewardCap:5,

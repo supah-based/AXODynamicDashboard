@@ -148,7 +148,10 @@ for(const hidden of [A,B,'petXP','epochXP','private-scout-','alias'])assert.ok(!
 const dir=await fs.mkdtemp(path.join(os.tmpdir(),'axo-league-'));
 let clock=start,rows=[sample(1),sample(2),sample(3)],app;
 const file=path.join(dir,'private.json');
-const options={file,snapshot:()=>({rows}),now:()=>clock,auth:{verifiedSession(req){
+const options={file,snapshot:()=>({rows}),now:()=>clock,
+ cachedPetXP:(req,owner,mode)=>mode==='play'&&req.headers['x-fixture-wallet']===owner?
+  {xp:0,character:{identityVerified:true},genesisId:'AXO-'+owner.slice(-10).toUpperCase(),lineageId:'sapphire_tide'}:null,
+ auth:{verifiedSession(req){
  const address=req.headers['x-fixture-wallet'];
  if(!address)throw Object.assign(Error(),{status:401});
  return {address};

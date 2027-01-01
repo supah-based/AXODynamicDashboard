@@ -24,7 +24,15 @@ const api=createPetService({auth:{verifiedSession(req){
  throw Object.assign(Error(),{status:401});
 }},file,now:()=>clock,snapshot:()=>sample});
 const server=http.createServer((req,res)=>api.handle(req,res,new URL(req.url,'http://localhost')));
-const stop=api.attach(server);
+const linked=new Set(signed);
+let rejectedAtSettlement;
+const readPassport=(req,owner,mode)=>mode==='play'&&owner===addr(req.headers.cookie)&&linked.has(req.headers.cookie)?
+ {xp:0,character:{identityVerified:true},genesisId:'AXO-'+owner.slice(-10),lineageId:'sapphire_tide'}:null;
+readPassport.refresh=async(req,owner,force)=>{
+ if(force&&req.headers.cookie===rejectedAtSettlement)return null;
+ return readPassport(req,owner,'play');
+};
+const stop=api.attach(server,readPassport);
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const host='127.0.0.1:'+server.address().port+'/api/pet/',sockets=[];
 const pet=async user=>(await (await fetch('http://'+host+'state',{headers:{cookie:String(user)}})).json()).pet;
@@ -91,6 +99,9 @@ try{
  const unsigned=connect(0),foreign=connect(8,'','base','https://example.com'),bad=connect(8,'','bogus');
  await wait(()=>unsigned.error&&foreign.error&&bad.closed===4003,'access rejections');
  await join(1,2);
+ linked.delete('3');
+ const unlinked=connect(3,a.state.id);await wait(()=>unlinked.error,'unlinked guest');
+ linked.add('3');
  const other=connect(3,a.state.id),duplicate=connect(1,a.state.id);
  await wait(()=>other.closed===4003&&duplicate.closed===4003,'full and duplicate');
  refresh(540000);b.send({action:'start'});a.send({action:'start'});
@@ -108,6 +119,10 @@ try{
  assert.deepEqual(a.state.answers,[win,null]);assert.deepEqual(b.state.answers,[null,null]);
  assert.equal(b.state.winner,undefined);assert.equal(b.state.players[0].score,0);
  a.socket.close();await wait(()=>!b.state.players[0].online,'disconnect');
+ linked.delete('1');
+ const revoked=connect(1,b.state.id,'base',publicOrigin(),0);
+ await wait(()=>revoked.error,'revoked passport on rejoin');
+ linked.add('1');
  const impostor=connect(3,b.state.id,'base',publicOrigin(),0);
  await wait(()=>impostor.closed===4003,'wrong wallet during match');
  a=connect(1,b.state.id,'base',publicOrigin(),0);await phase('question');
@@ -185,6 +200,15 @@ try{
  await start(true);await complete(3,2);
  assert.equal(a.state.daily,24);assert.equal(a.state.xp,4);assert.equal(a.state.reason,'cap');
  assert.equal((await pet(5)).playXP,24);assert.equal((await pet(6)).playXP,16);
+ await join(7,8);await start();
+ for(let i=0;i<3;i++){
+  await phase('question',i);
+  pick(a,answer(a));pick(b,answer(b));await phase('reveal',i);
+  if(i===2)rejectedAtSettlement='8';
+  clock=a.state.until;
+ }
+ await wait(()=>a.closed===4001&&b.closed===4001,'passport revoked before XP settlement');
+ rejectedAtSettlement=null;assert.equal((await pet(7)).rush,undefined);assert.equal((await pet(8)).rush,undefined);
  await join(7,8);clock=a.state.until;await wait(()=>b.closed===1000,'lobby expiry');
  const expired=connect(7,b.state.id);await wait(()=>expired.closed===4003);
  console.log('Scout Rush server passed • two-player identity, frozen decks, hidden picks, stale packets, rejoin, expiry, rematches, ties, atomic pet XP, cap and UTC rollover.');

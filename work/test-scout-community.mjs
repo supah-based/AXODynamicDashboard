@@ -27,7 +27,11 @@ const entry=(p,hours)=>p.marks.find(m=>m.hours===hours);
 const dir=await fs.mkdtemp(path.join(os.tmpdir(),'axo-community-scout-'));
 const file=path.join(dir,'private.json');
 let app,time=start,rows=[1,2,3,4,5,6].map(n=>sample(n)),extra=[],requested=[];
-const options={file,snapshot:()=>({rows}),communityPools:ids=>{requested=ids;return extra;},now:()=>time,auth:{verifiedSession(req){
+let linked=true;
+const options={file,snapshot:()=>({rows}),communityPools:ids=>{requested=ids;return extra;},now:()=>time,
+ cachedPetXP:(req,owner,mode)=>linked&&mode==='play'&&req.headers['x-fixture-wallet']===owner?
+  {xp:0,character:{identityVerified:true},genesisId:'AXO-'+owner.slice(-10).toUpperCase(),lineageId:'sapphire_tide'}:null,
+ auth:{verifiedSession(req){
  const address=req.headers['x-fixture-wallet'];
  if(!address)throw Object.assign(Error(),{status:401});
  return {address};
@@ -56,6 +60,10 @@ try{
  assert.deepEqual((await request()).feed,[]);
  assert.equal((await request()).mine,null);
  await request(null,profile('Scout A'),401);
+ linked=false;
+ await act(profile('Scout A'),403);
+ await act({action:'publish',x:true,telegram:true},403);
+ linked=true;
  await act({...profile('Scout A'),owner:B},401);
  await request(A,profile('Scout A'),403,'','https://invalid.example');
  await act(profile('A-X-0 team'),400);
@@ -134,7 +142,10 @@ try{
  assert.ok(!JSON.stringify(await request()).includes(text));
  assert.equal((await request(C,{action:'report',post})).feed.length,0);
  assert.equal((await request()).feed.length,1);
+ linked=false;
  await act(profile('Scout A',false));
+ await act(profile('Scout A'),403);
+ linked=true;
  assert.equal((await request()).feed.length,0);
  assert.equal((await request(null,null,200,query)).profile,null);
  await act(profile('Scout A'));
@@ -165,7 +176,9 @@ try{
  rows=[];extra=[sample(1,8),sample(2,50,{pair:address(777)})];await app.review();
  assert.deepEqual(requested.find(p=>p.address===address(1)),{chain:'base',address:address(1),pair:address(101)});
  extra=[];
+ linked=false;
  const withdrawn=await act({action:'withdraw',post});
+ linked=true;
  assert.ok(!withdrawn.feed.some(p=>p.id===post));
  assert.equal(withdrawn.mine.stats.withdrawn,1);
  assert.equal(withdrawn.results.find(p=>p.id===post).thesis,'');

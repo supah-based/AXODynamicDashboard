@@ -1,3 +1,4 @@
+import {signedArena} from './test-pet-passport-fixture.mjs';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 const browser=await chromium.launch({channel:process.env.AXO_CHROME_CHANNEL||'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
@@ -18,6 +19,7 @@ try{
    return native(callback,ms,...a);
   };
  });
+ await signedArena(p);
  await p.goto(home+'/pet/#battle');
  const manifest=await p.request.get(home+'/pet/app.webmanifest');
  assert(manifest.ok());const app=await manifest.json();
@@ -25,7 +27,7 @@ try{
  for(const icon of app.icons)assert((await p.request.get(home+icon.src)).ok());
  await p.locator('#champ canvas').waitFor();
  assert.equal(await p.locator('[data-mode]').count(),11);
- // Guests can cycle through fighters. A passive belongs to a hatch, never the displayed form.
+ // Verified players can cycle through fighters. A passive belongs to a hatch, never the displayed form.
  const fighter=p.locator('.fighterKey small'),first=await fighter.innerText();
  assert.match(first,/fighter/i);
  await tap('[data-cycle="1"]');
@@ -79,5 +81,5 @@ try{
  assert.equal(rounds.skipped,true);
  assert.equal(rounds.active[0],true);assert.equal(rounds.active[1],false);
  assert.deepEqual(errors,[]);
- console.log('Chrome passed • touch controls, home-screen assets, guest profile, fullscreen, three worlds and a complete tournament.',rounds);
+ console.log('Chrome passed • touch controls, home-screen assets, verified profile, fullscreen, three worlds and a complete tournament.',rounds);
 }finally{await browser.close();}

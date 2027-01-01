@@ -4,7 +4,7 @@ import {createScoutLedger,sharedScouts} from './axo-pet-scout.mjs';
 import {createRushAwards} from './axo-pet-rush-awards.mjs';
 import {prepareRushRanks,rushRanks} from './axo-pet-ranks.mjs';
 import {xLinker} from './axo-pet-social.mjs';
-import {attachPetArena} from './axo-pet-socket.mjs';
+import {attachPetArena,playPassport,matchesHatch} from './axo-pet-socket.mjs';
 import Stream from './axo-stream-schema.cjs';
 import {mediaUrl} from './axo-media.mjs';
 import Networks from './axo-hatchery-networks.cjs';
@@ -61,9 +61,9 @@ export function publicCalls(db,t){
  }
  return [...groups.values()].sort((a,b)=>b.hour-a.hour||(b.higher+b.lower)-(a.higher+a.lower)).slice(0,24);
 }
-export function createPetService({file,auth,snapshot,communityPools,communityQuest,token,research,now=Date.now,rushSecret=process.env.AXO_SCOUT_RUSH_SECRET}){
+export function createPetService({file,auth,snapshot,communityPools,communityQuest,token,research,now=Date.now,rushSecret=process.env.AXO_SCOUT_RUSH_SECRET,cachedPetXP}){
  const db=store(file,()=>({version:1,players:{}})),rates=new Map();
- let timer,readOriginal;
+ let timer,readOriginal=cachedPetXP;
  function identity(req){
   let s;
   try{s=auth.verifiedSession(req);}catch(e){if(e.status===401)return null;throw e;}
@@ -72,7 +72,19 @@ export function createPetService({file,auth,snapshot,communityPools,communityQue
  }
  const rushAwards=createRushAwards({db,now,secret:rushSecret});
  const scouts=createScoutLedger({db,now,pools:()=>petPools(snapshot(),now()),token,research});
- const social=xLinker({db,identity,now});
+ const passportMessage='Sign in to AXO.pet, hatch your pet and link X and Telegram in your Social Passport.';
+ function requirePlayer(req,owner){
+  check(owner&&identity(req)===owner,'Wallet session expired.',401);
+  const original=playPassport(readOriginal,req,owner);
+  check(original,passportMessage,403);
+  return original;
+ }
+ // The optional Arena X profile link never serves as passport evidence.
+ const social=xLinker({db,identity(req,record){
+  const owner=identity(req);
+  if(record!==null)requirePlayer(req,owner);
+  return owner;
+ },now});
  function currentCommunityMarkets(t){
   // Keep profile privacy and withdrawal usable during market-feed outages.
   try{return communityMarkets(snapshot(),t);}catch{return new Map();}
@@ -115,9 +127,11 @@ export function createPetService({file,auth,snapshot,communityPools,communityQue
  function stop(){clearInterval(timer);timer=null;}
  async function view(owner,req){
   const time=now(),data=await db.read();
+  check(identity(req)===owner,'Wallet session changed. Refresh first.',401);
   const candidates=[...petPools(snapshot(),time).values()].filter(p=>!p.excluded);
-  const saved=owner?withBirthRolls(data.players[owner]||createPet()):null;
-  const pet=saved?.birth?hatchView(saved,readOriginal?.(req,owner,true),time):saved;
+  const original=playPassport(readOriginal,req,owner);
+  const saved=original&&matchesHatch(data.players[owner],original)?withBirthRolls(data.players[owner]||createPet()):null;
+  const pet=saved?.birth?hatchView(saved,original,time):saved;
   return {now:time,owner,league:leagueView(data,owner,time),rushAwards:rushAwards.view(data,owner,time),x:social.view(data,owner),questsEnabled:!!communityQuest,
    pet,hatchSyncPending:pet!==saved,candidates,calls:publicCalls(data,time)};
  }
@@ -151,9 +165,28 @@ export function createPetService({file,auth,snapshot,communityPools,communityQue
    for(const [k,v] of rates)if(v.until<=time)rates.delete(k);
    const a=rates.get(owner)||{count:0,until:time+60000};rates.set(owner,a);
    check(++a.count<=48,'Take a short break and try again.',429);
-   if(community){
+   // Removing public content or an optional profile link must survive
+   // loss of a passport. These operations never create activity or XP.
+   if(u.pathname==='/api/pet/social'&&d.action==='unlink')return await social.action(req,res,owner,d);
+   if(community&&(['withdraw','remove-note'].includes(d.action)||d.action==='profile'&&d.public===false)){
     await db.update(data=>{
      check(identity(req)===owner,'Wallet session expired.',401);
+     if(d.action==='profile'&&!data.scoutCommunity?.profiles?.[owner])requirePlayer(req,owner);
+     communityAction(data,owner,d,null,now());
+    });
+    return await researchView();
+   }
+   // Revalidate the native passport at entry, and check its session again
+   // inside each queued write, including after an asynchronous quest lookup.
+   if(readOriginal?.refresh){
+    let refreshed;
+    try{refreshed=await readOriginal.refresh(req,owner);}catch{}
+    check(refreshed,passportMessage,403);
+   }
+   requirePlayer(req,owner);
+   if(community){
+    await db.update(data=>{
+     requirePlayer(req,owner);
      const t=now();
      communityAction(data,owner,d,['publish','note'].includes(d.action)?currentCommunityMarkets(t):null,t);
     });
@@ -168,15 +201,15 @@ export function createPetService({file,auth,snapshot,communityPools,communityQue
     check(typeof receipt==='string'&&/^[a-f0-9]{64}$/.test(receipt),'No verified contribution.',409);
    }
    await db.update(data=>{
-    check(identity(req)===owner,'Wallet session expired.',401);
+    const original=requirePlayer(req,owner);
     const p=data.players[owner]=withBirthRolls(data.players[owner]||createPet());
+    check(matchesHatch(p,original),'This wallet already has a different hatch. Check your passport.',409);
     const betweenDuels=!p.battle||p.battle.result;
     if(d.action==='bind'||p.birth&&betweenDuels&&['gear','begin','select','bond','name'].includes(d.action)){
-     const original=readOriginal?.(req,owner,true);
      if(d.action==='bind'){
-      check(original&&Object.keys(d).every(k=>k==='owner'||k==='action'),'Refresh your verified AXO.pet passport to reveal your fighter.',409);
+      check(Object.keys(d).every(k=>k==='owner'||k==='action'),'Refresh your verified AXO.pet passport to reveal your fighter.',409);
      }
-     if(original)try{bindHatch(p,original,time);}catch(e){check(false,e.message,409);}
+     try{bindHatch(p,original,time);}catch(e){check(false,e.message,409);}
      if(d.action==='bind')return;
     }
     if(d.action==='quest'){
@@ -207,5 +240,5 @@ export function createPetService({file,auth,snapshot,communityPools,communityQue
   }catch(e){return fail(res,e);}
  }
  const pools=()=>petPools(snapshot(),now());
- return {handle,review,start,stop,scouts,rushAwards,attach(server,cachedPetXP){readOriginal=cachedPetXP;return attachPetArena(server,{db,identity,now,pools,rushAwards,cachedPetXP});}};
+ return {handle,review,start,stop,scouts,rushAwards,attach(server,reader=readOriginal){readOriginal=reader;return attachPetArena(server,{db,identity,now,pools,rushAwards,cachedPetXP:reader});}};
 }

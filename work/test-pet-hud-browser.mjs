@@ -1,4 +1,5 @@
 // Run against the local Streams server. No login, posted results or wallet.
+import {signedArena} from './test-pet-passport-fixture.mjs';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 const home=process.env.AXO_TEST_URL||'http://127.0.0.1:43187';
@@ -34,6 +35,7 @@ try{
  let release;
  const art=new Promise(resolve=>{release=resolve;});
  await page.route('**/pet/arena-penguin.webp',async route=>{await art;await route.continue();});
+ await signedArena(page);
  await page.goto(home+'/pet/#battle');
  await page.locator('#champ canvas').waitFor();
  await page.getByRole('button',{name:'Replay fighter entrance'}).press('Enter');

@@ -34,7 +34,7 @@ function deck(pools,at,chain){
  return rounds;
 }
 
-export function createRushRooms({db,verify,now,pools,rushAwards}){
+export function createRushRooms({db,verify,renew,now,pools,rushAwards}){
  const rooms=new Map();
  function occupied(owner,except){
   for(const room of rooms.values()){
@@ -106,6 +106,7 @@ export function createRushRooms({db,verify,now,pools,rushAwards}){
    for(const s of r.seats)s.reason='participation';
   }else{
    try{
+    if(renew&&!(await Promise.all(r.seats.map(renew))).every(Boolean))return close(r,'Refresh your AXO.pet Social Passport.',4001);
     const stats=await db.update(data=>{
      if(!rooms.has(r.id)||!r.seats.every(authorized))return false;
      const time=now();

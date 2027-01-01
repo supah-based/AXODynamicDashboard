@@ -64,7 +64,8 @@ try{
  await page.goto(home+'/hatchery?chain=base&address='+token);
  assert.equal(new URL(page.url()).pathname,'/hatchery/');
  await has('Your first hatch');await page.waitForTimeout(600);await snap('newGuest');
- await click('.practice [data-do=train]');await simple();await has('Practice complete');assert.equal(writes.length,0);
+ assert.equal(await loc('[data-do=train]').count(),0);
+ await click('[data-do=preview]');await loc('#axo-reveal[data-preview=true]').waitFor();await click('[data-reveal=skip]');await click('[data-reveal=done]');assert.equal(writes.length,0);
  await loc('axo-products nav [data-app=hatchery][aria-current=page]').waitFor();
  await click('[data-do=right]');await click('[data-rank="7"]');
  await loc('[data-pet-age="2"][data-pet-form="1"]').waitFor();
@@ -76,6 +77,8 @@ try{
  await click('[data-do=connect]');await has('One passport · One pet');
  assert.equal(await loc('[name=name]').count(),0);
  enrollment.telegram=true;await click('.detail [data-do=sync]');await loc('[name=name]').fill('Moon');await click('#hatch button');
+ await loc('#axo-reveal[data-kind=hatch][data-preview=false]').waitFor();
+ await click('[data-reveal=skip]');assert.equal(await loc('#axo-reveal [data-tier]').count(),3);await click('[data-reveal=done]');
  await has('Wallet bound');await click('[data-do=membership]');await has('Make your first AXO call');
  assert.equal(await loc('[href="https://axo.pet/nft"]').count(),1);
  assert(await loc('summary').first().evaluate(s=>s.firstChild.textContent.trim().length>0));
@@ -126,9 +129,21 @@ try{
  await loc('.smallPreview [data-pet-form="9"]').waitFor();await snap('picker320');
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&document.querySelector('.detail').scrollWidth<=document.querySelector('.detail').clientWidth+1));
  await click('#choosePet .primary');assert.equal(writes.filter(p=>p.endsWith('/form')).length,0);
- await click('[name=confirm]');await click('#choosePet .primary');await has('Ape · Permanent');
+ await click('[name=confirm]');await click('#choosePet .primary');
+ await loc('#axo-reveal[data-kind=choice] .rv-hero [data-pet-form="9"]').waitFor();await click('[data-reveal=skip]');await click('[data-reveal=done]');await has('Ape · Permanent');
  assert.equal(writes.filter(p=>p.endsWith('/form')).length,1);
  await page.setViewportSize({width:1440,height:900});await tab('nest');await loc('#companion [data-pet-form="9"]').waitFor();
+ board.pet.xp=180;board.pet.level=4;await click('[data-do=sync]');
+ await loc('#axo-reveal[data-kind=evolution]').waitFor();await click('[data-reveal=skip]');
+ await loc('#axo-reveal .rv-hero [data-pet-age="1"][data-pet-form="9"]').waitFor();
+ const beforeReplay=writes.length;
+ await click('[data-reveal=again]');await click('[data-reveal=skip]');await click('[data-reveal=done]');
+ assert.equal(writes.length,beforeReplay);
+ board.dailyPromotionQuest.prerequisites.xConnected=false;
+ await click('[data-do=sync]');await has('Verify your passport');
+ assert.equal(await loc('[data-do=train]').count(),0);
+ assert.equal(await loc('#axo-reveal').count(),0);
+ board.dailyPromotionQuest.prerequisites.xConnected=true;
  board.pet.name='Moon <img src=bad>';await click('[data-do=sync]');await has('Moon <img');
  assert.equal(await loc('h1 img').count(),0);
  await page.emulateMedia({reducedMotion:'reduce'});
@@ -149,7 +164,7 @@ try{
  await page.evaluate(()=>window.changeAccount());await tab('nest');await has('Your first hatch');
  assert.equal(await page.getByText('Moon <img').count(),0);
  assert.deepEqual(errors,[]);
- console.log('Hatchery Chrome passed · guest, social enrollment, signed hatch, passport, one-time fighter choice, care, onboarding and weekly votes, native scout, social proof, claim, switch, layouts 320–1440.');
+ console.log('Hatchery Chrome passed · guest, social enrollment, signed hatch, passport, one-time fighter choice, evolution, replay, revoked X, care, onboarding and weekly votes, native scout, social proof, claim, switch, layouts 320–1440.');
 } catch(err){
  console.error(errors,await loc('#feedback').textContent());throw err;
 }finally{await browser.close();server.close();}

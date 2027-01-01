@@ -1,4 +1,5 @@
 // Run against the local Streams server. No login, third-party data or gameplay writes.
+import {signedArena} from './test-pet-passport-fixture.mjs';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 const origin=new URL(process.env.AXO_TEST_URL||'http://127.0.0.1:43187').origin;
@@ -11,8 +12,8 @@ try{
  page.on('console',m=>{
   if(/Shader Error|INVALID_OPERATION|WebGL context lost|3D presentation unavailable/.test(m.text()))errors.push(m.text());
  });
- await page.route('**/api/pet/state',r=>r.fulfill({json:{now:Date.now(),owner:null,pet:null,calls:[],candidates:[]}}));
  await page.addInitScript(()=>localStorage.setItem('axo-pet-render','model'));
+ await signedArena(page);
  await page.goto(origin+'/pet/#fighter');
  await page.locator('#duel canvas').waitFor();
  assert.equal(await page.evaluate(()=>localStorage.getItem('axo-pet-render')),'hd');
@@ -95,6 +96,7 @@ try{
    return type.includes('webgl')?null:get.call(this,type,...args);
   };
  });
+ await signedArena(flat);
  await flat.goto(origin+'/pet/#battle');
  await flat.locator('#challenge').selectOption('climb');
  await flat.locator('[data-action=practice]').click();

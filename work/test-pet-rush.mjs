@@ -1,5 +1,7 @@
+import {passport,wallet} from './test-pet-passport-fixture.mjs';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
+import {createPet} from './axo-pet-battle.mjs';
 import {drawRound,grade,fresh} from './axo-pet-rush.js';
 
 const now=Date.now();
@@ -41,9 +43,10 @@ page.on('pageerror',e=>errors.push(e.message));
 page.on('request',r=>{if(r.method()==='POST')writes.push(r.url());});
 let available=true;
 try{
+ await page.route('**/api/hatchery-heat*',r=>r.fulfill({json:passport()}));
  await page.route('**/api/pet/state',r=>{
   const stamp=Date.now();
-  return r.fulfill({json:{owner:null,candidates:available?chains.flatMap(k=>rows(k,stamp)):[],now:stamp,calls:[]}});
+  return r.fulfill({json:{owner:wallet,pet:createPet(),candidates:available?chains.flatMap(k=>rows(k,stamp)):[],now:stamp,calls:[]}});
  });
  await page.goto((process.env.AXO_TEST_URL||'http://127.0.0.1:43187')+'/pet/#battle');
  const click=s=>page.locator(s).first().click(),rush=k=>click('[data-rush="'+k+'"]');
@@ -123,5 +126,5 @@ try{
  await page.locator('button.rushPick').first().waitFor();
  assert.deepEqual(errors,[]);
  assert.deepEqual(writes,[]);
- console.log('Scout Rush passed • five chains, expiry, distinct pools, 11 stages, practice takeover, guest play, mobile, 3/3, exact Scout and Streams handoffs, missing data and no writes.');
+ console.log('Scout Rush passed • five chains, expiry, distinct pools, 11 stages, practice takeover, passport play, mobile, 3/3, exact Scout and Streams handoffs, missing data and no writes.');
 }finally{await browser.close();}

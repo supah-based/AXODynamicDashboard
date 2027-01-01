@@ -1,4 +1,5 @@
 // Isolated signed sessions. Stop the local Streams server before running on port 43187.
+import {passport,cachedPassport} from './test-pet-passport-fixture.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -42,7 +43,7 @@ const server=http.createServer(async(req,res)=>{
  if(await communityAsset(process.cwd(),req,res,u)||await api.handle(req,res,u)||await auth.handle(req,res,u))return;
  res.writeHead(404);res.end();
 });
-const stop=api.attach(server),errors=[];
+const stop=api.attach(server,cachedPassport),errors=[];
 let browser;
 
 async function player(width,height,signInOnInvite=false){
@@ -84,8 +85,8 @@ async function player(width,height,signInOnInvite=false){
    if(claims.length===1)return route.fulfill({status:502,json:{code:'rush_unconfirmed',error:'Check the same duel again.'}});
    receipt={owner,gameId,epochId:'AXO-2026-W48',petXp:2,epochXp:2};
   }
-  await route.fulfill({json:{wallet:owner,connected:true,hatched:true,passportReady:true,
-   scoutRush:{eligible:true,version:1,epochId:'AXO-2026-W48'},pet:{name:'Pixel',xp:receipt?106:104,epochXp:receipt?30:28},receipt}});
+  await route.fulfill({json:{...passport(owner,{name:'Pixel',xp:receipt?106:104,epochXp:receipt?30:28}),
+   scoutRush:{eligible:true,version:1,epochId:'AXO-2026-W48'},receipt}});
  });
  page.setDefaultTimeout(12000);
  page.on('pageerror',err=>errors.push(err.message));
@@ -147,11 +148,10 @@ try{
  assert.match(new URL(invite).hash,/^#rush=[\w-]{24}$/);
  await capture(host,'invite');
  await friend.page.goto(invite);
- await duel(friend,'join').waitFor();
+ await friend.page.locator('.arenaGate').waitFor();
  assert.equal(friend.frames.length,0,'Opening an invitation should not claim a seat');
+ await friend.page.locator('[data-entry=wallet]').click();
  await duel(friend,'join').click();
- await friend.page.locator('[data-connect=wallet]').click();
- await friend.page.locator('#access').waitFor({state:'hidden'});
  await together('lobby');
  assert.deepEqual(host.state().players.map(p=>p.form),[3,0]);
  await capture(friend,'joined');
