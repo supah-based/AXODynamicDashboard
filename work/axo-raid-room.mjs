@@ -1,6 +1,7 @@
 import {body,check,fail,id,line,send,store} from './axo-community-store.mjs';
 import {createHash} from 'node:crypto';
 import {raidBot} from './axo-raid-telegram.mjs';
+import {createPilotReadiness} from './axo-raid-pilot.mjs';
 import {createProjectRaids} from './axo-project-raids.mjs';
 
 function xlink(raw){
@@ -37,6 +38,11 @@ export function createRaidRoom({file,auth,now=Date.now,env=process.env,fetchImpl
   check(++a.count<=n,'Slow down and try again in a minute.',429);limits.set(k,a);
  }
  const validate=db=>check(db.scope===bot.scope,'Community configuration changed. Review the pilot store before reopening.',503);
+ const pilot=createPilotReadiness({env,fetchImpl,now,bot,read:async()=>{
+  const data=await db.read();
+  validate(data);
+  return data;
+ }});
  async function expire(){
   const state=await db.read();validate(state);
   if(!state.rooms.some(r=>!r.done&&r.end<=now()))return;
@@ -183,6 +189,10 @@ export function createRaidRoom({file,auth,now=Date.now,env=process.env,fetchImpl
   try{
    const method=u.pathname.slice('/api/raids/'.length);
    if(method==='projects'||method.startsWith('projects/'))return await projects.handle(req,res,method.slice(8));
+   if(method==='pilot'){
+    check(req.method==='GET','Use GET.',405);
+    return send(res,await pilot());
+   }
    if(method==='state'&&req.method==='GET'){
     if(!bot.enabled)return send(res,{enabled:false});
     await expire();return send(res,await view(req,await bot.member(req)));

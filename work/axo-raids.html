@@ -33,6 +33,34 @@
   </div>
   <p role="status" id="raidStatus" hidden></p>
  </header>
+ <dialog id="raidWalletSheet" aria-labelledby="rwTitle" aria-describedby="rwInfo">
+  <div class="rwTop">
+   <span><i></i> AXO / RAIDS</span>
+   <button id="rwClose" type="button" aria-label="Close wallet options" autofocus>×</button>
+  </div>
+  <h2 id="rwTitle">Connect wallet</h2>
+  <p id="rwInfo"></p>
+  <button class="rwAction" id="rwSign" type="button" hidden>
+   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10V7a7 7 0 0 1 14 0v3M4 10h16v12H4zM12 15v2"/></svg>
+   <span>Sign in to AXO<small id="rwAddress"></small></span><b>→</b>
+  </button>
+  <button class="rwAction" id="rwConnect" type="button">
+   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9c5-6 13-6 18 0M2 13l5 5 5-5 5 5 5-5"/></svg>
+   <span><span id="rwLabel">WalletConnect</span><small>Choose your wallet app or scan a QR</small></span><b>→</b>
+  </button>
+  <a class="rwAction" id="rwMeta" hidden rel="noopener noreferrer" referrerpolicy="no-referrer">
+   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12 21 3m-7 0h7v7M9 5H4v15h15v-5"/></svg>
+   <span>Open in MetaMask<small>Continue in the wallet browser</small></span><b>↗</b>
+  </a>
+  <p id="rwMessage" role="status" hidden></p>
+  <div class="rwCarry">
+   <p>In Telegram? If your wallet won’t open, copy this link into your wallet’s browser.</p>
+   <div><button id="rwCopy" type="button">Copy link</button>
+   <a id="rwOpen" target="_blank" rel="noopener noreferrer">Open in browser ↗</a></div>
+   <input id="rwUrl" readonly aria-label="Raids link" hidden>
+  </div>
+  <p class="rwNote">Signing in confirms wallet ownership. There’s no transfer, approval or fee.</p>
+ </dialog>
  <axo-raid-room standalone>Opening AXO Raids…</axo-raid-room>
  <div class="edgeTools">
   <button type="button" id="openTools" title="Open the app launcher"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 6 6 6-6 6m8 0h7"/></svg>Apps <kbd>/</kbd></button>

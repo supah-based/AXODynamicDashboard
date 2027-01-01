@@ -8,7 +8,7 @@ import http from 'node:http';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 const owner='0x'+'1'.repeat(40);
-const data={enabled:true,linked:true,signed:true,lock:{enabled:true,amount:'5000000',chainId:4663,token:'0x'+'3'.repeat(40)},owner,projects:[
+const data={enabled:true,linked:true,chains:['base'],signed:true,lock:{enabled:true,amount:'5000000',chainId:4663,token:'0x'+'3'.repeat(40)},owner,projects:[
  {id:'garden',name:'Apeforge Garden',owner,admin:4,managed:true,chain:'base',symbol:'GARDEN',threshold:'2000',lock:{unlockAt:Date.now()+86400000}},
  {id:'wave',name:'Wave Club',owner,admin:4,managed:true,chain:'base',symbol:'WAVE',threshold:'10',lock:{unlockAt:Date.now()+86400000}}]};
 const probe=()=>({checkedAt:Date.now()});
@@ -32,6 +32,8 @@ const server=http.createServer(async(req,res)=>{
   }
   let json;
   if(p==='/api/raids/projects')json=data;
+  else if(p==='/api/raids/pilot')json={enabled:true,paused:false,ready:true,checkedAt:Date.now(),telegram:'verified',token:'verified',blockAt:Date.now(),liveRaids:0,liveHunts:0};
+  else if(p==='/api/raids/projects/check-token')json={chain:'base',token:owner,symbol:'WAVE',decimals:18};
   else if(p==='/api/raids/projects/x')json={enabled:false,signed:true,owner,apps:[],accounts:[],projects:[]};
   else if(p==='/api/raids/projects/packt')json={enabled:false,accounts:[],groups:[],tier:{host:'5000000',member:'1000000'}};
   else if(p==='/api/raids/state')json={enabled:false};
@@ -86,7 +88,7 @@ try{
  async function fit(width,name){
   await page.setViewportSize({width,height:width>600?940:844});
   await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(300);
-  const clipped=await room.evaluate(el=>[document.documentElement,el,...el.shadowRoot.querySelectorAll('.shell,#tabs,#walkthrough[open],.ars,.arsItems,.arsHome,.arsGuide,.arsSetup,.arsJoin,article,.arsChoose,.arsForm,.osSide,.osConsole,.arf,.arfPanel')].filter(n=>n.scrollWidth>n.clientWidth+2).map(n=>n.className||n.tagName));
+  const clipped=await room.evaluate(el=>[document.documentElement,el,...el.shadowRoot.querySelectorAll('.shell,#tabs,#walkthrough[open],.ars,.arsItems,.arsHome,.arsGuide,.arsSetup,.arsJoin,article,.arsChoose,.arsForm,.osSide,.osConsole,.arf,.arfPanel,.prWizard,.prStage,.prHeader')].filter(n=>n.scrollWidth>n.clientWidth+2).map(n=>n.className||n.tagName));
   assert.deepEqual(clipped,[],width+'px '+clipped);
   if(name&&process.env.AXO_CAPTURE_DIR)await page.screenshot({path:path.join(process.env.AXO_CAPTURE_DIR,'raids-'+name+'.png'),fullPage:true});
  }
@@ -149,9 +151,14 @@ try{
 
  // Replay must leave the live form and the signed-in identity intact.
  await room.locator('[data-go=new]').click();
- await room.locator('[data-project-action=preflight]').click();
+ await fit(320,'wizard-token-small');await fit(1280,'wizard-token');
+ await room.locator('input[name=name]').fill('Wave Club');
+ await room.locator('select[name=chain]').selectOption('base');
+ await room.locator('input[name=token]').fill(owner);
+ await room.locator('[data-project-form="check-token"] button[type=submit]').click();
  const chat=room.locator('[name=chatId]');
  await chat.fill('@wave_club');
+ await fit(390,'wizard-chat');await fit(1120);
  const beforeReplay=page.url();
  await panels.first().waitFor({state:'detached'});
  await replayOnce();
@@ -194,7 +201,10 @@ try{
  await page.goBack();await shows('Manage your raids');
  await page.goForward();await shows('AXO room is offline');
  // AXO pilot downtime must leave both independent project paths accessible.
- await room.locator('[data-path=projects]').click();await shows('Manage project');
+ await room.locator('[data-path=projects]').click();await shows('Community directory');
+ await room.locator('[data-room-search]').fill('wave');
+ assert.equal(await room.locator('[data-room]:visible').count(),1);
+ await room.locator('[data-room=wave]').click();await shows('Manage project');
  assert.equal(await hatcheryQuest.count(),0);
  await page.goBack();await shows('AXO room is offline');
  await room.locator('[data-path=new]').click();await room.locator('.prWizard').waitFor();
@@ -228,7 +238,8 @@ try{
  await finder.press('Enter');await selectedWave();
  page.off('request',record);
  assert.deepEqual(writes,[]);
- await room.locator('[data-go=projects]').first().click();await shows('Manage project');
+ await room.locator('[data-go=projects]').first().click();await shows('Community directory');
+ await room.locator('[data-room=garden]').click();await shows('Manage project');
  await room.locator('[data-project-action=studio]').click();await room.locator('.xsBody').waitFor();
  assert.equal(new URL(page.url()).searchParams.get('communityId'),'garden');
  await tab('projects');await shows('Manage project');

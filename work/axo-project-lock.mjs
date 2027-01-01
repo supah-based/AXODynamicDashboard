@@ -72,6 +72,11 @@ export function createProjectLock({env=process.env,fetchImpl=fetch,now=Date.now}
    ]);
    check(hex(active)&&active.toLowerCase()===implementationWord,'GemPad implementation changed. Recheck locker support before registering.',503);
    requireRpc(decimals===BigInt(AXO.decimals));
+   if(listing==='readiness'){
+    const again=await rpc('eth_getBlockByNumber',[block,false]);
+    requireRpc(again.hash===head.hash&&again.number===block&&again.timestamp===head.timestamp&&now()-blockAt<=90000);
+    return {checkedAt:now(),block,blockAt};
+   }
    const rows=[];
    function consider(entry){
     requireRpc(entry.id<count&&(listing||entry.id===index));
@@ -123,5 +128,5 @@ export function createProjectLock({env=process.env,fetchImpl=fetch,now=Date.now}
    check(false,'A fresh Robinhood GemPad lock could not be verified. Try again shortly.',503);
   }
  }
- return {config,verify:input=>snapshot(input,false),find:input=>snapshot(input,true)};
+ return {config,readiness:()=>snapshot({owner:AXO.address},'readiness'),verify:input=>snapshot(input,false),find:input=>snapshot(input,true)};
 }

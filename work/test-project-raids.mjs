@@ -8,6 +8,7 @@ import {AbiCoder} from 'ethers';
 import {createRaidForwarder} from './axo-raid-forwarder.mjs';
 import {createRaidRoom} from './axo-raid-room.mjs';
 import {publicOrigin} from './axo-request-origin.mjs';
+import {AXO} from './axo-identity.mjs';
 import {check} from './axo-community-store.mjs';
 
 const dir=await fs.mkdtemp(path.join(os.tmpdir(),'axo-projects-'));
@@ -21,7 +22,7 @@ let time=Date.now(),update=1,now=()=>time,botReads=0,currentSalt='',held=unit,wr
 let duringCheck=null,restricted=null;
 const sent=[],dm=[],calls=[],verified=[],config={enabled:true,contract:wallet(17),token:wallet(4),amount:'5000000',days:0,chainId:4663,url:'https://gempad.app/create/lock'};
 let expires=time+3*86400000;
-const lock={config,async find({owner}){
+const lock={config,async readiness(){return {checkedAt:now()};},async find({owner}){
  if(owner===wallet(2))return [];
  assert.equal(owner,wallet(1));
  return [{lockId:'10',amount:config.amount,unlockAt:expires,lockedAt:time-120000},{lockId:'9',unlockAt:time-1}];
@@ -54,17 +55,18 @@ async function mock(url,init){
   }else throw Error('Unexpected bot method');
   return Response.json({ok:true,result});
  }
- assert.equal(url,'https://mainnet.base.org');
+ const axoNet=url==='https://rpc.mainnet.chain.robinhood.com';
+ if(!axoNet)assert.equal(url,'https://mainnet.base.org');
  calls.push(data);
  const {id,method,params}=data;
  let result;
- if(method==='eth_chainId')result=wrongNetwork?'0x1':'0x2105';
+ if(method==='eth_chainId')result=wrongNetwork?'0x1':axoNet?'0x1237':'0x2105';
  else if(method==='eth_getBlockByNumber'){
   assert.ok(['latest','0xa'].includes(params[0]));
   result={number:'0xa',hash:word(chainChanged&&params[0]!=='latest'?4:3),timestamp:'0x'+Math.floor(now()/1000-(stale?180:1)).toString(16)};
  }else if(method==='eth_getCode')result=badToken?'0x':'0x6080';
  else if(method==='eth_call'){
-  assert.equal(params[0].to,wallet(7));
+  assert.equal(params[0].to,axoNet?AXO.address:wallet(7));
   assert.equal(params[1],'0xa');
   const selector=params[0].data.slice(0,10);
   result={'0x18160ddd':word(unit*20n),'0x313ce567':word(18),'0x95d89b41':AbiCoder.defaultAbiCoder().encode(['string'],['FISH']),'0x70a08231':word(held)}[selector];
@@ -244,6 +246,7 @@ try{
  for(const hidden of [env.AXO_RAID_WEBHOOK_SECRET,cookies[1],cookies[2],wallet(2)])assert.ok(!state.includes(hidden));
  await verifyServices(replacement.id);
  await verifyControls();
+ await verifyDirectory();
  console.log('Project Raids passed • signed manager, Telegram admin and membership, lock replay, exact balance gates, moderation, single dispatch, privacy, expiry and restart.');
 }finally{
  server.close();await fs.rm(dir,{recursive:true,force:true});
@@ -387,6 +390,22 @@ async function verifyControls(){
  await request(0,'/destination',secondDest,401);
  await request(1,'/destination',secondDest,401);
  await link(1);await link(2);
+ const rules={threshold:'1',cooldownMinutes:30},published=sent.length;
+ const testRoom=createRaidRoom({...setup,env:{...setup.env,AXO_PROJECT_RAIDS_SETUP_ONLY:'1'}});
+ const production=room;
+ room=testRoom;await link(1);
+ assert.equal((await request(0)).setupOnly,true);
+ await request(1,'/register',{id:'disabled',lockId:'10'},409);
+ room=production;await link(1);
+ await request(2,'/pilot-check',rules,403);
+ await request(1,'/pilot-check',{...rules,chatId:String(other)},400);
+ botAllowed=false;await request(1,'/pilot-check',rules,403);botAllowed=true;
+ const pilot=await request(1,'/pilot-check',rules);
+ assert.equal(pilot.test,true);assert.equal(pilot.token,AXO.address);
+ assert.equal(pilot.chatTitle,'Private crew');assert.equal(pilot.balance,'1.0');
+ assert.equal(pilot.eligible,false);assert.equal(pilot.cooldownMinutes,30);
+ assert.equal((await request(1)).draft,null);assert.equal(sent.length,published);
+ assert.deepEqual((await request(0)).projects,[]);
  await request(1,'/destination',dest,409);
  await request(1,'/prepare',{...draft,chatId:String(chat)},409);
  assert.deepEqual(await request(1,'/destination',secondDest),{...secondDest,chatTitle:'Private crew'});
@@ -482,4 +501,155 @@ async function verifyControls(){
  await request(2,'/post',third,429);
  assert.equal(sent.length,baseline+9);
  console.log('Project controls passed • destination preflight, pilot isolation, project routing, threshold races, cooldown boundaries, persistence and manager access.');
+}
+
+// Rehearse one complete third-party setup with isolated project, clock and
+// delivery state. All Telegram methods, wallet proofs and chain reads are local.
+async function verifyDirectory(){
+ const day=86400000,initialTime=time,verifiedStart=verified.length,botStart=botReads,
+  sentStart=sent.length,dmStart=dm.length;
+ const local=path.join(dir,'directory.json');
+ let readiness='ok';
+ expires=time+3*day;
+ const projectLock={...lock,
+  async readiness(){
+   if(readiness==='down')throw Error('private upstream details');
+   return {checkedAt:now()-(readiness==='stale'?60000:0)};
+  },
+  async verify(input){
+   const proof=await lock.verify(input);
+   return {...proof,lockedAt:initialTime-day};
+  }
+ };
+ room=createRaidRoom({...options,file:local,projectLock});
+ const token={chain:draft.chain,token:draft.token};
+ await request(0,'/check-token',token,401);
+ await request(1,'/check-token',{...token,owner:wallet(2)},401);
+ await request(1,'/check-token',{...token,chain:'unknown'},400);
+ wrongNetwork=true;await request(1,'/check-token',token,503);wrongNetwork=false;
+ // A project manager need not personally hold the project token.
+ held=0n;
+ assert.deepEqual(await request(1,'/check-token',token),{
+  ...token,symbol:'FISH',decimals:18,blockAt:Math.floor(time/1000-1)*1000
+ });
+ assert.equal((await request(1)).linked,false);
+ assert.equal(botReads,botStart);assert.equal(dm.length,dmStart);
+ assert.equal((await request(1)).draft,null);
+ await link(1);await link(2);
+ for(readiness of ['down','stale']){
+  const blocked=await request(1,'/prepare',draft,503);
+  assert(!JSON.stringify(blocked).includes('private upstream details'));
+  assert.equal((await request(1)).draft,null);
+ }
+ readiness='ok';
+ const prepared=(await request(1,'/prepare',draft)).draft;
+ assert.equal(prepared.checkedAt,time);
+ assert.equal(prepared.until,time+day);
+ assert.deepEqual((await request(1,'/draft')).draft,prepared);
+ assert.equal((await request(0)).draft,null);
+ assert.equal(verified.length,verifiedStart);
+ assert.equal(sent.length,sentStart);
+ assert.equal((await request(0)).totals.active,0);
+ const {id}=prepared;
+ await request(1,'/register',{id,lockId:'10'});
+ const empty=await request(0);
+ assert.deepEqual(empty.totals,{active:1,locked:'5000000',posts:0,contributors:0,asOf:time,oldestCheck:time});
+ assert.equal(empty.projects[0].brand,null);
+ for(const route of ['/diagnostics','/brand']){
+  await request(0,route,{id},401);
+  await request(2,route,{id},403);
+ }
+ assert.deepEqual(await request(1,'/diagnostics',{id}),{checkedAt:time,telegram:true,token:true,gem:true,unlockAt:expires});
+ botAllowed=false;wrongNetwork=true;locked=false;
+ const blocked=await request(1,'/diagnostics',{id});
+ assert.match(blocked.telegram,/permission/i);assert.match(blocked.token,/token balance/i);
+ assert.match(blocked.gem,/GemPad owner/i);assert.equal(blocked.unlockAt,undefined);
+ botAllowed=true;wrongNetwork=false;locked=true;
+ duringCheck=()=>{currentSalt='expired';};await request(1,'/diagnostics',{id},401);currentSalt='';
+ time+=61000;
+ const tagline='Weekly scout meetings';
+ await request(1,'/brand',{id,tagline,logo:'https://example.test/asset.jpg'},400);
+ await request(1,'/brand',{id,tagline,banner:'data:image/svg+xml;base64,PHN2Zy8+'},400);
+ managerAllowed=false;await request(1,'/brand',{id,tagline},403);managerAllowed=true;
+ const {brand}=await request(1,'/brand',{id,tagline});
+ assert.deepEqual(brand,{tagline,logo:false,banner:false,updatedAt:time});
+ assert.deepEqual((await request(0)).projects[0].brand,brand);
+ await request(0,'/art/'+id+'/logo',undefined,404);
+ // A manager can record an extension before expiry. Diagnostics alone are
+ // read-only. Neither a different member nor a shorter term can replace it.
+ const previous=expires;
+ expires+=7*day;
+ assert.equal((await request(1,'/diagnostics',{id})).unlockAt,expires);
+ assert.equal((await request(1)).projects[0].lock.unlockAt,previous);
+ await request(2,'/renew',{id},403);
+ await request(1,'/renew',{id});
+ const renewedAt=time,until=expires;
+ assert.equal((await request(1)).projects[0].lock.unlockAt,until);
+ expires=previous;await request(1,'/renew',{id},409);expires=until;
+ assert.equal((await request(0)).totals.oldestCheck,renewedAt);
+ assert.equal(sent.length,sentStart);
+ await request(1,'/pause',{id,paused:true});
+ assert.equal((await request(0)).totals.active,0);
+ await request(1,'/pause',{id,paused:false});
+ const event={id,kind:'event',title:'Private discussion',when:time+8640000};
+ await request(1,'/community/create',event);
+ held=unit;
+ const below=await request(2,'/eligibility',{id});
+ assert.equal(below.eligible,false);assert.equal(below.stats,undefined);
+ assert.equal((await request(1)).projects[0].stats.eligible,0);
+ held=unit+1n;
+ const review=await request(2,'/eligibility',{id});
+ assert.equal(review.stats.reviewed,1);
+ assert.equal(review.stats.eligible,1);
+ assert.equal(review.stats.upcoming[0].title,event.title);
+ const post={id,link:'https://x.com/fox/status/93740271'};
+ assert.equal((await request(2,'/post',post)).status,'posted');
+ const postedAt=time;
+ const campaign={...post,pin:true};
+ await request(2,'/campaign',campaign,403);
+ await request(1,'/campaign',campaign);
+ assert.equal(sent.length,sentStart+1);
+ assert.equal((await request(2,'/eligibility',{id})).stats.campaigns[0].link,post.link);
+ await request(1,'/campaign',{...campaign,pin:false});
+ assert.deepEqual((await request(1)).projects[0].stats.campaigns,[]);
+ await request(1,'/campaign',campaign);
+ time+=61*60000;
+ failSend=true;
+ assert.equal((await request(2,'/post',{id,link:'https://x.com/fox/status/93740272'})).status,'unconfirmed');
+ failSend=false;
+ const holder=(await request(2,'/eligibility',{id})).stats;
+ assert.equal(holder.reviewed,1);assert.equal(holder.mine,1);
+ assert.deepEqual(holder.daily,[0,0,0,0,0,0,1]);
+ assert.equal(holder.leaders.length,1);assert.equal(holder.leaders[0].me,true);
+ assert.match(holder.leaders[0].alias,/^Scout [0-9A-F]{6}$/);
+ assert.equal(holder.leaders[0].count,1);assert.equal(holder.uncertain,1);
+ const manager=(await request(1)).projects[0].stats;
+ assert.equal(manager.leaders[0].me,false);assert.equal(manager.mine,0);
+ assert.equal(manager.leaders[0].alias,holder.leaders[0].alias);
+ const guest=await request(0),entry=guest.projects[0];
+ assert.deepEqual(guest.totals,{active:1,locked:'5000000',posts:1,contributors:1,asOf:time,oldestCheck:renewedAt});
+ assert.deepEqual(entry.activity,{posts:1,contributors:1,events:1,polls:0,lastPost:postedAt});
+ assert.equal(entry.stats,undefined);assert.deepEqual(entry.posts,[]);
+ assert.equal((await request(2)).projects[0].stats,undefined);
+ for(const secret of [wallet(1),wallet(2),'Private crew',String(chat),'lockId',holder.leaders[0].alias,
+  '93740271',event.title,'leaders','upcoming','checks','reviewed','eligible','member','wallet']){
+  assert(!JSON.stringify(guest).includes(secret),secret);
+ }
+ for(const stat of [holder,manager])assert(!/[a-f0-9]{64}/.test(JSON.stringify(stat)));
+ time=postedAt+day;
+ assert.deepEqual((await request(1)).projects[0].stats.campaigns,[]);
+ assert.deepEqual((await request(1)).projects[0].stats.daily,[0,0,0,0,0,1,0]);
+ time=postedAt+7*day;
+ assert.equal((await request(0)).totals.posts,0);
+ time+=day;
+ const aged=(await request(1)).projects[0].stats;
+ assert.equal(aged.reviewed,0);assert.equal(aged.leaders.length,0);
+ assert.equal(aged.uncertain,0);assert.deepEqual(aged.upcoming,[]);
+ time=until;
+ const expired=await request(0);
+ assert.deepEqual(expired.projects,[]);
+ assert.deepEqual(expired.totals,{active:0,locked:'0',posts:0,contributors:0,asOf:time,oldestCheck:null});
+ assert.equal((await request(1)).projects[0].lock.unlockAt,until);
+ assert.equal(sent.length,sentStart+2);
+ console.log('Directory passed • pre-lock checks, manager diagnostics, branding, early renewal, private ranks, rolling activity, public counts and expiry.');
 }

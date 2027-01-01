@@ -134,3 +134,43 @@ body:before{content:'';position:fixed;inset:0;pointer-events:none;z-index:-2}
 @media(max-width:590px){.top axo-products{--axo-product-size:31px}}
 @media(max-width:394px){.top{gap:4px;padding-inline:9px}.top .system{gap:3px}.top #raidWallet{padding-inline:4px;font-size:9px}}
 @media(max-width:365px){.top .brand .word{width:37px}.top .brand{font-size:12px}.system #motion,.top axo-products{--axo-product-size:27px;width:27px}}
+
+/* Mobile wallet handoff stays in the Raids workspace. */
+html:has(#raidWalletSheet[open]){overflow:hidden}
+#raidWalletSheet{
+ --rw-ink:#261e31;--rw-sub:#66596d;--rw-tint:#b7145b;--rw-line:#ddcfdf;--rw-card:#fff;--rw-bg:#fffafd;
+ width:min(425px,calc(100% - 24px));max-width:none;max-height:calc(100dvh - 26px);border:1px solid var(--rw-line);
+ color:var(--rw-ink);padding:20px 24px;border-radius:22px;overscroll-behavior:contain;
+ background:radial-gradient(ellipse at 87% -12%,#eb1c7523,transparent 58%),var(--rw-bg);
+ box-shadow:0 40px 130px #10071b80;font:500 14px/1.45 Reef,Arial,sans-serif;
+}
+[data-theme=night] #raidWalletSheet{--rw-ink:#fff5fc;--rw-sub:#c2b5cb;--rw-tint:#ff83b7;--rw-line:#48364f;--rw-card:#251d31;--rw-bg:#14101f}
+#raidWalletSheet::backdrop{background:#090311ac;backdrop-filter:blur(8px)}
+#raidWalletSheet [hidden]{display:none!important}
+#raidWalletSheet button,#raidWalletSheet a{font:inherit;cursor:pointer;color:inherit;touch-action:manipulation}
+#raidWalletSheet button:disabled{opacity:.6;cursor:progress}
+#raidWalletSheet .rwTop{display:flex;align-items:center;justify-content:space-between}
+#raidWalletSheet .rwTop span{display:flex;align-items:center;gap:8px;font:700 11px/1 ui-monospace,monospace;letter-spacing:.13em;color:var(--rw-tint)}
+#raidWalletSheet .rwTop i{width:7px;height:7px;box-shadow:0 0 12px var(--rw-tint);background:currentColor;border-radius:50%}
+#raidWalletSheet #rwClose{border-radius:12px;border:1px solid var(--rw-line);background:var(--rw-card);width:40px;height:40px;font-size:23px}
+#raidWalletSheet h2{margin:8px 0 4px;font-size:clamp(24px,6.8vw,30px);letter-spacing:-.04em}
+#raidWalletSheet p{margin:0;color:var(--rw-sub)}
+#raidWalletSheet #rwInfo{margin:0 0 18px}
+#raidWalletSheet .rwAction{display:flex;width:100%;gap:13px;align-items:center;text-align:left;background:var(--rw-card);border:1px solid var(--rw-line);border-radius:15px;font-weight:700;font-size:16px;padding:14px 15px;margin-top:8px}
+#raidWalletSheet .rwAction small{display:block;color:var(--rw-sub);font-weight:500;line-height:1.3;font-size:12px;margin-top:2px}
+#raidWalletSheet .rwAction svg{width:23px;flex:none;stroke-width:1.75;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke:var(--rw-tint)}
+#raidWalletSheet .rwAction b{margin-left:auto;font-size:18px}
+#raidWalletSheet #rwSign,#raidWalletSheet #rwSign[hidden]+#rwConnect{background:linear-gradient(115deg,#ab144d,#cd2369);border-color:#f268a2;color:#fff;--rw-tint:#fff;--rw-sub:#fff3fa}
+#raidWalletSheet #rwMessage{margin:12px 0 0;color:var(--rw-tint);font-size:13px;overflow-wrap:anywhere}
+#raidWalletSheet .rwCarry{margin:18px 0 12px;font-size:13px}
+#raidWalletSheet .rwCarry div{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+#raidWalletSheet .rwCarry :is(button,a){display:grid;place-items:center;flex:auto;background:transparent;border:1px solid var(--rw-line);border-radius:11px;min-height:44px;padding:0 9px;font-weight:650}
+#raidWalletSheet .rwCarry input{background:var(--rw-card);color:var(--rw-ink);border:1px solid var(--rw-line);width:100%;padding:10px;font:16px monospace;border-radius:10px;margin-top:9px}
+#raidWalletSheet .rwNote{font-size:12px}
+#raidWalletSheet :is(button,a):hover{border-color:var(--rw-tint)}
+@media(max-width:520px){
+ #raidWalletSheet{margin:auto auto 0;width:100%;max-height:calc(100dvh - max(14px,env(safe-area-inset-top)));padding:16px 18px calc(17px + env(safe-area-inset-bottom));border-radius:22px 22px 0 0}
+ #raidWalletSheet .rwAction{gap:10px;padding:13px}
+}
+@media(prefers-reduced-motion:no-preference){#raidWalletSheet[open]{animation:rwEnter .21s ease-out}}
+@keyframes rwEnter{from{opacity:0;transform:translateY(12px)}}

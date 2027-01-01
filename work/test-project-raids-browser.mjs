@@ -17,8 +17,10 @@ function axoDeskShowPage(){}
 async function axoHolderSignIn(){axoWallet={address:'${wallet}'};await fetch('/test-wallet');window.dispatchEvent(new Event('axo:holder-access'));}
 </script><script src="/raid-room.js"></script></body></html>`;
 const routes={
+ '/raids/rally.webp':'outputs/assets/raids-rally-v1.webp',
  '/raid-room.js':'work/axo-raid-room.js','/raid-room.css':'work/axo-raid-room.css',
  '/project-raids-ui.js':'work/axo-project-raids-ui.js','/project-raids.css':'work/axo-project-raids.css',
+ '/raid-onboard.css':'work/axo-raid-onboard.css','/raid-hub.css':'work/axo-raid-hub.css','/raid-hub.js':'work/axo-raid-hub.js',
  '/type/geist-latin-wght-normal.woff2':'outputs/assets/geist-latin-wght-normal.woff2',
  '/type/space-grotesk-latin-wght-normal.woff2':'outputs/assets/space-grotesk-latin-wght-normal.woff2',
  '/community/relay.jpg':'outputs/axo-telegram/relay.jpg','/community/compass.jpg':'outputs/axo-telegram/compass.jpg'
@@ -26,6 +28,7 @@ const routes={
 const browser=await chromium.launch({channel:process.env.AXO_CHROME_CHANNEL||'chrome',headless:true});
 const errors=[],calls=[];
 let nextPostAt=null,eligibility=false,uncertain=false,stale=false;
+let lockerOnline=false;
 try{
  const page=await browser.newPage({viewport:{width:1160,height:880},serviceWorkers:'block'});
  page.setDefaultTimeout(4500);
@@ -33,7 +36,8 @@ try{
  await page.route('**/*',async route=>{
   const req=route.request(),u=new URL(req.url()),p=u.pathname;
   if(u.origin!==home){errors.push('Unexpected request outside fixture');return route.abort();}
-  if(p==='/')return route.fulfill({contentType:'text/html',body:fixture});
+  if(p==='/')return route.fulfill({contentType:'text/html',body:data.signed?fixture.replace('let axoWallet=null','let axoWallet={address:"'+wallet+'"}'):fixture});
+  if(p==='/api/raids/pilot')return route.fulfill({json:{enabled:true,paused:false,ready:true,checkedAt:Date.now(),telegram:'verified',token:'verified',blockAt:Date.now(),liveRaids:0,liveHunts:0}});
   if(routes[p])return route.fulfill({path:path.resolve(routes[p])});
   if(p==='/test-wallet'){
    data.owner=wallet;data.signed=true;
@@ -49,6 +53,11 @@ try{
   assert.equal(d.owner,wallet);
   assert.equal(req.headers()['x-axo-request'],'1');
   const fail=(status,error)=>route.fulfill({status,json:{error}});
+  if(action==='check-token'){
+   if(d.token!==token)return fail(400,'Unknown token contract.');
+   assert.deepEqual(d,{chain:'base',token,owner:wallet});
+   return route.fulfill({json:{chain:'base',token,symbol:'COVE',decimals:18}});
+  }
   if(action==='link')return route.fulfill({json:{url:'https://t.me/AxoTestBot?start=pr_'+'a'.repeat(24)}});
   if(action==='verify'){
    if(d.code!=='002123')return fail(401,'Check your six-digit Telegram code.');
@@ -62,8 +71,9 @@ try{
    data.projects[0].cooldownMinutes=360;
    return route.fulfill({json:{project:data.projects[0]}});
   }else if(action==='prepare'){
-   assert.deepEqual(d,{name,chain:'base',chatId:'-100111222',cooldownMinutes:'15',threshold:'1234.56789',token,owner:wallet});
-   data.draft={...d,cooldownMinutes:15,id:'t'.repeat(24),lock,symbol:'COVE',chatTitle:'Cove community',managed:true};
+   assert.deepEqual({...d,cooldownMinutes:Number(d.cooldownMinutes)},{name,chain:'base',chatId:'-100111222',cooldownMinutes:15,threshold:'1234.56789',token,owner:wallet});
+   if(!lockerOnline)return fail(503,'GemPad reader offline.');
+   data.draft={...d,cooldownMinutes:15,id:'t'.repeat(24),lock,symbol:'COVE',chatTitle:'Cove community',managed:true,checkedAt:Date.now(),until:Date.now()+86400000};
    return route.fulfill({json:{draft:data.draft}});
   }else if(action==='locks'){
    return route.fulfill({json:{locks:[{lockId:'998877665544332211',amount:'5200000',unlockAt:Date.now()+86400000}]}});
@@ -110,17 +120,20 @@ try{
  await room.locator('[data-a=tab][data-id=projects]').click();
  await expect('No projects listed');
  await button('setup').first().click();await expect('Verify your wallet');
- await button('sign').click();await expect('Verify your AXO lock');
- await button('preflight').click();await expect('Link your Telegram');
- await button('pick-lock').click();await expect('Verify your AXO lock');
- assert.ok(!calls.includes('link')&&!calls.includes('register')&&!calls.includes('verify-lock'));
- await fits('manager-lock');await resize(320);await fits('manager-lock-mobile');await resize(1160);
- assert.equal(await room.locator('.prManual .prBlue').last().getAttribute('href'),'https://gempad.app/create/lock');
- await room.locator('summary').filter({hasText:'I have a lock ID'}).click();
- await fill('lockId','9');await submit('verify-lock');await expect('This lock is unavailable.');
- assert.ok(!calls.includes('link')&&!calls.includes('register'));
- await button('find-locks').click();await room.locator('[data-lock="998877665544332211"]').click();
- await expect('Link your Telegram');await button('link').click();
+ await button('sign').click();await expect('Which project is yours?');
+ const noLock=async()=>{
+  assert.equal(await room.locator('.pr a[href*="gempad.app"],.prLockStart,[data-project-form="register"]').count(),0);
+  assert(!calls.some(s=>['verify-lock','register','locks','post'].includes(s)));
+ };
+ await noLock();await fits('manager-token');await resize(320);await fits('manager-token-mobile');await resize(1160);
+ await room.locator('select[name=chain]').selectOption('base');
+ await fill('name',name);await fill('token',wallet);await submit('check-token');await expect('Unknown token');
+ await noLock();await fill('token',token);await submit('check-token');await expect('Link your Telegram');
+ await button('edit-token').click();
+ assert.equal(await room.locator('input[name=name]').inputValue(),name);
+ assert.equal(await room.locator('input[name=token]').inputValue(),token);
+ await submit('check-token');await noLock();
+ await button('link').click();
  assert.match(await room.locator('.pr a').first().getAttribute('href'),/^https:\/\/t\.me\/AxoTestBot\?start=pr_/);
  await fill('code','001111');await submit('verify');await expect('Check your six-digit');
  await fill('code','002123');await submit('verify');await expect('Connect your community');
@@ -130,21 +143,46 @@ try{
  assert.ok(!calls.includes('destination'));await fill('chatId','https://t.me/c/2456818133/101');await submit('destination');await expect('Check the destination.');
  await fill('chatId','@other');await submit('destination');await expect('Check the destination.');
  await fill('chatId','https://t.me/covegroup/23?single');await submit('destination');await expect('Who can post a raid?');
- await room.locator('select[name=chain]').selectOption('base');
- await room.locator('[data-minutes="15"]').click();
- await fill('name',name);await fill('threshold','1234.56789');await fill('token',token);
+ await room.locator('[data-minutes="15"]').click();await fill('threshold','1234.56789');
  await button('change-chat').click();
  assert.equal(await room.locator('[name=chatId]').inputValue(),'-100111222');
  await submit('destination');
- assert.equal(await room.locator('[name=token]').inputValue(),token);
+ assert.equal(await room.locator('[name=threshold]').inputValue(),'1234.56789');
  assert.equal(await room.locator('[name=cooldownMinutes]').inputValue(),'15');
  await fits('admin');
  await resize(320);await fits('narrow');
  await resize(390);await fits('phone');
- await submit('prepare');await expect('Activate raids for');
+ await submit('prepare');await expect('GemPad reader offline');await noLock();
+ lockerOnline=true;
+ await submit('prepare');await expect('Ready for the AXO lock');await noLock();
+ await fits('preflight');
  await button('edit').click();await expect('Who can post a raid?');
- assert.equal(await room.locator('input[name=name]').inputValue(),name);
- await button('resume').click();
+ assert.equal(await room.locator('input[name=threshold]').inputValue(),'1234.56789');
+ await button('resume').click();await expect('Resume your project');await noLock();
+ data.setupOnly=true;await page.reload();await expect('Resume your project');await noLock();
+ await button('show-lock').click();await expect('Setup verified');await noLock();
+ assert.equal(await button('show-lock').count(),0);
+ data.setupOnly=false;await page.reload();await expect('Resume your project');await noLock();
+ lockerOnline=false;await button('show-lock').click();await expect('GemPad reader offline');await noLock();
+ lockerOnline=true;await button('show-lock').click();await expect('Ready for the AXO lock');
+ await noLock();await button('show-lock').click();await expect('Verify your AXO lock');
+ await fits('manager-lock-mobile');await resize(1160);await fits('manager-lock');await resize(390);
+ assert.equal(await room.locator('.prManual .prBlue').last().getAttribute('href'),'https://gempad.app/create/lock');
+ // A stale permission check cannot open an external transaction page.
+ const cancelled=await room.locator('.prManual .prBlue').last().evaluate(a=>{
+  const real=Date.now;
+  try{
+   Date.now=()=>real()+660000;
+   return !a.dispatchEvent(new Event('click',{bubbles:true,cancelable:true}));
+  }finally{Date.now=real;}
+ });
+ assert.equal(cancelled,true);await expect('Please recheck your setup');await noLock();
+ await button('show-lock').click();await expect('Ready for the AXO lock');
+ await button('show-lock').click();await expect('Verify your AXO lock');
+ await room.locator('summary').filter({hasText:'I have a lock ID'}).click();
+ await fill('lockId','9');await submit('verify-lock');await expect('This lock is unavailable.');
+ assert.ok(!calls.includes('register'));
+ await button('find-locks').click();await room.locator('[data-lock="998877665544332211"]').click();
  await button('pick-lock').click();await expect('Verify your AXO lock');
  await button('find-locks').click();await room.locator('[data-lock="998877665544332211"]').click();
  await expect('Activate raids for');assert.equal(calls.filter(s=>s==='register').length,0);
@@ -195,5 +233,5 @@ try{
  assert.equal(await room.locator('.pr button[data-project-action=sign]').count(),0);
  await fits('offline');
  assert.deepEqual(errors,[]);
- console.log('Project raids Chrome passed • pilot tabs, DM linking, verified group and GemPad ID, manager pause, balance gate, X preview, explicit send, uncertain delivery, holder deep link and disabled state.');
+ console.log('Project raids Chrome passed • pilot tabs, token checks, pre-lock checks, draft restoration, RPC failure, DM linking, verified group and GemPad ID, manager pause, balance gate, X preview, explicit send, uncertain delivery, holder deep link and disabled state.');
 }finally{await browser.close();}

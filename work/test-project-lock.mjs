@@ -78,6 +78,15 @@ function fixture(changes={},env={}){
  return {calls,...service,read:(lockId='9')=>service.verify({owner,lockId})};
 }
 const good=fixture();
+// Preflight has no lock ID or wallet. It must still reject unsupported
+// deployments and reorgs before sending a project owner to GemPad.
+const service=fixture({count:0n,size:0});
+assert.deepEqual(await service.readiness(),{checkedAt:time*1000,block:'0xabc',blockAt:(time-1)*1000});
+assert.deepEqual(service.calls,['eth_chainId','eth_getBlockByNumber','eth_getStorageAt','eth_call','eth_call','eth_getBlockByNumber']);
+for(const bad of [{network:'0x1'},{implementation:word},{precision:6},{headTime:time-120},
+ {headTime:time+60},{badData:'getTotalLockCount'},{badData:'decimals'},{reorg:true},{delay:91000},{wrongId:true}]){
+ await assert.rejects(fixture(bad).readiness(),{status:503});
+}
 assert.equal(good.config.amount,'5000000');
 assert.equal(good.config.url,'https://gempad.app/create/lock');
 assert.equal(good.config.chainId,4663);
@@ -93,6 +102,7 @@ for(const bad of ['','09','0a','+9','-1','1.0','9 ',9,'0x9',(1n<<256n).toString(
 for(const amount of ['0','5e6','',-1,'0.0000000000000000001']){
  const f=fixture({},{AXO_RAID_LOCK_AMOUNT:amount});
  assert.equal(f.config.enabled,false);
+ await assert.rejects(f.readiness(),e=>e.status===503);
  await assert.rejects(f.read(),e=>e.status===503);
  assert.equal(f.calls.length,0);
 }

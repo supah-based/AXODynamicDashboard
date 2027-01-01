@@ -49,9 +49,11 @@ export function raidBot({env=process.env,now=Date.now,fetchImpl=fetch}={}){
  async function setup(){
   if(ready&&ready.until>now())return ready;
   const user=await call('getMe'),group=await call('getChat',{chat_id:chat});
-  check(user.is_bot&&/^[\w]{3,32}$/.test(user.username)&&String(group.id)===chat&&['supergroup','group','channel'].includes(group.type),'Check the configured AXO group.',503);
+  check(user?.is_bot===true&&Number.isSafeInteger(user.id)&&user.id>0&&/^[a-z]\w{2,31}$/i.test(user.username||'')&&
+   Number.isSafeInteger(group?.id)&&String(group.id)===chat&&['supergroup','group','channel'].includes(group.type),'Check the configured AXO group.',503);
   const admin=await call('getChatMember',{chat_id:chat,user_id:user.id});
-  check(admin.user?.id===user.id&&admin.status==='administrator'&&(group.type!=='channel'||admin.can_post_messages),'Make the bot an administrator with posting permission in the pilot group.',503);
+  check(admin?.user?.id===user.id&&admin.user.is_bot===true&&admin.status==='administrator'&&
+   (group.type!=='channel'||admin.can_post_messages===true),'Make the bot an administrator with posting permission in the pilot group.',503);
   ready={username:user.username,title:group.title,type:group.type,until:now()+300000};
   return ready;
  }

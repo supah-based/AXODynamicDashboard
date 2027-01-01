@@ -31,7 +31,7 @@ export function normalizeProjectToken(d){
 }
 export function createProjectTokenReader({env=process.env,fetchImpl=fetch,now=Date.now}={}){
  const key=env.AXO_ALCHEMY_API_KEY||env.ALCHEMY_API_KEY;
- return async function read(project,owner){
+ return async function read(project,owner,inspect=false){
   const {chain,token,threshold}=normalizeProjectToken(project);
   const [network,slug,endpoint]=networks[chain];
   const headers={'content-type':'application/json'};
@@ -62,12 +62,13 @@ export function createProjectTokenReader({env=process.env,fetchImpl=fetch,now=Da
    check(decimals<=36,'Unsupported project token precision.',422);
    let minimum;
    try{minimum=parseUnits(threshold,decimals);}catch{}
-   check(minimum>0n&&minimum<BigInt(total),'Use a threshold below token supply, with no more than '+decimals+' decimal places.',422);
+   if(inspect)check(BigInt(total)>1n,'This token supply cannot support a positive holder threshold.',422);
+   else check(minimum>0n&&minimum<BigInt(total),'Use a threshold below token supply, with no more than '+decimals+' decimal places.',422);
    const pin=await rpc('eth_getBlockByNumber',[block.number,false]);
    if(pin.hash!==block.hash||pin.number!==block.number||now()-blockAt>90000)throw Error();
    const symbol=readSymbol(name)||token.slice(0,6)+'…'+token.slice(-4);
    check(project.decimals==null||project.decimals===decimals&&project.symbol===symbol,'Token metadata changed. Review the project before posting.',409);
-   return {eligible:BigInt(holdings)>minimum,balance:formatUnits(holdings,decimals),symbol,decimals,blockAt,block:block.number};
+   return {eligible:!inspect&&BigInt(holdings)>minimum,balance:formatUnits(holdings,decimals),symbol,decimals,blockAt,block:block.number};
   }catch(e){if(e?.publicMessage)throw e;check(false,'Could not verify a fresh project token balance on this chain.',503);}
  };
 }

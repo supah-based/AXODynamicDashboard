@@ -117,7 +117,7 @@
     <div aria-live="polite"><small>HOLDER WALKTHROUGH · ${step+1} OF 3</small>
     <h2 id="demoTitle" tabindex="-1">${stages[step][0]}</h2><p>${stages[step][1]}</p></div>
     <div class="demoSample"><span class="sampleLabel">Example only · Nothing sent</span>${sample[step]}</div>
-    ${step===2?`<p class="demoOwner">Running a project? Verify a GemPad lock on Robinhood, add the bot as a Telegram admin and choose your holder rules.</p>`:''}
+    ${step===2?`<p class="demoOwner">Running a project? Check your token, verify Telegram permissions and set holder rules first. Once all checks pass, verify your AXO lock on GemPad and activate Raids.</p>`:''}
     <div class="demoActions">${step?'<button type="button" data-demo-back>Back</button>':''}
     ${step<2?`<button class="primary" type="button" data-demo-next>${step?'See Telegram preview':'See example post'} ${icon('arrow')}</button>`:
      `<button type="button" data-destination="new">Set up my project</button><button type="button" class="primary" data-destination="projects">Find my project</button>`}</div></div>`;

@@ -1,9 +1,11 @@
 // Separate from the AXO pilot room. One signed manager and one external
 // GemPad lock per Telegram destination. Only the separate manager-reviewed Studio can publish to X.
 import {createHash,randomInt} from 'node:crypto';
+import {activity,totals,recordCheck,roomStats,brandView,updateBrand,sendArt} from './axo-raid-hub.mjs';
 import {parseUnits} from 'ethers';
 import {body,check,id,line,send,store} from './axo-community-store.mjs';
 import {isSecureAxoRequest,publicOrigin} from './axo-request-origin.mjs';
+import {AXO} from './axo-identity.mjs';
 import {createProjectX} from './axo-project-x.mjs';
 import {createXStudio} from './axo-x-studio.mjs';
 import {createPackt} from './axo-packt.mjs';
@@ -64,6 +66,7 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
  const lock=projectLock||createProjectLock({env,fetchImpl,now});
  const reader=createProjectTokenReader({env,fetchImpl,now});
  const db=store(file,()=>({version:1,drafts:{},projects:[]}));
+ const setupOnly=env.AXO_PROJECT_RAIDS_SETUP_ONLY==='1';
  const enabled=bot.projectEnabled&&lock.config.enabled===true;
  const x=projectX||createProjectX({env,file:file+'.x.json',now,fetchImpl});
  const packt=createPackt({file:file+'.packt.json',env,now,fetchImpl,x,limit});
@@ -141,7 +144,7 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
   saveCookie(req,res,k,Math.max(1,Math.floor((s.expiresAt-now())/1000)));
   return send(res,{ok:true});
  }
- async function community(raw,uid,adminRequired=true){
+ async function community(raw,uid,adminRequired=true,pilotCheck=false){
   check(typeof raw==='string'&&(chatPattern.test(raw)||handlePattern.test(raw)),'Enter a numeric Telegram chat ID or @channel.');
   const self=await botIdentity();
   const group=await bot.call('getChat',{chat_id:raw});
@@ -149,7 +152,8 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
   check(chatPattern.test(chatId)&&Number.isSafeInteger(group.id)&&['group','supergroup','channel'].includes(group.type)&&
    (chatPattern.test(raw)?chatId===raw:'@'+String(group.username).toLowerCase()===raw.toLowerCase()),
    'Check the destination and add the bot as an administrator.',403);
-  check(chatId!==pilotChat,'AXO’s community is reserved. Add the bot to your own Telegram group or channel.',409);
+  if(pilotCheck)check(bot.enabled&&chatId===pilotChat&&adminRequired,'AXO pilot check unavailable.',403);
+  else check(chatId!==pilotChat,'AXO’s community is reserved. Add the bot to your own Telegram group or channel.',409);
   const get=user_id=>bot.call('getChatMember',{chat_id:chatId,user_id});
   const [rights,person]=await Promise.all([get(self.id),get(uid)]);
   const channel=group.type==='channel';
@@ -169,10 +173,10 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
   const {id,name,chain,token,symbol,threshold,paused}=p;
   const managed=owner===p.owner;
   const publisher=x.enabled&&p.studio?{username:p.studio.username,threshold:p.studio.threshold}:null;
-  return {id,name,chain,token,symbol,threshold,publisher,cooldownMinutes:cooldown(p.cooldownMinutes),paused:!!paused,managed,posts:managed?listPosts(p):[],
-   ...(managed?{owner,chatId:p.chatId,chatTitle:p.chatTitle,lock:p.lock}:{})};
+  return {id,name,chain,token,symbol,threshold,publisher,brand:brandView(p),activity:activity(p,now()),cooldownMinutes:cooldown(p.cooldownMinutes),paused:!!paused,managed,posts:managed?listPosts(p):[],
+   ...(managed?{owner,chatId:p.chatId,chatTitle:p.chatTitle,lock:p.lock,...(p.lock?{stats:roomStats(p,now())}:{})}:{})};
  }
- const draftView=d=>d&&d.until>now()?{...publicProject(d,d.owner),until:d.until,lock:lock.config}:null;
+ const draftView=d=>d&&d.until>now()?{...publicProject(d,d.owner),until:d.until,checkedAt:d.checkedAt,lock:lock.config}:null;
  async function state(req,res,s,m){
   const data=await db.read();
   const owner=s?.owner??null;
@@ -182,7 +186,7 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
   if(s)live(req,s);
   const draft=draftView(data.drafts[owner]);
   const projects=data.projects.filter(p=>p.owner===owner||enabled&&p.lock.unlockAt>now()).map(p=>publicProject(p,owner));
-  return send(res,{enabled,signed:!!s,linked:!!m,username,owner,chains:projectChains,lock:lock.config,projects,draft});
+  return send(res,{enabled,setupOnly,pilotEnabled:!!bot.enabled,signed:!!s,linked:!!m,username,owner,chains:projectChains,lock:lock.config,projects,draft,totals:enabled?totals(data.projects,now()):null});
  }
  async function prepare(req,res,s,m,d){
   const name=line(d.name,48,2);
@@ -190,8 +194,9 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
   const normalized=normalizeProjectToken(d);
   const cooldownMinutes=cooldown(d.cooldownMinutes);
   const {chatId,chatTitle}=await community(d.chatId,m.uid);
-  const {symbol,decimals}=await reader(normalized,s.owner);
-  const draft={...normalized,id:id(),name,owner:s.owner,symbol,decimals,chatId,chatTitle,cooldownMinutes,admin:m.uid,until:now()+day,posts:[]};
+  const [{symbol,decimals,blockAt},ready]=await Promise.all([reader(normalized,s.owner),lock.readiness()]);
+  check(ready?.checkedAt>now()-60000&&now()-blockAt<=90000,'Verify the project token and Robinhood locker again before locking.',503);
+  const draft={...normalized,id:id(),name,owner:s.owner,symbol,decimals,chatId,chatTitle,cooldownMinutes,admin:m.uid,checkedAt:now(),until:now()+day,posts:[]};
   await db.update(data=>{
    live(req,s,m);
    for(const [key,p] of Object.entries(data.drafts))if(p.until<=now())delete data.drafts[key];
@@ -325,7 +330,9 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
    if(!record)return false;
    record.status='posted';record.messageId=result.message_id;
   });
-  return send(res,{ok:true,status:'posted'});
+  const fresh=(await db.read()).projects.find(q=>q.id===p.id);
+  if(!fresh||member(req,signed(req))!==m||fresh.paused||fresh.lock.unlockAt<=now())return send(res,{ok:true,status:'posted'});
+  return send(res,{ok:true,status:'posted',stats:roomStats(fresh,now(),post.member),posts:listPosts(fresh)});
  }
  async function handle(req,res,route){
   const s=signed(req),m=member(req,s);
@@ -333,18 +340,43 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
   if(route==='/packt'||route.startsWith('/packt/'))return packt.handle(req,res,route.slice(6),actor);
   if(route==='/x'||route.startsWith('/x/'))return studio(req,res,route.slice(2),actor);
   if(route.startsWith('/community/'))return activities(req,res,route.slice(10),actor);
+  const art=req.method==='GET'&&/^\/art\/([\w-]{24})\/(logo|banner)$/.exec(route);
+  if(art){
+   const p=(await db.read()).projects.find(q=>q.id===art[1]&&(q.owner===s?.owner||enabled&&q.lock.unlockAt>now()));
+   return sendArt(res,p,art[2]);
+  }
   if(req.method==='GET'&&route==='')return state(req,res,s,m);
   check(s,'Verify the wallet you want to use in Streams.',401);
   if(req.method==='GET'&&route==='/draft')return send(res,{draft:draftView((await db.read()).drafts[s.owner])});
-  const d=await body(req);
+  const d=await body(req,false,route==='/brand'?225000:8192);
   check(typeof d.owner==='string'&&d.owner.toLowerCase()===s.owner,'Your wallet changed. Refresh first.',401);
   if(route==='/logout'){forget(req);saveCookie(req,res,'',0);return send(res,{ok:true});}
   check(enabled,'Project Raids are offline until the bot and GemPad verification are enabled.',503);
   limit('pr:all',240);limit('pr:'+s.owner,35);
+  if(route==='/check-token'){
+   limit('pr:inspect:'+s.owner,10);
+   const meta=normalizeProjectToken({chain:d.chain,token:d.token,threshold:'1'});
+   const {symbol,decimals,blockAt}=await reader(meta,s.owner,true);
+   live(req,s);
+   return send(res,{chain:meta.chain,token:meta.token,symbol,decimals,blockAt});
+  }
   if(route==='/locks'||route==='/verify-lock')return previewLocks(req,res,s,route,d);
   if(route==='/link')return start(req,res,s);
   if(route==='/verify')return verify(req,res,s,d.code);
   check(m,'Link Telegram for this wallet first.',401);
+  if(route==='/pilot-check'){
+   check(bot.enabled,'The AXO pilot is unavailable.',503);
+   check(Object.keys(d).every(k=>['owner','threshold','cooldownMinutes'].includes(k)),'The AXO test uses the configured community and token.');
+   limit('pr:pilot:'+s.owner,5);
+   const token=normalizeProjectToken({chain:AXO.chain,token:AXO.address,threshold:d.threshold});
+   const cooldownMinutes=cooldown(d.cooldownMinutes);
+   const {chatTitle}=await community(pilotChat,m.uid,true,true);
+   const [user,ready]=await Promise.all([reader(token,s.owner),lock.readiness()]);
+   check(ready?.checkedAt>now()-60000&&now()-user.blockAt<=90000&&user.decimals===AXO.decimals,'Recheck AXO and the locker.',503);
+   live(req,s,m);
+   return send(res,{test:true,checkedAt:now(),token:AXO.address,chatTitle,threshold:d.threshold,cooldownMinutes,
+    eligible:user.eligible,balance:user.balance,blockAt:user.blockAt,lockAmount:lock.config.amount});
+  }
   if(route==='/destination'){
    const {chatId,chatTitle}=await community(d.chatId,m.uid);
    available(await db.read(),chatId);
@@ -352,9 +384,47 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
    return send(res,{chatId,chatTitle});
   }
   if(route==='/prepare')return prepare(req,res,s,m,d);
-  if(route==='/register')return register(req,res,s,m,d);
+  if(route==='/register'){
+   check(!setupOnly,'Only setup checks are available during the pilot. Wait to lock AXO.',409);
+   return register(req,res,s,m,d);
+  }
   const p=(await db.read()).projects.find(r=>r.id===d.id);
   check(p,'Choose a registered community.',404);
+  if(route==='/campaign'){
+   check(typeof d.pin==='boolean','Choose whether to feature the post.');
+   const {link}=xPost(d.link),proof=await control(req,s,m,p);
+   await db.update(data=>{
+    live(req,s,m);
+    const q=data.projects.find(r=>r.id===p.id),t=now();
+    check(q&&!q.paused&&q.lock.unlockAt>t&&proof.unlockAt>t&&t-proof.checkedAt<60000,'Recheck the project lock.',409);
+    const post=q.posts.find(r=>r.link===link&&r.status==='posted'&&t-r.at<7*day);
+    check(post,'Choose a confirmed discussion from the last seven days.',409);
+    if(!d.pin){delete post.campaignUntil;return;}
+    if(post.campaignUntil>t)return false;
+    check(q.posts.filter(r=>r.campaignUntil>t).length<3,'End a campaign before featuring another post.',409);
+    post.campaignUntil=Math.min(t+day,post.at+7*day,q.lock.unlockAt,proof.unlockAt);
+   });
+   return send(res,{ok:true});
+  }
+  if(route==='/diagnostics'||route==='/brand'){
+   check(p.owner===s.owner&&p.admin===m.uid,'Only the registered manager can check or edit this community.',403);
+   if(route==='/diagnostics'){
+    limit('pr:diagnostics:'+s.owner,6);
+    const results=await Promise.allSettled([community(p.chatId,m.uid),reader(p,s.owner),verifyLock(s.owner,p.lock.lockId)]);
+    live(req,s,m);
+    const [telegram,token,gem]=results.map(r=>r.status==='fulfilled'?true:r.reason?.publicMessage||'Could not verify. Try again.');
+    return send(res,{checkedAt:now(),telegram,token,gem,unlockAt:results[2].value?.unlockAt});
+   }
+   const proof=await control(req,s,m,p,true);
+   const brand=await db.update(data=>{
+    live(req,s,m);
+    const q=data.projects.find(q=>q.id===p.id);
+    check(q&&q.lock.unlockAt>now()&&proof.unlockAt>now()&&now()-proof.checkedAt<60000,'Recheck the project lock.',409);
+    updateBrand(q,d,now());
+    return brandView(q);
+   });
+   return send(res,{brand});
+  }
   if(route==='/settings')return settings(req,res,s,m,p,d);
   if(route==='/renew'){
    check(p.owner===s.owner&&p.admin===m.uid,'Only the registered manager can refresh the original lock.',403);
@@ -377,12 +447,19 @@ export function createProjectRaids({file,auth,bot,env,fetchImpl,now,limit,projec
    return send(res,{ok:true});
   }
   if(route==='/eligibility'){
-   const {holder,chatTitle}=await qualified(req,s,m,p);
-   const data=await db.read(),current=data.projects.find(q=>q.id===p.id);
-   check(current&&!current.paused&&current.threshold===p.threshold&&current.lock.unlockAt>now(),'Check your project eligibility again.',409);
-   const {nextPostAt}=postingWindow(data.projects,current,postingIdentity(current,s,m),now());
-   return send(res,{...holder,chatTitle,threshold:p.threshold,cooldownMinutes:cooldown(current.cooldownMinutes),nextPostAt,
-    locked:true,member:true,posts:listPosts(current)});
+   const {holder,chatTitle,proof}=await qualified(req,s,m,p);
+   const result=await db.update(data=>{
+    live(req,s,m);
+    const current=data.projects.find(q=>q.id===p.id),t=now();
+    check(current&&!current.paused&&current.threshold===p.threshold&&current.lock.unlockAt>t&&proof.unlockAt>t&&
+     t-proof.checkedAt<60000&&t-holder.blockAt<=90000,'Check your project eligibility again.',409);
+    const who=postingIdentity(current,s,m);
+    recordCheck(current,who.member,holder.eligible,t);
+    const {nextPostAt}=postingWindow(data.projects,current,who,t);
+    return {...holder,chatTitle,threshold:p.threshold,cooldownMinutes:cooldown(current.cooldownMinutes),nextPostAt,
+     locked:true,member:true,posts:listPosts(current),...(holder.eligible?{stats:roomStats(current,t,who.member)}:{})};
+   });
+   return send(res,result);
   }
   check(route==='/post','Unknown project action.',404);
   return publish(req,res,s,m,p,d.link);

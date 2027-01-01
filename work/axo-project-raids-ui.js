@@ -1,3 +1,4 @@
+import {raidHub,roomPhoto} from '/raid-hub.js';
 // Optional service alongside the AXO-only room. No Telegram credentials, on-chain
 // transactions or token approvals are handled in the browser.
 const networks={robinhood:'Robinhood',base:'Base',bsc:'BNB Chain',ethereum:'Ethereum',arc:'Arc'};
@@ -36,7 +37,7 @@ export function mountProjectRaids({host,esc,icon,target,choose,studio,ghost,agen
  const submit=(text,glyph)=>`<button class="primary" type="submit">${icon(glyph)}${text}</button>`;
  const note=(title,body,controls='')=>`<div class="prPrompt"><h3>${title}</h3><p>${body}</p>${controls?'<div class="row">'+controls+'</div>':''}</div>`;
  let data=null,signup=target==='new',selected=signup?'':target,draft=null,editing=false,access=null,link='',review='',sent='',message='',busy=false,rev=0;
- let connected=wallet(),locks=null,channel=null,fields={},lockProof=null,preflight=false;
+ let connected=wallet(),locks=null,channel=null,fields={},lockProof=null,checkedToken=null,lockOpen=false,verifiedDraft='';
  const signed=()=>data?.signed&&Boolean(connected)&&data.owner===connected&&connected===wallet();
  const linked=()=>signed()&&data.linked;
  const project=()=>data?.projects.find(p=>p.id===selected);
@@ -44,23 +45,42 @@ export function mountProjectRaids({host,esc,icon,target,choose,studio,ghost,agen
  const app=()=>find('.prBody');
  const alert=()=>find('.prAlert');
  const stopped=()=>lifetime.signal.aborted;
+ const hub=raidHub({button,esc,icon,date,number,networks});
+ let pilotData,diagnostics,trial;
+ function readPilot(){
+  if(signup||project()||selected==='pilot'||stopped())return;
+  fetch('/api/raids/pilot',{cache:'no-store',signal:AbortSignal.any([lifetime.signal,AbortSignal.timeout(15000)])})
+   .then(r=>r.ok?r.json():{enabled:true,ready:false}).catch(()=>({enabled:true,ready:false})).then(v=>{
+    if(stopped())return;
+    pilotData=v;
+    const slot=find('.rhPilot');
+    if(slot){
+     const expanded=slot.querySelector('details').open;
+     slot.outerHTML=hub.pilot(v);
+     if(expanded)find('.rhPilot details').open=true;
+    }
+   });
+ }
  const online=()=>data?.enabled===true;
  host.className='pr';
- host.innerHTML='<link rel="stylesheet" href="/project-raids.css"><div class="prBody"></div><div class="prAlert" role="alert"></div><div class="prStatus" role="status"></div>';
+ host.innerHTML='<link rel="stylesheet" href="/project-raids.css"><link rel="stylesheet" href="/raid-hub.css"><div class="prBody"></div><div class="prAlert" role="alert"></div><div class="prStatus" role="status"></div>';
+ host.insertAdjacentHTML('afterbegin','<link rel="stylesheet" href="/raid-onboard.css">');
  function reset(){
-  channel=null;fields={};editing=false;lockProof=null;preflight=false;
+  diagnostics=trial=null;
+  channel=null;fields={};editing=false;lockProof=null;checkedToken=null;lockOpen=false;verifiedDraft='';
   access=null;review='';sent='';link='';message='';locks=null;
  }
  function select(id){
   reset();signup=id==='new';if(!signup)selected=id;
   choose(signup?'new':selected);
+  if(!selected&&!signup)readPilot();
  }
  function connection(){
   if(!signup&&!online())return note('Sharing is offline','Check back when the Telegram bot is available. You don’t need to lock AXO to join as a holder.',button('refresh','Check again','clock','primary'));
   if(!online())return note('Telegram setup pending','Project raids are offline. Wait to lock AXO. You’ll need Telegram admin access, your project token address and a minimum balance for members.',button('refresh','Check again','clock'));
-  if(!signed())return note('Verify your wallet',signup?'Connect the wallet that owns your '+number(data.lock?.amount||'5000000')+' AXO GemPad lock on Robinhood. You can also create a lock after signing in.':'Sign in with the wallet holding your '+esc(project()?.symbol||'project tokens')+'. Holders don’t need to lock AXO or approve spending.',button('sign','Connect & verify','check','primary'));
+  if(!signed())return note('Verify your wallet',signup?'Use the wallet that will own the '+number(data.lock?.amount||'5000000')+' AXO lock. We’ll check your project and Telegram first. Signing in won’t move tokens.':'Sign in with the wallet holding your '+esc(project()?.symbol||'project tokens')+'. Holders don’t need to lock AXO or approve spending.',button('sign','Connect & verify','check','primary'));
   if(!linked()){
-   if(!link)return note('Link your Telegram','Get a private code from '+(botName()?'@'+esc(botName()):'the AXO bot')+'. '+(signup?'Use the account that manages your group or channel.':'Use the account you joined this project’s Telegram chat with. Need an invite? Ask a project admin.'),button('link','Get a Telegram code','tg','primary'));
+   if(!link)return note('Link your Telegram','Get a private code from '+(botName()?'@'+esc(botName()):'the AXO bot')+'. '+(signup||selected==='pilot'?'Use the account that manages your group or channel.':'Use the account you joined this project’s Telegram chat with. Need an invite? Ask a project admin.'),button('link','Get a Telegram code','tg','primary'));
    return `<form data-project-form="verify"><h3>Enter your private code</h3><p>Open the bot, press Start and enter the six digits here. Keep this tab open and never share your code.</p>
     <div class="row">${external(link,'Open bot','prBlue')}${button('link','New code','','quiet')}</div>
     ${label('Telegram code','<input inputmode="numeric" name="code" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" placeholder="000000">')}
@@ -71,6 +91,42 @@ export function mountProjectRaids({host,esc,icon,target,choose,studio,ghost,agen
  function account(){
   if(!signed())return '';
   return `<div class="prAccount"><span>${icon('check')} ${esc(short(connected))}</span>${linked()?'<span>'+icon('tg')+' Telegram linked</span>'+button('logout','Unlink','','inline tiny'):''}</div>`;
+ }
+ // A saved draft can resume after a browser switch. Re-run the checks for
+ // this Telegram session before showing the external lock creation link.
+ const hasDraft=()=>Boolean(signed()&&draft?.id&&!editing&&draft.until>Date.now());
+ const currentDraft=()=>hasDraft()&&linked()&&verifiedDraft===draft.id&&
+   Number.isSafeInteger(draft.checkedAt)&&Math.abs(Date.now()-draft.checkedAt)<600000;
+ const changeToken=()=>button('edit-token','Change project','','inline');
+ function tokenForm(){
+  const options=data.chains.filter(id=>Object.hasOwn(networks,id)).map(id=>`<option value="${id}" ${fields.chain===id?'selected':''}>${networks[id]}</option>`).join('');
+  return `<form data-project-form="check-token">
+   <h3>Which project is yours?</h3>
+   <p>Choose the token your members hold. We’ll check its contract on the network you select.</p>
+   <div class="prFields">
+    ${label('Project name',`<input name="name" minlength="2" maxlength="48" placeholder="Your project" value="${esc(fields.name||'')}" required>`)}
+    ${label('Token network',`<select name="chain" required><option value="">Select…</option>${options}</select>`)}
+   </div>
+   ${label('Project token contract',`<input name="token" pattern="0x[a-fA-F0-9]{40}" maxlength="42" placeholder="0x…" value="${esc(fields.token||'')}" required autocapitalize="none" spellcheck="false" autocomplete="off">`)}
+   <div class="row">${submit('Check token','check')}${draft?button('resume','Back to draft','','quiet'):''}</div>
+   <p class="tiny">Read only. No AXO lock needed yet.</p>
+  </form>`;
+ }
+ function checks(d){
+  const fresh=currentDraft(),hold=data.setupOnly&&fresh;
+  const badge=label=>`<dt>${fresh?icon('check'):''}${label}</dt>`;
+  return `<section class="prPreflight">
+   <h3>${hold?'Setup verified':fresh?'Ready for the AXO lock':'Resume your project'}</h3>
+   <p>${hold?'AXO is testing registration. Your draft is saved. Wait to lock tokens until activation opens.':fresh?'All checks passed. Confirm these details before you lock any AXO.':'Your saved settings are below. Recheck access to continue.'}</p>
+   <dl class="prReview">
+    <div>${badge('Token')}<dd>${esc(d.name)} · ${esc(d.symbol)}<small>${esc(networks[d.chain])}</small><code>${esc(d.token)}</code></dd></div>
+    <div>${badge('Telegram')}<dd>${esc(d.chatTitle)}<small>${esc(d.chatId)}${fresh?' · Admin and bot verified':''}</small></dd></div>
+    <div>${badge('Holders')}<dd>More than ${number(d.threshold)} ${esc(d.symbol)}<small>One post every ${interval(d.cooldownMinutes)}</small></dd></div>
+    <div>${badge('GemPad')}<dd>${number(data.lock.amount)} AXO · Robinhood<small>${fresh?'Lock reader online':'Recheck required'}</small></dd></div>
+   </dl>
+   <small>${fresh?'Checked '+date(d.checkedAt):'Draft saved until '+date(d.until)}</small>
+   <div class="row">${hold?button('refresh','Refresh status','clock','small'):button('show-lock',fresh?'Continue to lock':'Recheck setup',fresh?'lock':'check','primary')}${button('edit','Edit setup','','small')}</div>
+  </section>`;
  }
  function lockStep(cfg){
   const found=locks?.map(l=>`<button type="button" class="prLockPick" data-lock="${esc(l.lockId)}"><span>${number(l.amount)} AXO<small>#${esc(l.lockId)} · Until ${date(l.unlockAt)}</small></span>${icon('arrow')}</button>`).join('');
@@ -89,31 +145,36 @@ export function mountProjectRaids({host,esc,icon,target,choose,studio,ghost,agen
      <div class="row">${button('copy-token','Copy contract','','small')}${external('https://gempad.app/create/lock','Open GemPad','prBlue')}</div>
      <p class="tiny">Return here after locking to verify your lock ID. Your community has access until the lock expires.</p>
     </details>
-    ${!draft&&!channel?`<div class="row">${button('preflight','Check Telegram before locking','tg','inline')}</div>`:''}
+    <div class="prBack">${button('resume','Review checks','','inline')}</div>
    </div>`;
  }
  function onboarding(){
   const cfg=data.lock,ready=online()&&activeLock(cfg),g=connection();
-  const reviewReady=linked()&&draft&&!editing;
-  const needsLock=!lockProof&&(!preflight||reviewReady);
-  const step=!ready||!signed()||needsLock?0:!linked()||!channel&&!reviewReady?1:reviewReady?3:2;
+  const saved=hasDraft(),token=saved?draft:checkedToken,dest=linked()&&(saved?draft:channel);
+  const reviewReady=linked()&&saved;
+  const step=!ready||!token?0:!dest?1:!reviewReady?2:lockProof?4:3;
   const rows=[
-   ['AXO lock',lockProof?`${number(lockProof.amount)} AXO · #${esc(lockProof.lockId)}`:`${number(cfg?.amount||'5000000')} AXO on Robinhood`,!!lockProof],
-   ['Telegram',esc(channel?.chatTitle||(reviewReady&&draft.chatTitle)||(linked()?'Choose a channel':'Connect your channel')),!!(linked()&&(channel||reviewReady))],
-   ['Holder access',reviewReady?`${esc(draft.name)} · ${esc(draft.symbol)}`:'Set the token and cooldown',!!reviewReady],
-   ['Activate','Review and share your link',false]
+   ['Project',token?`${esc(token.symbol)} · ${esc(networks[token.chain])}`:'Connect wallet and check token'],
+   ['Telegram',esc(dest?.chatTitle||(linked()?'Choose a channel':'Verify admin permissions'))],
+   ['Rules',reviewReady?`Over ${number(draft.threshold)} ${esc(draft.symbol)} · ${interval(draft.cooldownMinutes)}`:'Set the threshold and cooldown'],
+   ['AXO lock',lockProof?`${number(lockProof.amount)} AXO · #${esc(lockProof.lockId)}`:`${number(cfg?.amount||'5000000')} AXO on Robinhood`],
+   ['Activate','Review and share your link']
   ];
-  const steps=rows.map(([title,detail,done],i)=>`<li ${i===step?'aria-current="step"':''} class="${done?'complete':''}"><span>${done?icon('check'):i+1}</span><div><b>${title}</b><small>${detail}</small></div></li>`).join('');
+  const steps=rows.map(([title,detail],i)=>`<li ${i===step?'aria-current="step"':''} class="${i<step?'complete':''}"><span>${i<step?icon('check'):i+1}</span><div><b>${title}</b><small>${detail}</small></div></li>`).join('');
   const pending=note('GemPad verification offline','Wait for lock verification to come back online before creating a new lock.',button('refresh','Check again','clock'));
-  const panel=!online()||!signed()?g:!ready?pending:needsLock?lockStep(cfg):!linked()?g:reviewReady?registration(draft):channel?projectForm():destinationForm();
-  return `<div class="prWizard${agent?' osWizard':''}"><aside><div class="prCap">${icon('horn')} Project setup</div>
+  const panel=!online()||!signed()?g:!ready?pending:!token?tokenForm():
+   !linked()?g:reviewReady?data.setupOnly?checks(draft):lockProof?registration(draft):lockOpen&&currentDraft()?lockStep(cfg):checks(draft):
+   channel?projectForm():destinationForm();
+  return `<div class="prWizard prSetup${agent?' osWizard':''}"><aside><div class="prCap">${icon('horn')} Project setup</div>
     <ol aria-label="Application progress">${steps}</ol>
     <p>Only the project owner locks AXO. Holders join with your project token.</p>
    </aside>
-   ${agent?`<div class="osGuide">${agent(step===2?'scribe':step===3?'rally':'dispatch',['lock.verify()','telegram.link()','access.rules()','raid.activate()'][step])}<h3>${['Your AXO <em>lock.</em>','Your Telegram <em>chat.</em>','Your holder <em>rules.</em>','Ready for <em>review.</em>'][step]}</h3>
-    <p>${['Access runs until the lock expires. Check your Telegram setup before committing funds.','Only the selected group or channel receives your project’s raids.','Members must hold more than your threshold to post.','Check the destination, token and lock details before activating.'][step]}</p></div>`:''}
-   <div class="box prStage">${panel}
-    ${!needsLock&&signed()&&!reviewReady?`<div class="prBack">${button('pick-lock',lockProof?'Change AXO lock':'Return to AXO lock','','inline')}</div>`:''}
+   ${agent?`<div class="osGuide">${agent(step===2?'scribe':step===4?'rally':'dispatch',['project.token()','telegram.link()','access.rules()','lock.verify()','raid.activate()'][step])}<h3>${['Your project <em>token.</em>','Your Telegram <em>chat.</em>','Your holder <em>rules.</em>','Your AXO <em>lock.</em>','Ready for <em>review.</em>'][step]}</h3>
+    <p>${['Connect your wallet and check the contract your members hold.','Only the selected group or channel receives your project’s raids.','Members must hold more than your threshold to post.','One GemPad lock supports one project until the lock expires.','Check the destination, token and lock details before activating.'][step]}</p></div>`:''}
+   <div class="box prStage">
+    <div class="prStepTitle"><span>Step ${step+1} / 5</span>${rows[step][0]}</div>
+    ${step===1?`<div class="prToken"><span>${icon('check')} ${esc(token.symbol)} · ${esc(networks[token.chain])}</span>${changeToken()}</div>`:''}
+    ${panel}
    </div></div>`;
  }
  function destinationForm(){
@@ -134,23 +195,19 @@ export function mountProjectRaids({host,esc,icon,target,choose,studio,ghost,agen
   <small class="prLimits">The channel allows up to 8 posts in 24 hours, at least 10 minutes apart. Duplicate links are blocked for 7 days.</small>`;
  }
  function projectForm(){
-  const options=data.chains.filter(id=>Object.hasOwn(networks,id)).map(id=>`<option value="${id}" ${fields.chain===id?'selected':''}>${networks[id]}</option>`).join('');
-  return `<form data-project-form="prepare"><div class="between"><span class="tag">${icon('check')} ${esc(channel.chatTitle)}</span>${button('change-chat','Change','','inline')}</div>
+  return `<form data-project-form="prepare">
    <h3>Who can post a raid?</h3>
-   <div class="prFields">
-    ${label('Project name',`<input name="name" minlength="2" maxlength="48" placeholder="Your project" value="${esc(fields.name||'')}" required>`)}
-    ${label('Token network',`<select name="chain" required><option value="">Select a network</option>${options}</select>`)}
-   </div>
-   ${label('Project token contract',`<input name="token" pattern="0x[a-fA-F0-9]{40}" maxlength="42" placeholder="0x…" value="${esc(fields.token||'')}" required spellcheck="false" autocomplete="off">`)}
+   <div class="prToken"><span>${icon('check')} ${esc(checkedToken.symbol)} · ${esc(networks[checkedToken.chain])}</span>${changeToken()}</div>
+   <div class="prToken"><span>${icon('tg')} ${esc(channel.chatTitle)}</span>${button('change-chat','Change chat','','inline')}</div>
    ${rules(fields)}
-   <p class="tiny">Your project name, network, token and posting rules will be public.</p>
-   <div class="row">${submit(lockProof?'Review project':'Verify project','check')}${draft?button('resume','Back to review','','quiet'):''}</div>
+   <p class="tiny">Your project name, network, token and posting rules will be public after activation.</p>
+   <div class="row">${submit('Check setup','check')}${draft?button('resume','Back to draft','','quiet'):''}</div>
   </form>`;
  }
  function registration(d){
   const line=(label,value)=>`<div><dt>${label}</dt><dd>${value}</dd></div>`;
   return `<form data-project-form="register"><h3>Activate raids for ${esc(d.name)}</h3>
-   <p>Check the destination and token. These are fixed once you activate this project.</p>
+   <p>Activation assigns this lock ID to one project. Its token and Telegram destination are permanent.</p>
    <dl class="prReview">
     ${line('Telegram',`${esc(d.chatTitle)} <small>${esc(d.chatId)}</small>`)}
     ${line('Project token',`${esc(d.symbol)} · ${esc(networks[d.chain])}<code>${esc(d.token)}</code>`)}
@@ -158,7 +215,7 @@ export function mountProjectRaids({host,esc,icon,target,choose,studio,ghost,agen
     ${line('Member cooldown',interval(d.cooldownMinutes??60))}
     ${line('GemPad lock',`#${esc(lockProof.lockId)} · ${number(lockProof.amount)} AXO<small>Unlocks ${date(lockProof.unlockAt)}</small>`)}
    </dl>
-   <div class="row">${button('edit','Edit project','','small')}${button('pick-lock','Change lock','','small')}</div>
+   <div class="row">${button('edit','Edit setup','','small')}${button('pick-lock','Change lock','','small')}</div>
    <p class="tiny">Activation lists your project and its rules publicly. You decide when to share the invite.</p>
    ${submit('Activate AXO Raids','horn')}</form>`;
  }
@@ -168,6 +225,7 @@ export function mountProjectRaids({host,esc,icon,target,choose,studio,ghost,agen
   return `<section class="prManage"><div class="between"><h3>Manage project</h3><span class="tag">${expired?'Expired':p.paused?'Paused':'Registered'}</span></div>
    <p>${icon('tg')} ${esc(p.chatTitle)} ${p.chatId?`<small>· ${esc(p.chatId)}</small>`:''}</p>
    ${p.lock?.lockId?`<p class="tiny">GemPad #${esc(p.lock.lockId)} · ${expired?'Expired':'Unlocks'} ${date(p.lock.unlockAt)}</p>`:''}
+   ${hub.management(p,diagnostics,online()&&linked())}
    ${expired?'':`<div class="row">${button('invite','Copy project link','arrow','small')}${online()&&linked()?button('pause',p.paused?'Resume raids':'Pause raids','','small'):''}</div>
    ${online()&&linked()?`<details class="prEdit"><summary>Edit holder threshold and cooldown</summary><form data-project-form="settings">${rules(p)}${submit('Save posting rules','check')}</form></details>`:''}`}
   </section>`;
@@ -178,11 +236,25 @@ export function mountProjectRaids({host,esc,icon,target,choose,studio,ghost,agen
    <p>${p.managed?'Connect the project’s X account and set a higher holder threshold. Review each post and image before publishing.':'Hold more than '+number(p.publisher?.threshold)+' '+esc(p.symbol)+' to submit a draft for @'+esc(p.publisher?.username)+'. The manager reviews it before publishing.'}</p>
    <div class="row">${button('studio',p.managed?(p.publisher?'Manage @'+esc(p.publisher.username):'Connect X account'):'Open X Studio','x','small')}</div></section>`;
  }
+ function campaignButton(url,pin){
+  const p=project();
+  if(!p.managed||!linked()||!online()||p.paused||p.lock?.unlockAt<=Date.now())return '';
+  return `<button type="button" class="inline tiny" data-feature="${esc(url)}" data-pin="${pin}">${pin?'Feature for up to 24h':'End campaign'}</button>`;
+ }
+ function campaigns(p){
+  const stats=p.managed?p.stats:access?.stats;
+  const items=(stats?.campaigns||[]).filter(r=>r.until>Date.now()&&postURL(r.link));
+  if(!items.length)return '';
+  return `<section class="prRecent"><h3>Active campaigns</h3>${items.map(r=>`<div class="rhFeature">
+   ${external(postURL(r.link),'Read @'+esc(r.link.split('/')[3])+' on X','small')}
+   <small>Until ${date(r.until)}</small>${campaignButton(r.link,false)}</div>`).join('')}</section>`;
+ }
  function posts(list=[]){
   const entries=list.slice(0,6).map(item=>{
    const url=postURL(item.link);
    if(!url)return '';
-   return `<div class="prPost">${icon('x')}<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc('@'+url.split('/')[3])} ↗</a><small>${date(item.at)} · ${item.status==='posted'?'Sent':'Check chat'}</small></div>`;
+   const feature=item.status==='posted'&&!project()?.stats?.campaigns?.some(r=>r.link===url&&r.until>Date.now())?campaignButton(url,true):'';
+   return `<div class="prPost">${icon('x')}<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc('@'+url.split('/')[3])} ↗</a><small>${date(item.at)} · ${item.status==='posted'?'Sent':'Check chat'}</small>${feature}</div>`;
   }).join('');
   return entries?' <div class="prRecent"><h3>Recent discussions</h3>'+entries+'</div>':'';
  }
@@ -227,35 +299,44 @@ export function mountProjectRaids({host,esc,icon,target,choose,studio,ghost,agen
   }).join('');
   return `<ol class="prShareSteps" aria-label="Steps to share a post">${items}</ol>`;
  }
+ function rehearsal(){
+  const v=trial;
+  const entry=!data.pilotEnabled||!online()?note('Pilot check unavailable','The AXO room and the project bot must both be online.',button('refresh','Check again','clock')):
+   !signed()?note('Verify your wallet','Connect the wallet you want to test against your example holder threshold. No tokens will move.',button('sign','Connect & verify','check','primary')):
+   !linked()?connection():`<form data-project-form="pilot-check">
+    <h3>Try holder rules</h3>
+    <p>Use your AXO Telegram admin account. The test checks the bot, your permissions, AXO on Robinhood and the GemPad reader.</p>
+    ${rules(v||{})}
+    ${submit('Run read-only test','check')}</form>`;
+  return `<div class="prGrid"><section class="box prProject">
+   <h3>AXO admin rehearsal</h3><p>Only the configured AXO chat can be tested here. These settings are temporary. No lock, registration, channel post or settings change.</p>
+   ${v?`<dl class="prReview">
+     <div><dt>Telegram</dt><dd>${esc(v.chatTitle)}<small>Admin and bot permissions verified</small></dd></div>
+     <div><dt>Wallet balance</dt><dd>${number(v.balance)} AXO<small>${v.eligible?'Above':'At or below'} your example threshold</small></dd></div>
+     <div><dt>Cooldown</dt><dd>${interval(v.cooldownMinutes)}</dd></div>
+     <div><dt>GemPad reader</dt><dd>Available<small>${number(v.lockAmount)} AXO for new projects</small></dd></div>
+    </dl><p>Checked ${date(v.checkedAt)}. This test does not verify a paid lock or delivery.</p>`:
+    `<p>${icon('lock')} AXO · Robinhood</p><code>${esc(data.lock.token)}</code>`}
+   </section><section class="box prComposer">${entry}</section></div>`;
+ }
  function directory(){
+  if(selected==='pilot')return rehearsal();
   const p=project(),projects=data.projects;
-  if(!projects.length){
-   const open=online();
-   const title=open?'No projects listed yet':'Project raids are offline';
-   const detail=open?'Ask your project admin to activate Raids and share the invite link. You can join with your project tokens.':'The directory and Telegram sharing are unavailable. Wait to lock AXO until setup is online.';
-   const setup=button('setup',open?'Set up my project':'Preview setup','plus',open?'primary':'small');
-   const refresh=button('refresh',open?'Refresh projects':'Check again','clock',open?'small':'primary');
-   const panel=`<section class="box prEmpty">${agent?'':ghost('rally')}${holderGuide()}
-    <h3>${title}</h3><p>${detail}</p>
-    ${open?`<p class="tiny">One admin locks ${number(data.lock?.amount||'5000000')} AXO for the whole community.</p>`:''}
-    <div class="row">${open?setup+refresh:refresh+setup}</div>
-    ${agent?'<button type="button" class="inline prSample" data-guide>See a sample raid '+icon('arrow')+'</button>':''}</section>`;
-   return agent?`<div class="prWelcome">${agent('dispatch','projects.list()')}${panel}</div>`:panel;
-  }
+  if(!p)return hub.directory(data,pilotData,draft,!!selected);
   const entries=projects.map(row=>`<option value="${esc(row.id)}" ${row.id===selected?'selected':''}>${esc(row.name)} · ${esc(row.symbol)} · ${esc(networks[row.chain]||row.chain)}${row.managed?' · Admin':''}${row.paused?' · Paused':''}</option>`).join('');
-  return `${agent?'<div class="prHeading">'+ghost('dispatch')+holderGuide()+'</div>':holderGuide()}<div class="prGrid"><section class="box prProject" aria-label="Project rules">
+  return `${hub.banner(p)}<div class="prGrid"><section class="box prProject" aria-label="Project rules">
    <div class="prSelect">${label('Choose a project',`<select name="community">${p?'':'<option value="">Select a project</option>'}${entries}</select>`)}${button('refresh','Refresh','clock','small')}</div>
    ${selected&&!p?'<p class="amber">That project isn’t currently listed. Check your invite or choose another community.</p>':''}
    ${p?`<div class="prMetrics">${tile('Token on '+esc(networks[p.chain]||p.chain),esc(p.symbol))}${tile('Hold more than',number(access?.threshold??p.threshold))}</div>
    <p class="tiny">${icon('clock')} One post per member every ${interval(access?.cooldownMinutes??p.cooldownMinutes??60)} · Up to 8 per chat in 24 hours</p>
    <details class="prContract"><summary>Token contract <small>${esc(short(p.token))}</small></summary><code>${esc(p.token)}</code></details>${manager(p)}`:''}</section>
-   <section class="box prComposer" aria-label="Share to Telegram">${shareSteps(p)}${community(p)}${xPanel(p)}${posts(access?.posts||p?.posts)}</section></div>`;
+   <section class="box prComposer" aria-label="Share to Telegram">${shareSteps(p)}${community(p)}${campaigns(p)}${xPanel(p)}${posts(access?.posts||p?.posts)}</section></div>${hub.board(p,access?.stats||p.stats)}`;
  }
  function paint(){
   if(stopped())return;
   app().innerHTML=data?`<div class="prHeader">
-   <div class="row"><h2>${signup?'Set up AXO Raids':'Project raids'}</h2>
-   ${signup?button('browse','View projects','','inline'):data.projects.length?button('setup','Set up project','plus','small'):''}</div>${account()}</div>
+   <div class="row"><h2>${signup?'Set up AXO Raids':selected==='pilot'?'AXO pilot':project()?'Project raids':'Community directory'}</h2>
+   ${signup||project()||selected==='pilot'?button('browse','View projects','','inline'):button('setup',draft?'Resume setup':online()?'Set up my project':'Preview setup','plus','primary')}</div>${account()}</div>
    ${message?'<p class="hint">'+esc(message)+'</p>':''}${signup?onboarding():directory()}`:
    busy?'<p class="muted">Checking project access…</p>':note('Couldn’t load projects','Check your connection and try the project directory again.',button('refresh','Retry projects','clock','primary'));
   if(busy)for(const el of app().querySelectorAll('button,input,select'))el.disabled=true;
@@ -283,7 +364,7 @@ export function mountProjectRaids({host,esc,icon,target,choose,studio,ghost,agen
    data.projects=data.projects.filter(p=>!p.managed);
   }
   draft=signed()?data.draft:null;
-  if(!selected&&data.projects.length)selected=data.projects.find(p=>p.managed)?.id||data.projects[0].id;
+  readPilot();
  }
  async function perform(action,form,id){
   const p=project();
@@ -303,9 +384,28 @@ export function mountProjectRaids({host,esc,icon,target,choose,studio,ghost,agen
    case 'logout':
     await request('/logout',{});reset();await load();break;
    case 'setup':if(!signup){select('new');editing=false;}else return false;break;
-   case 'browse':if(signup)select(selected);else return false;break;
+   case 'browse':select('');break;
    case 'choose':select(form.id);break;
-   case 'edit':editing=true;fields={...draft};channel=draft.chatId?draft:null;break;
+   case 'check-token':{
+    const name=form.name.trim(),token=form.token.toLowerCase(),chain=form.chain;
+    if(name.length<2||!/^[\p{L}\d $&/_()'+-]+$/u.test(name))throw Error('Use a project name without links, tags or emoji.');
+    const result=await request('/check-token',{chain,token:form.token});
+    if(result?.chain!==chain||result.token?.toLowerCase()!==token||!result.symbol||!Number.isInteger(result.decimals))
+     throw Error('Could not confirm the project token. Check its network and contract.');
+    if(fields.chain!==chain||fields.token!==token)delete fields.threshold;
+    checkedToken={chain,token,symbol:result.symbol,decimals:result.decimals};
+    fields={...fields,chain,token,name};
+    channel=lockProof=locks=null;verifiedDraft='';editing=true;lockOpen=false;
+    break;
+   }
+   case 'edit':
+   case 'edit-token':{
+    if(hasDraft()){
+     fields={...draft};checkedToken=draft;channel=draft;
+    }else if(form)fields={...fields,...form};
+    if(action==='edit-token')checkedToken=channel=null;
+    lockProof=locks=null;verifiedDraft='';editing=true;lockOpen=false;break;
+   }
    case 'destination':{
     const result=await request('/destination',{chatId:destinationId(form.chatId)});
     if(!result.chatId||!result.chatTitle)throw Error('Could not confirm your Telegram channel.');
@@ -314,14 +414,45 @@ export function mountProjectRaids({host,esc,icon,target,choose,studio,ghost,agen
    case 'change-chat':
     fields={...fields,...form};
     channel=null;break;
+   case 'campaign':
+    await request('/campaign',{id:p.id,link:form.link,pin:form.pin});
+    reset();await load();message=form.pin?'Featured in the room. No Telegram message sent.':'Campaign ended.';break;
+   case 'pilot-check':{
+    trial=null;
+    const result=await request('/pilot-check',{threshold:form.threshold,cooldownMinutes:form.cooldownMinutes});
+    if(rev===id&&result.test)trial=result;
+    break;
+   }
+   case 'diagnostics':{
+    const report=await request('/diagnostics',{id:p.id});
+    if(rev===id)diagnostics=report;
+    break;
+   }
+   case 'brand':{
+    const body={id:p.id,tagline:form.tagline};
+    for(const key of ['banner','logo'])body[key]=form['remove-'+key]?null:await roomPhoto(form[key],key);
+    if(rev!==id||stopped())return;
+    await request('/brand',body);
+    await load();message='Public room updated.';break;
+   }
    case 'settings':
     await request('/settings',{id:p.id,threshold:form.threshold,cooldownMinutes:form.cooldownMinutes});
     reset();await load();message='Posting rules updated for '+p.name+'.';break;
-   case 'resume':editing=false;break;
-   case 'prepare':{
-    const result=await request('/prepare',{...form,chatId:channel.chatId});
-    if(!result?.draft?.id)throw Error('No verified draft received. Try again.');
-    draft=result.draft;channel=null;fields={};editing=false;locks=null;message='';break;
+   case 'resume':
+    editing=false;channel=checkedToken=lockProof=locks=null;fields={};lockOpen=false;break;
+   case 'prepare':
+   case 'show-lock':{
+    if(action==='show-lock'&&!data.setupOnly&&currentDraft()){lockOpen=true;break;}
+    const source=action==='show-lock'?draft:checkedToken;
+    const values=action==='show-lock'?draft:{...fields,...form,chatId:channel?.chatId};
+    if(!source||!linked()||!values.chatId)throw Error('Check the token and Telegram destination first.');
+    const {name,chain,token,chatId,threshold,cooldownMinutes}=values;
+    const {draft:next}=await request('/prepare',{name,chain,token,chatId,threshold,cooldownMinutes});
+    if(!next?.id||next.owner!==connected||!Number.isSafeInteger(next.checkedAt)||!(next.until>Date.now())||!activeLock(next.lock))
+     throw Error('No current setup checks received. Wait to lock AXO and try again.');
+    if(next.chain!==source.chain||next.token!==source.token||next.symbol!==source.symbol||next.chatId!==chatId)
+     throw Error('Your project details changed. Check the token and chat again before locking.');
+    data.lock=next.lock;draft=next;verifiedDraft=draft.id;lockOpen=editing=false;channel=checkedToken=locks=lockProof=null;fields={};message='';break;
    }
    case 'find-locks':{
     const matches=await request('/locks',{});
@@ -331,10 +462,9 @@ export function mountProjectRaids({host,esc,icon,target,choose,studio,ghost,agen
     const lockId=form.lockId.trim();
     const result=await request('/verify-lock',{lockId});
     if(result.lock?.lockId!==lockId||!(result.lock.unlockAt>Date.now()))throw Error('Check the selected lock and try again.');
-    lockProof=result.lock;preflight=false;locks=null;break;
+    lockProof=result.lock;locks=null;break;
    }
-   case 'preflight':preflight=true;break;
-   case 'pick-lock':lockProof=null;preflight=false;locks=null;break;
+   case 'pick-lock':lockProof=null;lockOpen=true;locks=null;break;
    case 'copy-token':
    case 'invite':{
     const token=action==='copy-token',b=find('[data-project-action="'+action+'"]');
@@ -343,9 +473,11 @@ export function mountProjectRaids({host,esc,icon,target,choose,studio,ghost,agen
     return false;
    }
    case 'register':{
-    if(!draft||!activeLock(draft.lock)||!linked())throw Error('Refresh the project before registering.');
+    if(data.setupOnly||!hasDraft()||!activeLock(draft.lock)||!linked()){
+     lockProof=null;lockOpen=false;paint();throw Error('Recheck your project setup before registering.');
+    }
     if(!lockProof||lockProof.unlockAt<=Date.now()){
-     lockProof=null;preflight=false;paint();throw Error('Verify an active GemPad lock before continuing.');
+     lockProof=null;lockOpen=true;paint();throw Error('Verify an active GemPad lock before continuing.');
     }
     const {project:registered}=await request('/register',{id:draft.id,lockId:lockProof.lockId});
     select(registered.id);
@@ -354,13 +486,14 @@ export function mountProjectRaids({host,esc,icon,target,choose,studio,ghost,agen
     await load();break;
    }
    case 'renew':
-    await request('/renew',{id:p.id});reset();await load();break;
+    await request('/renew',{id:p.id});reset();await load();message='GemPad lock checked. Access through '+date(project()?.lock?.unlockAt)+'.';break;
    case 'pause':
     await request('/pause',{id:p.id,paused:!p.paused});reset();await load();break;
    case 'again':
    case 'check':{
     reset();
     access=await request('/eligibility',{id:p.id});
+    if(access?.stats?.summary)p.activity=access.stats.summary;
     break;
    }
    case 'review':
@@ -376,6 +509,10 @@ export function mountProjectRaids({host,esc,icon,target,choose,studio,ghost,agen
     try{
      const result=await request('/post',{id:p.id,link:review});
      sent=result.status==='posted'?'posted':'unconfirmed';
+     if(sent==='posted'&&result.stats&&access){
+      access.stats=result.stats;access.posts=result.posts;p.activity=result.stats.summary;
+      if(p.managed)p.stats=result.stats;
+     }
     }catch(e){
      if(id!==rev)return;
      if((e.status&&e.status<500)||e.delivery==='not_sent'){
@@ -393,7 +530,7 @@ export function mountProjectRaids({host,esc,icon,target,choose,studio,ghost,agen
   busy=true;
   const pending=find('.prStatus');
   alert().textContent='';
-  pending.textContent=({'verify-lock':'Verifying your GemPad lock…','find-locks':'Looking up your AXO locks…',post:'Sending to Telegram…',destination:'Verifying Telegram permissions…',settings:'Updating posting rules…',prepare:'Checking the bot and token…',register:'Verifying GemPad lock…',check:'Checking membership and holdings…'})[action]||'';
+  pending.textContent=({'pilot-check':'Checking the AXO community…',diagnostics:'Verifying connections…',brand:'Saving your public room…','check-token':'Checking the token contract…','show-lock':'Rechecking setup…','verify-lock':'Verifying your GemPad lock…','find-locks':'Looking up your AXO locks…',post:'Sending to Telegram…',destination:'Verifying Telegram permissions…',settings:'Updating posting rules…',prepare:'Checking the bot, token and GemPad…',register:'Verifying GemPad lock…',check:'Checking membership and holdings…'})[action]||'';
   app().setAttribute('aria-busy','true');
   if(!data)paint();
   for(const el of app().querySelectorAll('button,input,select'))el.disabled=true;
@@ -401,16 +538,21 @@ export function mountProjectRaids({host,esc,icon,target,choose,studio,ghost,agen
    const redraw=await perform(action,values,id);
    if(!stopped()&&id===rev&&redraw!==false){
     paint();
-    const step=!signup&&['sign','link','verify','check','again','review','post'].includes(action)&&find('.prComposer > :is(form,.prPrompt)');
+    const step=signup&&!['refresh','find-locks'].includes(action)?find('.prStage') : !signup&&['sign','link','verify','check','again','review','post'].includes(action)&&find('.prComposer > :is(form,.prPrompt)');
     if(step){
      // The previous control was replaced. Keep keyboard users and narrow screens at the new step.
      const heading=step.querySelector('h3');
      if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}
      step.scrollIntoView({block:'nearest'});
-    }else if(['register','prepare','verify','verify-lock','preflight','pick-lock','setup','post','link','destination','edit','change-chat','resume','settings'].includes(action)&&host.getBoundingClientRect().top<-48)host.scrollIntoView({block:'start'});
+    }else if(action==='pilot-check')find('.prProject')?.scrollIntoView({block:'center'});
+    else if(['choose','browse','register','prepare','verify','verify-lock','pick-lock','setup','post','link','destination','edit','change-chat','resume','settings'].includes(action)&&host.getBoundingClientRect().top<-48)host.scrollIntoView({block:'start'});
    }
   }catch(e){
    if(stopped()||id!==rev)return;
+   if(action==='pilot-check'||action==='diagnostics'){
+    trial=diagnostics=null;
+    paint();
+   }
    if(e.status===401&&action!=='verify'){reset();data=null;draft=null;}
    if(!data){busy=false;paint();}
    error(e.message||'Something went wrong. Please try again.');
@@ -422,8 +564,17 @@ export function mountProjectRaids({host,esc,icon,target,choose,studio,ghost,agen
   }
  }
  listen(host,'click',e=>{
+  if(e.target.closest('.prLockStart a.prBlue')&&(busy||data?.setupOnly||!currentDraft())){
+   e.preventDefault();
+   if(!busy){verifiedDraft='';lockOpen=false;paint();error('Please recheck your setup before opening GemPad.');}
+   return;
+  }
   const action=e.target.closest('button[data-project-action]')?.dataset.projectAction;
   if(busy)return;
+  const pin=e.target.closest('[data-feature]');
+  if(pin)return void dispatch('campaign',{link:pin.dataset.feature,pin:pin.dataset.pin==='true'});
+  const room=e.target.closest('button[data-room]');
+  if(room)return void dispatch('choose',{id:room.dataset.room});
   if(action==='studio'&&project())return studio(project().id);
   const lockPick=e.target.closest('button[data-lock]');
   if(lockPick)return void dispatch('verify-lock',{lockId:lockPick.dataset.lock});
@@ -433,16 +584,40 @@ export function mountProjectRaids({host,esc,icon,target,choose,studio,ghost,agen
    input.value=preset.dataset.minutes;input.dispatchEvent(new Event('input',{bubbles:true}));
    return;
   }
-  if(action)void dispatch(action,action==='change-chat'?Object.fromEntries(new FormData(find('form[data-project-form=prepare]'))):undefined);
+  if(action){
+   const form=e.target.closest('form');
+   const values=form&&['change-chat','edit-token'].includes(action)?Object.fromEntries(new FormData(form)):undefined;
+   void dispatch(action,values);
+  }
  });
  listen(host,'submit',e=>{
   const action=e.target.dataset.projectForm;if(!action)return;
   e.preventDefault();void dispatch(action,Object.fromEntries(new FormData(e.target)));
  });
- listen(host,'change',e=>{
+ listen(host,'change',async e=>{
+  if(e.target.matches('.rhBrand input[type=file]')){
+   const el=e.target,k=el.name,file=el.files[0],preview=el.form.querySelector('[data-look="'+k+'"]');
+   preview.hidden=true;
+   if(!file)return;
+   try{
+    const image=await roomPhoto(file,k);
+    if(el.files[0]!==file||!el.isConnected)return;
+    preview.src=image;preview.hidden=false;
+    const clear=el.form.elements['remove-'+k];if(clear)clear.checked=false;
+   }catch(err){if(el.files[0]===file){el.value='';error(err.message);}}
+   return;
+  }
   if(e.target.name==='community')void dispatch('choose',{id:e.target.value});
  });
  listen(host,'input',e=>{
+  if(e.target.hasAttribute('data-room-search')){
+   const q=e.target.value.toLowerCase().trim();
+   for(const node of app().querySelectorAll('[data-room]')){
+    const p=data.projects.find(p=>p.id===node.dataset.room);
+    node.hidden=![p.name,p.symbol,p.token,networks[p.chain]].join(' ').toLowerCase().includes(q);
+   }
+   find('[data-no-match]').hidden=!!find('[data-room]:not([hidden])');
+  }
   if(e.target.name==='cooldownMinutes')for(const el of e.target.form.querySelectorAll('[data-minutes]'))el.setAttribute('aria-pressed',String(el.dataset.minutes===e.target.value));
  });
  function changed(){
