@@ -18,9 +18,17 @@ function axoSignalBoard({rowFor,money,pct,tone,share,stamp,asOf,chainMark,watchL
   return '<span class="sb-coin" aria-hidden="true" data-scope-chain="'+esc(p.chain)+'">'+icon+'<i>'+chainMark(p.chain)+'</i></span>';
  }
  function tabs(page){
+  const main=[...(window.AxoMarkets?[['markets','Markets']]:[]),['setups','Setups'],
+   ...(window.AxoMarkets?[['positions','Positions'],...(window.AxoForYou?[['personal','For you']]:[])]:[])];
+  const extra=[['pools','All pools'],['results','Paper results'],['today','AXO Today'],['alpha','Community Alpha'],
+   ['radar','Alpha Radar'],...(page==='scout'?[['scout','Scout profile']]:[]),['hatchery','Hatchery'],['pet','AXO Pet'],['arena','Arena'],['raids','AXO Raids']];
+  const tab=([key,title],secondary)=>'<button type="button" data-desk-page="'+key+'"'+(secondary?' data-extra-tab':'')+
+   ' aria-pressed="'+(page===key)+'">'+title+(key==='positions'?window.AxoPositions?.badge()||'':'')+'</button>';
+  const selected=extra.find(([key])=>key===page);
   return '<div class="sb-tabs" role="group" aria-label="Trading Desk view">'+
-   [['today','AXO Today'],['alpha','Alpha Feed'],...(page==='scout'?[['scout','Scout profile']]:[]),...(window.AxoMarkets?[['markets','Markets'],...(window.AxoForYou?[['personal','For you']]:[]),['positions','Positions']]:[]),['setups','Setups'],['pools','All pools'],['radar','Alpha Radar'],['hatchery','Hatchery'],['pet','AXO Pet'],['arena','Arena'],['raids','AXO Raids'],['results','Results']].map(([key,title])=>
-    '<button type="button" data-desk-page="'+key+'" aria-pressed="'+(page===key)+'">'+title+(key==='positions'?window.AxoPositions?.badge()||'':'')+'</button>').join('')+'</div>';
+   main.map(item=>tab(item,false)).join('')+(selected?tab(selected,false):'')+
+   '<button type="button" data-more-views aria-label="More Trading Desk views" aria-expanded="false">More <span aria-hidden="true">⌄</span></button>'+
+   extra.filter(item=>item!==selected).map(item=>tab(item,true)).join('')+'</div>';
  }
  function pager(ranked,current){
   if(ranked.length<2)return '';

@@ -28,6 +28,7 @@ try{
  await sound.uncheck();
  assert.equal(await volume.isDisabled(),true);
  await page.keyboard.press('Escape');
+ await page.locator('[data-more-views]').first().click();
  await page.locator('[data-desk-page=alpha]').first().click();
  await page.waitForTimeout(150);
  assert.equal(await count(),2);

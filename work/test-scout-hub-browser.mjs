@@ -152,6 +152,7 @@ try{
  assert.equal(await guest.get('.hero h1').textContent(),'Profile unavailable');
  assert.equal(await guest.get('[data-entry]').count(),0);
  assert.equal(view(a).results.length,1);
+ if(await first.page.locator('[data-desk-page=today]').first().isHidden())await first.page.locator('[data-more-views]').first().click();
  await first.page.locator('[data-desk-page=today]').first().click();
  await first.get('#pulse [data-network]').first().waitFor();
  assert.equal(await first.get('#pulse [data-network]').count(),5);

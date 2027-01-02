@@ -295,7 +295,7 @@
   return '<div data-desk-market></div><div class="ax-tray" data-ax-tray hidden></div><p class="axo-desk-error" data-desk-error role="status" hidden></p>'+
    '<div class="sb-board" data-signal-board hidden></div><div data-pool-browser><div class="axo-desk-filters"><div class="axo-desk-modes" role="group" aria-label="Project screen">'+
    Object.entries(Desk.MODES).map(([key,m])=>'<button class="btn" type="button" data-desk-mode="'+key+'">'+esc(m.label)+'</button>').join('')+
-   '</div><div class="axo-desk-filter-row"><label class="axo-desk-search"><span class="axo-desk-sr">Search sample</span>'+cardIcon('search')+'<input type="search" data-desk-query maxlength="120" placeholder="Ticker, token or pool address" autocomplete="off" aria-keyshortcuts="/"><kbd aria-hidden="true">/</kbd></label>'+
+   '</div><div class="axo-desk-filter-row"><label class="axo-desk-search"><span class="axo-desk-sr">Search sample</span>'+cardIcon('search')+'<input type="search" data-desk-query maxlength="120" placeholder="Filter these pools" autocomplete="off" aria-keyshortcuts="/"><kbd aria-hidden="true">/</kbd></label>'+
    '<details class="axo-desk-filter-menu" data-desk-threshold><summary class="btn" data-desk-filter-label>Filters</summary><div class="axo-desk-filter-options">'+
    '<label><span>Min. liquidity</span><select data-desk-liquidity>'+Desk.LIQUIDITY.map(x=>'<option value="'+x+'">'+esc(money(x))+'</option>').join('')+'</select></label>'+
    '<label title="Select Any cap to include pools without a reported circulating market cap."><span>Max. market cap</span><select data-desk-cap>'+Desk.CAPS.map(x=>'<option value="'+(x??'')+'">'+esc(x===null?'Any cap':money(x))+'</option>').join('')+'</select></label>'+
@@ -314,16 +314,22 @@
   if(painted.get(node)===markup)return;
   const focus=document.activeElement;
   const key=focus&&node.contains(focus)&&['data-desk-chain','data-desk-chain-picker','data-desk-flow-window','data-desk-inspect',
-   'data-chain-project','data-desk-rotation-link','data-rotation-window','data-rotation-chain','data-desk-page',
+   'data-chain-project','data-desk-rotation-link','data-rotation-window','data-rotation-chain','data-desk-page','data-more-views','data-mq-filter-toggle','data-mq-lookup',
    'data-select-signal','data-outcome-window','data-signal-refresh','data-signal-history','data-desk-project','data-pc-alert','data-watch',
    'data-ax-pick','data-ax-copy','data-ax-remove','data-ax-compare','data-cycle-signal','data-mq-search','data-mq-fav',
    'data-mq-mode','data-mq-project','data-mq-score','data-mq-trade','data-mq-copy','data-fy-style','data-fy-settings','data-fy-tool',
    'data-fy-change','data-fy-unread','data-fy-rank','data-fy-more','data-fy-expand','data-pos-sell','data-pos-threshold'].find(name=>focus.hasAttribute(name));
   const value=key&&focus.getAttribute(key);
   const caret=key==='data-mq-search'?focus.selectionStart:null;
+  const expandedPage=node.querySelector('.sb-tabs.as-open [data-desk-page][aria-pressed=true]')?.dataset.deskPage;
   const opened=new Set([...node.querySelectorAll('.mq-more[open]')].map(e=>e.closest('[data-mq-id]')?.dataset.mqId));
   node.innerHTML=markup;
   painted.set(node,markup);
+  if(expandedPage&&expandedPage===deskPage){
+   const menu=node.querySelector('.sb-tabs');
+   menu?.classList.add('as-open');
+   menu?.querySelector('[data-more-views]')?.setAttribute('aria-expanded','true');
+  }
   if(opened.size)for(const e of node.querySelectorAll('.mq-more'))if(opened.has(e.closest('[data-mq-id]')?.dataset.mqId))e.open=true;
   if(key)node.querySelector('['+key+'="'+CSS.escape(value)+'"]')?.focus({preventScroll:true});
   if(caret!==null)node.querySelector('[data-mq-search]')?.setSelectionRange(caret,caret);
@@ -781,6 +787,10 @@
   }else if(button.hasAttribute('data-crew-setup')){
    const row=rowFor(button.dataset.crewSetup);
    if(row)openDesk(row.project.chain,button.dataset.crewSetup);
+  }else if(button.hasAttribute('data-more-views')){
+   const open=button.closest('.sb-tabs').classList.toggle('as-open');
+   button.setAttribute('aria-expanded',String(open));
+   requestAnimationFrame(layout);
   }else if(button.hasAttribute('data-desk-page')){
    showPage(button.dataset.deskPage);
   }else if(button.hasAttribute('data-outcome-window')){

@@ -12,7 +12,7 @@ function axoCompactHeader(){
  const narrow=window.innerWidth<=800,parent=narrow?headerTools:document.querySelector('.header-actions');
  // After a resize keep the product links first and all account controls together.
  const account=parent.querySelector('#axoCredits,#axoPortfolioButton')||axoProfileButton;
- for(const el of headerSecondary)if(el.parentElement!==parent){
+ for(const el of headerSecondary)if(el.parentElement!==parent&&!el.closest('.as-extras')){
   if(narrow)parent.append(el);else parent.insertBefore(el,account);
  }
 }

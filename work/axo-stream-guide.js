@@ -5,7 +5,7 @@
   momentum:'Momentum',axo:'AXO',sniper:'Sniper',degen:'Degen',paper:'AXO Trader',portfolio:'Portfolio',
   'risk-review':'Risk',changes:'Changes','research-review':'Research',rebounds:'Rebounds'};
  labels.sentinel='Sentinel';
- const leading=['home','sentinel','paper','new','watchlist','launchpads','news','hatchery'];
+ const leading=['home','new','watchlist','news','changes','paper','launchpads','sentinel','hatchery'];
  const svg=axoHeaderSvg;
  const icons={
   spark:svg('<path d="M12 2l2.7 7.3L22 12l-7.3 2.7L12 22l-2.7-7.3L2 12l7.3-2.7Z"/>'),
@@ -27,15 +27,39 @@
   left:svg('<path d="m15 6-6 6 6 6"/>'),right:svg('<path d="m9 6 6 6-6 6"/>')
  };
  const find=document.querySelector('[data-find-stream]');
- find.innerHTML=icons.find+'<span>Find</span><kbd>'+(navigator.platform.includes('Mac')?'⌘ K':'Ctrl K')+'</kbd>';
+ find.innerHTML=icons.cards+'<span>Browse all</span>';
  find.setAttribute('aria-label','Find streams, projects and cards');
  find.setAttribute('aria-keyshortcuts','Control+k Meta+k');
- find.title='Find streams, projects, saved views and cards';
+ find.title='Find streams, projects, saved views and cards · '+(navigator.platform.includes('Mac')?'⌘ K':'Ctrl K');
  document.querySelector('.axo-navigation-context [data-stream-back]').innerHTML=icons.back;
  const button=(key,title,html)=>{
   const el=document.createElement('button');
   el.type='button';el.dataset[key]='';el.title=title;el.setAttribute('aria-label',title);el.innerHTML=html;return el;
  };
+ // Keep rarely used controls together, with the original elements and handlers.
+ const nav=axoShortcutBar.closest('.axo-ux-nav'),tools=button('streamTools','Stream tools and settings',svg('<path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>')+'<span>Tools</span>');
+ tools.setAttribute('aria-expanded','false');
+ nav.append(tools);
+ const extras=document.createElement('div');
+ extras.className='as-extras';
+ tools.setAttribute('aria-controls','asStreamTools');
+ for(const el of [document.querySelector('.axo-token-strip'),$('connection'),$('refresh'),$('axoCredits')])if(el)extras.append(el);
+ function toggleTools(open){
+  nav.classList.toggle('as-expanded',open);
+  tools.setAttribute('aria-expanded',String(open));
+  if(!open)for(const d of nav.querySelectorAll('details[open]'))d.open=false;
+  requestAnimationFrame(layout);
+ }
+ tools.addEventListener('click',e=>{
+  const open=!nav.classList.contains('as-expanded');
+  toggleTools(open);
+  if(open&&e.detail===0)nav.querySelector('[data-stream-save]')?.focus({preventScroll:true});
+ });
+ nav.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&nav.classList.contains('as-expanded')&&!nav.querySelector('details[open]')){
+   toggleTools(false);tools.focus();
+  }
+ });
  const previous=button('navPrev','Previous streams',icons.left);
  const next=button('navNext','More streams',icons.right);
  let group;
@@ -44,7 +68,14 @@
   previous.hidden=group.scrollLeft<2;
   next.hidden=slack-group.scrollLeft<2;
  };
- const groupSize=new ResizeObserver(arrows);
+ function fitGroup(){
+  // Give the six everyday streams one clean row and keep the rest scrollable.
+  const first=[...group.querySelectorAll('[data-common-stream]')].slice(0,6);
+  const width=first.reduce((sum,b)=>sum+b.getBoundingClientRect().width,0);
+  group.style.setProperty('--as-menu-size',Math.ceil(width+5*(first.length-1)+4)+'px');
+  arrows();
+ }
+ const groupSize=new ResizeObserver(fitGroup);
  for(const control of [previous,next])control.addEventListener('click',()=>{
   const direction=control===previous?-1:1;
   group.scrollBy({left:direction*Math.max(120,group.clientWidth*.7),behavior:'instant'});
@@ -64,6 +95,13 @@
   const left=group?.scrollLeft||0;
   group?.removeEventListener('scroll',arrows);
   group=axoShortcutBar.querySelector('.axo-common-group');
+  const saved=axoShortcutBar.querySelector('.axo-saved-group');
+  saved.id='asStreamTools';
+  saved.prepend(extras);
+  const names=['Feeds','Chains','Filters','Research','Layout'];
+  saved.querySelectorAll('.axo-stream-settings summary').forEach((el,i)=>{el.dataset.shortTitle=names[i]||el.title;});
+  saved.querySelector('[data-stream-save]').textContent='＋ Save';
+  saved.querySelector('[data-stream-manage]').textContent='Manage';
   const controls=[...group.querySelectorAll('[data-common-stream]')];
   for(const key of leading){
    const el=controls.find(b=>b.dataset.commonStream===key);
@@ -79,7 +117,8 @@
   group.before(previous);group.after(next);
   group.scrollLeft=left;
   group.addEventListener('scroll',arrows,{passive:true});groupSize.observe(group);
-  requestAnimationFrame(showActive);
+  for(const b of [...group.querySelectorAll('[data-common-stream]')].slice(0,6))groupSize.observe(b);
+  requestAnimationFrame(()=>{fitGroup();showActive();});
  }
  const renderShortcuts=axoRenderShortcuts;
  axoRenderShortcuts=function(...args){const result=renderShortcuts(...args);shortcuts();return result;};
@@ -152,6 +191,11 @@
   const rows=new Map((sample?.rows||[]).map(r=>[exact(r.project),r]));
   const ranked=desk.rankedSignals(sample?.signals,scope,hours||1,Date.now()).filter(s=>{
    const row=rows.get(s.key);
+   if(!row||row.promoted||row.outside||row.project.observationStatus==='stale'||!axoSuggestedProject(row.project))return false;
+   if(window.AxoMarkets){
+    const f=AxoMarkets.facts(row.project,row);
+    if(f.blocked||!AxoMarkets.conviction(f))return false;
+   }
    return (!allowed||allowed.has(s.key))&&row?.quality==='current'&&!row.risk?.excluded&&row.execution?.status!=='restriction'&&desk.fresh(row.project.seenAt,Date.now());
   });
   const normal=ranked.filter(s=>rows.get(s.key).project.change1<100);
@@ -181,11 +225,19 @@
   const action=(item,small=false)=>'<button type="button" data-path="'+esc(item.key)+'"'+(item.current?' aria-current="true"':'')+'>'+
    (small?'':icons[item.icon])+'<span>'+esc(item.label)+'</span>'+(small?icons.right:'')+'</button>';
   const displayFocus=document.activeElement?.hasAttribute('data-ax-display');
+  const home=axoStream.type==='home';
+  const core=['desk-today','desk-radar','desk-alpha','desk-pools','desk-results'];
+  const primary=home?core.map(k=>state.views.find(p=>p.key===k)).filter(Boolean):state.views;
+  const mainTabs=['desk-markets','desk-setups','desk-positions','desk-personal'];
+  const more=home?state.views.filter(p=>!core.includes(p.key)&&!mainTabs.includes(p.key)):[];
+  const expanded=views.querySelector('.as-other')?.open||more.some(p=>p.current);
+  const focusedOther=document.activeElement===views.querySelector('.as-other summary');
   views.innerHTML='<h2>'+esc(state.title)+'</h2><button class="ax-display" type="button" aria-label="Display, sound and keyboard settings" title="Display, sound and keyboard settings" aria-haspopup="dialog" data-ax-display>'+
     svg('<path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>')+'</button><p>'+esc(state.hint)+'</p><div class="ag-paths">'+
-    state.views.map(item=>action(item)).join('')+'</div>'+highlight(lead)+
-    (state.related.length?'<div class="ag-related"><b>Related</b>'+state.related.map(item=>action(item,true)).join('')+'</div>':'');
+    primary.map(item=>action(item)).join('')+'</div>'+(more.length?'<details class="as-other"'+(expanded?' open':'')+'><summary>More tools & community</summary>'+more.map(item=>action(item)).join('')+'</details>':'')+highlight(lead)+
+    (!home&&state.related.length?'<div class="ag-related"><b>Related</b>'+state.related.map(item=>action(item,true)).join('')+'</div>':'');
   if(focused)views.querySelector('[data-path="'+CSS.escape(focused)+'"]')?.focus({preventScroll:true});
+  if(focusedOther)views.querySelector('.as-other summary')?.focus({preventScroll:true});
   if(displayFocus)views.querySelector('[data-ax-display]')?.focus({preventScroll:true});
  }
  function queueViews(){if(!guideFrame)guideFrame=requestAnimationFrame(updateViews);}
@@ -346,10 +398,10 @@
    const label=p.symbol||p.name||p.address;
    const chain=axoChainNames[p.chain];
    const short=a=>a.length>13?a.slice(0,6)+'…'+a.slice(-5):a;
-   found.set(key,{label,kind:'Project',chain:p.chain,address:p.address,pair:p.pair,
+   found.set(key,{label,kind:'Project',poolData:p,chain:p.chain,address:p.address,pair:p.pair,
     aliases:[p.name,p.chain,chain,p.address,p.pair].join(' '),
     detail:chain+' · '+short(p.address),title:chain+' · '+p.address+' · Pool '+p.pair,
-    run:()=>axoOpenProjectStream({chain:p.chain,address:p.address,pair:p.pair})});
+    run:()=>axoOpenProjectStream(p)});
   }
   const tokens=new Set(),multiple=new Set();
   for(const item of found.values()){

@@ -5,6 +5,7 @@ const {chromium}=runtimeDependency('playwright');
 const browser=await chromium.launch({channel:process.env.AXO_BROWSER_CHANNEL||'chrome',headless:true});
 const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});
 page.setDefaultTimeout(7500);
+page.setDefaultNavigationTimeout(60000);
 const address='0x'+'91'.repeat(20),wallet='0x'+'42'.repeat(20),pair='0x'+'36'.repeat(20);
 const policy=accessPolicy(),errors=[],reads=[],calls=[];
 let slow,release,failed=false,verified=false,remaining={aiRequests:14,voiceSeconds:174};

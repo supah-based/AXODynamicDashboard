@@ -44,7 +44,7 @@ function axoStreamPaths({board,items,jump}){
    section('inbox','Signal history','layers');
    link('home','Trading Desk');link('paper','AXO Trader');break;
   case 'home':
-   title='Market home';hint='Scan projects, review a trade or track your positions.';
+   title='Market home';hint='Open a project to check the move. Star it to follow.';
    for(const [key,label,icon] of [['today','AXO Today','spark'],['alpha','Community Alpha','people'],['scout','Scout profile','star'],['arena','AXO Arena','spark'],['markets','Markets','pulse'],['personal','For you','spark'],['positions','My positions','chart'],['setups','Active setups','target'],['pools','All pools','layers'],['radar','Alpha Radar','target'],['hatchery','Hatchery picks','people'],['pet','AXO Pet','spark'],['raids','AXO Raids','people'],['results','Paper results','chart']]){
     if(key==='raids'){add('desk-raids',label,icon,()=>window.axoOpenRaids());continue;}
     if(key==='arena'){add('desk-arena',label,icon,()=>window.axoOpenArena());continue;}

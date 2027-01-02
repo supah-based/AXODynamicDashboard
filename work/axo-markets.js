@@ -145,6 +145,85 @@
    rail(p,blocked)+more+extra+'</div>';
  }
 
+ // Only summarize projects visible in this grid. One expiry clock retires
+ // stale observations in place without moving cards or changing the selection.
+ let readoutTimer;
+ function readout(rows,signals,book,at,sort){
+  clearTimeout(readoutTimer);
+  const measured=rows.filter(({project:p})=>D.fresh(p.seenAt,at,180000)&&finite(p.changes?.h1??p.change1));
+  const change=p=>p.changes?.h1??p.change1;
+  const summary=rows.length+' / '+order.length+' projects';
+  const scope='<div class="mq-range" title="'+esc(summary+' · '+sort+' · USD')+'"><b>'+summary+'</b><small>'+esc(sort)+' · USD</small></div>';
+  if(!rows.length)return '<div class="mq-caption">'+scope+'</div>';
+  const byKey=new Map(measured.map(r=>[D.poolKey(r.project),r]));
+  const checked=new Map();
+  function candidate(row){
+   if(!row)return;
+   const p=row.project;
+   if(!p.address||!p.pair||!p.provider||!(p.price>0)||!(p.liquidity>=25000)||row.promoted||row.outside)return;
+   if(!checked.has(row))checked.set(row,facts(p,row));
+   const f=checked.get(row);
+   if(f.fresh&&!f.blocked&&f.seen===p.seenAt&&f.p.provider===p.provider)return f;
+  }
+  // A verified, in-scope signal takes priority over a plain price move.
+  let lead,signal,expires=Infinity;
+  for(const s of signals){
+   const f=candidate(byKey.get(s.key));
+   const reading=f&&conviction(f);
+   if(!reading||s.observedAt!==f.seen||s.provider!==f.p.provider||reading.until<=at)continue;
+   lead=f.p;signal=s;expires=reading.until;break;
+  }
+  if(!lead){
+   const ranked=[...measured].sort((a,b)=>Math.abs(change(b.project))-Math.abs(change(a.project)));
+   for(const row of ranked){
+    if(!change(row.project))break;
+    const f=candidate(row);
+    if(f){lead=f.p;break;}
+   }
+  }
+  const moves=measured.map(({project:p})=>({value:change(p),until:p.seenAt+180001}));
+  function breadth(time){
+   let up=0,down=0,flat=0;
+   for(const m of moves)if(m.until>time){
+    if(m.value>0)up++;else if(m.value<0)down++;else flat++;
+   }
+   const missing=rows.length-up-down-flat;
+   if(missing===rows.length)return '<span>1h changes unavailable</span>';
+   const counts=[up+' up',down+' down',flat&&flat+' flat',missing&&missing+' missing'].filter(Boolean).join(' · ');
+   return '<div title="'+esc('1h changes for visible projects · '+counts)+'"><b>1h</b><span>'+up+' up</span><span>'+down+' down</span>'+
+    (flat?'<small>'+flat+' flat</small>':'')+(missing?'<small>'+missing+' n/a</small>':'')+'</div>'+
+    '<i aria-hidden="true" style="--mq-up:'+100*up/rows.length+'%;--mq-down:'+100*down/rows.length+'%"></i>';
+  }
+  let focus='<div class="mq-standby"><b>No standout move</b><small>Needs fresh prices and $25k+ liquidity</small></div>';
+  if(lead){
+   const p=lead,key=D.poolKey(p),value=change(p),sym=p.symbol||p.name||'Token',chain=chainName(p.chain);
+   const label=signal?book.patterns?.[signal.pattern]||'Setup':'';
+   const note=Math.abs(value)>=100?'Extreme move · watch only':signal?.blockers?.[0]||
+    (signal?.stage==='review'?'Check exit costs':'Check risk and liquidity');
+   const detail=label?label+' · '+note:note;
+   expires=Math.min(expires,p.seenAt+180001);
+   focus='<button type="button" class="mq-spot" data-desk-project="'+esc(key)+'" title="'+esc('Open '+sym+' · '+chain+' · '+p.address)+'">'+
+    '<span><span><b>'+esc(sym)+'</b><small>'+esc(chain)+'</small><strong class="'+tone(value)+'">'+esc(axoCardPct(value))+' 1h</strong></span>'+
+    '<small title="'+esc(detail)+'">'+esc(detail)+'</small></span><b>Inspect ↗</b></button>';
+  }
+  function tick(time){
+   const next=Math.min(expires>time?expires:Infinity,...moves.filter(m=>m.until>time).map(m=>m.until));
+   if(finite(next))readoutTimer=setTimeout(()=>{
+    const el=document.querySelector('.mq-market .mq-readout');
+    if(!el)return;
+    const t=now();
+    el.querySelector('.mq-breadth').innerHTML=breadth(t);
+    if(lead&&t>=expires){
+     const slot=el.querySelector('.mq-spot>span');
+     if(slot)slot.innerHTML='<b>'+esc(lead.symbol||lead.name||'Token')+'</b><small>Dated · refresh for current evidence</small>';
+    }
+    tick(t);
+   },Math.max(1,next-now()+1));
+  }
+  tick(at);
+  return '<div class="mq-caption mq-readout">'+scope+'<div class="mq-breadth">'+breadth(at)+'</div>'+focus+'</div>';
+ }
+ let filterOpen=false;
  function view(sample,chain){
   const at=now(),term=query.toLowerCase().trim();
   const nextScope=[chain||'',mode,term].join('|');
@@ -171,14 +250,15 @@
   const filters=[['active','Active'],['new','New 24h'],['movers','Gainers'],['following','Watching']];
   return '<section class="mq-market" aria-label="Project markets">'+
    '<div class="mq-controls"><div class="mq-filters">'+filters.map(([id,label])=>'<button type="button" data-mq-mode="'+id+'" aria-pressed="'+(id===mode)+'">'+label+'</button>').join('')+'</div>'+
-   '<input type="search" data-mq-search aria-label="Find a project or contract" placeholder="Token or contract" value="'+esc(query)+'">'+
+   '<button type="button" data-mq-filter-toggle aria-label="Filter this list or refresh prices" aria-expanded="'+(filterOpen||!!query)+'"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h18M6 12h12m-9 7h6"/></svg></button>'+
+   '<input type="search" data-mq-search aria-label="Filter projects in this list" placeholder="Filter this list" value="'+esc(query)+'">'+
    '<button type="button" data-signal-refresh data-mq-sort title="Refresh data and re-rank projects">Refresh ↻</button></div>'+
-   '<div class="mq-caption"><span>'+shown.length+' / '+order.length+' projects · '+(mode==='new'?'Newest pools':mode==='movers'?'1h price change':mode==='active'?(!chain&&!term?'Chain leads, then activity':'Setups, then 5m volume'):'Watchlist in sample')+'</span><span>USD · sampled pools</span></div>'+
+   readout(shown.map(k=>rowById.get(k)),signals,sample?.signals,at,mode==='new'?'Newest pools':mode==='movers'?'1h price change':mode==='active'?(!chain&&!term?'Chain leads, then activity':'Setups, then 5m volume'):'Watchlist in sample')+
    (shown.length?'<div class="mq-grid">'+shown.map(k=>{
     const row=rowById.get(k),s=signals[rank.get(k)];
     const ctx=s?sample.signals.patterns?.[s.pattern]||'Setup':row.promoted?'Promoted':row.activity?.pace>0?row.activity.pace.toFixed(1)+'× pace':'';
     return card(row.project,{row,context:ctx});
-   }).join('')+'</div>':'<div class="mq-message">No matching current projects. Try another chain or check <button data-desk-page="pools">All pools</button> for coverage.</div>')+
+   }).join('')+'</div>':'<div class="mq-message">No matches in this view. <button type="button" data-mq-lookup>Search all projects</button> or check <button data-desk-page="pools">All pools</button>.</div>')+
    (order.length>limit?'<div class="mq-controls"><button data-mq-more>Show '+Math.min(12,order.length-limit)+' more</button></div>':'')+'</section>';
  }
  function repaint(){window.axoDeskShowPage('markets');}
@@ -195,6 +275,14 @@
   if(!btn)return;
   const d=btn.dataset;
   if(d.mqService&&btn.getAttribute("aria-disabled")==="true"){toast(btn.title);return;}
+  if('mqFilterToggle'in d){
+   filterOpen=btn.getAttribute('aria-expanded')!=='true';
+   if(!filterOpen)query='';
+   repaint();
+   document.querySelector(filterOpen?'[data-mq-search]':'[data-mq-filter-toggle]')?.focus({preventScroll:true});
+   return;
+  }
+  if('mqLookup'in d){window.dispatchEvent(new CustomEvent('axo:find-contract',{detail:query.trim()}));return;}
   if('mqSort'in d){order=[];return;}
   if('mqMode'in d){mode=d.mqMode;repaint();return;}
   if('mqMore'in d){limit+=12;repaint();return;}

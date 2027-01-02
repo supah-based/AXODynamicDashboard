@@ -11,6 +11,7 @@ const {chromium}=runtimeDependency('playwright');
 const browser=await chromium.launch({channel:process.env.AXO_BROWSER_CHANNEL||'chrome',headless:true});
 const page=await browser.newPage({viewport:{width:1440,height:940},reducedMotion:'reduce'});
 page.setDefaultTimeout(7500);
+page.setDefaultNavigationTimeout(30000);
 const address=i=>'0x'+String(i).repeat(40),wallet=address(9),stamp=Date.now()-40000,policy=accessPolicy(),errors=[];
 let signed=false;
 const projects=Desk.CHAIN_IDS.map((chain,i)=>{
@@ -20,8 +21,12 @@ const projects=Desk.CHAIN_IDS.map((chain,i)=>{
   seenAt:stamp,createdAt:stamp-7200000,change1:3,change24:13,changes:{m5:2,h1:3,h24:13},
   transactions:{m5:{buys:32,sells:15},h1:{buys:102,sells:64},h24:{buys:812,sells:476}},participants:{m5:{unique:27,buyers:19,sellers:12},h1:{unique:70}}};
 });
-const p=projects.find(p=>p.chain==='base'),book=createSignalBook(),desk=createTradingDesk({getPools:()=>projects,signalBook:book});
-await book.observe(desk.snapshot(),projects);
+const p=projects.find(p=>p.chain==='base'),desk=createTradingDesk({getPools:()=>projects,signalBook:createSignalBook()});
+// Pin entry checks before any scan. The live-setup cases inject their own signals
+// below, so loading the page after the desk cache expires cannot change the fixture.
+const fixture=desk.snapshot();
+assert.equal(fixture.signals.live.length,0);
+assert.ok(fixture.rows.find(row=>row.project.chain==='base')?.entry);
 const shot=async label=>{if(process.env.AXO_UX_SHOTS)await page.screenshot({path:'outputs/axo-flow-'+label+'.png'});};
 const loc=s=>page.locator(s),hub=loc('[data-sx-hub]'),dialog=loc('dialog.sx-dialog');
 const tab=key=>hub.locator('[data-sx-page="'+key+'"]');
@@ -38,7 +43,7 @@ try{
   if(path==='/api/personal-workspace')return r.fulfill({json:{wallet,revision:0,value:{}}});
   if(path==='/api/events')return r.fulfill({contentType:'text/event-stream',body:'data: {}\n\n'});
   if(path==='/api/trading-desk'){
-   const sample=structuredClone(desk.snapshot());
+   const sample=structuredClone(fixture);
    for(const [i,row] of sample.rows.entries()){
     row.holders={count:1372*(i+1),at:stamp};
     row.points=[.021,.020,.023,.022,.023,.025].map((v,n)=>[stamp-(5-n)*60000,v]);

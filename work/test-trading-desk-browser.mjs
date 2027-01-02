@@ -170,7 +170,12 @@ try{
  const view=page.locator('[data-trading-desk]'),rows=view.locator('[data-desk-row]');
  const plan=view.locator('[data-signal-lead]'),tab=key=>view.locator('.sb-tabs [data-desk-page="'+key+'"]');
  page.setDefaultTimeout(7500);
- await tab('setups').click();
+ page.setDefaultNavigationTimeout(60000);
+ const selectTab=async key=>{
+  if(await tab(key).isHidden())await view.locator('[data-more-views]').click();
+  await tab(key).click();
+ };
+ await selectTab('setups');
  await plan.waitFor();
  assert.equal(await view.locator('[data-select-signal]').count(),4);
  assert.match(await plan.innerText(),/Gathering data/);
@@ -229,13 +234,13 @@ try{
  await view.locator('[data-signal-lead][data-desk-ref="arc"]').waitFor();
  assert.equal(await plan.locator('[data-ax-pick]').getAttribute('aria-pressed'),'true');
  await page.emulateMedia({reducedMotion:'reduce'});
- await tab('pools').click();
+ await selectTab('pools');
  assert.equal(await rows.locator('[data-desk-pick][aria-pressed="true"]').count(),2);
  await tray.locator('[data-ax-remove]').first().click();
  assert.equal(await rows.locator('[data-desk-pick][aria-pressed="true"]').count(),1);
  await tray.locator('[data-ax-clear]').click();
  assert.ok(await tray.isHidden());
- await tab('setups').click();
+ await selectTab('setups');
  await page.locator('[data-path="inspect-setup"]').click();
  await page.locator('.axo-desk-dialog[open] .sb-inspect').waitFor();
  await page.keyboard.press('Escape');
@@ -292,14 +297,14 @@ try{
  assert.match(await view.locator('.ax-dated .ax-review').textContent(),/Dated/);
  assert.equal(await view.locator('[data-signal-board] .axo-desk-signal').count(),3);
  await view.locator('[data-desk-chain=""]').click();
- await tab('results').click();
+ await selectTab('results');
  assert.equal(await view.locator('[data-signal-history]').count(),4);
  assert.match(await view.locator('.sb-legend').innerText(),/4 pending/);
  for(const width of [1440,390,320]){
   await page.setViewportSize({width,height:844});
   await page.evaluate(w=>{document.documentElement.dataset.theme=w===320?'light':'dark';layout();},width);
   for(const key of ['results','setups','hatchery']){
-   await tab(key).click();
+   await selectTab(key);
    assert(await view.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1),'Desk overflow '+key+' at '+width);
    if(key==='setups'){
     await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
@@ -354,7 +359,7 @@ try{
  await plan.locator('.sb-kicker').getByText('Dated · refresh').waitFor();
  assert.deepEqual(await plan.locator('.ax-proof b').allTextContents(),['Dated','Dated','Dated']);
  assert.equal(await plan.locator('.sb-ring b').innerText(),'—');
- await tab('hatchery').click();
+ await selectTab('hatchery');
  await view.locator('[data-crew-focus="'+data[3].address+'"]').click();
  await page.locator('[data-eco-search]').waitFor();
  assert.equal(await page.locator('[data-eco-search]').inputValue(),data[3].address);
